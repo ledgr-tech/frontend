@@ -61,6 +61,8 @@ export type PropsDoPainel = {
   onAprovarLote?: () => Promise<string | null>;
   /** O motivo é opcional: vazio vai sem texto. */
   onRejeitar: (motivo: string) => Promise<string | null>;
+  /** Rejeita todas as do lote da linha que ainda aguardam, com o mesmo motivo; sem ela (a vitrine da landing), sem o botão. */
+  onRejeitarLote?: (motivo: string) => Promise<string | null>;
   onDesfazer: () => Promise<string | null>;
   /** Volta a justificativa aprovada para aguardando; só quem aprovou (backend #164). */
   onDesfazerAprovacao: () => Promise<string | null>;
@@ -97,6 +99,7 @@ function QuadroDoLancamento({
   onAprovar,
   onAprovarLote,
   onRejeitar,
+  onRejeitarLote,
   onDesfazer,
   onDesfazerAprovacao,
   onExplicada,
@@ -132,8 +135,12 @@ function QuadroDoLancamento({
   }, [recemExplicada, explicacaoNaTela, caixaDoDetalhe]);
   const selo = linha ? seloDaLinha(linha, rodada) : null;
   const acoes = linha ? acoesDoPainel({ linha, rodada, podeDecidir, podeAprovar, nome }) : null;
-  // a linha mudou por baixo (o mês fechou, outra pessoa desfez): a confirmação sai, e fica o motivo do backend
-  const modo = modoEscolhido === "desfazerAprovacao" && !acoes?.desfazerAprovacao ? null : modoEscolhido;
+  // a linha mudou por baixo (o mês fechou, outra pessoa desfez): a confirmação ou o campo sai, e fica o motivo do backend
+  const modo =
+    (modoEscolhido === "desfazerAprovacao" && !acoes?.desfazerAprovacao) ||
+    (modoEscolhido === "rejeitar" && !acoes?.aprovar)
+      ? null
+      : modoEscolhido;
 
   const ocupado = modo !== null || enviando || explicando;
   useEffect(() => {
@@ -172,6 +179,14 @@ function QuadroDoLancamento({
     evento.preventDefault();
     if (enviando) return;
     if ((await enviar(() => onRejeitar(texto.trim()))) === null) {
+      setTexto("");
+      setModo(null);
+    }
+  }
+
+  async function rejeitarOLote() {
+    if (enviando || !onRejeitarLote) return;
+    if ((await enviar(() => onRejeitarLote(texto.trim()))) === null) {
       setTexto("");
       setModo(null);
     }
@@ -402,6 +417,17 @@ function QuadroDoLancamento({
             <button type="submit" form={idForm} className="btn btn-secondary" disabled={enviando} aria-busy={enviando || undefined}>
               Rejeitar justificativa
             </button>
+            {acoes?.rejeitarLote && onRejeitarLote && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={enviando}
+                aria-busy={enviando || undefined}
+                onClick={() => void rejeitarOLote()}
+              >
+                {`Rejeitar as ${(linha?.decisao?.loteTamanho ?? 0).toLocaleString("pt-BR")} do lote`}
+              </button>
+            )}
             <button type="button" className="btn btn-secondary" disabled={enviando} onClick={voltar}>
               Voltar
             </button>

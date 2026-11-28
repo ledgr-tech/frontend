@@ -418,8 +418,48 @@ describe("PainelDoExtrato: o lote (#473)", () => {
   });
 
   it("o analista lê o texto, sem o botão", () => {
-    montar({ linha: DO_LOTE, podeAprovar: false, onAprovarLote: vi.fn() });
+    montar({ linha: DO_LOTE, podeAprovar: false, onAprovarLote: vi.fn(), onRejeitarLote: vi.fn() });
     expect(screen.getByText("Justificada junto com outras 2 linhas")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /do lote/ })).not.toBeInTheDocument();
+  });
+
+  it("com o campo de rejeição aberto, quem aprova rejeita o lote todo com o motivo digitado", async () => {
+    const onRejeitarLote = vi.fn(async () => null as string | null);
+    const { user } = montar({ linha: DO_LOTE, onRejeitarLote });
+
+    await user.click(screen.getByRole("button", { name: "Rejeitar" }));
+    await user.type(screen.getByLabelText("Motivo da rejeição (opcional)"), "  Falta o comprovante.  ");
+    await user.click(screen.getByRole("button", { name: "Rejeitar as 3 do lote" }));
+
+    expect(onRejeitarLote).toHaveBeenCalledWith("Falta o comprovante.");
+    expect(screen.queryByLabelText("Motivo da rejeição (opcional)")).not.toBeInTheDocument();
+  });
+
+  it("erro ao rejeitar o lote aparece no painel e mantém o motivo digitado", async () => {
+    const onRejeitarLote = vi.fn(async () => "Este mês está fechado.");
+    const { user } = montar({ linha: DO_LOTE, onRejeitarLote });
+
+    await user.click(screen.getByRole("button", { name: "Rejeitar" }));
+    await user.type(screen.getByLabelText("Motivo da rejeição (opcional)"), "Divergente");
+    await user.click(screen.getByRole("button", { name: "Rejeitar as 3 do lote" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Este mês está fechado.");
+    expect(screen.getByLabelText("Motivo da rejeição (opcional)")).toHaveValue("Divergente");
+  });
+
+  it("sem lote, o campo de rejeição não mostra o botão do lote", async () => {
+    const semLote = { ...DIVERGENTE, decisao: justificada("pendente") };
+    const { user } = montar({ linha: semLote, onRejeitarLote: vi.fn() });
+    await user.click(screen.getByRole("button", { name: "Rejeitar" }));
+    expect(screen.getByRole("button", { name: "Rejeitar justificativa" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /do lote/ })).not.toBeInTheDocument();
+  });
+
+  it("com lote de 1, o campo de rejeição não mostra o botão do lote", async () => {
+    const sozinha = { ...DIVERGENTE, decisao: { ...justificada("pendente"), loteId: "l1", loteTamanho: 1 } };
+    const { user } = montar({ linha: sozinha, onRejeitarLote: vi.fn() });
+    await user.click(screen.getByRole("button", { name: "Rejeitar" }));
+    expect(screen.getByRole("button", { name: "Rejeitar justificativa" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /do lote/ })).not.toBeInTheDocument();
   });
 });

@@ -23,6 +23,7 @@ const NADA = {
   justificar: false,
   aprovar: false,
   aprovarLote: false,
+  rejeitarLote: false,
   avisoDeAprovacao: false,
   desfazer: false,
   desfazerAprovacao: false,
@@ -90,14 +91,24 @@ describe("ofereceExplicacao", () => {
   });
 });
 
-describe("aprovar o lote pelo painel (#473)", () => {
+describe("aprovar e rejeitar o lote pelo painel (#473)", () => {
   it("só para quem aprova, só aguardando e só com lote de mais de uma linha", () => {
     const doLote = { ...DIVERGENTE, decisao: { ...decisao("justificada", "pendente"), loteId: "l1", loteTamanho: 3 } };
-    expect(acoesDoPainel({ linha: doLote, rodada: 1, ...ADMIN }).aprovarLote).toBe(true);
-    expect(acoesDoPainel({ linha: doLote, rodada: 1, ...ANALISTA }).aprovarLote).toBe(false);
+    expect(acoesDoPainel({ linha: doLote, rodada: 1, ...ADMIN })).toMatchObject({ aprovarLote: true, rejeitarLote: true });
+    expect(acoesDoPainel({ linha: doLote, rodada: 1, ...ANALISTA })).toMatchObject({ aprovarLote: false, rejeitarLote: false });
+
+    const semLote = { ...DIVERGENTE, decisao: decisao("justificada", "pendente") };
+    expect(acoesDoPainel({ linha: semLote, rodada: 1, ...ADMIN })).toMatchObject({ aprovarLote: false, rejeitarLote: false });
+
     const sozinha = { ...DIVERGENTE, decisao: { ...decisao("justificada", "pendente"), loteId: "l1", loteTamanho: 1 } };
-    expect(acoesDoPainel({ linha: sozinha, rodada: 1, ...ADMIN }).aprovarLote).toBe(false);
+    expect(acoesDoPainel({ linha: sozinha, rodada: 1, ...ADMIN })).toMatchObject({ aprovarLote: false, rejeitarLote: false });
+
     const aprovada = { ...DIVERGENTE, decisao: { ...decisao("justificada", "aprovada"), loteId: "l1", loteTamanho: 3 } };
-    expect(acoesDoPainel({ linha: aprovada, rodada: 1, ...ADMIN }).aprovarLote).toBe(false);
+    expect(acoesDoPainel({ linha: aprovada, rodada: 1, ...ADMIN })).toMatchObject({ aprovarLote: false, rejeitarLote: false });
+
+    expect(acoesDoPainel({ linha: doLote, rodada: 1, podeDecidir: false, podeAprovar: true })).toMatchObject({
+      aprovarLote: false,
+      rejeitarLote: false,
+    });
   });
 });
