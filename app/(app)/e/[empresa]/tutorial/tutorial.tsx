@@ -55,10 +55,10 @@ export function cartaoVaiParaEsquerda(
   return direita > 0 && cobertoCom(MARGEM) < direita / 2;
 }
 
-/** O elemento do passo, se está desenhado: no celular, a coluna Visto da comparação some. */
+/** O elemento do passo, se está desenhado: no celular, a coluna Visto da comparação some, e em Empresas a aba fechada fica com `hidden`. */
 function alvoDe(passo: PassoDoTutorial): HTMLElement | null {
   const alvo = document.querySelector<HTMLElement>(`[data-tutorial="${passo.alvo}"]`);
-  return alvo && (alvo.checkVisibility?.() ?? true) ? alvo : null;
+  return alvo && !alvo.closest("[hidden]") && (alvo.checkVisibility?.() ?? true) ? alvo : null;
 }
 
 /**

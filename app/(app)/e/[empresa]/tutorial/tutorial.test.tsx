@@ -8,6 +8,7 @@ import { abrirTutorial } from "@/lib/eventos";
 import { TUTORIAIS } from "./roteiros";
 import { BoasVindas } from "../visao-geral/boas-vindas";
 import { PREFERENCIAS_VAZIAS, TELAS_DO_TUTORIAL } from "@/lib/preferencias";
+import { salvarPreferencias } from "../../../../(auth)/acoes";
 
 vi.mock("../../../../(auth)/acoes", () => ({ salvarPreferencias: vi.fn(async () => true) }));
 
@@ -406,5 +407,64 @@ describe("Tutorial", () => {
     await waitFor(() => expect(screen.getByText("filtros")).toHaveAttribute("data-tutorial-ativo"));
     unmount();
     expect(document.querySelector("[data-tutorial-ativo]")).toBeNull();
+  });
+
+  it("em Empresas, ignora alvos dentro de aba escondida com hidden", async () => {
+    const user = userEvent.setup();
+    const montarEmpresas = (aba: "empresas" | "equipe", email = EMAIL) =>
+      render(
+        <ProvedorDaConta email={email} preferencias={null}>
+          <div hidden={aba !== "empresas"}>
+            <div data-tutorial="lista">lista</div>
+            <aside data-tutorial="previa">previa</aside>
+          </div>
+          <div hidden={aba !== "equipe"}>
+            <div data-tutorial="equipe">equipe</div>
+            <aside data-tutorial="pessoa">pessoa</aside>
+          </div>
+          <Tutorial tela="empresas" atraso={0} />
+        </ProvedorDaConta>,
+      );
+
+    const primeira = montarEmpresas("empresas");
+    expect(await screen.findByRole("dialog", { name: "Suas empresas clientes." })).toBeInTheDocument();
+    expect(screen.getByText("Empresas · 1 de 2")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Próximo" }));
+    expect(screen.getByRole("dialog", { name: "A empresa escolhida." })).toBeInTheDocument();
+    expect(screen.getByText("Empresas · 2 de 2")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Entendi" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    primeira.unmount();
+
+    const segunda = montarEmpresas("equipe", "bia@example.com");
+    expect(await screen.findByRole("dialog", { name: "Quem trabalha com você." })).toBeInTheDocument();
+    expect(screen.getByText("Empresas · 1 de 2")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Próximo" }));
+    expect(screen.getByRole("dialog", { name: "O que cada um pode fazer." })).toBeInTheDocument();
+    expect(screen.getByText("Empresas · 2 de 2")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Entendi" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    segunda.unmount();
+  });
+
+  it("recusa de PATCH /me/preferencias não reabre o tutorial de Empresas ao recarregar", async () => {
+    vi.mocked(salvarPreferencias).mockResolvedValueOnce(false);
+    const montarEmpresas = () =>
+      render(
+        <ProvedorDaConta email={EMAIL} preferencias={{ tutoriaisDispensados: [], roteiroDispensado: false }}>
+          <div data-tutorial="lista">lista</div>
+          <aside data-tutorial="previa">previa</aside>
+          <Tutorial tela="empresas" atraso={0} />
+        </ProvedorDaConta>,
+      );
+
+    const primeira = montarEmpresas();
+    expect(await screen.findByRole("dialog", { name: "Suas empresas clientes." })).toBeInTheDocument();
+    expect(dispensadosNoNavegador()).toContain("empresas");
+    primeira.unmount();
+
+    montarEmpresas();
+    await esperar();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

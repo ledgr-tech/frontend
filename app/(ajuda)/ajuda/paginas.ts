@@ -1009,6 +1009,7 @@ const PAGINA_DA_TELA: Record<TelaDoTutorial, string> = {
   extratos: "extratos",
   historico: "historico",
   fechamentos: "fechamentos",
+  empresas: "empresas",
   configuracoes: "configuracoes",
 };
 

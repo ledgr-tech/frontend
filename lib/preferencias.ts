@@ -14,6 +14,7 @@ export const TELAS_DO_TUTORIAL = [
   "extratos",
   "historico",
   "fechamentos",
+  "empresas",
   "configuracoes",
 ] as const;
 

@@ -59,4 +59,22 @@ describe("tutoriais", () => {
     });
     expect(mascote).not.toMatch(/mascote-(apresenta|explicando)\.png$/);
   });
+
+  it("acha Empresas pelo endereço, com ou sem ?aba=equipe", () => {
+    expect(telaDoCaminho("/empresas")).toBe("empresas");
+    expect(telaDoCaminho("/empresas?aba=equipe")).toBe("empresas");
+    expect(telaDoCaminho("/empresas/outra")).toBeNull();
+  });
+
+  it("o roteiro de Empresas traz os quatro passos das duas abas com alvo, título e texto", () => {
+    const roteiro = TUTORIAIS.empresas;
+    expect(roteiro.nome).toBe("Empresas");
+    expect(roteiro.mascote).toBe("/mascotes/mascote-apresenta.png");
+    expect(roteiro.passos.map((passo) => passo.alvo)).toEqual(["lista", "previa", "equipe", "pessoa"]);
+    for (const passo of roteiro.passos) {
+      expect(passo.alvo.trim().length).toBeGreaterThan(0);
+      expect(passo.titulo.trim().length).toBeGreaterThan(0);
+      expect(passo.texto.trim().length).toBeGreaterThan(0);
+    }
+  });
 });
