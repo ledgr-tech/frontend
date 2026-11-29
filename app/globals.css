@@ -6594,7 +6594,7 @@ html[data-tema="escuro"] .app-shell {
       animation-timeline: scroll(self inline);
     }
   }
-  :is(.kin-palco .vitrine, .mockup-demo) { border-radius: 12px; }
+  :is(.kin-palco .vitrine, .mockup-demo) { border-radius: var(--radius-md); }
   :is(.kin-palco, .mockup-demo) .vitrine-janela { width: 220%; }
   /* "Por dentro": a abertura, o encerramento e a legenda acompanham a rolagem (--rolado) e cobrem só o pedaço à vista */
   .mockup-demo :is(.mockup-intro, .janela-titulo, .video-demo-legenda) { transform: translateX(var(--rolado, 0px)); }
@@ -6621,7 +6621,7 @@ html[data-tema="escuro"] .app-shell {
   .site-menu-acoes .btn { padding-inline: 12px; white-space: nowrap; }
 }
 @media (max-width: 360px) {
-  .kin-arraste { font-size: 10.5px; letter-spacing: 0.06em; }
+  .kin-arraste { font-size: var(--texto-micro); letter-spacing: 0.06em; }
   .site-menu-acoes { grid-template-columns: 1fr; }
 }
 .kin-adesivo-solto { rotate: var(--inclinacao); }
