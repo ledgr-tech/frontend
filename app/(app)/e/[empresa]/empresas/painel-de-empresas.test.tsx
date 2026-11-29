@@ -970,6 +970,24 @@ describe("editar razão social (#524)", () => {
     expect(within(painel()).getByRole("button", { name: "Editar razão social" })).toBeInTheDocument();
   });
 
+  it("com um formulário aberto, o outro e Remover empresa somem até ele fechar: trocar no meio de um salvamento apagaria o erro dele", async () => {
+    const user = userEvent.setup();
+    montar({ papel: "admin", empresas: COM_NOME });
+
+    await user.click(within(painel()).getByRole("button", { name: "Editar razão social" }));
+    expect(within(painel()).queryByRole("button", { name: "Editar nome" })).not.toBeInTheDocument();
+    expect(within(painel()).queryByRole("button", { name: "Remover empresa" })).not.toBeInTheDocument();
+    await user.click(within(painel()).getByRole("button", { name: "Cancelar" }));
+
+    await user.click(within(painel()).getByRole("button", { name: "Editar nome" }));
+    expect(within(painel()).queryByRole("button", { name: "Editar razão social" })).not.toBeInTheDocument();
+    await user.click(within(painel()).getByRole("button", { name: "Cancelar" }));
+
+    expect(within(painel()).getByRole("button", { name: "Editar razão social" })).toBeInTheDocument();
+    expect(within(painel()).getByRole("button", { name: "Editar nome" })).toBeInTheDocument();
+    expect(within(painel()).getByRole("button", { name: "Remover empresa" })).toBeInTheDocument();
+  });
+
   it("o analista não vê Editar razão social", () => {
     montar({ papel: "analista", empresas: COM_NOME });
 

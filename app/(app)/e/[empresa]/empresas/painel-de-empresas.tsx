@@ -453,6 +453,7 @@ function DetalhesDaPrevia({
         <RazaoSocialDaPrevia
           empresa={empresa}
           editando={edicao === "razao"}
+          outraAberta={edicao === "nome"}
           aoAbrirEdicao={() => setEdicao("razao")}
           aoFecharEdicao={() => setEdicao((atual) => (atual === "razao" ? null : atual))}
           aoAtualizar={aoAtualizar}
@@ -477,6 +478,7 @@ function DetalhesDaPrevia({
         empresa={empresa}
         ativa={ativa}
         editando={edicao === "nome"}
+        outraAberta={edicao === "razao"}
         aoAbrirEdicao={() => setEdicao("nome")}
         aoFecharEdicao={() => setEdicao((atual) => (atual === "nome" ? null : atual))}
         aoAbrir={aoAbrir}
@@ -560,12 +562,15 @@ function useEdicaoDaPrevia({
 function RazaoSocialDaPrevia({
   empresa,
   editando,
+  outraAberta,
   aoAbrirEdicao,
   aoFecharEdicao,
   aoAtualizar,
 }: {
   empresa: EmpresaCliente;
   editando: boolean;
+  /** o formulário do nome está aberto (ou salvando): trocar de formulário apagaria o erro dele sem ninguém ver */
+  outraAberta: boolean;
   aoAbrirEdicao: () => void;
   aoFecharEdicao: () => void;
   aoAtualizar: (empresa: EmpresaCliente) => void;
@@ -621,9 +626,11 @@ function RazaoSocialDaPrevia({
       {podeEditar ? (
         <span className="empresas-celula">
           <span>{empresa.razaoSocial}</span>
-          <button ref={botaoEditar} type="button" className="btn btn-ghost" onClick={() => abrir(empresa.razaoSocial)}>
-            Editar razão social
-          </button>
+          {!outraAberta && (
+            <button ref={botaoEditar} type="button" className="btn btn-ghost" onClick={() => abrir(empresa.razaoSocial)}>
+              Editar razão social
+            </button>
+          )}
         </span>
       ) : (
         empresa.razaoSocial
@@ -636,6 +643,7 @@ function AcoesDaPrevia({
   empresa,
   ativa,
   editando,
+  outraAberta,
   aoAbrirEdicao,
   aoFecharEdicao,
   aoAbrir,
@@ -646,6 +654,8 @@ function AcoesDaPrevia({
   empresa: EmpresaCliente;
   ativa: boolean;
   editando: boolean;
+  /** o formulário da razão social está aberto (ou salvando): sem editar o nome nem remover no meio dele */
+  outraAberta: boolean;
   aoAbrirEdicao: () => void;
   aoFecharEdicao: () => void;
   aoAbrir: () => void;
@@ -715,7 +725,7 @@ function AcoesDaPrevia({
         <button type="button" className="btn btn-primary" onClick={aoAbrir}>
           {ativa ? "Ir para a Visão geral" : "Abrir esta empresa"}
         </button>
-        {podeEditarNome && !editando && (
+        {podeEditarNome && !editando && !outraAberta && (
           <button ref={botaoEditar} type="button" className="btn btn-secondary" onClick={abrirEdicao}>
             Editar nome
           </button>
@@ -725,7 +735,7 @@ function AcoesDaPrevia({
             {empresa.favorita ? "Tirar das favoritas" : "Marcar como favorita"}
           </button>
         )}
-        {podeRemover && !editando && (
+        {podeRemover && !editando && !outraAberta && (
           <button type="button" className="btn btn-ghost" aria-haspopup="dialog" onClick={aoRemover}>
             Remover empresa
           </button>
