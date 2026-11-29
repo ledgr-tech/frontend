@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Decisao, LinhaComparacao, StatusLinha } from "@/lib/mock-data";
-import { filtrarLinhas, ordenarLinhas } from "./ordenar";
+import { buscarLinhas, filtrarLinhas, ordenarLinhas } from "./ordenar";
 
 function linha(
   id: string,
@@ -129,5 +129,58 @@ describe("filtrarLinhas com justificativas aguardando aprovação (backend #132)
     expect(filtrarLinhas(linhas, "revisao").map((l) => l.id)).toEqual(["espera"]);
     expect(filtrarLinhas(linhas, "justificadas").map((l) => l.id)).toEqual(["aprovada", "antiga"]);
     expect(filtrarLinhas(linhas, "divergente_valor").map((l) => l.id)).toEqual(["espera"]);
+  });
+});
+
+describe("buscarLinhas", () => {
+  const linhasBusca: LinhaComparacao[] = [
+    linha("a", "01/10", "PIX RECEBIDO MADEIREIRA PINHEIRAL", 1183.9, 1183.9),
+    {
+      ...linha("b", "13/10", "Boleto Aço Norte Bobinas", 12640, 12604, "divergente_valor"),
+      dataSistema: "14/10",
+      descricaoSistema: "Pagamento fornecedor Aço Norte",
+    },
+    linha("c", "04/10", "Tarifa pacote de serviços", -86.44, null, "tarifa_bancaria"),
+    linha("d", "07/10", "TARIFA BOLETO COBRANCA", -25.39, null, "tarifa_bancaria"),
+  ];
+
+  it("termo vazio ou só espaços devolve todas as linhas sem mutar", () => {
+    const antes = linhasBusca.map((l) => l.id);
+    expect(buscarLinhas(linhasBusca, "")).toEqual(linhasBusca);
+    expect(buscarLinhas(linhasBusca, "   ")).toEqual(linhasBusca);
+    expect(linhasBusca.map((l) => l.id)).toEqual(antes);
+  });
+
+  it("acha pela descrição ignorando acento e maiúscula, inclusive na descrição do sistema", () => {
+    expect(buscarLinhas(linhasBusca, "aço norte").map((l) => l.id)).toEqual(["b"]);
+    expect(buscarLinhas(linhasBusca, "ACO NORTE").map((l) => l.id)).toEqual(["b"]);
+    expect(buscarLinhas(linhasBusca, "servicos").map((l) => l.id)).toEqual(["c"]);
+    expect(buscarLinhas(linhasBusca, "TARIFA").map((l) => l.id)).toEqual(["c", "d"]);
+    expect(buscarLinhas(linhasBusca, "fornecedor aco").map((l) => l.id)).toEqual(["b"]);
+  });
+
+  it("acha pelo valor do banco ou do sistema como a tela mostra, com ou sem R$", () => {
+    expect(buscarLinhas(linhasBusca, "1.183,90").map((l) => l.id)).toEqual(["a"]);
+    expect(buscarLinhas(linhasBusca, "R$ 1.183,90").map((l) => l.id)).toEqual(["a"]);
+    expect(buscarLinhas(linhasBusca, "r$1.183,90").map((l) => l.id)).toEqual(["a"]);
+    // valor só do lado do sistema
+    expect(buscarLinhas(linhasBusca, "12.604,00").map((l) => l.id)).toEqual(["b"]);
+    // valor negativo: com ou sem sinal e com ou sem R$
+    expect(buscarLinhas(linhasBusca, "86,44").map((l) => l.id)).toEqual(["c"]);
+    expect(buscarLinhas(linhasBusca, "-86,44").map((l) => l.id)).toEqual(["c"]);
+    expect(buscarLinhas(linhasBusca, "-R$ 86,44").map((l) => l.id)).toEqual(["c"]);
+    expect(buscarLinhas(linhasBusca, "R$ 86,44").map((l) => l.id)).toEqual(["c"]);
+  });
+
+  it("acha pela data como a tabela mostra, no banco ou no sistema", () => {
+    expect(buscarLinhas(linhasBusca, "13/10").map((l) => l.id)).toEqual(["b"]);
+    expect(buscarLinhas(linhasBusca, "14/10").map((l) => l.id)).toEqual(["b"]);
+    expect(buscarLinhas(linhasBusca, "01/10").map((l) => l.id)).toEqual(["a"]);
+  });
+
+  it("combina com filtrarLinhas", () => {
+    const revisao = filtrarLinhas(linhasBusca, "revisao");
+    expect(buscarLinhas(revisao, "1.183,90")).toEqual([]);
+    expect(buscarLinhas(revisao, "tarifa").map((l) => l.id)).toEqual(["c", "d"]);
   });
 });

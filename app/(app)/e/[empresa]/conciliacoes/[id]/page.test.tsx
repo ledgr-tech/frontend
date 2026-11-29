@@ -2844,4 +2844,187 @@ describe("ConciliacaoPage", () => {
       expect(screen.queryByRole("region", { name: "Linhas selecionadas" })).not.toBeInTheDocument();
     });
   });
+
+  describe("busca nesta conciliação e ocultar conferidas", () => {
+    const comBusca: Conciliacao = {
+      ...conciliacaoDoRelatorio,
+      linhas: [
+        {
+          id: "lc-1",
+          chave: "b:lc-1",
+          descricao: "PIX RECEBIDO MADEIREIRA PINHEIRAL",
+          data: "01/10",
+          valorBanco: 1183.9,
+          valorSistema: 1183.9,
+          status: "match_exato",
+          explicacao: null,
+          historico: [],
+          decisao: null,
+        },
+        {
+          id: "lc-2",
+          chave: "b:lc-2",
+          descricao: "Boleto Aço Norte Bobinas",
+          data: "13/10",
+          valorBanco: 12640,
+          valorSistema: 12604,
+          status: "divergente_valor",
+          explicacao: "Juros de dois dias de atraso.",
+          historico: [],
+          decisao: null,
+        },
+        {
+          id: "lc-3",
+          chave: "b:lc-3",
+          descricao: "Tarifa pacote de serviços",
+          data: "05/10",
+          valorBanco: -89.9,
+          valorSistema: null,
+          status: "tarifa_bancaria",
+          explicacao: null,
+          historico: [],
+          decisao: null,
+        },
+        {
+          id: "lc-4",
+          chave: "b:lc-4",
+          descricao: "Tarifa TED",
+          data: "06/10",
+          valorBanco: -12.5,
+          valorSistema: null,
+          status: "tarifa_bancaria",
+          explicacao: null,
+          historico: [],
+          decisao: null,
+        },
+      ],
+    };
+
+    function carregar(conciliacao: Conciliacao, extra: Record<string, unknown> = {}) {
+      rota.id = BANCO;
+      const rodada = {
+        numero: conciliacao.rodada ?? 1,
+        total: conciliacao.rodada ?? 1,
+        extratoSistemaId: conciliacao.extratoSistemaId,
+        arquivoSistema: "erp-outubro.csv",
+        executadaEm: "2026-10-24T17:02:00Z",
+      };
+      carregarConciliacao.mockResolvedValue({
+        ok: true,
+        dados: { conciliacao, truncada: false, rodada, rodadas: [rodada], ...extra },
+      });
+    }
+
+    it("busca por descrição, seleciona só as visíveis e mantém seleção e contagens", async () => {
+      carregar(comBusca);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      const campo = await screen.findByRole("searchbox", { name: "Buscar nesta conciliação" });
+      await user.type(campo, "tarifa");
+
+      expect(screen.getByRole("button", { name: "Tarifa pacote de serviços" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Tarifa TED" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Boleto Aço Norte Bobinas" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "PIX RECEBIDO MADEIREIRA PINHEIRAL" })).not.toBeInTheDocument();
+      // contagens das pílulas continuam sendo as da conciliação inteira, e o termo não vai para a URL
+      expect(screen.getByRole("button", { name: "Todos (4)" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Só revisão (3)" })).toBeInTheDocument();
+      expect(window.location.search).toBe("");
+
+      // selecionar todas à vista marca só as duas tarifas, e a soma é só delas (-89,90 + -12,50 = -102,40)
+      await user.click(screen.getByRole("checkbox", { name: "Selecionar todas as divergências à vista" }));
+      const faixa = screen.getByRole("region", { name: "Linhas selecionadas" });
+      expect(faixa).toHaveTextContent("2 linhas selecionadas");
+      expect(faixa).toHaveTextContent(/102,40/);
+
+      // trocar o termo da busca mantém a seleção (mesmo fora da vista) e acha por valor e data
+      await user.clear(campo);
+      await user.type(campo, "1.183,90");
+      expect(screen.getByRole("button", { name: "PIX RECEBIDO MADEIREIRA PINHEIRAL" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Tarifa TED" })).not.toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Linhas selecionadas" })).toHaveTextContent("2 linhas selecionadas");
+
+      await user.clear(campo);
+      await user.type(campo, "13/10");
+      expect(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "PIX RECEBIDO MADEIREIRA PINHEIRAL" })).not.toBeInTheDocument();
+    });
+
+    it("mantém o termo ao trocar de filtro e limpa ao trocar de rodada", async () => {
+      carregar({ ...comBusca, rodada: 2 });
+      const user = userEvent.setup();
+      const { rerender } = render(<ConciliacaoPage />);
+
+      const campo = await screen.findByRole("searchbox", { name: "Buscar nesta conciliação" });
+      await user.type(campo, "tarifa");
+      await user.click(screen.getByRole("button", { name: "Só revisão (3)" }));
+      expect(campo).toHaveValue("tarifa");
+      expect(screen.getByRole("button", { name: "Tarifa TED" })).toBeInTheDocument();
+
+      carregar({ ...comBusca, rodada: 1 });
+      rota.busca = `sistema=${SISTEMA}`;
+      rerender(<ConciliacaoPage />);
+
+      await waitFor(() => expect(screen.getByRole("searchbox", { name: "Buscar nesta conciliação" })).toHaveValue(""));
+      expect(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
+    });
+
+    it("com busca sem resultado, mostra texto próprio e botão Limpar busca", async () => {
+      carregar(comBusca);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      const campo = await screen.findByRole("searchbox", { name: "Buscar nesta conciliação" });
+      await user.type(campo, "inexistente");
+
+      expect(screen.getByText("Nenhuma linha bate com “inexistente” nesta conciliação.")).toBeInTheDocument();
+      expect(screen.queryByText(/Nada em revisão/)).not.toBeInTheDocument();
+      const limpar = screen.getByRole("button", { name: "Limpar busca" });
+      await user.click(limpar);
+
+      expect(campo).toHaveValue("");
+      expect(campo).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Tarifa TED" })).toBeInTheDocument();
+    });
+
+    it("Ocultar conferidas só aparece com conferidas, tira da vista sem mudar contagens e tem estado vazio próprio", async () => {
+      const semConferidas = comBusca;
+      carregar(semConferidas);
+      const user = userEvent.setup();
+      const { unmount } = render(<ConciliacaoPage />);
+
+      await screen.findByText("0 de 3 conferidas");
+      expect(screen.queryByRole("checkbox", { name: "Ocultar conferidas" })).not.toBeInTheDocument();
+      unmount();
+
+      // todas as divergências conferidas (3 de 3): em "Todos" sobra a batida; em "Só revisão" zera com texto próprio
+      const todasConferidas: Conciliacao = {
+        ...comBusca,
+        linhas: comBusca.linhas.map((l) =>
+          l.status === "match_exato" ? l : { ...l, decisao: decisao("conferida") },
+        ),
+      };
+      carregar(todasConferidas);
+      render(<ConciliacaoPage />);
+
+      const caixaOcultar = await screen.findByRole("checkbox", { name: "Ocultar conferidas" });
+      expect(caixaOcultar).not.toBeChecked();
+      expect(screen.getByText("3 de 3 conferidas")).toBeInTheDocument();
+
+      await user.click(caixaOcultar);
+      expect(caixaOcultar).toBeChecked();
+      // em "Todos", as 3 conferidas saem da vista, mas as contagens e "3 de 3 conferidas" não mudam
+      expect(screen.getByRole("button", { name: "PIX RECEBIDO MADEIREIRA PINHEIRAL" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Tarifa TED" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Todos (4)" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Só revisão (3)" })).toBeInTheDocument();
+      expect(screen.getByText("3 de 3 conferidas")).toBeInTheDocument();
+
+      // em "Só revisão", ocultar todas mostra texto próprio, nunca "Nada em revisão"
+      await user.click(screen.getByRole("button", { name: "Só revisão (3)" }));
+      expect(screen.getByText("Todas as linhas à vista já foram conferidas.")).toBeInTheDocument();
+      expect(screen.queryByText(/Nada em revisão/)).not.toBeInTheDocument();
+    });
+  });
 });
