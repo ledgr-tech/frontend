@@ -19,6 +19,8 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const BASE = process.env.BASE ?? "http://localhost:3950";
+// o backend-fake responde em localhost; a Central mostra o endereço público da API, como a tela em produção
+const semEnderecoLocal = (texto) => texto.replaceAll("http://localhost:8020", "https://api.ledgrfinance.com.br");
 // a conta de teste do backend-fake
 const EMAIL = process.env.EMAIL ?? "financeiro@telhacerta.com.br";
 const SENHA = process.env.SENHA ?? "ledgr2026";
@@ -591,7 +593,7 @@ async function fotografar(page, t, receita, tela) {
     }
   }
   const saida = path.join(PUBLICO, `${tela}--figuras.json`);
-  fs.writeFileSync(saida, JSON.stringify({ barra: primeira.barra, conta: primeira.conta, cenas, camadas, figuras }));
+  fs.writeFileSync(saida, semEnderecoLocal(JSON.stringify({ barra: primeira.barra, conta: primeira.conta, cenas, camadas, figuras })));
   return {
     kb: Math.round(fs.statSync(saida).size / 1024),
     figuras: Object.fromEntries(Object.entries(figuras).map(([id, f]) => [id, `${f.largura}x${f.altura}`])),
@@ -761,7 +763,7 @@ async function capturar(page, t, roteiro, tela) {
 
   await roteiro.cena(t, { page });
   const saida = path.join(PUBLICO, `${tela}.json`);
-  fs.writeFileSync(saida, JSON.stringify({ barra: primeira.barra, conta: primeira.conta, cenas, camadas, passos, fim: Date.now() - t0 }));
+  fs.writeFileSync(saida, semEnderecoLocal(JSON.stringify({ barra: primeira.barra, conta: primeira.conta, cenas, camadas, passos, fim: Date.now() - t0 })));
   return { saida, cenas: cenas.length, passos: passos.length, kb: Math.round(fs.statSync(saida).size / 1024) };
 }
 
