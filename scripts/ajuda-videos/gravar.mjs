@@ -570,7 +570,7 @@ async function fotografar(page, t, receita, tela) {
 
 // sem os tutoriais do mascote e sem o roteiro de primeiros passos por cima
 const semTutoriais = (email) =>
-  localStorage.setItem(`ledgr:preferencias:${email.trim().toLowerCase()}`, JSON.stringify({ tutoriaisDispensados: ["visao-geral","conciliacoes","nova-conciliacao","comparacao","divergencia","extratos","historico","fechamentos","configuracoes"], roteiroDispensado: true }));
+  localStorage.setItem(`ledgr:preferencias:${email.trim().toLowerCase()}`, JSON.stringify({ tutoriaisDispensados: ["visao-geral","conciliacoes","nova-conciliacao","comparacao","divergencia","extratos","historico","fechamentos","empresas","configuracoes"], roteiroDispensado: true }));
 
 async function gravar(browser, estado, empresa, tela) {
   const roteiro = FIGURAS_ ? FIGURAS[tela] : ROTEIROS[tela];

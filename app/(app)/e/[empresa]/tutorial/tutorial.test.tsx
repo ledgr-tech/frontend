@@ -414,12 +414,12 @@ describe("Tutorial", () => {
     const montarEmpresas = (aba: "empresas" | "equipe", email = EMAIL) =>
       render(
         <ProvedorDaConta email={email} preferencias={null}>
+          <div data-tutorial="filtros">filtros</div>
           <div hidden={aba !== "empresas"}>
             <div data-tutorial="lista">lista</div>
             <aside data-tutorial="previa">previa</aside>
           </div>
           <div hidden={aba !== "equipe"}>
-            <div data-tutorial="equipe">equipe</div>
             <aside data-tutorial="pessoa">pessoa</aside>
           </div>
           <Tutorial tela="empresas" atraso={0} />
@@ -428,10 +428,13 @@ describe("Tutorial", () => {
 
     const primeira = montarEmpresas("empresas");
     expect(await screen.findByRole("dialog", { name: "Suas empresas clientes." })).toBeInTheDocument();
-    expect(screen.getByText("Empresas · 1 de 2")).toBeInTheDocument();
+    expect(screen.getByText("Empresas · 1 de 3")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Próximo" }));
     expect(screen.getByRole("dialog", { name: "A empresa escolhida." })).toBeInTheDocument();
-    expect(screen.getByText("Empresas · 2 de 2")).toBeInTheDocument();
+    expect(screen.getByText("Empresas · 2 de 3")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Próximo" }));
+    expect(screen.getByRole("dialog", { name: "Quem trabalha com você." })).toBeInTheDocument();
+    expect(screen.getByText("Empresas · 3 de 3")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Entendi" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     primeira.unmount();

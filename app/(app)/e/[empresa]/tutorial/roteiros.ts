@@ -102,7 +102,8 @@ export const TUTORIAIS: Record<TelaDoTutorial, TutorialDaTela> = {
     passos: [
       { alvo: "lista", titulo: "Suas empresas clientes.", texto: "Cada linha é uma empresa da conta. Busque pelo nome ou pelo CNPJ e escolha uma para ver os dados dela.", mascote: "/mascotes/mascote-apresenta.png" },
       { alvo: "previa", titulo: "A empresa escolhida.", texto: "Aqui ficam o CNPJ, a conferência na Receita e o botão para abrir a empresa.", mascote: "/mascotes/mascote-explicando.png" },
-      { alvo: "equipe", titulo: "Quem trabalha com você.", texto: "Na aba Equipe ficam as pessoas da conta e os convites que ainda não foram aceitos.", mascote: "/mascotes/mascote-apresenta.png" },
+      // nas abas, que ficam à vista nas duas: o tutorial abre só com os passos da aba aberta, e este leva à outra
+      { alvo: "filtros", titulo: "Quem trabalha com você.", texto: "Na aba Equipe ficam as pessoas da conta e os convites que ainda não foram aceitos. Para ver os passos da outra aba, abra-a e use Ajuda › Rever o tutorial.", mascote: "/mascotes/mascote-apresenta.png" },
       { alvo: "pessoa", titulo: "O que cada um pode fazer.", texto: "Escolha uma pessoa para ver o papel dela. O administrador troca papéis e remove acessos por aqui.", mascote: "/mascotes/mascote-explicando.png" },
     ],
   },

@@ -70,7 +70,7 @@ describe("tutoriais", () => {
     const roteiro = TUTORIAIS.empresas;
     expect(roteiro.nome).toBe("Empresas");
     expect(roteiro.mascote).toBe("/mascotes/mascote-apresenta.png");
-    expect(roteiro.passos.map((passo) => passo.alvo)).toEqual(["lista", "previa", "equipe", "pessoa"]);
+    expect(roteiro.passos.map((passo) => passo.alvo)).toEqual(["lista", "previa", "filtros", "pessoa"]);
     for (const passo of roteiro.passos) {
       expect(passo.alvo.trim().length).toBeGreaterThan(0);
       expect(passo.titulo.trim().length).toBeGreaterThan(0);
