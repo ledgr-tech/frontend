@@ -20,7 +20,9 @@ import { fileURLToPath } from "node:url";
 
 const BASE = process.env.BASE ?? "http://localhost:3950";
 // o backend-fake responde em localhost; a Central mostra o endereço público da API, como a tela em produção
-const semEnderecoLocal = (texto) => texto.replaceAll("http://localhost:8020", "https://api.ledgrfinance.com.br");
+// (em qualquer porta: o PORT do backend-fake muda de quem grava para quem grava)
+const semEnderecoLocal = (texto) =>
+  texto.replace(/http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?/g, "https://api.ledgrfinance.com.br");
 // a conta de teste do backend-fake
 const EMAIL = process.env.EMAIL ?? "financeiro@telhacerta.com.br";
 const SENHA = process.env.SENHA ?? "ledgr2026";
