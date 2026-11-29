@@ -326,7 +326,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Leia o resumo antes da lista.",
           "Clique numa categoria para ver só as linhas dela.",
         ],
-        figura: { largura: 638, altura: 331 },
+        figura: { largura: 638, altura: 310 },
       },
       {
         id: "saldo",
@@ -334,6 +334,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         faz: "Cada coluna mostra o saldo do seu extrato, quando o arquivo traz: o inicial no topo e o final, com a data, no pé. Entre as duas colunas, no pé, aparece a diferença entre os saldos finais do banco e do sistema, ou “Saldos finais batem” quando ela é zero. No celular, os saldos finais e a diferença ficam numa faixa acima do resumo.",
         passos: ["Confira o saldo final do banco com o do internet banking.", "Se os saldos finais não batem, a diferença mostra quanto falta explicar."],
         nota: "Se há linhas não lidas, o saldo inicial depende delas. Quando os dois saldos são de datas diferentes, a tela avisa em vez de comparar.",
+        figura: { largura: 636, altura: 69 },
       },
       {
         id: "filtros",
@@ -344,7 +345,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Clique no nome de uma coluna para ordenar por ela.",
           "Em **Padrão** ou **Compacta**, deixe as linhas mais espaçadas ou mais juntas.",
         ],
-        figura: { largura: 498, altura: 62 },
+        figura: { largura: 512, altura: 62 },
       },
       {
         id: "selecionar",
@@ -357,6 +358,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Clique em **Limpar seleção**, na faixa, para recomeçar.",
         ],
         nota: "Só as divergências aceitam seleção, justificadas ou não; as que bateram ficam de fora. A seleção continua ao trocar de filtro, some ao trocar de rodada e não grava nada.",
+        figura: { largura: 948, altura: 404 },
       },
       {
         id: "justificar-em-lote",
@@ -368,6 +370,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Clique em **Justificar**. A tela diz quantas foram justificadas e, se alguma ficou de fora, por quê.",
         ],
         nota: "Cada linha guarda a justificativa com o seu nome e o horário, e diz que foi justificada junto com outras. Uma linha que já tinha justificativa recebe a nova, menos a que já foi aprovada por quem aprova. Com o mês fechado ou numa rodada passada, o botão não aparece. Até 500 linhas por vez.",
+        figura: { largura: 634, altura: 79 },
       },
       {
         id: "conferir",
@@ -376,7 +379,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         passos: [
           "Clique no círculo da coluna **Visto** na linha que você já olhou.",
         ],
-        figura: { largura: 638, altura: 158 },
+        figura: { largura: 640, altura: 179 },
       },
       {
         id: "painel",
@@ -405,7 +408,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Para voltar atrás, clique em **Desfazer justificativa** no mesmo lugar.",
         ],
         nota: "Fica no registro com o seu nome e o horário. Desfazer depois gera um novo registro.",
-        figura: { largura: 305, altura: 508 },
+        figura: { largura: 305, altura: 605 },
       },
       {
         id: "explicar",
@@ -436,7 +439,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Solte o arquivo corrigido (CSV ou JSON) na folha do sistema e clique em **Conciliar de novo**. Só tem o PDF? **Gerar JSON com IA** dá o prompt.",
           "A comparação abre na rodada nova.",
         ],
-        figura: { largura: 251, altura: 54 },
+        figura: { largura: 253, altura: 54 },
       },
       {
         id: "mes-fechado",
@@ -568,7 +571,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Veja o que ainda não está pronto no painel do mês.",
           "Clique em **Revisar pendências** para ir até elas.",
         ],
-        figura: { largura: 630, altura: 723 },
+        figura: { largura: 630, altura: 790 },
       },
       {
         id: "fechar",
@@ -600,7 +603,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Abra o mês fechado.",
           "Clique em **Reabrir** com o nome do mês, por exemplo **Reabrir agosto**.",
         ],
-        figura: { largura: 630, altura: 754 },
+        figura: { largura: 630, altura: 762 },
       },
       {
         id: "relatorio",
@@ -611,7 +614,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "O relatório abre numa nova aba com a impressão do navegador. Escolha **Salvar como PDF**.",
           "Para a planilha, clique em **Exportar CSV**. Ela abre no Excel com os acentos certos.",
         ],
-        figura: { largura: 286, altura: 201 },
+        figura: { largura: 286, altura: 203 },
       },
     ],
   },

@@ -411,10 +411,40 @@ const FIGURAS = {
           await pausa(800);
         },
         // a coluna Visto nas linhas que pedem revisão: uma já conferida, a outra não
-        figuras: [{ id: "conferir", alvo: (p) => [p.locator("main table thead").first(), p.locator("main tbody tr")] }],
+        figuras: [
+          { id: "conferir", alvo: (p) => [p.locator("main table thead").first(), p.locator("main tbody tr")] },
+          { id: "saldo", alvo: (p) => p.locator("table.tabela-folhas tfoot"), pad: 10 },
+        ],
       },
       {
         antes: async ({ page }) => {
+          const caixas = page.locator('main tbody tr input[type="checkbox"]');
+          await caixas.nth(0).check();
+          await caixas.nth(1).check();
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await pausa(400);
+        },
+        figuras: [
+          {
+            id: "selecionar",
+            alvo: (p) => [
+              p.locator("main table thead").first(),
+              p.locator("main tbody tr").nth(0),
+              p.locator("main tbody tr").nth(1),
+              alvo(p, "painel").locator(".soma-das-selecionadas"),
+            ],
+            // na réplica da Central (.mockup-principal) a coluna é mais estreita e filtros/cabeçalho quebram em mais linhas
+            min: 380,
+          },
+        ],
+      },
+      {
+        figuras: [{ id: "justificar-em-lote", alvo: (p) => p.locator(".lote-faixa"), pad: 10 }],
+      },
+      {
+        antes: async ({ page }) => {
+          await botao(page, /^Limpar seleção$/i).click();
+          await pausa(400);
           await linhaParaJustificar(page).locator("button.celula-abrir").first().click();
         },
         figuras: [{ id: "painel", alvo: (p) => alvo(p, "painel") }],
@@ -556,7 +586,7 @@ async function fotografar(page, t, receita, tela) {
         alturaDaTela,
         pad,
         largura: Math.round(caixa.w + 2 * pad),
-        altura: Math.round(Math.min(caixa.h, f.max ?? Infinity) + 2 * pad),
+        altura: Math.round(Math.max(Math.min(caixa.h, f.max ?? Infinity), f.min ?? 0) + 2 * pad),
       };
     }
   }
