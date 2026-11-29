@@ -570,7 +570,23 @@ export default function ConciliacaoPage() {
       ? null
       : { tipo: "conferida", texto: null, autor: "Você", em: new Date().toISOString(), rodada: rodadaDasLinhas };
     setErroDecisao(null);
-    trocarLinha(parDaTela, chave, (atual) => ({ ...atual, decisao: otimista }));
+    // com "Ocultar conferidas", marcar tira a linha da vista e desmonta o círculo com o foco: quem vem pelo teclado
+    // segue para o círculo da linha seguinte (ou da anterior, na última), e sem nenhum para o filtro aberto
+    const ativo = document.activeElement;
+    const sairDaVista =
+      ocultarAtivo && !marcada && tecladoEm.current >= ponteiroEm.current &&
+      ativo instanceof HTMLElement && ativo.classList.contains("conferir-circulo");
+    let proximo: HTMLElement | null | undefined = null;
+    if (sairDaVista) {
+      const circulos = Array.from(document.querySelectorAll<HTMLElement>(".conferir-circulo"));
+      const aqui = circulos.indexOf(ativo);
+      proximo = circulos[aqui + 1] ?? circulos[aqui - 1];
+    }
+    flushSync(() => trocarLinha(parDaTela, chave, (atual) => ({ ...atual, decisao: otimista })));
+    if (sairDaVista) {
+      const destino = proximo?.isConnected ? proximo : grupoDosFiltros.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+      destino?.focus();
+    }
 
     const erro = await gravarDecisao(linha, marcada ? "conferencia_desfeita" : "conferida");
     gravando.current.delete(chave);

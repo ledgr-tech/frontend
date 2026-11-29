@@ -98,7 +98,7 @@ export function buscarLinhas(linhas: LinhaComparacao[], termo: string): LinhaCom
   const termoNorm = normalizarTexto(limpo).replace(/\u2212/g, "-");
   const termoEspacos = termoNorm.replace(/\s+/g, " ");
   const termoValor = termoEspacos.replace(/r\$\s*/g, "").replace(/\s+/g, "");
-  return linhas.filter((linha) => {
+  const casa = (linha: LinhaComparacao) => {
     if (normalizarTexto(linha.descricao).includes(termoNorm)) return true;
     if (linha.descricaoSistema && normalizarTexto(linha.descricaoSistema).includes(termoNorm)) return true;
     if (normalizarTexto(linha.data).includes(termoNorm)) return true;
@@ -107,5 +107,9 @@ export function buscarLinhas(linhas: LinhaComparacao[], termo: string): LinhaCom
       valorCasa(linha.valorBanco, termoEspacos, termoValor) ||
       valorCasa(linha.valorSistema, termoEspacos, termoValor)
     );
-  });
+  };
+  // um lote conciliado por soma (backend #131) vem inteiro quando qualquer lançamento dele casa: partido, o
+  // resumo contaria só os membros à vista, e a ponta sem eles apareceria "sem lançamento" do outro lado
+  const lotes = new Set(linhas.filter((linha) => linha.grupoId && casa(linha)).map((linha) => linha.grupoId));
+  return linhas.filter((linha) => (linha.grupoId ? lotes.has(linha.grupoId) : casa(linha)));
 }

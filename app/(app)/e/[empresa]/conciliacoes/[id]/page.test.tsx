@@ -2988,6 +2988,30 @@ describe("ConciliacaoPage", () => {
       expect(screen.getByRole("button", { name: "Tarifa TED" })).toBeInTheDocument();
     });
 
+    it("com Ocultar conferidas, marcar Visto pelo teclado leva o foco ao círculo da linha seguinte, e na última ao filtro", async () => {
+      const umaConferida: Conciliacao = {
+        ...comBusca,
+        linhas: comBusca.linhas.map((l) => (l.id === "lc-2" ? { ...l, decisao: decisao("conferida") } : l)),
+      };
+      carregar(umaConferida);
+      registrarDecisao.mockResolvedValue({ ok: true, dados: decisao("conferida") });
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      await user.click(await screen.findByRole("checkbox", { name: "Ocultar conferidas" }));
+      const tarifaPacote = screen.getByRole("button", { name: "Marcar Tarifa pacote de serviços como conferida" });
+      tarifaPacote.focus();
+      await user.keyboard(" ");
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Marcar Tarifa pacote de serviços como conferida" })).not.toBeInTheDocument(),
+      );
+      expect(screen.getByRole("button", { name: "Marcar Tarifa TED como conferida" })).toHaveFocus();
+
+      await user.keyboard(" ");
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Marcar Tarifa TED como conferida" })).not.toBeInTheDocument());
+      expect(screen.getByRole("button", { name: "Todos (4)" })).toHaveFocus();
+    });
+
     it("Ocultar conferidas só aparece com conferidas, tira da vista sem mudar contagens e tem estado vazio próprio", async () => {
       const semConferidas = comBusca;
       carregar(semConferidas);

@@ -183,4 +183,18 @@ describe("buscarLinhas", () => {
     expect(buscarLinhas(revisao, "1.183,90")).toEqual([]);
     expect(buscarLinhas(revisao, "tarifa").map((l) => l.id)).toEqual(["c", "d"]);
   });
+
+  it("traz o lote conciliado por soma inteiro quando um lançamento dele casa, e nenhum quando nenhum casa", () => {
+    const lote: LinhaComparacao[] = [
+      { ...linha("p", "13/10", "PAGTO LOTE FORNECEDORES", -300, null, "match_agrupado"), grupoId: "g1" },
+      { ...linha("m1", "13/10", "Fornecedor Alfa", null, -100, "match_agrupado"), grupoId: "g1" },
+      { ...linha("m2", "14/10", "Fornecedor Beta", null, -200, "match_agrupado"), grupoId: "g1" },
+      linha("x", "13/10", "Tarifa TED", -12.5, null, "tarifa_bancaria"),
+    ];
+    // a ponta casa pelo total; um membro só, pelo nome; a data pega a ponta e um membro
+    expect(buscarLinhas(lote, "300,00").map((l) => l.id)).toEqual(["p", "m1", "m2"]);
+    expect(buscarLinhas(lote, "beta").map((l) => l.id)).toEqual(["p", "m1", "m2"]);
+    expect(buscarLinhas(lote, "13/10").map((l) => l.id)).toEqual(["p", "m1", "m2", "x"]);
+    expect(buscarLinhas(lote, "ted").map((l) => l.id)).toEqual(["x"]);
+  });
 });
