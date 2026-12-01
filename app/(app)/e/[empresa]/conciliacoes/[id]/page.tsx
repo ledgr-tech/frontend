@@ -49,7 +49,7 @@ import { DiferencaDosSaldos, FaixaDoSaldo, SaldoDaFolha, temTextoDaDiferenca } f
 import { SeloIa } from "../../selo-ia";
 import { useNome, usePodeFechar } from "../../conta";
 import { aprovadaDepois, podeDesfazerAprovacao } from "@/lib/aprovacao";
-import { aprovarLote, decidirLinhas, justificarLinhas } from "../acoes";
+import { aprovarLote, decidirLinhas, justificarLinhas, rejeitarLote } from "../acoes";
 import { JustificarEmLote, textoDoLote } from "./justificar-em-lote";
 import { DecisaoEmLote } from "../decisao-em-lote";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
@@ -183,7 +183,7 @@ export default function ConciliacaoPage() {
   const gravando = useRef(new Set<string>());
   // as linhas selecionadas para somar (#475) e aprovar de uma vez (#208), com a rodada em que foram marcadas:
   // não grava nada, sobrevive ao filtro e começa vazia em outra rodada ou conciliação
-  // o resultado do último lote (justificar ou aprovar o lote), num role="status" sempre montado
+  // o resultado do último lote (justificar, aprovar ou rejeitar o lote), num role="status" sempre montado
   const [avisoDoLote, setAvisoDoLote] = useState<string | null>(null);
   const botaoLimpar = useRef<HTMLButtonElement>(null);
   // a rota do lote respondeu o 404 genérico (backend antes do #237): o botão some até recarregar a página
@@ -476,21 +476,29 @@ export default function ConciliacaoPage() {
     return resposta.erro;
   }
 
-  /** "Aprovar as N do lote" (#473): todas as do lote que ainda aguardam, mesmo fora da tela; depois relê. */
-  async function aprovarOLote(linha: LinhaComparacao | null): Promise<string | null> {
+  /** "Aprovar/Rejeitar as N do lote": todas as do lote que ainda aguardam, mesmo fora da tela; depois relê. */
+  async function decidirOLote(
+    linha: LinhaComparacao | null,
+    acao: "aprovar" | "rejeitar",
+    motivo?: string,
+  ): Promise<string | null> {
     const loteId = linha?.decisao?.loteId;
     if (!loteId) return null;
     setAvisoDoLote(null);
     let resposta: Awaited<ReturnType<typeof aprovarLote>>;
     try {
-      resposta = await aprovarLote(conciliacao.id, loteId);
+      resposta =
+        acao === "aprovar"
+          ? await aprovarLote(conciliacao.id, loteId)
+          : await rejeitarLote(conciliacao.id, loteId, motivo || undefined);
     } catch {
       return SEM_SERVIDOR;
     }
     if (resposta.ok) {
       recarregar();
       const n = resposta.dados.processadas;
-      setAvisoDoLote(`${n.toLocaleString("pt-BR")} ${n === 1 ? "justificativa aprovada" : "justificativas aprovadas"}.`);
+      const verbo = acao === "aprovar" ? ["aprovada", "aprovadas"] : ["rejeitada", "rejeitadas"];
+      setAvisoDoLote(`${n.toLocaleString("pt-BR")} ${n === 1 ? `justificativa ${verbo[0]}` : `justificativas ${verbo[1]}`}.`);
       return null;
     }
     if (resposta.status === 401) router.push("/login");
@@ -1272,11 +1280,16 @@ export default function ConciliacaoPage() {
             onAprovar={() => gravarDecisao(linhaAberta, "justificativa_aprovada")}
             onAprovarLote={async () => {
               // fecha a janela: com ela aberta (showModal) o resto da página é inerte, e o aviso do lote não seria lido
-              const erro = await aprovarOLote(linhaAberta);
+              const erro = await decidirOLote(linhaAberta, "aprovar");
               if (erro === null) setChaveAberta(null);
               return erro;
             }}
             onRejeitar={(motivo) => gravarDecisao(linhaAberta, "justificativa_rejeitada", motivo || undefined)}
+            onRejeitarLote={async (motivo) => {
+              const erro = await decidirOLote(linhaAberta, "rejeitar", motivo);
+              if (erro === null) setChaveAberta(null);
+              return erro;
+            }}
             onDesfazerAprovacao={() => gravarDecisao(linhaAberta, "aprovacao_desfeita")}
             onFechar={() => setChaveAberta(null)}
             onAbrirDetalhe={() => {
@@ -1299,10 +1312,11 @@ export default function ConciliacaoPage() {
             podeAprovar={podeAprovar}
             onJustificar={(texto) => (linhaEmFoco ? gravarDecisao(linhaEmFoco, "justificada", texto) : Promise.resolve(null))}
             onAprovar={() => (linhaEmFoco ? gravarDecisao(linhaEmFoco, "justificativa_aprovada") : Promise.resolve(null))}
-            onAprovarLote={() => aprovarOLote(linhaEmFoco)}
+            onAprovarLote={() => decidirOLote(linhaEmFoco, "aprovar")}
             onRejeitar={(motivo) =>
               linhaEmFoco ? gravarDecisao(linhaEmFoco, "justificativa_rejeitada", motivo || undefined) : Promise.resolve(null)
             }
+            onRejeitarLote={(motivo) => decidirOLote(linhaEmFoco, "rejeitar", motivo)}
             onDesfazer={() => (linhaEmFoco ? gravarDecisao(linhaEmFoco, "justificativa_desfeita") : Promise.resolve(null))}
             onDesfazerAprovacao={() => (linhaEmFoco ? gravarDecisao(linhaEmFoco, "aprovacao_desfeita") : Promise.resolve(null))}
             onExplicada={(linha, explicacao) =>
@@ -1347,6 +1361,7 @@ function EspiaDaLinha({
   onAprovar,
   onAprovarLote,
   onRejeitar,
+  onRejeitarLote,
   onDesfazerAprovacao,
   onFechar,
   onAbrirDetalhe,
@@ -1368,6 +1383,8 @@ function EspiaDaLinha({
   onAprovarLote: () => Promise<string | null>;
   /** O motivo é opcional: vazio vai sem texto. */
   onRejeitar: (motivo: string) => Promise<string | null>;
+  /** Rejeita todas as do lote desta linha que ainda aguardam, com o mesmo motivo (backend #237). */
+  onRejeitarLote: (motivo: string) => Promise<string | null>;
   /** Volta a justificativa aprovada para aguardando; só quem aprovou (backend #164). */
   onDesfazerAprovacao: () => Promise<string | null>;
   onFechar: () => void;
@@ -1401,6 +1418,8 @@ function EspiaDaLinha({
   const aprovada = aprovadaDepois(linha.decisao);
   const nome = useNome();
   const souQuemAprovou = podeAprovar && podeDesfazerAprovacao(linha.decisao, nome);
+  // a mesma regra de acoesDoPainel (painel-da-comparacao.ts): mude as duas
+  const podeLote = Boolean(linha.decisao?.loteId) && (linha.decisao?.loteTamanho ?? 0) > 1;
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const mensagem = emBranco ? "Escreva o motivo da justificativa." : erro;
@@ -1518,8 +1537,7 @@ function EspiaDaLinha({
                 >
                   Aprovar
                 </button>
-                {/* a mesma regra de acoesDoPainel (painel-da-comparacao.ts): mude as duas */}
-                {linha.decisao.loteId && (linha.decisao.loteTamanho ?? 0) > 1 && (
+                {podeLote && (
                   <button
                     type="button"
                     className="btn btn-secondary"
@@ -1559,6 +1577,19 @@ function EspiaDaLinha({
                   <button type="submit" className="btn btn-secondary" disabled={enviando} aria-busy={enviando || undefined}>
                     Rejeitar justificativa
                   </button>
+                  {podeLote && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={enviando}
+                      aria-busy={enviando || undefined}
+                      onClick={() => {
+                        if (!enviando) void enviar(() => onRejeitarLote(motivoDaRejeicao.trim()));
+                      }}
+                    >
+                      {`Rejeitar as ${(linha.decisao.loteTamanho ?? 0).toLocaleString("pt-BR")} do lote`}
+                    </button>
+                  )}
                   <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setRejeitando(false)}>
                     Voltar
                   </button>

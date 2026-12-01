@@ -40,12 +40,14 @@ vi.mock("../acoes", () => ({
   decidirLinhas: (...args: unknown[]) => decidirLinhas(...args),
   justificarLinhas: (...args: unknown[]) => justificarLinhas(...args),
   aprovarLote: (...args: unknown[]) => aprovarLote(...args),
+  rejeitarLote: (...args: unknown[]) => rejeitarLote(...args),
   explicarDivergencia: (...args: unknown[]) => explicarDivergencia(...args),
 }));
 const explicarDivergencia = vi.fn();
 const decidirLinhas = vi.fn();
 const justificarLinhas = vi.fn();
 const aprovarLote = vi.fn();
+const rejeitarLote = vi.fn();
 
 const BANCO = "3f1c0d5e-8a42-4b77-9c31-0d9e4a6f1b20";
 const SISTEMA = "7a2b9c4d-1e3f-4a5b-8c6d-9e0f1a2b3c4d";
@@ -1802,6 +1804,7 @@ describe("ConciliacaoPage", () => {
 
         beforeEach(() => {
           aprovarLote.mockReset();
+          rejeitarLote.mockReset();
         });
 
         it("diz com quantas outras veio e o admin aprova o lote todo, com o aviso", async () => {
@@ -1844,6 +1847,43 @@ describe("ConciliacaoPage", () => {
           const janela = screen.getByRole("dialog", { name: "Boleto Aço Norte Bobinas" });
           expect(janela).not.toHaveTextContent("junto com");
           expect(within(janela).queryByRole("button", { name: /do lote/ })).not.toBeInTheDocument();
+          await user.click(within(janela).getByRole("button", { name: "Rejeitar" }));
+          expect(within(janela).getByRole("button", { name: "Rejeitar justificativa" })).toBeInTheDocument();
+          expect(within(janela).queryByRole("button", { name: /do lote/ })).not.toBeInTheDocument();
+        });
+
+        it("rejeita o lote todo pela janela com o motivo, relê e anuncia no status", async () => {
+          doBackend(doLote(5));
+          rejeitarLote.mockResolvedValue({ ok: true, dados: { processadas: 5, ignoradas: 0 } });
+          const user = userEvent.setup();
+          render(<ConciliacaoPage />);
+
+          await user.click(await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+          const janela = screen.getByRole("dialog", { name: "Boleto Aço Norte Bobinas" });
+          await user.click(within(janela).getByRole("button", { name: "Rejeitar" }));
+          await user.type(within(janela).getByLabelText("Motivo da rejeição (opcional)"), "Falta o comprovante.");
+          carregarConciliacao.mockClear();
+          await user.click(within(janela).getByRole("button", { name: "Rejeitar as 5 do lote" }));
+
+          expect(rejeitarLote).toHaveBeenCalledWith(BANCO, LOTE, "Falta o comprovante.");
+          await waitFor(() => expect(carregarConciliacao).toHaveBeenCalled());
+          expect(await screen.findByText("5 justificativas rejeitadas.")).toBeInTheDocument();
+          expect(screen.queryByRole("dialog", { name: "Boleto Aço Norte Bobinas" })).not.toBeInTheDocument();
+        });
+
+        it("erro do backend ao rejeitar o lote fica na janela, no mesmo lugar do aprovar", async () => {
+          doBackend(doLote(5));
+          rejeitarLote.mockResolvedValue({ ok: false, status: 409, erro: "Este mês está fechado." });
+          const user = userEvent.setup();
+          render(<ConciliacaoPage />);
+
+          await user.click(await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+          const janela = screen.getByRole("dialog", { name: "Boleto Aço Norte Bobinas" });
+          await user.click(within(janela).getByRole("button", { name: "Rejeitar" }));
+          await user.click(within(janela).getByRole("button", { name: "Rejeitar as 5 do lote" }));
+
+          expect(rejeitarLote).toHaveBeenCalledWith(BANCO, LOTE, undefined);
+          expect(await within(janela).findByRole("alert")).toHaveTextContent("Este mês está fechado.");
         });
       });
 
