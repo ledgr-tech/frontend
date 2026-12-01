@@ -21,6 +21,7 @@ import type { Limite } from "@/lib/limites";
 import { useAssinatura, useLimites, usePapel } from "../conta";
 import { Cabecalho } from "../cabecalho";
 import { FaixaFiltros } from "../faixa-filtros";
+import { CodigoDeAtivacao } from "./codigo-de-ativacao";
 import { AssinaturaDeDemonstracao } from "./demonstracao";
 import { PainelDoPlano, POR_EXTENSO, TextoDaFranquia } from "./painel-do-plano";
 import { SeletorDePeriodo } from "./seletor-de-periodo";
@@ -77,7 +78,9 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
   if (!assinatura || (assinatura.situacao === "ativo" && !assinatura.cobranca)) return <AssinaturaDeDemonstracao />;
 
   const { situacao, cobranca, plano: planoDaConta, testeTerminaEm } = assinatura;
-  const periodo = escolhido ?? cobranca?.periodo ?? "mensal";
+  const periodos = [...new Set((precos ?? []).map((p) => p.periodo))];
+  // o da assinatura só se o catálogo ainda o vende; senão o mensal, como sem assinatura
+  const periodo = escolhido ?? (cobranca && periodos.includes(cobranca.periodo) ? cobranca.periodo : "mensal");
   const assinando = situacao === "ativo" || situacao === "pagamento_pendente";
   const planoAtual = assinando ? (cobranca?.plano ?? planoDaConta) : null;
   const planoAberto = aberto ?? planoDoLink ?? planoAtual ?? planoDaConta ?? "padrao";
@@ -118,9 +121,10 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
           </p>
         )}
 
-        {precos && (
+        {/* só os períodos do catálogo; com um só (o mensal, hoje), o seletor some */}
+        {periodos.length > 1 && (
           <FaixaFiltros>
-            <SeletorDePeriodo periodo={periodo} onMudar={mudarPeriodo} />
+            <SeletorDePeriodo periodo={periodo} disponiveis={periodos} onMudar={mudarPeriodo} />
           </FaixaFiltros>
         )}
 
@@ -171,6 +175,9 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
                 Fale com a gente <ArrowRight aria-hidden="true" />
               </a>
             </section>
+
+            {/* só o admin; com assinatura em andamento (ativo ou pagamento pendente), o campo some */}
+            {papel === "admin" && <CodigoDeAtivacao podeUsar={!assinando} />}
           </div>
 
           <PainelDoPlano
