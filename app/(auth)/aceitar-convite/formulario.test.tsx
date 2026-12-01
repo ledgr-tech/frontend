@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AceitarConvite } from "./formulario";
 
@@ -204,6 +204,20 @@ describe("AceitarConvite", () => {
     expect(
       await screen.findByText("Não foi possível agora. Tente de novo em instantes. Se não der, abra de novo o link do e-mail."),
     ).toBeInTheDocument();
+  });
+
+  it("indo ao Google (a action rejeita com o redirect do Next), não mostra erro", async () => {
+    aceitarConviteComGoogle.mockRejectedValue(
+      Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;push;https://accounts.google.com/o;307;" }),
+    );
+    const user = userEvent.setup();
+    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: null, convite: null }} />);
+
+    await user.click(await screen.findByRole("button", { name: "Aceitar com Google" }));
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+
+    expect(screen.queryByText(/Tente de novo em instantes/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/indisponível/)).not.toBeInTheDocument();
   });
 
   it("o falha do backend não manda abrir o link de novo", async () => {
