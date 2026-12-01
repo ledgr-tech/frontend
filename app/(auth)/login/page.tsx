@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "re
 import { useRouter } from "next/navigation";
 import { demoAberta } from "@/lib/demo";
 import { destinoDepoisDoLogin } from "@/lib/rotas";
-import { MENSAGEM_GOOGLE, ehErroGoogle, erroEhDoGoogle, googleLigado } from "@/lib/google";
+import { MENSAGEM_GOOGLE, ehErroGoogle, ehIdaAoGoogle, erroEhDoGoogle, googleLigado } from "@/lib/google";
 import { estaBloqueado, limparTentativas, registrarSenhaErrada } from "@/lib/tentativas";
 import {
   entrar as abrirSessao,
@@ -181,6 +181,15 @@ export default function LoginPage() {
     setSaudacao(SAUDACOES[indice]);
   }, []);
 
+  // quem volta do Google pelo Voltar pode receber esta página do bfcache, ainda em "Entrando…"
+  useEffect(() => {
+    function aoVoltar(evento: PageTransitionEvent) {
+      if (evento.persisted) setEntrando(false);
+    }
+    window.addEventListener("pageshow", aoVoltar);
+    return () => window.removeEventListener("pageshow", aoVoltar);
+  }, []);
+
   useEffect(() => {
     if (!saudacao || semAnimacao) return;
     let quantos = 0;
@@ -323,7 +332,8 @@ export default function LoginPage() {
           setEntrando(false);
           setErroGoogle(MENSAGEM_GOOGLE.indisponivel);
         })
-        .catch(() => {
+        .catch((erro: unknown) => {
+          if (ehIdaAoGoogle(erro)) return;
           setEntrando(false);
           setErroGoogle(MENSAGEM_GOOGLE.falha);
         });

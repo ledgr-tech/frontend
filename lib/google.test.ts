@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { ehErroConviteGoogle, ehErroGoogle, identidadeDoIdToken } from "./google";
+import { ehErroConviteGoogle, ehErroGoogle, ehIdaAoGoogle, identidadeDoIdToken } from "./google";
+
+describe("ehIdaAoGoogle", () => {
+  const redirect = (digest: string) => Object.assign(new Error("NEXT_REDIRECT"), { digest });
+
+  it("reconhece o redirect da action para fora do site", () => {
+    expect(ehIdaAoGoogle(redirect("NEXT_REDIRECT;push;https://accounts.google.com/o/oauth2;307;"))).toBe(true);
+    expect(ehIdaAoGoogle(redirect("NEXT_REDIRECT;replace;http://localhost:3000/x;303;"))).toBe(true);
+  });
+
+  it("não engole o redirect interno nem outros erros", () => {
+    expect(ehIdaAoGoogle(redirect("NEXT_REDIRECT;push;/login?error=Configuration;307;"))).toBe(false);
+    expect(ehIdaAoGoogle(new Error("Failed to fetch"))).toBe(false);
+    expect(ehIdaAoGoogle(null)).toBe(false);
+    expect(ehIdaAoGoogle(undefined)).toBe(false);
+  });
+});
 
 /** Um id_token com o corpo dado; a assinatura não importa aqui, quem confere é o backend. */
 function idToken(claims: object): string {
