@@ -101,6 +101,8 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
   // o da assinatura só se o catálogo ainda o vende
   const periodo = escolhido ?? (cobranca && periodos.includes(cobranca.periodo) ? cobranca.periodo : primeiro);
   const assinando = situacao === "ativo" || situacao === "pagamento_pendente";
+  // o código de ativação só vale sem assinatura na Stripe, nem encerrada (backend #284; nas outras, a rota dá 409)
+  const usaCodigo = !cobranca && (situacao === "sem_plano" || situacao === "teste" || situacao === "teste_encerrado");
   const planoAtual = assinando ? (cobranca?.plano ?? planoDaConta) : null;
   const planoAberto = aberto ?? planoDoLink ?? planoAtual ?? planoDaConta ?? "padrao";
   const motivo = !precos ? "A assinatura pelo cartão ainda não está no ar." : papel !== "admin" ? "Só o administrador do escritório assina." : null;
@@ -197,8 +199,8 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
               </a>
             </section>
 
-            {/* só o admin; com assinatura em andamento (ativo ou pagamento pendente), o campo some */}
-            {papel === "admin" && !assinando && <CodigoDeAtivacao aoLiberar={setLiberado} />}
+            {/* só o admin, e só na conta sem plano, em teste ou com o teste encerrado, sem assinatura na Stripe */}
+            {papel === "admin" && usaCodigo && <CodigoDeAtivacao aoLiberar={setLiberado} />}
           </div>
 
           <PainelDoPlano

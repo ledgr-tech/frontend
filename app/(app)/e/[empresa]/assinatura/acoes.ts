@@ -22,6 +22,8 @@ const PLANO_INDISPONIVEL = "Esse plano não está disponível.";
 const SO_ADMIN_GERENCIA = "Só o administrador do escritório gerencia a assinatura.";
 const SO_ADMIN_CODIGO = "Só o administrador do escritório usa um código de ativação.";
 const CODIGO_INVALIDO = "Código inválido, expirado ou já usado.";
+// o teto do backend (de 1 a 64 caracteres); o campo da tela também não passa disso
+const TAMANHO_DO_CODIGO = 64;
 
 async function lerPrecos(opcoes: { next?: { revalidate: number }; signal?: AbortSignal } = {}): Promise<PrecoDoPlano[] | null> {
   try {
@@ -46,14 +48,18 @@ export async function carregarPrecos(emCache = false): Promise<PrecoDoPlano[] | 
   return emCache === true ? precosDaLanding() : lerPrecos();
 }
 
+/** O `detail` em texto que o backend escreveu; null quando o ErroBackend só tem o genérico (lista do FastAPI, proxy sem corpo). */
+const textoDoBackend = (erro: ErroBackend) => (/^O servidor respondeu \d+\.$/.test(erro.detalhe) ? null : erro.detalhe);
+
 function traduzir(erro: unknown, soAdmin = SO_ADMIN): Falha {
   if (!(erro instanceof ErroBackend)) return { ok: false, status: 0, erro: SEM_SERVIDOR };
   const { status } = erro;
   if (status === 401) return { ok: false, status, erro: "Sua sessão expirou. Entre de novo para continuar." };
   if (status === 403 && !ehContaInativa(erro)) return { ok: false, status, erro: soAdmin };
   if (status === 422) return { ok: false, status, erro: PLANO_INDISPONIVEL };
-  // 502: a Stripe não respondeu ao backend; 503: a cobrança está desligada
-  if (status === 502 || status === 503) return { ok: false, status, erro: INDISPONIVEL };
+  // 502: a Stripe não respondeu ao backend (com o texto dele, quando vem); 503: a cobrança está desligada
+  if (status === 502) return { ok: false, status, erro: textoDoBackend(erro) ?? INDISPONIVEL };
+  if (status === 503) return { ok: false, status, erro: INDISPONIVEL };
   if (status === 429) {
     const minutos = Math.max(1, Math.ceil((erro.segundosParaTentar ?? 60) / 60));
     return { ok: false, status, erro: `Muitas tentativas. Tente de novo em ${minutos} ${minutos === 1 ? "minuto" : "minutos"}.` };
@@ -97,14 +103,15 @@ export async function abrirPortal(): Promise<Resultado<{ url: string }>> {
 }
 
 /**
- * O resgate de um código de ativação (empresas piloto): libera um plano por um prazo. O código só passa
- * por aqui até o backend: nada dele vai para log, URL ou estado guardado.
+ * O resgate de um código de ativação (empresas piloto, backend #284, nota "integracao-do-codigo-de-ativacao"
+ * do ledgr-docs): libera um plano por um prazo. O código só passa por aqui até o backend: nada dele vai para
+ * log, URL ou estado guardado.
  */
 export async function resgatarCodigo(codigo: string): Promise<Resultado<{ plano: PlanoId | null; ate: string | null }>> {
-  // o formato é do backend (o 422 também cobre o errado); aqui, só o vazio e um teto de tamanho
+  // o formato é do backend, que aceita minúsculas, espaços e hífens; aqui, só o vazio e o teto de 64 dele
   const limpo = typeof codigo === "string" ? codigo.trim() : "";
   if (!limpo) return { ok: false, status: 422, erro: "Informe o código de ativação." };
-  if (limpo.length > 200) return { ok: false, status: 422, erro: CODIGO_INVALIDO };
+  if (limpo.length > TAMANHO_DO_CODIGO) return { ok: false, status: 422, erro: CODIGO_INVALIDO };
   const porPapel = recusaPorPapel(await contaDaSessao(), ehAdmin, SO_ADMIN_CODIGO);
   if (porPapel) return porPapel;
   if (ehContaDeDemonstracao(await emailDaSessao())) return { ok: false, status: 403, erro: RECUSA_DEMONSTRACAO };
@@ -112,12 +119,18 @@ export async function resgatarCodigo(codigo: string): Promise<Resultado<{ plano:
     const resposta = await chamarBackend<{ plano?: unknown; teste_termina_em?: unknown }>("/assinatura/codigo", {
       method: "POST",
       corpo: { codigo: limpo },
+      // a rota limita por IP (10 por minuto): sem o IP do navegador, todos chegariam com o da Vercel
+      ipDoCliente: true,
     });
     const ate = typeof resposta?.teste_termina_em === "string" ? diaEmSaoPaulo(resposta.teste_termina_em) : null;
     return { ok: true, dados: { plano: PLANOS.find((plano) => plano === resposta?.plano) ?? null, ate } };
   } catch (erro) {
-    if (erro instanceof ErroBackend && erro.status === 422) return { ok: false, status: 422, erro: CODIGO_INVALIDO };
-    // o 409 ("Sua conta já está ativa.") chega com o texto do backend
+    // o 409 (dois textos: a conta já ativa, ou a que já teve assinatura na Stripe) e o 422 do código recusado
+    // (inválido, vencido ou usado, o mesmo texto de propósito) vão como o backend escreveu; nenhum gasta o
+    // código. O 422 da validação do corpo vem em lista, sem texto: cai no mesmo do código recusado
+    if (erro instanceof ErroBackend && (erro.status === 409 || erro.status === 422)) {
+      return { ok: false, status: erro.status, erro: textoDoBackend(erro) ?? CODIGO_INVALIDO };
+    }
     return traduzir(erro, SO_ADMIN_CODIGO);
   }
 }

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // A Assinatura contra o backend de mentira (scripts/backend-fake.mjs): o portal da Stripe de quem já
 // assina e o código de ativação das empresas piloto. As respostas da Stripe são as do fake: o portal
-// volta para a própria Assinatura, e o código PILOTO-2026 libera o Avançado por 90 dias.
+// devolve um endereço da Stripe que o teste intercepta, e o código ATIVA-ABCD-EFGH libera o Avançado por 30 dias.
 const SENHA = "ledgr2026";
 // "Auto Peças Rota" assina o Essencial pela Stripe; "Bom Preço" está com o teste encerrado
 const ASSINANTE = "limite@autopecasrota.com.br";
@@ -33,27 +33,36 @@ test("quem assina abre o portal da Stripe pelo Gerenciar assinatura", async ({ p
   await expect(page.getByRole("heading", { name: "Portal da Stripe" })).toBeVisible();
 });
 
-test("o código de ativação: inválido, conta já ativa e válido", async ({ page }) => {
+test("o código de ativação: o 422, os dois 409 e o código válido, com os textos do backend", async ({ page }) => {
   await entrarNaAssinatura(page, SEM_ASSINATURA);
   await page.getByText("Tenho um código de ativação").click();
   const campo = page.getByLabel("Código de ativação");
   const ativar = page.getByRole("button", { name: "Ativar" });
-
-  await campo.fill("NAO-EXISTE");
-  await ativar.click();
   // pelo texto: o anunciador de rotas do Next também é um alert
-  await expect(page.getByText("Código inválido, expirado ou já usado.")).toBeVisible();
+  const recusa = async (codigo: string, texto: string) => {
+    await campo.fill(codigo);
+    await ativar.click();
+    await expect(page.getByText(texto, { exact: true })).toBeVisible();
+    // nenhuma recusa diz que o código foi gasto, e o campo segue com o que a pessoa digitou
+    await expect(page.getByText(/gasto|consumido/i)).toHaveCount(0);
+    await expect(campo).toHaveValue(codigo);
+  };
 
-  // a conta virou ativa em outra aba: o 409 traz o texto do backend
-  await campo.fill("SIMULAR-409");
-  await ativar.click();
-  await expect(page.getByText("Sua conta já está ativa.")).toBeVisible();
+  // inválido, vencido ou já usado: a mesma resposta, sem distinguir
+  await recusa("ATIVA-XXXX-XXXX", "Código inválido, expirado ou já usado.");
+  // a conta já ativa, e a que já teve assinatura na Stripe (o fake simula os dois, que a tela não mostra de verdade)
+  await recusa("SIMULAR-409", "Sua conta já está ativa.");
+  await recusa(
+    "SIMULAR-409-ENCERRADA",
+    "O código não vale para contas que já iniciaram uma assinatura. Para usar o Ledgr, assine pela área de assinatura.",
+  );
 
-  await campo.fill("  piloto-2026  ");
+  // como foi ditado: minúsculas e espaços, que o backend aceita
+  await campo.fill("ativa abcd efgh");
   await ativar.click();
   await expect(page.getByText(/^Plano Avançado liberado até \d{2}\/\d{2}(\/\d{4})?\.$/)).toBeVisible();
   // o /me relido já traz a conta no Avançado: o painel abre no plano da conta
   await expect(page.getByRole("region", { name: "Plano escolhido" }).getByRole("heading", { name: "Avançado" })).toBeVisible();
   // nada do código ficou na URL
-  expect(page.url()).not.toMatch(/piloto/i);
+  expect(page.url()).not.toMatch(/abcd/i);
 });

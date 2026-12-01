@@ -8,7 +8,7 @@ import { resgatarCodigo } from "./acoes";
 
 /**
  * "Tenho um código de ativação", das empresas piloto: o código libera um plano por um prazo. Quem mostra o
- * campo é o painel (admin, conta sem assinatura em andamento), e o aviso de sucesso vai para ele
+ * campo é o painel (admin; sem plano, em teste ou com o teste encerrado, sem assinatura na Stripe), e o aviso vai para ele
  * (`aoLiberar`), porque o /me relido pode esconder este campo, ou a tela inteira. O código vive só no campo:
  * nada dele vai para a URL nem para o navegador.
  */
@@ -55,6 +55,7 @@ export function CodigoDeAtivacao({ aoLiberar }: { aoLiberar: (aviso: string | nu
             value={codigo}
             onChange={(evento) => setCodigo(evento.target.value)}
             autoComplete="off"
+            maxLength={64}
             spellCheck={false}
             aria-invalid={erro ? true : undefined}
             aria-describedby={erro ? `${idCampo}-erro` : undefined}
