@@ -969,6 +969,13 @@ describe("salvarPreferencias", () => {
     expect(JSON.parse(init.body)).toEqual({ tutoriais_dispensados: ["historico"], roteiro_dispensado: false });
   });
 
+  it("não manda ao backend a tela que ele ainda não aceita (ledgr-tech/backend#273): o PATCH inteiro voltaria 422", async () => {
+    fetch.mockResolvedValue(Response.json({}));
+
+    await expect(salvarPreferencias({ tutoriaisDispensados: ["historico", "empresas", "configuracoes"], roteiroDispensado: true })).resolves.toBe(true);
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ tutoriais_dispensados: ["historico", "configuracoes"], roteiro_dispensado: true });
+  });
+
   it("na conta de demonstração, não grava na conta: um visitante não esconde o tutorial dos outros", async () => {
     vi.stubEnv("LEDGR_CONTA_TESTE_EMAIL", "ana@telhacerta.com.br");
 
