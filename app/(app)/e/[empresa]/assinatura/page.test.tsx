@@ -782,7 +782,7 @@ describe("AssinaturaPage", () => {
       expect(replaceState).not.toHaveBeenCalled();
     });
 
-    it("um código recusado mostra o motivo no campo, e o 409 relê o /me", async () => {
+    it("um código recusado mostra o motivo no campo; o 409 não relê o /me, para a mensagem ficar", async () => {
       const user = userEvent.setup();
       resgatarCodigo.mockResolvedValueOnce({ ok: false, status: 422, erro: "Código inválido, expirado ou já usado." });
       await montar(conta({ situacao: "teste" }));
@@ -795,7 +795,8 @@ describe("AssinaturaPage", () => {
       resgatarCodigo.mockResolvedValueOnce({ ok: false, status: 409, erro: "Sua conta já está ativa." });
       await user.click(screen.getByRole("button", { name: "Ativar" }));
       expect(screen.getByRole("alert")).toHaveTextContent("Sua conta já está ativa.");
-      expect(router.refresh).toHaveBeenCalled();
+      expect(router.refresh).not.toHaveBeenCalled();
+      expect(screen.getByText("Tenho um código de ativação")).toBeInTheDocument();
     });
     it("se o /me relido trouxer o piloto ativo sem Stripe, a tela vira a demonstração e o aviso fica", async () => {
       const user = userEvent.setup();

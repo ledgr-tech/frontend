@@ -32,8 +32,9 @@ export function CodigoDeAtivacao({ aoLiberar }: { aoLiberar: (aviso: string | nu
     setEnviando(false);
     if (!resposta.ok) {
       setErro(resposta.erro);
-      // 409: a conta já está ativa; 403: o papel mudou em outra aba. Relê o /me
-      if (resposta.status === 409 || resposta.status === 403) refresh();
+      // 403: o papel mudou em outra aba, relê o /me. O 409 não relê: o /me novo esconderia o campo, e a
+      // mensagem do backend junto com ele, antes de a pessoa ler
+      if (resposta.status === 403) refresh();
       return;
     }
     setCodigo("");

@@ -211,6 +211,8 @@ describe("resgatarCodigo", () => {
     [new ErroBackend(422, "O servidor respondeu 422.", ["codigo"]), 422, "Código inválido, expirado ou já usado."],
     [new ErroBackend(409, "O código não vale para contas que já iniciaram uma assinatura. Para usar o Ledgr, assine pela área de assinatura."), 409, "O código não vale para contas que já iniciaram uma assinatura. Para usar o Ledgr, assine pela área de assinatura."],
     [new ErroBackend(409, "Sua conta já está ativa."), 409, "Sua conta já está ativa."],
+    // um 409 sem texto (um proxy no caminho) não vira "código inválido": o problema é a conta
+    [new ErroBackend(409, "O servidor respondeu 409."), 409, "O servidor respondeu 409."],
     [new ErroBackend(429, "Limite.", [], {}, 120), 429, "Muitas tentativas. Tente de novo em 2 minutos."],
     [new ErroBackend(403, "Proibido."), 403, "Só o administrador do escritório usa um código de ativação."],
     [new TypeError("fetch failed"), 0, SEM_SERVIDOR],

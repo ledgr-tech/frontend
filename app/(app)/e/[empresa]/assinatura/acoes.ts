@@ -128,9 +128,9 @@ export async function resgatarCodigo(codigo: string): Promise<Resultado<{ plano:
     // o 409 (dois textos: a conta já ativa, ou a que já teve assinatura na Stripe) e o 422 do código recusado
     // (inválido, vencido ou usado, o mesmo texto de propósito) vão como o backend escreveu; nenhum gasta o
     // código. O 422 da validação do corpo vem em lista, sem texto: cai no mesmo do código recusado
-    if (erro instanceof ErroBackend && (erro.status === 409 || erro.status === 422)) {
-      return { ok: false, status: erro.status, erro: textoDoBackend(erro) ?? CODIGO_INVALIDO };
-    }
+    if (erro instanceof ErroBackend && erro.status === 422) return { ok: false, status: 422, erro: textoDoBackend(erro) ?? CODIGO_INVALIDO };
+    // sem texto (um proxy no caminho), o 409 não vira "código inválido": o problema é a conta, não o código
+    if (erro instanceof ErroBackend && erro.status === 409 && textoDoBackend(erro)) return { ok: false, status: 409, erro: erro.detalhe };
     return traduzir(erro, SO_ADMIN_CODIGO);
   }
 }
