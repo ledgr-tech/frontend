@@ -26,7 +26,7 @@ import { recarregarOhNavegador, useConciliacao } from "../usar-conciliacao";
 import { EsqueletoTela } from "../../esqueleto";
 import { FalhaAoCarregar } from "../../falha-ao-carregar";
 import { TelaDeAviso } from "@/app/tela-de-aviso";
-import { filtrarLinhas, ordenarLinhas, type Coluna, type Filtro, type Ordem } from "./ordenar";
+import { buscarLinhas, filtrarLinhas, ordenarLinhas, type Coluna, type Filtro, type Ordem } from "./ordenar";
 import { continuaDivergindo, decisoesLigadas, seloDaLinha, situacaoDaLinha, tomDaLinha } from "./situacao";
 import { contarGrupos, juntarGrupos, montarLotes } from "./grupos";
 import { parDoOutroLado } from "./par";
@@ -71,8 +71,10 @@ function textoDasMudancas(anterior: number, { passaramABater, continuamDivergind
   return `Desde a rodada ${anterior}: ${partes.join(" · ")}`;
 }
 
-/** Por que a tabela ficou vazia no filtro escolhido. */
-function textoDoVazio(filtro: Filtro, justificadas: number): string {
+/** Por que a tabela ficou vazia no filtro, na busca ou ao ocultar as conferidas. */
+function textoDoVazio(filtro: Filtro, justificadas: number, termo: string, ocultouTodas: boolean): string {
+  if (ocultouTodas) return "Todas as linhas à vista já foram conferidas.";
+  if (termo) return `Nenhuma linha bate com “${termo}” nesta conciliação.`;
   if (ehDivergencia(filtro)) return `Nenhuma linha em “${seloDoStatus(filtro).rotulo}” nesta conciliação.`;
   if (filtro === "justificadas") return "Nenhuma linha justificada nesta conciliação.";
   if (filtro === "aguardando") return "Nenhuma justificativa aguardando aprovação nesta conciliação.";
@@ -174,6 +176,9 @@ export default function ConciliacaoPage() {
     const status = busca.get("status");
     return ehDivergencia(status) ? status : "todos";
   });
+  const [termo, setTermo] = useState("");
+  const [ocultarConferidas, setOcultarConferidas] = useState(false);
+  const campoBusca = useRef<HTMLInputElement>(null);
   const [ordem, setOrdem] = useState<Ordem>({ coluna: "data", crescente: true });
   // null enquanto não lemos a preferência: só existe no cliente
   const [densidade, setDensidade] = useState<Densidade | null>(null);
@@ -317,8 +322,30 @@ export default function ConciliacaoPage() {
   const aguardando = emRevisao.filter((linha) => situacaoDaLinha(linha, rodadaDasLinhas) === "aguardando").length;
   const larguraValor = larguraDoValor(conciliacao.linhas);
   const categoria = ehDivergencia(filtro) ? filtro : null;
+  const rodadaAberta = `${conciliacao.id}:${rodadaDasLinhas}`;
+  // trocar de rodada ou de conciliação apaga a seleção, a busca e o ocultar (ajuste no render, o
+  // padrão do React para estado que segue outro valor). Uma releitura mantém a rodada na tela até a
+  // resposta chegar (useConciliacao não volta a "carregando"), então não apaga nada
+  if (selecao.de !== rodadaAberta) {
+    setSelecao({ de: rodadaAberta, chaves: new Set() });
+    // o resultado do lote é da rodada em que foi feito
+    setAvisoDoLote(null);
+    if (termo !== "") setTermo("");
+    if (ocultarConferidas) setOcultarConferidas(false);
+  } else if (ocultarConferidas && conferidas === 0) {
+    setOcultarConferidas(false);
+  }
+  const termoAtivo = selecao.de === rodadaAberta ? termo : "";
+  const ocultarAtivo = selecao.de === rodadaAberta && ocultarConferidas && conferidas > 0;
+  const porFiltro = filtrarLinhas(conciliacao.linhas, filtro, rodadaDasLinhas);
+  const porBusca = buscarLinhas(porFiltro, termoAtivo);
+  const visiveis = ocultarAtivo
+    ? porBusca.filter((linha) => situacaoDaLinha(linha, rodadaDasLinhas) !== "conferida")
+    : porBusca;
+  const ocultouTodas = ocultarAtivo && porBusca.length > 0 && visiveis.length === 0;
+  const termoLimpo = termoAtivo.trim();
   // os lançamentos de um lote conciliado por soma (backend #131) ficam juntos, sob o resumo dele
-  const ordenadas = juntarGrupos(ordenarLinhas(filtrarLinhas(conciliacao.linhas, filtro, rodadaDasLinhas), ordem));
+  const ordenadas = juntarGrupos(ordenarLinhas(visiveis, ordem));
   const lotes = montarLotes(ordenadas);
 
   function escolherDensidade(proxima: Densidade) {
@@ -352,15 +379,6 @@ export default function ConciliacaoPage() {
     !fechamento &&
     !fechamentoIndisponivel;
   const parDaTela = { extratoBancoId: conciliacao.id, extratoSistemaId: conciliacao.extratoSistemaId };
-  const rodadaAberta = `${conciliacao.id}:${rodadaDasLinhas}`;
-  // trocar de rodada ou de conciliação apaga a seleção, e voltar começa vazio (ajuste no render, o
-  // padrão do React para estado que segue outro valor). Uma releitura mantém a rodada na tela até a
-  // resposta chegar (useConciliacao não volta a "carregando"), então não apaga nada
-  if (selecao.de !== rodadaAberta) {
-    setSelecao({ de: rodadaAberta, chaves: new Set() });
-    // o resultado do lote é da rodada em que foi feito
-    setAvisoDoLote(null);
-  }
   const selecionadas = selecao.de === rodadaAberta ? selecao.chaves : new Set<string>();
   // de todas as linhas, não só as do filtro (F3); a que sumiu num recarregar ou foi conciliada sai
   const chavesSelecionadas = limparSelecao(selecionadas, conciliacao.linhas);
@@ -560,7 +578,23 @@ export default function ConciliacaoPage() {
       ? null
       : { tipo: "conferida", texto: null, autor: "Você", em: new Date().toISOString(), rodada: rodadaDasLinhas };
     setErroDecisao(null);
-    trocarLinha(parDaTela, chave, (atual) => ({ ...atual, decisao: otimista }));
+    // com "Ocultar conferidas", marcar tira a linha da vista e desmonta o círculo com o foco: quem vem pelo teclado
+    // segue para o círculo da linha seguinte (ou da anterior, na última), e sem nenhum para o filtro aberto
+    const ativo = document.activeElement;
+    const sairDaVista =
+      ocultarAtivo && !marcada && tecladoEm.current >= ponteiroEm.current &&
+      ativo instanceof HTMLElement && ativo.classList.contains("conferir-circulo");
+    let proximo: HTMLElement | null | undefined = null;
+    if (sairDaVista) {
+      const circulos = Array.from(document.querySelectorAll<HTMLElement>(".conferir-circulo"));
+      const aqui = circulos.indexOf(ativo);
+      proximo = circulos[aqui + 1] ?? circulos[aqui - 1];
+    }
+    flushSync(() => trocarLinha(parDaTela, chave, (atual) => ({ ...atual, decisao: otimista })));
+    if (sairDaVista) {
+      const destino = proximo?.isConnected ? proximo : grupoDosFiltros.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+      destino?.focus();
+    }
 
     const erro = await gravarDecisao(linha, marcada ? "conferencia_desfeita" : "conferida");
     gravando.current.delete(chave);
@@ -729,7 +763,28 @@ export default function ConciliacaoPage() {
                 {aguardando > 0 && ` · ${formatarInteiro(aguardando)} aguardando aprovação`}
               </span>
             )}
+            {ligadas && conferidas > 0 && (
+              <label className="selecionar-todas">
+                <input
+                  type="checkbox"
+                  checked={ocultarAtivo}
+                  onChange={(evento) => setOcultarConferidas(evento.target.checked)}
+                />
+                Ocultar conferidas
+              </label>
+            )}
           </div>
+          <input
+            ref={campoBusca}
+            type="search"
+            className="input"
+            autoComplete="off"
+            aria-label="Buscar nesta conciliação"
+            placeholder="Descrição, valor ou data"
+            value={termoAtivo}
+            onChange={(evento) => setTermo(evento.target.value)}
+            style={{ flex: "1 1 220px", maxWidth: 320, minWidth: 0 }}
+          />
           {densidade !== null && (
             <div className="pills segmentado" role="group" aria-label="Densidade da tabela">
               <button
@@ -1260,7 +1315,22 @@ export default function ConciliacaoPage() {
           )}
 
           {ordenadas.length === 0 && (
-            <p className="tabela-vazia">{textoDoVazio(filtro, justificadas.length)}</p>
+            <div className="tabela-vazia">
+              <p style={{ margin: 0 }}>{textoDoVazio(filtro, justificadas.length, termoLimpo, ocultouTodas)}</p>
+              {termoLimpo !== "" && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ marginTop: 12 }}
+                  onClick={() => {
+                    setTermo("");
+                    campoBusca.current?.focus();
+                  }}
+                >
+                  Limpar busca
+                </button>
+              )}
+            </div>
           )}
 
         </Reveal>

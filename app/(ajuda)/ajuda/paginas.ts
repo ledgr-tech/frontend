@@ -338,9 +338,10 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "filtros",
         titulo: "Filtrar e procurar",
-        faz: "Os filtros mostram todas as linhas, só as pendências ou só as justificadas, com quantas há em cada um.",
+        faz: "Os filtros mostram todas as linhas, só as pendências ou só as justificadas, com quantas há em cada um. A busca acha um lançamento desta conciliação pela descrição, pelo valor ou pela data.",
         passos: [
           "Escolha **Todos**, **Só revisão** ou **Justificadas** acima da tabela.",
+          "Para achar um lançamento, digite em **Buscar nesta conciliação** uma palavra da descrição, um valor (1.183,90) ou uma data (13/10). A busca vale dentro do filtro escolhido.",
           "Clique no nome de uma coluna para ordenar por ela.",
           "Em **Padrão** ou **Compacta**, deixe as linhas mais espaçadas ou mais juntas.",
         ],
@@ -373,8 +374,10 @@ export const PAGINAS: PaginaDeAjuda[] = [
         id: "conferir",
         titulo: "Marcar como conferida",
         faz: "A coluna Visto é sua: marque as divergências que já olhou. As que bateram não precisam.",
+        nota: "Ocultar não muda as contagens dos filtros. Ao trocar de rodada ou de conciliação, a busca e o **Ocultar conferidas** voltam ao começo.",
         passos: [
           "Clique no círculo da coluna **Visto** na linha que você já olhou.",
+          "Para ficar só com o que falta olhar, marque **Ocultar conferidas**, ao lado da contagem de conferidas.",
         ],
         figura: { largura: 638, altura: 158 },
       },

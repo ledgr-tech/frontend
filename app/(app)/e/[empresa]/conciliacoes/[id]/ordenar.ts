@@ -1,5 +1,5 @@
 import type { Divergencia } from "@/lib/adaptadores";
-import type { LinhaComparacao } from "@/lib/mock-data";
+import { formatarMoeda, type LinhaComparacao } from "@/lib/mock-data";
 import { statusDaLinha } from "../../dashboard/resumo";
 import { situacaoDaLinha } from "./situacao";
 
@@ -72,4 +72,44 @@ export function filtrarLinhas(linhas: LinhaComparacao[], filtro: Filtro, rodada 
     // a justificada continua na categoria do motor, mas sai dela aqui: tem o filtro dela
     return linha.status === filtro && situacao !== "justificada";
   });
+}
+
+function normalizarTexto(texto: string): string {
+  return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+function valorCasa(valor: number | null, termoEspacos: string, termoValor: string): boolean {
+  if (valor === null) return false;
+  const formatado = formatarMoeda(valor).replace(/\u00a0/g, " ").replace(/\u2212/g, "-").toLowerCase();
+  if (formatado.includes(termoEspacos)) return true;
+  if (!termoValor) return false;
+  const semMoeda = formatado.replace(/r\$\s*/g, "").replace(/\s+/g, "");
+  return semMoeda.includes(termoValor);
+}
+
+/**
+ * Busca em memória sobre as linhas já carregadas: descrição (sem diferença de
+ * acento ou caixa), data como a tabela mostra ("13/10") e valor do banco ou do
+ * sistema escrito como a tela mostra ("1.183,90"), com ou sem "R$".
+ */
+export function buscarLinhas(linhas: LinhaComparacao[], termo: string): LinhaComparacao[] {
+  const limpo = termo.trim();
+  if (!limpo) return linhas;
+  const termoNorm = normalizarTexto(limpo).replace(/\u2212/g, "-");
+  const termoEspacos = termoNorm.replace(/\s+/g, " ");
+  const termoValor = termoEspacos.replace(/r\$\s*/g, "").replace(/\s+/g, "");
+  const casa = (linha: LinhaComparacao) => {
+    if (normalizarTexto(linha.descricao).includes(termoNorm)) return true;
+    if (linha.descricaoSistema && normalizarTexto(linha.descricaoSistema).includes(termoNorm)) return true;
+    if (normalizarTexto(linha.data).includes(termoNorm)) return true;
+    if (linha.dataSistema && normalizarTexto(linha.dataSistema).includes(termoNorm)) return true;
+    return (
+      valorCasa(linha.valorBanco, termoEspacos, termoValor) ||
+      valorCasa(linha.valorSistema, termoEspacos, termoValor)
+    );
+  };
+  // um lote conciliado por soma (backend #131) vem inteiro quando qualquer lançamento dele casa: partido, o
+  // resumo contaria só os membros à vista, e a ponta sem eles apareceria "sem lançamento" do outro lado
+  const lotes = new Set(linhas.filter((linha) => linha.grupoId && casa(linha)).map((linha) => linha.grupoId));
+  return linhas.filter((linha) => (linha.grupoId ? lotes.has(linha.grupoId) : casa(linha)));
 }
