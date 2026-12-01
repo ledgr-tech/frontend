@@ -5,6 +5,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MotionRoot } from "../reveal";
 import type { LinhaExtrato } from "./comparacao";
 import { Precos } from "./precos";
+import { adaptarPrecos, type PrecoDoPlano } from "@/lib/assinatura";
 
 // o agosto da demonstração, com duas linhas do mesmo veredito ("Valor diverge na mesma data")
 const BANCO: LinhaExtrato[] = [
@@ -54,10 +55,25 @@ const RESUMO = { periodo: "Agosto · 2026", conciliado: "96,3%", paraRevisar: "1
 
 const TITULOS = ["Só o que não bate", "O motivo de cada diferença", "Sem trocar de sistema", "O relatório para o contador"];
 
-function renderPrecos() {
+// o que GET /assinatura/precos traria; os números só servem de dado do teste, a landing nunca os escreve
+const mensal = (plano: string, valor_centavos: number, empresas: number, usuarios: number, conciliacoes_por_mes: number) => ({
+  plano,
+  periodo: "mensal",
+  valor_centavos,
+  moeda: "brl",
+  limites: { empresas, usuarios, conciliacoes_por_mes },
+});
+const CATALOGO = adaptarPrecos([
+  mensal("essencial", 9900, 1, 2, 10),
+  mensal("padrao", 29900, 10, 5, 50),
+  { ...mensal("padrao", 299000, 10, 5, 50), periodo: "anual" },
+  mensal("avancado", 59900, 25, 10, 125),
+]);
+
+function renderPrecos(precos: PrecoDoPlano[] | null = null) {
   return render(
     <MotionRoot>
-      <Precos banco={BANCO} destaque="Pagamento fornecedor #1082" resumo={RESUMO}>
+      <Precos banco={BANCO} destaque="Pagamento fornecedor #1082" resumo={RESUMO} precos={precos}>
         <h2>Preço fechado, pelo tamanho do mês.</h2>
       </Precos>
     </MotionRoot>,
@@ -157,38 +173,73 @@ describe("Precos", () => {
   });
 
   describe("the plans at the end of the trail, as the guided choice of /plano", () => {
-    const medidor = () => screen.getByRole("slider", { name: /lançamentos/ });
+    // os passos (lib/medidor-de-planos.ts): 0=1 … 3=8, 4=10, 7=30, 9=50, 13=125, 14=150, 15=200
+    const medidor = () => screen.getByRole("slider", { name: /conciliaç(ão|ões)/ });
     const folha = () => screen.getByRole("region", { name: /O seu plano é o|Vamos combinar/ });
     const arrastarPara = (passo: number) => fireEvent.change(medidor(), { target: { value: String(passo) } });
 
-    it("asks how many entries a month, and starts on the Padrão with the free trial in place of a price", () => {
+    it("asks how many reconciliations a month, and starts on the Padrão; without prices, only the free trial", () => {
       vi.stubEnv("NEXT_PUBLIC_LEDGR_COBRANCA", "1");
-      renderPrecos();
-      expect(screen.getByText(/Quantos lançamentos você/)).toBeInTheDocument();
-      expect(medidor()).toHaveAttribute("aria-valuetext", "180 lançamentos por mês");
+      renderPrecos(null);
+      expect(screen.getByText(/Quantas conciliações você/)).toBeInTheDocument();
+      expect(medidor()).toHaveAttribute("aria-valuetext", "30 conciliações por mês");
       expect(within(folha()).getByRole("heading", { name: "O seu plano é o Padrão." })).toBeInTheDocument();
-      // sem preço até os definitivos estarem no catálogo live (#302)
       expect(within(folha()).getByText("14 dias grátis")).toBeInTheDocument();
       expect(within(folha()).getByText("sem cartão")).toBeInTheDocument();
-      expect(folha().textContent).not.toMatch(/R\$/);
+      // sem a lista da API, nada de preço nem de limite escrito à mão
+      expect(folha().textContent).not.toMatch(/R\$|por mês|empresa|usuário/);
+    });
+
+    it("shows the plan's monthly price and its limits when the API brings them, above the free trial", () => {
+      vi.stubEnv("NEXT_PUBLIC_LEDGR_COBRANCA", "1");
+      renderPrecos(CATALOGO);
+      const preco = within(folha()).getByText("R$ 299,00").closest("p")!;
+      expect(preco.textContent).toBe("R$ 299,00 por mês");
+      expect(preco.compareDocumentPosition(within(folha()).getByText("14 dias grátis")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(within(folha()).getByText("10 empresas · 5 usuários · até 50 conciliações por mês")).toBeInTheDocument();
+      arrastarPara(3);
+      expect(within(folha()).getByText("R$ 99,00")).toBeInTheDocument();
+      expect(within(folha()).getByText("1 empresa · 2 usuários · até 10 conciliações por mês")).toBeInTheDocument();
+    });
+
+    it("ignores every period but the monthly: no annual value, discount, founder price or coupon", () => {
+      renderPrecos(CATALOGO);
+      expect(folha().textContent).not.toContain("2.990");
+      expect(document.querySelector(".regua-mede")!.textContent).not.toMatch(/%|desconto|fundador|cupom|anual/i);
+      // um plano só com outro período fica sem preço
+      renderPrecos(adaptarPrecos([{ ...mensal("padrao", 299000, 10, 5, 50), periodo: "anual" }]));
+      // um plano só com outro período fica sem preço e sem limites, como sem a lista
+      expect(screen.getAllByRole("region", { name: /O seu plano é o Padrão/ })[1].textContent).not.toMatch(/R\$|empresas|usuários/);
+    });
+
+    it("says 'conciliação' for one, and 'ou mais' on the last step", () => {
+      renderPrecos();
+      arrastarPara(0);
+      expect(medidor()).toHaveAttribute("aria-valuetext", "1 conciliação por mês");
+      expect(document.querySelector(".regua-mede-valor > span")!.textContent).toBe("conciliação");
+      arrastarPara(15);
+      expect(medidor()).toHaveAttribute("aria-valuetext", "200 ou mais conciliações por mês");
     });
 
     it("lights the mark of the plan for the volume, on the same four marks as the ruler", () => {
       const { container } = renderPrecos();
       const marcas = () => [...container.querySelectorAll(".regua-mede-marcas span")];
-      expect(marcas().map((m) => m.textContent)).toEqual(["100", "200", "350", "5.000+"]);
-      expect(marcas().filter((m) => m.hasAttribute("data-acesa")).map((m) => m.textContent)).toEqual(["200"]);
+      expect(marcas().map((m) => m.textContent)).toEqual(["10", "50", "125", "200+"]);
+      expect(marcas().filter((m) => m.hasAttribute("data-acesa")).map((m) => m.textContent)).toEqual(["50"]);
       arrastarPara(3);
       expect(within(folha()).getByRole("heading", { name: "O seu plano é o Essencial." })).toBeInTheDocument();
-      expect(marcas().filter((m) => m.hasAttribute("data-acesa")).map((m) => m.textContent)).toEqual(["100"]);
+      expect(marcas().filter((m) => m.hasAttribute("data-acesa")).map((m) => m.textContent)).toEqual(["10"]);
+      arrastarPara(14);
+      expect(marcas().filter((m) => m.hasAttribute("data-acesa")).map((m) => m.textContent)).toEqual(["200+"]);
     });
 
-    it("over 350, the plan is agreed with the team, by e-mail", () => {
-      renderPrecos();
-      arrastarPara(10);
+    it("over 125, the plan is agreed with the team, by e-mail, with no price even when the API has them", () => {
+      renderPrecos(CATALOGO);
+      arrastarPara(14);
+      expect(screen.getByText("Mais de 125 por mês")).toBeInTheDocument();
       expect(within(folha()).getByRole("heading", { name: "Vamos combinar juntos." })).toBeInTheDocument();
+      expect(within(folha()).getByText(/^Acima de 125 conciliações por mês, /)).toBeInTheDocument();
       expect(within(folha()).getByRole("link", { name: "Fale com a gente" }).getAttribute("href")).toMatch(/^mailto:ledgrtech@gmail\.com/);
-      // sem preço de tabela: o Escala não está entre os planos do teste
       expect(folha().textContent).not.toContain("R$");
     });
 

@@ -239,6 +239,38 @@ describe("IP do navegador nas chamadas públicas", () => {
     expect(cabecalhos.has("X-Ledgr-Segredo-Proxy")).toBe(false);
   });
 
+  it("uma rota com token só leva o IP quando pede (ipDoCliente, o resgate do código), junto com o Bearer", async () => {
+    fetch.mockImplementation(async () => Response.json({}));
+    await chamarBackend("/assinatura/codigo", { method: "POST", corpo: {}, ipDoCliente: true });
+    await chamarBackend("/me");
+    const [comIp, semIp] = (fetch.mock.calls as [string, RequestInit][]).map(([, init]) => new Headers(init.headers));
+    expect(comIp.get("Authorization")).toBe("Bearer jwt-de-teste");
+    expect(comIp.get("X-Ledgr-IP-Cliente")).toBe("203.0.113.7");
+    expect(comIp.get("X-Ledgr-Segredo-Proxy")).toBe(SEGREDO);
+    expect(semIp.has("X-Ledgr-IP-Cliente")).toBe(false);
+  });
+
+  it("uma leitura em cache (a landing) sai sem o IP de quem visita e sem o no-store; as outras, sempre no-store", async () => {
+    fetch.mockImplementation(async () => Response.json([]));
+    await chamarBackend("/assinatura/precos", { publica: true, next: { revalidate: 600 } });
+    const [, emCache] = fetch.mock.calls[0] as [string, RequestInit & { next?: { revalidate: number } }];
+    expect(new Headers(emCache.headers).has("X-Ledgr-IP-Cliente")).toBe(false);
+    expect(emCache.cache).toBeUndefined();
+    expect(emCache.next).toEqual({ revalidate: 600 });
+
+    await chamarBackend("/assinatura/precos", { publica: true });
+    expect((fetch.mock.calls[1] as [string, RequestInit])[1].cache).toBe("no-store");
+
+    // com token, ou sem tempo de revalidação, nunca vai para o cache, e a rota pública segue com o IP
+    await chamarBackend("/me", { next: { revalidate: 600 } });
+    await chamarBackend("/assinatura/precos", { publica: true, next: { revalidate: 0 } });
+    for (const [, init] of fetch.mock.calls.slice(2) as [string, RequestInit & { next?: unknown }][]) {
+      expect(init.cache).toBe("no-store");
+      expect(init.next).toBeUndefined();
+    }
+    expect(new Headers((fetch.mock.calls[3] as [string, RequestInit])[1].headers).get("X-Ledgr-IP-Cliente")).toBe("203.0.113.7");
+  });
+
   it("sem IP na requisição, não manda o segredo sozinho", async () => {
     requisicao.cabecalhos = {};
 

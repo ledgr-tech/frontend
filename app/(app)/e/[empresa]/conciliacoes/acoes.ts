@@ -1430,6 +1430,22 @@ export async function aprovarLote(extratoBancoId: string, loteId: string): Promi
   return decidirEmLote({ acao: "aprovar", lote_id: loteId, extrato_banco_id: extratoBancoId });
 }
 
+/**
+ * Rejeita todas as justificativas de um lote que ainda esperam aprovação, mesmo as de outras páginas
+ * (`POST /justificativas/lote` com `acao: "rejeitar"`, `lote_id`, `extrato_banco_id` e `motivo` opcional,
+ * backend #237).
+ */
+export async function rejeitarLote(
+  extratoBancoId: string,
+  loteId: string,
+  motivo?: string,
+): Promise<Resultado<DecididasEmLote>> {
+  if (!pareceUuid(extratoBancoId) || !pareceUuid(loteId)) return { ok: false, status: 404, erro: "Conciliação não encontrada." };
+  const texto = lerMotivo(motivo);
+  if (texto === false) return MOTIVO_INVALIDO;
+  return decidirEmLote({ acao: "rejeitar", lote_id: loteId, extrato_banco_id: extratoBancoId, motivo: texto });
+}
+
 export type DadosDoRelatorio =
   /** O mês não está fechado agora: nunca foi, ou foi reaberto. */
   | { fechamento: null }

@@ -1979,6 +1979,10 @@ button.link-animado { border: 0; background-color: transparent; font: inherit; p
 .regua-mede-preco { margin: 18px 0 0; display: flex; align-items: baseline; gap: 6px; }
 .regua-mede-preco span { font-family: var(--font-titulo); font-size: 32px; font-weight: 600; line-height: 1; font-variant-numeric: lining-nums tabular-nums; }
 .regua-mede-preco small { font-size: var(--texto-corpo); color: color-mix(in srgb, #201f1d 58%, transparent); }
+/* com o preço em cima, o teste grátis vira a linha de apoio dele */
+.regua-mede-preco + .regua-mede-preco { margin-top: 8px; }
+.regua-mede-preco + .regua-mede-preco span { font-family: inherit; font-size: var(--texto-corpo); }
+.regua-mede-limites { margin: 12px 0 0; font-size: var(--texto-nota); color: color-mix(in srgb, #201f1d 70%, transparent); font-variant-numeric: lining-nums tabular-nums; }
 .regua-mede-itens { list-style: none; margin: 18px 0 0; padding: 14px 0 0; border-top: 1px solid color-mix(in srgb, #201f1d 14%, transparent); display: flex; flex-direction: column; gap: 7px; font-size: var(--texto-corpo); }
 .regua-mede-itens li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 9px; }
 .regua-mede-itens svg { margin-top: 3px; color: var(--color-ok-700); }
@@ -5656,6 +5660,16 @@ html[data-tema="escuro"] .app-shell {
 .ass-volume .rotulo { font-size: var(--texto-legenda); font-weight: 600; white-space: nowrap; color: var(--color-accent-700); }
 .ass-volume p b { font-weight: 600; color: var(--color-text); }
 .ass-volume .btn { flex: none; margin: 0; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+/* o código de ativação das empresas piloto: um link discreto abaixo do Volume, que abre o campo */
+.ass-codigo { font-size: var(--texto-corpo); }
+.ass-codigo summary { width: fit-content; cursor: pointer; color: var(--color-accent-700); font-weight: 600; }
+.ass-codigo-form { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-width: 420px; }
+.ass-codigo-form label { font-size: var(--texto-legenda); color: var(--texto-apagado); }
+.ass-codigo-linha { display: flex; gap: 8px; }
+.ass-codigo-linha .input { flex: 1; min-width: 0; }
+/* o aviso do código, no topo da tela: vazio não ocupa espaço, e nunca display:none, que o tiraria da leitura */
+.ass-codigo-ok { margin: 0; font-size: var(--texto-corpo); color: var(--color-ok-700); }
+.ass-codigo-ok:not(:empty) { margin-bottom: 12px; padding: 10px 14px; border: 1px solid var(--color-divider); border-radius: var(--radius-md); }
 .ass-painel .extrato-painel-nome { font-weight: 600; }
 .ass-painel b { font-weight: 600; color: var(--color-text); }
 .ass-painel .conc-previa-dados { margin: 0; }
@@ -5663,7 +5677,6 @@ html[data-tema="escuro"] .app-shell {
 .ass-painel-texto { margin: 0; }
 .ass-painel-aviso { font-size: var(--texto-corpo); }
 .ass-painel .ass-passos { margin-top: -6px; border-top: 0; grid-template-columns: minmax(0, 1fr); }
-.ass-painel-link { align-self: flex-start; }
 .ass-painel-voltar { align-self: flex-start; padding: 0; border: 0; background: none; font: inherit; font-size: var(--texto-corpo); cursor: pointer; }
 .ass-desconto { font-weight: 600; color: var(--color-ok-700); }
 .ass-usos { display: flex; flex-direction: column; gap: 10px; margin-top: 2px; }
@@ -6594,7 +6607,7 @@ html[data-tema="escuro"] .app-shell {
       animation-timeline: scroll(self inline);
     }
   }
-  :is(.kin-palco .vitrine, .mockup-demo) { border-radius: 12px; }
+  :is(.kin-palco .vitrine, .mockup-demo) { border-radius: var(--radius-md); }
   :is(.kin-palco, .mockup-demo) .vitrine-janela { width: 220%; }
   /* "Por dentro": a abertura, o encerramento e a legenda acompanham a rolagem (--rolado) e cobrem só o pedaço à vista */
   .mockup-demo :is(.mockup-intro, .janela-titulo, .video-demo-legenda) { transform: translateX(var(--rolado, 0px)); }
@@ -6621,7 +6634,7 @@ html[data-tema="escuro"] .app-shell {
   .site-menu-acoes .btn { padding-inline: 12px; white-space: nowrap; }
 }
 @media (max-width: 360px) {
-  .kin-arraste { font-size: 10.5px; letter-spacing: 0.06em; }
+  .kin-arraste { font-size: var(--texto-micro); letter-spacing: 0.06em; }
   .site-menu-acoes { grid-template-columns: 1fr; }
 }
 .kin-adesivo-solto { rotate: var(--inclinacao); }

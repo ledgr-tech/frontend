@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { EmpresaCliente } from "@/lib/adaptadores";
 import { useRoteador } from "@/lib/roteador";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
 import { formatarCnpj } from "../../../../(auth)/cadastro/passos";
 import type { Resultado } from "../conciliacoes/acoes";
 import { formatarDataHora } from "../dashboard/resumo";
@@ -18,6 +19,7 @@ export function ConfirmarRemocao({ empresa, aoFechar, aoRemover }: {
   const router = useRoteador();
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const erroId = useId();
   const emCurso = useRef(false);
 
   async function confirmar() {
@@ -44,10 +46,10 @@ export function ConfirmarRemocao({ empresa, aoFechar, aoRemover }: {
       <p className="dialog-body">Remover <strong>{empresa.nome}</strong> ({formatarCnpj(empresa.cnpj)}) do escritório?</p>
       <p className="dialog-body">Ela sai do seletor e das consultas imediatamente. Você pode restaurá-la por 30 dias; depois desse prazo, os dados serão apagados.</p>
       <p className="dialog-body">As chaves de API e as conexões MCP serão revogadas e precisarão ser criadas novamente se você restaurar a empresa. A remoção não devolve a franquia já usada no mês.</p>
-      {erro && <p role="alert" className="empresas-nota">{erro}</p>}
+      {erro && <MensagemErro id={erroId}>{erro}</MensagemErro>}
       <div className="empresas-form-botoes">
         <BotaoFecharJanela aoFechar={aoFechar} className="btn btn-secondary" disabled={enviando} autoFocus>Cancelar</BotaoFecharJanela>
-        <button type="button" className="btn btn-primary" disabled={enviando} onClick={() => void confirmar()}>
+        <button type="button" className="btn btn-perigo" disabled={enviando} onClick={() => void confirmar()}>
           {enviando ? "Removendo…" : "Confirmar remoção"}
         </button>
       </div>
@@ -65,6 +67,7 @@ export function EmpresasRemovidas({ aoFechar, aoRestaurar }: {
   const [restaurando, setRestaurando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const erroId = useId();
   const emCurso = useRef(false);
   const montada = useRef(true);
   const botaoFechar = useRef<HTMLButtonElement>(null);
@@ -132,12 +135,12 @@ export function EmpresasRemovidas({ aoFechar, aoRestaurar }: {
     <ModalDaTela titulo="Empresas removidas" aoFechar={aoFechar} ocupado={restaurando !== null}>
       <p className="dialog-body">As empresas podem ser restauradas até a data indicada, dentro do limite do plano.</p>
       <p role="status" className={carregando || aviso ? "empresas-nota" : "sr-only"}>{carregando ? "Carregando empresas removidas…" : aviso}</p>
-      {erro && <p role="alert" className="empresas-nota">{erro}</p>}
+      {erro && <MensagemErro id={erroId}>{erro}</MensagemErro>}
       {!carregando && !erro && empresas.length === 0 && <p className="dialog-body">Nenhuma empresa removida disponível para restaurar.</p>}
       <ul className="empresas-removidas-lista">
         {empresas.map((empresa) => (
           <li key={empresa.id} className="card">
-            <strong>{empresa.nome}</strong>
+            <h3 className="dialog-title">{empresa.nome}</h3>
             <p className="dialog-body">{formatarCnpj(empresa.cnpj)}</p>
             <p className="dialog-body">Removida em {formatarDataHora(empresa.removidaEm)} por {empresa.removidaPor}. Restaurar até {formatarDataHora(empresa.apagarEm)}.</p>
             <button type="button" className="btn btn-secondary" disabled={restaurando !== null} onClick={() => void restaurar(empresa)} aria-label={`Restaurar ${empresa.nome}`}>

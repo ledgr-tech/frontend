@@ -9,6 +9,16 @@ export const ROTULO_DA_ORIGEM: Record<string, string> = {
   painel_stripe: "Painel da Stripe",
 };
 
+/**
+ * Quem fez um evento do histórico da conta, quando não há operador: as origens do cancelamento e a `conta`
+ * (backend #284, o resgate do código de ativação pela própria conta). Separado de `ROTULO_DA_ORIGEM`, que é
+ * também o filtro da lista de cancelamentos, onde `conta` não existe.
+ */
+export function origemDoEvento(evento: { operador: string | null; origem: string }): string {
+  if (evento.operador) return evento.operador;
+  return evento.origem === "conta" ? "Própria conta" : (ROTULO_DA_ORIGEM[evento.origem] ?? evento.origem);
+}
+
 /** O `status` da assinatura na Stripe. */
 export const ROTULO_DO_STATUS: Record<string, string> = {
   active: "Ativa",

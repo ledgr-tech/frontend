@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Configuracoes } from "./configuracoes";
 import { ProvedorDaConta } from "./conta";
@@ -437,6 +437,26 @@ describe("Configuracoes", () => {
 
     expect(desativarConta).toHaveBeenCalledWith("s3nha");
     expect(formulario).toHaveTextContent("Transfira o papel de admin antes de desativar a sua conta.");
+  });
+
+  // Next 16: a action que sai com signOut/redirect rejeita com o redirect enquanto a página troca
+  it("shows no error while a successful deactivation redirects away", async () => {
+    desativarConta.mockReset();
+    desativarConta.mockRejectedValue(Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;push;/;307;" }));
+    const user = userEvent.setup();
+    abrir();
+    await user.click(secao("Conta"));
+
+    await user.click(screen.getByRole("button", { name: "Desativar conta" }));
+    const formulario = screen.getByRole("form", { name: "Desativar conta" });
+    await user.type(within(formulario).getByLabelText("Senha atual"), "s3nha");
+    await user.click(within(formulario).getByRole("button", { name: "Desativar minha conta" }));
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+
+    expect(desativarConta).toHaveBeenCalledWith("s3nha");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(formulario).not.toHaveTextContent("Não foi possível salvar agora");
+    expect(within(formulario).getByRole("button", { name: "Salvando…" })).toBeDisabled();
   });
 
   it("a Google-only account deactivates without a password field", async () => {

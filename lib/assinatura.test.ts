@@ -10,6 +10,7 @@ import {
   fraseDoTeste,
   planosDoTeste,
   textoDaFranquia,
+  textoDosLimites,
   type Assinatura,
 } from "./assinatura";
 
@@ -138,15 +139,28 @@ describe("assinatura", () => {
 
     it("formata, divide por mês e calcula o desconto contra o mensal", () => {
       expect(adaptarPrecos([item("essencial", "mensal", 14900), item("essencial", "anual", 152000)])).toEqual([
-        { plano: "essencial", periodo: "mensal", centavos: 14900, valor: "R$ 149,00", porMes: null, desconto: null, conciliacoesPorMes: null },
-        { plano: "essencial", periodo: "anual", centavos: 152000, valor: "R$ 1.520,00", porMes: "R$ 126,67", desconto: 15, conciliacoesPorMes: null },
+        { plano: "essencial", periodo: "mensal", centavos: 14900, valor: "R$ 149,00", porMes: null, desconto: null, conciliacoesPorMes: null, empresas: null, usuarios: null },
+        { plano: "essencial", periodo: "anual", centavos: 152000, valor: "R$ 1.520,00", porMes: "R$ 126,67", desconto: 15, conciliacoesPorMes: null, empresas: null, usuarios: null },
       ]);
     });
 
     it("sem o mensal do plano, não há desconto, mas há o valor por mês", () => {
       expect(adaptarPrecos([item("padrao", "anual", 305000)])).toEqual([
-        { plano: "padrao", periodo: "anual", centavos: 305000, valor: "R$ 3.050,00", porMes: "R$ 254,17", desconto: null, conciliacoesPorMes: null },
+        { plano: "padrao", periodo: "anual", centavos: 305000, valor: "R$ 3.050,00", porMes: "R$ 254,17", desconto: null, conciliacoesPorMes: null, empresas: null, usuarios: null },
       ]);
+    });
+
+    it("a linha dos limites junta empresas, usuários e franquia, e omite o que vier sem número", () => {
+      const comLimites = (plano: string, limites: object) => ({ ...item(plano, "mensal", 9900), limites });
+      const precos = adaptarPrecos([
+        comLimites("essencial", { empresas: 1, usuarios: 2, conciliacoes_por_mes: 10 }),
+        comLimites("padrao", { empresas: 10, usuarios: null, conciliacoes_por_mes: 50 }),
+        comLimites("avancado", { empresas: "25", usuarios: 0, conciliacoes_por_mes: null }),
+      ]);
+      expect(textoDosLimites(precos, "essencial")).toBe("1 empresa · 2 usuários · até 10 conciliações por mês");
+      expect(textoDosLimites(precos, "padrao")).toBe("10 empresas · até 50 conciliações por mês");
+      expect(textoDosLimites(precos, "avancado")).toBeNull();
+      expect(textoDosLimites(null, "essencial")).toBeNull();
     });
 
     it("a franquia vem de limites; sem número, não há linha, nunca 'ilimitado' (#297)", () => {
