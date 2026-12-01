@@ -19,6 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { desativarConta, trocarEmail, trocarSenha, type ResultadoConta } from "../../../(auth)/acoes";
+import { ehRedirectDoNext } from "@/lib/redirect-do-next";
 import { MensagemErro } from "../../../(auth)/_compartilhado/mensagem-erro";
 import { EMAIL_VALIDO, MENSAGEM_EMAIL_INCOMPLETO } from "../../../(auth)/_compartilhado/validacao";
 import { SENHA_MINIMA } from "../../../(auth)/cadastro/passos";
@@ -170,10 +171,15 @@ function AcaoDaConta({
     }
     setEnviando(true);
     setErro("");
-    const resultado = await enviar(valores).catch(
-      // a action nem chegou ao servidor (rede caiu, deploy novo no meio)
-      (): ResultadoConta => ({ ok: false, erro: "Não foi possível salvar agora. Tente de novo em instantes ou recarregue a página." }),
+    const resultado = await enviar(valores).catch((erro: unknown): ResultadoConta | null =>
+      // o redirect (desativou a conta, sessão vencida) já está saindo do app: fica em "enviando" até sair. Vale
+      // porque estas actions só redirecionam para fora do layout (app) ("/", "/login"); um destino dentro dele deixaria o diálogo preso
+      ehRedirectDoNext(erro)
+        ? null
+        : // a action nem chegou ao servidor (rede caiu, deploy novo no meio)
+          { ok: false, erro: "Não foi possível salvar agora. Tente de novo em instantes ou recarregue a página." },
     );
+    if (resultado === null) return;
     setEnviando(false);
     if (!resultado.ok) {
       setErro(resultado.erro);

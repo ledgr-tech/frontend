@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { EscolherPlano } from "./escolher-plano";
 
@@ -63,6 +63,16 @@ describe("EscolherPlano", () => {
     await user.click(screen.getByRole("button", { name: "Começar com o Padrão" }));
     expect(escolherPlano).toHaveBeenCalledWith("padrao");
     expect(push).toHaveBeenCalledWith("/visao-geral");
+  });
+
+  it("redirecionando ao /login (sessão vencida), não mostra erro", async () => {
+    escolherPlano.mockRejectedValue(Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;push;/login;307;" }));
+    const user = userEvent.setup();
+    render(<EscolherPlano />);
+    await user.click(screen.getByRole("button", { name: "Começar com o Padrão" }));
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    expect(escolherPlano).toHaveBeenCalledWith("padrao");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("se falhar, mostra o motivo e libera o botão", async () => {
