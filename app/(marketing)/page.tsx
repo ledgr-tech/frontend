@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { DIVERGENCIAS } from "@/lib/adaptadores";
+import { carregarPrecos } from "@/app/(app)/e/[empresa]/assinatura/acoes";
 import { depoimentosDaLanding } from "@/lib/depoimentos";
 import { LogoBarras } from "@/app/(app)/e/[empresa]/logo-barras";
 import { CabecalhoSite } from "./cabecalho-site";
@@ -269,8 +270,10 @@ const RODAPE_COLUNAS = [
   },
 ];
 
-export default function LandingPage() {
+export default async function LandingPage() {
   const depoimentos = depoimentosDaLanding();
+  // o preço mensal de cada plano, do catálogo da Stripe (10 minutos em cache); null sem cobrança ou com o backend fora
+  const precos = await carregarPrecos(true);
   return (
     <main className={`landing ${fonteDestaque.variable}`}>
       <MotionRoot>
@@ -665,7 +668,7 @@ export default function LandingPage() {
           className="preco-mascote"
         />
         <div className="preco-conteudo">
-          <Precos banco={EXTRATO_BANCO} destaque="Pagamento fornecedor #1082" resumo={AGOSTO}>
+          <Precos banco={EXTRATO_BANCO} destaque="Pagamento fornecedor #1082" resumo={AGOSTO} precos={precos}>
             <span className="eyebrow preco-capitulo">Cap. V · Começar</span>
             <h2 className="titulo-misto preco-titulo">
               Preço fechado, <em>pelo tamanho do mês.</em>

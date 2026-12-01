@@ -670,6 +670,18 @@ const servidor = createServer(async (req, res) => {
     return json(res, 200, respostaDeLogin(u));
   }
 
+  // o catálogo da Stripe (backend #180/#183), só no mensal, com os planos definidos; 503 com a cobrança desligada
+  if (rota("GET", "/assinatura/precos")) {
+    if (!COBRANCA) return json(res, 503, { detail: "A cobrança não está disponível." });
+    return json(res, 200, [
+      ["essencial", 9900, 1, 2, 10],
+      ["padrao", 29900, 10, 5, 50],
+      ["avancado", 59900, 25, 10, 125],
+    ].map(([plano, valor_centavos, empresas, usuarios, conciliacoes_por_mes]) => ({
+      plano, periodo: "mensal", valor_centavos, moeda: "brl", limites: { empresas, usuarios, conciliacoes_por_mes },
+    })));
+  }
+
   if (rota("POST", "/register/verificar")) {
     const corpo = await corpoJson(req);
     const cnpj = String(corpo.cnpj ?? "").replace(/[.\-/\s]/g, "").toUpperCase();

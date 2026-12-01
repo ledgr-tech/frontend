@@ -141,7 +141,13 @@ export type PrecoDoPlano = {
   desconto: number | null;
   /** A franquia do plano (backend #183), igual nos quatro períodos; null é "sem valor para mostrar", nunca "ilimitado". */
   conciliacoesPorMes: number | null;
+  /** Quantas empresas e quantas pessoas o plano tem, com a mesma regra da franquia. */
+  empresas: number | null;
+  usuarios: number | null;
 };
+
+/** Inteiro positivo, ou null: null é "não mostrar", nunca "ilimitado". */
+const limite = (valor: unknown) => (typeof valor === "number" && Number.isInteger(valor) && valor > 0 ? valor : null);
 
 const REAIS = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 export const emReais = (centavos: number) => REAIS.format(centavos / 100).replace(/ /g, " ");
@@ -150,7 +156,12 @@ export const emReais = (centavos: number) => REAIS.format(centavos / 100).replac
 export function adaptarPrecos(bruto: unknown): PrecoDoPlano[] | null {
   if (!Array.isArray(bruto)) return null;
   const validos = bruto.filter(
-    (item): item is { plano: PlanoId; periodo: Periodo; valor_centavos: number; limites?: { conciliacoes_por_mes?: unknown } } =>
+    (item): item is {
+      plano: PlanoId;
+      periodo: Periodo;
+      valor_centavos: number;
+      limites?: { conciliacoes_por_mes?: unknown; empresas?: unknown; usuarios?: unknown };
+    } =>
       !!item &&
       ehPlano(item.plano) &&
       PERIODOS.includes(item.periodo) &&
@@ -160,7 +171,6 @@ export function adaptarPrecos(bruto: unknown): PrecoDoPlano[] | null {
   if (validos.length === 0) return null;
   return validos.map(({ plano, periodo, valor_centavos: centavos, limites }) => {
     const meses = MESES_DO_PERIODO[periodo];
-    const franquia = limites?.conciliacoes_por_mes;
     const mensal = validos.find((item) => item.plano === plano && item.periodo === "mensal")?.valor_centavos;
     const desconto = mensal && meses > 1 ? Math.round((1 - centavos / (mensal * meses)) * 100) : 0;
     return {
@@ -170,9 +180,24 @@ export function adaptarPrecos(bruto: unknown): PrecoDoPlano[] | null {
       valor: emReais(centavos),
       porMes: meses > 1 ? emReais(Math.round(centavos / meses)) : null,
       desconto: desconto > 0 ? desconto : null,
-      conciliacoesPorMes: typeof franquia === "number" && Number.isInteger(franquia) && franquia > 0 ? franquia : null,
+      conciliacoesPorMes: limite(limites?.conciliacoes_por_mes),
+      empresas: limite(limites?.empresas),
+      usuarios: limite(limites?.usuarios),
     };
   });
+}
+
+/** A linha dos limites na folha do plano da landing ("1 empresa · 2 usuários · até 10 conciliações por mês"); null sem nenhum número. */
+export function textoDosLimites(precos: PrecoDoPlano[] | null, plano: PlanoId): string | null {
+  const preco = precos?.find((p) => p.plano === plano);
+  if (!preco) return null;
+  const { empresas, usuarios } = preco;
+  const partes = [
+    empresas !== null && `${empresas.toLocaleString("pt-BR")} ${empresas === 1 ? "empresa" : "empresas"}`,
+    usuarios !== null && `${usuarios.toLocaleString("pt-BR")} ${usuarios === 1 ? "usuário" : "usuários"}`,
+    textoDaFranquia(precos, plano),
+  ].filter(Boolean);
+  return partes.length > 0 ? partes.join(" · ") : null;
 }
 
 /** A linha da franquia no cartão do plano, de qualquer período dele; null sem número (as variáveis do backend vazias). */

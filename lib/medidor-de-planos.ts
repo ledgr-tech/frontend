@@ -1,27 +1,29 @@
 import { planosDoTeste, type PlanoId } from "./assinatura";
 
 /**
- * A escolha guiada do plano: a pessoa diz quantos lançamentos concilia por mês e a tela indica o
- * plano. A mesma conta vale no Cap. IV da landing e no /plano do primeiro acesso, e o plano escolhido
- * na landing chega ao /plano depois do cadastro.
+ * A escolha guiada do plano: a pessoa diz quantas conciliações faz por mês e a tela indica o plano. A
+ * mesma conta vale no Cap. V da landing e no /plano do primeiro acesso, e o plano escolhido na landing
+ * chega ao /plano depois do cadastro.
  *
- * shortcut: o Escala (até 5.000) não está entre os planos do teste (ata de 14/10: Essencial, Padrão,
- * Avançado e o sob consulta); de 351 em diante, o plano é combinado com a equipe. Se ele voltar, a
- * faixa até 5.000 ganha preço aqui.
+ * Os tetos (TETO, e o `volume` de lib/planos.ts) espelham as variáveis LIMITE_CONCILIACOES_* do
+ * backend, que são as que valem: quem mudar uma precisa mudar a outra.
+ *
+ * shortcut: acima de 125 por mês é o Volume, combinado com a equipe, e a régua para em 200 ("ou mais").
+ * Se um plano com preço voltar acima do Avançado, ele ganha a sua faixa aqui.
  */
 
-/** Os passos do medidor, em lançamentos por mês; o último quer dizer "ou mais". */
-export const PASSOS = [20, 50, 80, 100, 150, 180, 200, 250, 300, 350, 500, 1000, 2000, 3500, 5000, 6000];
+/** Os passos do medidor, em conciliações por mês; o último quer dizer "ou mais". */
+export const PASSOS = [1, 3, 5, 8, 10, 15, 20, 30, 40, 50, 70, 90, 110, 125, 150, 200];
 export const ULTIMO_PASSO = PASSOS.length - 1;
-/** Começa em 180: no Padrão, o plano em destaque. */
-export const PASSO_INICIAL = PASSOS.indexOf(180);
+/** Começa em 30: no Padrão, o plano em destaque. */
+export const PASSO_INICIAL = PASSOS.indexOf(30);
 
 /** As marcas da régua: o teto de cada plano e o fim. */
 export const MARCAS: [passo: number, rotulo: string][] = [
-  [PASSOS.indexOf(100), "100"],
-  [PASSOS.indexOf(200), "200"],
-  [PASSOS.indexOf(350), "350"],
-  [PASSOS.indexOf(5000), "5.000+"],
+  [PASSOS.indexOf(10), "10"],
+  [PASSOS.indexOf(50), "50"],
+  [PASSOS.indexOf(125), "125"],
+  [PASSOS.indexOf(200), "200+"],
 ];
 
 export type Indicado = PlanoId | "volume";
@@ -29,31 +31,28 @@ export type Indicado = PlanoId | "volume";
 /** O evento com que um perfil de "Para quem é" põe a régua da landing no plano dele (o `detail` é o plano). */
 export const ESCOLHER_PLANO = "ledgr:escolher-plano";
 
-const TETO: Record<Indicado, number> = { essencial: 100, padrao: 200, avancado: 350, volume: 6000 };
+const TETO: Record<Indicado, number> = { essencial: 10, padrao: 50, avancado: 125, volume: 200 };
 
-export function planoDoVolume(lancamentos: number): Indicado {
-  if (lancamentos <= 100) return "essencial";
-  if (lancamentos <= 200) return "padrao";
-  if (lancamentos <= 350) return "avancado";
+export function planoDoVolume(conciliacoes: number): Indicado {
+  if (conciliacoes <= TETO.essencial) return "essencial";
+  if (conciliacoes <= TETO.padrao) return "padrao";
+  if (conciliacoes <= TETO.avancado) return "avancado";
   return "volume";
 }
 
-/** O passo do medidor no teto do plano: o "ou escolha outro" leva até ele. */
+/** O passo do medidor no teto do plano, que é também a marca que acende: o "ou escolha outro" leva até ele. */
 export function passoDoPlano(plano: Indicado): number {
   return PASSOS.indexOf(TETO[plano]);
 }
 
-/** A marca que acende na régua para o plano indicado. */
-export function marcaDoPlano(plano: Indicado): number {
-  return plano === "volume" ? PASSOS.indexOf(5000) : passoDoPlano(plano);
-}
-
-/** O volume num ponto qualquer do medidor (que desliza entre os passos), arredondado de 10 em 10. */
+/** O volume num ponto qualquer do medidor (que desliza entre os passos), arredondado de 1 em 1. */
 export function volumeDoPasso(passo: number): number {
   const i = Math.min(Math.floor(passo), ULTIMO_PASSO - 1);
-  const volume = PASSOS[i] + (PASSOS[i + 1] - PASSOS[i]) * (passo - i);
-  return Math.round(volume / 10) * 10;
+  return Math.round(PASSOS[i] + (PASSOS[i + 1] - PASSOS[i]) * (passo - i));
 }
+
+/** A unidade do medidor: "conciliação" só quando é uma. */
+export const unidade = (volume: number) => (volume === 1 ? "conciliação" : "conciliações");
 
 export function rotuloDoVolume(passo: number): string {
   return volumeDoPasso(passo).toLocaleString("pt-BR") + (passo === ULTIMO_PASSO ? "+" : "");
@@ -75,7 +74,7 @@ export const DETALHES: Record<Indicado, { para: string; itens: [texto: string, e
     itens: [["Tudo do Padrão"], ["Convites para a equipe"], ["Assistente de IA no Ledgr", true], ["Conexão com o ChatGPT e o Claude", true]],
   },
   volume: {
-    para: "Acima de 350 lançamentos, para a indústria e quem concilia muitos bancos, o plano e o preço são combinados com a gente.",
+    para: "Acima de 125 conciliações por mês, para a indústria e quem concilia muitos bancos, o plano e o preço são combinados com a gente.",
     itens: [["Tudo do Avançado"], ["Assistente de IA e conexão com o ChatGPT e o Claude", true]],
   },
 };
