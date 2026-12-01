@@ -10,6 +10,7 @@ import {
   formatarDiaCurto,
   fraseDoTeste,
   NOME_DO_PLANO,
+  PERIODOS,
   planosDoTeste,
   textoDaFranquia,
   type Assinatura,
@@ -71,16 +72,34 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
   // nada anima ao abrir a tela, só o que a pessoa mudou
   const [mudou, setMudou] = useState(false);
   const painel = useRef<HTMLElement>(null);
+  // o "Plano X liberado até…" do código de ativação mora aqui, no mesmo lugar nas duas telas: se o /me relido
+  // trouxer a conta `ativo` sem Stripe (um piloto), a tela vira a de demonstração e o aviso continua; sempre
+  // montado, porque uma região que já nasce com o texto não é lida
+  const [liberado, setLiberado] = useState<string | null>(null);
+  const aviso = (
+    <p aria-live="polite" className="ass-codigo-ok">
+      {liberado}
+    </p>
+  );
 
   // a tela de bloqueio manda para /assinatura#plano-padrao: abre direto o plano que a pessoa escolheu lá
   const planoDoLink = usePlanoDoLink();
 
-  if (!assinatura || (assinatura.situacao === "ativo" && !assinatura.cobranca)) return <AssinaturaDeDemonstracao />;
+  if (!assinatura || (assinatura.situacao === "ativo" && !assinatura.cobranca)) {
+    return (
+      <>
+        {aviso}
+        <AssinaturaDeDemonstracao />
+      </>
+    );
+  }
 
   const { situacao, cobranca, plano: planoDaConta, testeTerminaEm } = assinatura;
   const periodos = [...new Set((precos ?? []).map((p) => p.periodo))];
-  // o da assinatura só se o catálogo ainda o vende; senão o mensal, como sem assinatura
-  const periodo = escolhido ?? (cobranca && periodos.includes(cobranca.periodo) ? cobranca.periodo : "mensal");
+  // o padrão é o mensal; sem ele no catálogo, o primeiro período que vier, para nenhuma folha ficar indisponível
+  const primeiro = periodos.includes("mensal") || periodos.length === 0 ? "mensal" : PERIODOS.find((p) => periodos.includes(p))!;
+  // o da assinatura só se o catálogo ainda o vende
+  const periodo = escolhido ?? (cobranca && periodos.includes(cobranca.periodo) ? cobranca.periodo : primeiro);
   const assinando = situacao === "ativo" || situacao === "pagamento_pendente";
   const planoAtual = assinando ? (cobranca?.plano ?? planoDaConta) : null;
   const planoAberto = aberto ?? planoDoLink ?? planoAtual ?? planoDaConta ?? "padrao";
@@ -103,6 +122,8 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
   }
 
   return (
+    <>
+    {aviso}
     <div>
       <Cabecalho titulo="Assinatura" contexto={contexto(assinatura)} />
 
@@ -177,7 +198,7 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
             </section>
 
             {/* só o admin; com assinatura em andamento (ativo ou pagamento pendente), o campo some */}
-            {papel === "admin" && <CodigoDeAtivacao podeUsar={!assinando} />}
+            {papel === "admin" && !assinando && <CodigoDeAtivacao aoLiberar={setLiberado} />}
           </div>
 
           <PainelDoPlano
@@ -194,6 +215,7 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
         </div>
       </div>
     </div>
+    </>
   );
 }
 

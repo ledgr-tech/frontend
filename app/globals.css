@@ -5667,8 +5667,9 @@ html[data-tema="escuro"] .app-shell {
 .ass-codigo-form label { font-size: var(--texto-legenda); color: var(--texto-apagado); }
 .ass-codigo-linha { display: flex; gap: 8px; }
 .ass-codigo-linha .input { flex: 1; min-width: 0; }
+/* o aviso do código, no topo da tela: vazio não ocupa espaço, e nunca display:none, que o tiraria da leitura */
 .ass-codigo-ok { margin: 0; font-size: var(--texto-corpo); color: var(--color-ok-700); }
-.ass-codigo-ok:empty { display: none; }
+.ass-codigo-ok:not(:empty) { margin-bottom: 12px; padding: 10px 14px; border: 1px solid var(--color-divider); border-radius: var(--radius-md); }
 .ass-painel .extrato-painel-nome { font-weight: 600; }
 .ass-painel b { font-weight: 600; color: var(--color-text); }
 .ass-painel .conc-previa-dados { margin: 0; }

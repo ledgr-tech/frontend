@@ -790,9 +790,36 @@ describe("AssinaturaPage", () => {
       expect(screen.getByRole("alert")).toHaveTextContent("Sua conta já está ativa.");
       expect(router.refresh).toHaveBeenCalled();
     });
+    it("se o /me relido trouxer o piloto ativo sem Stripe, a tela vira a demonstração e o aviso fica", async () => {
+      const user = userEvent.setup();
+      resgatarCodigo.mockResolvedValue({ ok: true, dados: { plano: "avancado", ate: "2030-03-01" } });
+      const pagina = await AssinaturaPage();
+      const tela = (assinatura: Assinatura) => (
+        <ProvedorDaConta cobrancaHabilitada preferencias={null} assinatura={assinatura} papel="admin" limites={null}>
+          {pagina}
+        </ProvedorDaConta>
+      );
+      const { rerender } = render(tela(conta({ situacao: "teste" })));
+      await user.click(screen.getByText("Tenho um código de ativação"));
+      await user.type(screen.getByLabelText("Código de ativação"), "PILOTO-2026");
+      await user.click(screen.getByRole("button", { name: "Ativar" }));
+      const aviso = await screen.findByText("Plano Avançado liberado até 01/03/2030.");
+      // o refresh() trouxe a conta ativa, sem cobrança na Stripe: a tela de demonstração
+      rerender(tela(conta({ situacao: "ativo", plano: "avancado" })));
+      expect(screen.getByRole("note")).toHaveTextContent(AVISO);
+      // o mesmo nó, não um novo: a região viva não é remontada
+      expect(screen.getByText("Plano Avançado liberado até 01/03/2030.")).toBe(aviso);
+    });
   });
 
   describe("o seletor de período segue o catálogo", () => {
+    it("sem o mensal no catálogo, abre no primeiro período que veio, sem folha indisponível", async () => {
+      precos.atuais = CATALOGO.filter((p) => p.periodo === "anual");
+      await montar(conta({ situacao: "teste" }));
+      expect(screen.queryByText("Indisponível neste período")).not.toBeInTheDocument();
+      expect(screen.getAllByText("R$ 3.050,00").length).toBeGreaterThan(0);
+    });
+
     const grupo = () => screen.queryByRole("group", { name: "Período da cobrança" });
     const so = (...periodos: string[]) => CATALOGO.filter((p) => periodos.includes(p.periodo));
 

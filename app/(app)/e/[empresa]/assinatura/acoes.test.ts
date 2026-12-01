@@ -215,3 +215,10 @@ describe("resgatarCodigo", () => {
     expect(await resgatarCodigo("PILOTO")).toEqual({ ok: false, status, erro: texto });
   });
 });
+
+describe("resgatarCodigo, o tamanho", () => {
+  it("um código acima de 200 caracteres é recusado sem ir ao backend", async () => {
+    expect(await resgatarCodigo("A".repeat(201))).toEqual({ ok: false, status: 422, erro: "Código inválido, expirado ou já usado." });
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+});
