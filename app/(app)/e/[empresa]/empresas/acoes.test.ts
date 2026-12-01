@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErroBackend } from "@/lib/backend";
 import { PAPEL_INDISPONIVEL } from "@/lib/papel";
-import { cadastrarEmpresa, carregarEmpresas, editarNomeDeExibicao, marcarFavorita } from "./acoes";
+import { cadastrarEmpresa, carregarEmpresas, editarNomeDeExibicao, editarRazaoSocial, marcarFavorita } from "./acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 // a rede é a fronteira; ErroBackend e a tradução dos erros rodam de verdade
@@ -325,6 +325,122 @@ describe("editarNomeDeExibicao", () => {
     chamarBackend.mockRejectedValue(new TypeError("fetch failed"));
 
     expect(await editarNomeDeExibicao(empresaApi.id, "Loja Centro")).toEqual({
+      ok: false,
+      status: 0,
+      erro: SEM_SERVIDOR,
+    });
+  });
+});
+
+describe("editarRazaoSocial", () => {
+  it("id que não é UUID responde 422 sem chamar o backend", async () => {
+    for (const id of ["..", "x/../../me", "", "nao-uuid", 42 as unknown as string]) {
+      expect(await editarRazaoSocial(id, "Nova Razão Ltda")).toEqual({
+        ok: false,
+        status: 422,
+        erro: "Empresa inválida.",
+      });
+    }
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
+  it.each(["", "   ", null as unknown as string, 123 as unknown as string])(
+    "razão social vazia, só espaços ou não-string (%j) responde 422 sem chamar o backend",
+    async (valor) => {
+      expect(await editarRazaoSocial(empresaApi.id, valor)).toEqual({
+        ok: false,
+        status: 422,
+        erro: "Informe a razão social.",
+      });
+      expect(chamarBackend).not.toHaveBeenCalled();
+    },
+  );
+
+  it("recusa o analista antes de chamar o backend", async () => {
+    contaDaSessao.mockResolvedValue({ papel: "analista" });
+
+    expect(await editarRazaoSocial(empresaApi.id, "Nova Razão Ltda")).toEqual({
+      ok: false,
+      status: 403,
+      erro: "Seu papel no escritório não permite fazer isso.",
+    });
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
+  it("sem confirmar o papel (/me indisponível) responde 503 sem chamar o backend", async () => {
+    contaDaSessao.mockResolvedValue({ papel: "analista", indisponivel: true });
+
+    expect(await editarRazaoSocial(empresaApi.id, "Nova Razão Ltda")).toEqual({
+      ok: false,
+      status: 503,
+      erro: PAPEL_INDISPONIVEL,
+    });
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
+  it("recusa a conta de demonstração antes de chamar o backend", async () => {
+    vi.stubEnv("LEDGR_CONTA_TESTE_EMAIL", "demo@ledgr.com.br");
+    emailDaSessao.mockResolvedValue("demo@ledgr.com.br");
+
+    expect(await editarRazaoSocial(empresaApi.id, "Nova Razão Ltda")).toEqual({
+      ok: false,
+      status: 403,
+      erro: "A conta de demonstração não pode ser alterada.",
+    });
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
+  it("manda só razao_social aparada no PATCH e devolve a empresa adaptada (admin e gestor)", async () => {
+    contaDaSessao.mockResolvedValue({ papel: "gestor" });
+    chamarBackend.mockResolvedValue({ ...empresaApi, razao_social: "Nova Razão Ltda", nome_exibicao: null });
+
+    const resposta = await editarRazaoSocial(empresaApi.id, "  Nova Razão Ltda  ");
+
+    expect(chamarBackend).toHaveBeenCalledWith(`/empresas/${empresaApi.id}`, {
+      method: "PATCH",
+      corpo: { razao_social: "Nova Razão Ltda" },
+    });
+    expect(resposta).toEqual({
+      ok: true,
+      dados: { ...empresa, razaoSocial: "Nova Razão Ltda", nome: "Nova Razão Ltda", nomeExibicao: null },
+    });
+  });
+
+  it("mantém o nome de exibição quando a empresa já tem um", async () => {
+    chamarBackend.mockResolvedValue({ ...empresaApi, razao_social: "Nova Razão Ltda", nome_exibicao: "Loja Centro" });
+
+    const resposta = await editarRazaoSocial(empresaApi.id, "Nova Razão Ltda");
+
+    expect(resposta).toEqual({
+      ok: true,
+      dados: { ...empresa, razaoSocial: "Nova Razão Ltda", nome: "Loja Centro", nomeExibicao: "Loja Centro" },
+    });
+  });
+
+  it.each([
+    [new ErroBackend(404, "Empresa não encontrada."), 404, "Empresa não encontrada."],
+    [new ErroBackend(403, "Só o admin ou o gestor."), 403, "Seu papel no escritório não permite fazer isso."],
+    [new ErroBackend(403, "Conta inativa.", [], {}, undefined, [], "conta_inativa"), 403, "Conta inativa."],
+    [new ErroBackend(422, "Informe a razão social."), 422, "Informe a razão social."],
+    [
+      new ErroBackend(422, "O servidor respondeu 422.", ["razao_social"], { razao_social: "Value error, Razão social longa demais." }),
+      422,
+      "Razão social longa demais.",
+    ],
+    [new ErroBackend(429, "Limite", [], {}, 120), 429, "Muitas tentativas. Tente de novo em 2 minutos."],
+    [new ErroBackend(429, "Limite", [], {}, 30), 429, "Muitas tentativas. Tente de novo em 1 minuto."],
+    [new ErroBackend(429, "Limite"), 429, "Muitas tentativas. Tente de novo mais tarde."],
+    [new ErroBackend(401, "x"), 401, "Sua sessão expirou. Entre de novo para continuar."],
+  ])("traduz o erro do backend (%#)", async (erro, status, texto) => {
+    chamarBackend.mockRejectedValue(erro);
+
+    expect(await editarRazaoSocial(empresaApi.id, "Nova Razão Ltda")).toEqual({ ok: false, status, erro: texto });
+  });
+
+  it("rede fora do ar vira status 0", async () => {
+    chamarBackend.mockRejectedValue(new TypeError("fetch failed"));
+
+    expect(await editarRazaoSocial(empresaApi.id, "Nova Razão Ltda")).toEqual({
       ok: false,
       status: 0,
       erro: SEM_SERVIDOR,

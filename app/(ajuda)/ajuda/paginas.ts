@@ -715,6 +715,16 @@ export const PAGINAS: PaginaDeAjuda[] = [
         nota: "Só o administrador e o gestor editam o nome. A razão social continua no painel da empresa, e a busca acha a empresa pelos dois.",
       },
       {
+        id: "razao-social",
+        titulo: "Corrigir a razão social",
+        faz: "Corrija a razão social cadastrada, por exemplo quando ela foi digitada errado ou mudou no contrato social.",
+        passos: [
+          "Clique na empresa e depois em **Editar razão social**, na linha Razão social do painel ao lado.",
+          "Escreva a razão social e clique em **Salvar**.",
+        ],
+        nota: "Só o administrador e o gestor editam. A razão social não pode ficar vazia. Se a empresa tem nome de exibição, é ele que continua aparecendo no seletor e na lista.",
+      },
+      {
         id: "remover",
         titulo: "Remover uma empresa",
         faz: "O administrador e o gestor podem remover uma empresa cliente. Ela sai do seletor e das consultas na hora, mas os dados podem ser restaurados por 30 dias.",

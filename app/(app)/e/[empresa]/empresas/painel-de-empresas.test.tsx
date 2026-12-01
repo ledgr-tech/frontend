@@ -12,6 +12,7 @@ import { PainelDeEmpresas } from "./painel-de-empresas";
 const cadastrarEmpresa = vi.fn();
 const marcarFavorita = vi.fn();
 const editarNomeDeExibicao = vi.fn();
+const editarRazaoSocial = vi.fn();
 const removerEmpresa = vi.fn();
 const carregarEmpresasRemovidas = vi.fn();
 const restaurarEmpresa = vi.fn();
@@ -24,6 +25,7 @@ vi.mock("./acoes", () => ({
   cadastrarEmpresa: (...args: unknown[]) => cadastrarEmpresa(...args),
   marcarFavorita: (...args: unknown[]) => marcarFavorita(...args),
   editarNomeDeExibicao: (...args: unknown[]) => editarNomeDeExibicao(...args),
+  editarRazaoSocial: (...args: unknown[]) => editarRazaoSocial(...args),
 }));
 vi.mock("../../../../(auth)/acoes", () => ({ salvarPreferencias: async () => true }));
 // a equipe carrega junto com a tela; aqui o backend responde com três pessoas e um convite
@@ -190,6 +192,7 @@ describe("remoção e restauração", () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  editarRazaoSocial.mockReset();
   removerEmpresa.mockReset();
   restaurarEmpresa.mockReset();
   carregarEmpresasRemovidas.mockReset().mockResolvedValue({ ok: true, dados: [] });
@@ -951,5 +954,155 @@ describe("a contagem do plano concorda com o máximo (#512)", () => {
 
     expect(screen.queryByText("1 de 5 empresa")).not.toBeInTheDocument();
     expect(screen.queryByText("1 de 5 empresa do plano")).not.toBeInTheDocument();
+  });
+});
+
+describe("editar razão social (#524)", () => {
+  const painel = () => screen.getByRole("complementary", { name: "Empresa escolhida" });
+  const COM_NOME: EmpresaCliente[] = [
+    { ...A, nome: "Aconchego", nomeExibicao: "Aconchego", favorita: false, situacao: "fechado" },
+    { ...B, nome: "Mercado Ltda", nomeExibicao: null, favorita: false, situacao: "em_aberto" },
+  ];
+
+  it.each<Papel>(["admin", "gestor"])("%s vê Editar razão social na linha Razão social quando o backend manda nomeExibicao", (papel) => {
+    montar({ papel, empresas: COM_NOME });
+
+    expect(within(painel()).getByRole("button", { name: "Editar razão social" })).toBeInTheDocument();
+  });
+
+  it("com um formulário aberto, o outro e Remover empresa somem até ele fechar: trocar no meio de um salvamento apagaria o erro dele", async () => {
+    const user = userEvent.setup();
+    montar({ papel: "admin", empresas: COM_NOME });
+
+    await user.click(within(painel()).getByRole("button", { name: "Editar razão social" }));
+    expect(within(painel()).queryByRole("button", { name: "Editar nome" })).not.toBeInTheDocument();
+    expect(within(painel()).queryByRole("button", { name: "Remover empresa" })).not.toBeInTheDocument();
+    await user.click(within(painel()).getByRole("button", { name: "Cancelar" }));
+
+    await user.click(within(painel()).getByRole("button", { name: "Editar nome" }));
+    expect(within(painel()).queryByRole("button", { name: "Editar razão social" })).not.toBeInTheDocument();
+    await user.click(within(painel()).getByRole("button", { name: "Cancelar" }));
+
+    expect(within(painel()).getByRole("button", { name: "Editar razão social" })).toBeInTheDocument();
+    expect(within(painel()).getByRole("button", { name: "Editar nome" })).toBeInTheDocument();
+    expect(within(painel()).getByRole("button", { name: "Remover empresa" })).toBeInTheDocument();
+  });
+
+  it("o analista não vê Editar razão social", () => {
+    montar({ papel: "analista", empresas: COM_NOME });
+
+    expect(within(painel()).queryByRole("button", { name: "Editar razão social" })).not.toBeInTheDocument();
+  });
+
+  it("sem a chave nomeExibicao (backend antigo), ninguém vê Editar razão social", () => {
+    montar({ papel: "admin", empresas: [A, B] });
+
+    expect(within(painel()).queryByRole("button", { name: "Editar razão social" })).not.toBeInTheDocument();
+  });
+
+  it("salvar sem nome de exibição atualiza a lista, o painel (mantendo favorita e mês), fecha o formulário, devolve o foco e chama router.refresh()", async () => {
+    editarRazaoSocial.mockResolvedValue({
+      ok: true,
+      dados: { ...B, razaoSocial: "Super Mercado Ltda", nome: "Super Mercado Ltda", nomeExibicao: null },
+    });
+    const user = userEvent.setup();
+    montar({ papel: "gestor", empresas: COM_NOME });
+
+    await user.click(screen.getByRole("button", { name: "Mercado Ltda" }));
+    await user.click(within(painel()).getByRole("button", { name: "Editar razão social" }));
+
+    const campo = within(painel()).getByLabelText("Razão social");
+    expect(campo).toHaveValue("Mercado Ltda");
+
+    await user.clear(campo);
+    await user.type(campo, "Super Mercado Ltda");
+    await user.click(within(painel()).getByRole("button", { name: "Salvar" }));
+
+    await waitFor(() => expect(within(painel()).queryByRole("form", { name: "Editar razão social" })).not.toBeInTheDocument());
+    expect(editarRazaoSocial).toHaveBeenCalledWith(B.id, "Super Mercado Ltda");
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(within(painel()).getByRole("heading", { level: 2, name: "Super Mercado Ltda" })).toBeInTheDocument();
+    expect(within(painel()).getByText("Razão social").nextElementSibling).toHaveTextContent("Super Mercado Ltda");
+    expect(within(linhaDe(/Super Mercado Ltda/)).getByText("Mês em aberto")).toBeInTheDocument();
+    expect(within(painel()).getByRole("button", { name: "Editar razão social" })).toHaveFocus();
+  });
+
+  it("salvar com nome de exibição preenchido atualiza a razão social e mantém o nome de exibição", async () => {
+    editarRazaoSocial.mockResolvedValue({
+      ok: true,
+      dados: { ...A, razaoSocial: "Padaria Aconchego S.A.", nome: "Aconchego", nomeExibicao: "Aconchego" },
+    });
+    const user = userEvent.setup();
+    montar({ empresas: COM_NOME });
+
+    await user.click(within(painel()).getByRole("button", { name: "Editar razão social" }));
+    const campo = within(painel()).getByLabelText("Razão social");
+    expect(campo).toHaveValue("Padaria Ltda");
+
+    await user.clear(campo);
+    await user.type(campo, "Padaria Aconchego S.A.");
+    await user.click(within(painel()).getByRole("button", { name: "Salvar" }));
+
+    await waitFor(() => expect(within(painel()).queryByRole("form", { name: "Editar razão social" })).not.toBeInTheDocument());
+    expect(within(painel()).getByRole("heading", { level: 2, name: "Aconchego" })).toBeInTheDocument();
+    expect(within(painel()).getByText("Padaria Aconchego S.A.")).toBeInTheDocument();
+  });
+
+  it("campo vazio ou só espaços não chama o backend e mostra Informe a razão social. sob o campo", async () => {
+    const user = userEvent.setup();
+    montar({ papel: "gestor", empresas: COM_NOME });
+
+    await user.click(within(painel()).getByRole("button", { name: "Editar razão social" }));
+    const form = within(painel()).getByRole("form", { name: "Editar razão social" });
+    const campo = within(form).getByLabelText("Razão social");
+
+    await user.clear(campo);
+    await user.type(campo, "   ");
+    await user.click(within(form).getByRole("button", { name: "Salvar" }));
+
+    expect(editarRazaoSocial).not.toHaveBeenCalled();
+    expect(campo).toHaveAttribute("aria-invalid", "true");
+    expect(within(form).getByRole("alert")).toHaveTextContent("Informe a razão social.");
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it("dois envios no mesmo instante chamam a ação uma vez só, 422 do backend aparece sob o campo e cancelar devolve o foco", async () => {
+    let concluir!: (resposta: unknown) => void;
+    editarRazaoSocial.mockReturnValueOnce(new Promise((resolve) => (concluir = resolve)));
+    const user = userEvent.setup();
+    montar({ empresas: COM_NOME });
+
+    await user.click(within(painel()).getByRole("button", { name: "Editar razão social" }));
+    const form = within(painel()).getByRole("form", { name: "Editar razão social" }) as HTMLFormElement;
+
+    act(() => {
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+
+    expect(editarRazaoSocial).toHaveBeenCalledTimes(1);
+    expect(within(form).getByRole("button", { name: "Salvando…" })).toBeDisabled();
+
+    await act(async () => concluir({ ok: false, status: 422, erro: "Razão social longa demais." }));
+    expect(within(form).getByRole("alert")).toHaveTextContent("Razão social longa demais.");
+    expect(router.refresh).not.toHaveBeenCalled();
+
+    await user.click(within(form).getByRole("button", { name: "Cancelar" }));
+    expect(within(painel()).queryByRole("form", { name: "Editar razão social" })).not.toBeInTheDocument();
+    expect(within(painel()).getByRole("button", { name: "Editar razão social" })).toHaveFocus();
+  });
+
+  it("sessão vencida (401) manda para o login e trocar de empresa fecha o formulário", async () => {
+    editarRazaoSocial.mockResolvedValue({ ok: false, status: 401, erro: "Sua sessão expirou." });
+    const user = userEvent.setup();
+    montar({ empresas: COM_NOME });
+
+    await user.click(within(painel()).getByRole("button", { name: "Editar razão social" }));
+    await user.click(screen.getByRole("button", { name: "Mercado Ltda" }));
+    expect(within(painel()).queryByRole("form", { name: "Editar razão social" })).not.toBeInTheDocument();
+
+    await user.click(within(painel()).getByRole("button", { name: "Editar razão social" }));
+    await user.click(within(painel()).getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/login"));
   });
 });

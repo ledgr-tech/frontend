@@ -12,7 +12,7 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 /**
  * As empresas clientes da conta (backend #133, parte 2; spec 2026-10-22-empresas-na-configuracao): todo
- * mundo vê a lista, admin e gestor cadastram e editam o nome de exibição (backend #236). As rotas são da
+ * mundo vê a lista, admin e gestor cadastram e editam o nome de exibição e a razão social (backend #236). As rotas são da
  * conta e ignoram a empresa ativa. O backend garante cada regra (403, 409, 402, 429, a Receita no 422);
  * a tela só mostra o que ele responde.
  */
@@ -52,6 +52,10 @@ function traduzir(erro: unknown, contexto: "geral" | "cadastro" | "edicao" = "ge
   if (aoCadastrar && status === 422 && erro.mensagens.cnpj) {
     // a recusa de formato vem como "Value error, CNPJ inválido"; a da Receita já vem sem o prefixo
     return { ok: false, status, erro: erro.mensagens.cnpj.replace(/^Value error, /, "") };
+  }
+  if (contexto === "edicao" && status === 422) {
+    const mensagem = erro.mensagens.razao_social ?? erro.mensagens.nome_exibicao;
+    if (mensagem) return { ok: false, status, erro: mensagem.replace(/^Value error, /, "") };
   }
   return { ok: false, status, erro: erro.detalhe };
 }
@@ -124,6 +128,25 @@ export async function cadastrarEmpresa(cnpj: string, razaoSocial: string): Promi
   }
 }
 
+async function enviarEdicaoEmpresa(
+  empresaId: string,
+  corpo: { nome_exibicao: string | null } | { razao_social: string },
+): Promise<Resultado<EmpresaCliente>> {
+  const porPapel = recusaPorPapel(await contaDaSessao(), podeFecharMes, PAPEL_NEGADO);
+  if (porPapel) return porPapel;
+  const recusa = await recusaNaDemonstracao();
+  if (recusa) return recusa;
+  try {
+    const atualizada = await chamarBackend<EmpresaClienteAPI>(`/empresas/${encodeURIComponent(empresaId)}`, {
+      method: "PATCH",
+      corpo,
+    });
+    return { ok: true, dados: adaptarEmpresaCliente(atualizada) };
+  } catch (erro) {
+    return traduzir(erro, "edicao");
+  }
+}
+
 /**
  * Muda ou apaga o nome de exibição de uma empresa (`PATCH /empresas/{id}`, backend #236): só admin e gestor.
  * Vazio, só espaços ou null voltam a mostrar a razão social. O analista e a conta de demonstração são
@@ -143,17 +166,26 @@ export async function editarNomeDeExibicao(
   if (aparado.length > LIMITE_NOME_EXIBICAO) {
     return { ok: false, status: 422, erro: "O nome pode ter até 120 caracteres." };
   }
-  const porPapel = recusaPorPapel(await contaDaSessao(), podeFecharMes, PAPEL_NEGADO);
-  if (porPapel) return porPapel;
-  const recusa = await recusaNaDemonstracao();
-  if (recusa) return recusa;
-  try {
-    const atualizada = await chamarBackend<EmpresaClienteAPI>(`/empresas/${encodeURIComponent(empresaId)}`, {
-      method: "PATCH",
-      corpo: { nome_exibicao: aparado || null },
-    });
-    return { ok: true, dados: adaptarEmpresaCliente(atualizada) };
-  } catch (erro) {
-    return traduzir(erro, "edicao");
+  return enviarEdicaoEmpresa(empresaId, { nome_exibicao: aparado || null });
+}
+
+/**
+ * Muda a razão social de uma empresa (`PATCH /empresas/{id}`, backend #236): só admin e gestor.
+ * Vazio, só espaços, o analista e a conta de demonstração são recusados antes do backend.
+ */
+export async function editarRazaoSocial(
+  empresaId: string,
+  razaoSocial: string,
+): Promise<Resultado<EmpresaCliente>> {
+  if (typeof empresaId !== "string" || !ehUuid(empresaId)) {
+    return { ok: false, status: 422, erro: "Empresa inválida." };
   }
+  if (typeof razaoSocial !== "string") {
+    return { ok: false, status: 422, erro: "Informe a razão social." };
+  }
+  const aparada = razaoSocial.trim();
+  if (!aparada) {
+    return { ok: false, status: 422, erro: "Informe a razão social." };
+  }
+  return enviarEdicaoEmpresa(empresaId, { razao_social: aparada });
 }
