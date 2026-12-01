@@ -215,3 +215,9 @@ export function urlDeCheckoutValida(url: string, producao: boolean): boolean {
   if (url.startsWith("https://checkout.stripe.com/")) return true;
   return !producao && url.startsWith("/assinatura?checkout=");
 }
+
+/** O mesmo para o portal do cliente da Stripe; fora de produção, também uma volta relativa (`/assinatura?portal=...`), como no checkout. */
+export function urlDoPortalValida(url: string, producao: boolean): boolean {
+  if (url.startsWith("https://billing.stripe.com/")) return true;
+  return !producao && url.startsWith("/assinatura?portal=");
+}

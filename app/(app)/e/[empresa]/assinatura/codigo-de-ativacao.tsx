@@ -1,0 +1,74 @@
+"use client";
+
+import { useId, useRef, useState, type FormEvent } from "react";
+import { formatarDiaCurto, NOME_DO_PLANO } from "@/lib/assinatura";
+import { useRoteador } from "@/lib/roteador";
+import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { resgatarCodigo } from "./acoes";
+
+/**
+ * "Tenho um código de ativação", das empresas piloto: o código libera um plano por um prazo. Quem mostra o
+ * campo é o painel (admin, conta sem assinatura em andamento), e o aviso de sucesso vai para ele
+ * (`aoLiberar`), porque o /me relido pode esconder este campo, ou a tela inteira. O código vive só no campo:
+ * nada dele vai para a URL nem para o navegador.
+ */
+export function CodigoDeAtivacao({ aoLiberar }: { aoLiberar: (aviso: string | null) => void }) {
+  const idCampo = useId();
+  const { refresh } = useRoteador();
+  const travado = useRef(false);
+  const [codigo, setCodigo] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  async function ativar(evento: FormEvent) {
+    evento.preventDefault();
+    if (travado.current) return;
+    travado.current = true;
+    setEnviando(true);
+    setErro(null);
+    aoLiberar(null);
+    const resposta = await resgatarCodigo(codigo).catch(() => ({ ok: false as const, status: 0, erro: SEM_SERVIDOR }));
+    travado.current = false;
+    setEnviando(false);
+    if (!resposta.ok) {
+      setErro(resposta.erro);
+      // 409: a conta já está ativa; 403: o papel mudou em outra aba. Relê o /me
+      if (resposta.status === 409 || resposta.status === 403) refresh();
+      return;
+    }
+    setCodigo("");
+    const { plano, ate } = resposta.dados;
+    const nome = plano ? `Plano ${NOME_DO_PLANO[plano]} liberado` : "Código ativado";
+    aoLiberar(ate ? `${nome} até ${formatarDiaCurto(ate, new Date())}.` : `${nome}.`);
+    refresh();
+  }
+
+  return (
+    <details className="ass-codigo">
+      <summary>Tenho um código de ativação</summary>
+      <form className="ass-codigo-form" onSubmit={ativar}>
+        <label htmlFor={idCampo}>Código de ativação</label>
+        <div className="ass-codigo-linha">
+          <input
+            id={idCampo}
+            className="input"
+            value={codigo}
+            onChange={(evento) => setCodigo(evento.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            aria-invalid={erro ? true : undefined}
+            aria-describedby={erro ? `${idCampo}-erro` : undefined}
+          />
+          <button type="submit" className="btn btn-secondary" disabled={enviando || !codigo.trim()}>
+            {enviando ? "Ativando…" : "Ativar"}
+          </button>
+        </div>
+        {erro && (
+          <p id={`${idCampo}-erro`} role="alert" className="ass-plano-erro">
+            {erro}
+          </p>
+        )}
+      </form>
+    </details>
+  );
+}

@@ -1,7 +1,7 @@
 "use server";
 
 import { unstable_cache } from "next/cache";
-import { adaptarPrecos, PERIODOS, urlDeCheckoutValida, type Periodo, type PlanoId, type PrecoDoPlano } from "@/lib/assinatura";
+import { adaptarPrecos, diaEmSaoPaulo, PERIODOS, urlDeCheckoutValida, urlDoPortalValida, type Periodo, type PlanoId, type PrecoDoPlano } from "@/lib/assinatura";
 import { ErroBackend, chamarBackend, ehContaInativa, emailDaSessao } from "@/lib/backend";
 import { RECUSA_DEMONSTRACAO, ehContaDeDemonstracao } from "@/lib/demo";
 import { contaDaSessao } from "../../../../(auth)/acoes";
@@ -19,6 +19,9 @@ const PLANOS: PlanoId[] = ["essencial", "padrao", "avancado"];
 const SO_ADMIN = "Só o administrador do escritório assina.";
 const INDISPONIVEL = "A assinatura não está disponível agora. Tente de novo mais tarde.";
 const PLANO_INDISPONIVEL = "Esse plano não está disponível.";
+const SO_ADMIN_GERENCIA = "Só o administrador do escritório gerencia a assinatura.";
+const SO_ADMIN_CODIGO = "Só o administrador do escritório usa um código de ativação.";
+const CODIGO_INVALIDO = "Código inválido, expirado ou já usado.";
 
 async function lerPrecos(opcoes: { next?: { revalidate: number }; signal?: AbortSignal } = {}): Promise<PrecoDoPlano[] | null> {
   try {
@@ -43,13 +46,14 @@ export async function carregarPrecos(emCache = false): Promise<PrecoDoPlano[] | 
   return emCache === true ? precosDaLanding() : lerPrecos();
 }
 
-function traduzir(erro: unknown): Falha {
+function traduzir(erro: unknown, soAdmin = SO_ADMIN): Falha {
   if (!(erro instanceof ErroBackend)) return { ok: false, status: 0, erro: SEM_SERVIDOR };
   const { status } = erro;
   if (status === 401) return { ok: false, status, erro: "Sua sessão expirou. Entre de novo para continuar." };
-  if (status === 403 && !ehContaInativa(erro)) return { ok: false, status, erro: SO_ADMIN };
+  if (status === 403 && !ehContaInativa(erro)) return { ok: false, status, erro: soAdmin };
   if (status === 422) return { ok: false, status, erro: PLANO_INDISPONIVEL };
-  if (status === 503) return { ok: false, status, erro: INDISPONIVEL };
+  // 502: a Stripe não respondeu ao backend; 503: a cobrança está desligada
+  if (status === 502 || status === 503) return { ok: false, status, erro: INDISPONIVEL };
   if (status === 429) {
     const minutos = Math.max(1, Math.ceil((erro.segundosParaTentar ?? 60) / 60));
     return { ok: false, status, erro: `Muitas tentativas. Tente de novo em ${minutos} ${minutos === 1 ? "minuto" : "minutos"}.` };
@@ -72,5 +76,48 @@ export async function iniciarCheckout(plano: PlanoId, periodo: Periodo): Promise
     return { ok: true, dados: { url } };
   } catch (erro) {
     return traduzir(erro);
+  }
+}
+
+/** O portal do cliente da Stripe: trocar de plano ou de cartão, ver faturas e cancelar. Só o admin. */
+export async function abrirPortal(): Promise<Resultado<{ url: string }>> {
+  const porPapel = recusaPorPapel(await contaDaSessao(), ehAdmin, SO_ADMIN_GERENCIA);
+  if (porPapel) return porPapel;
+  if (ehContaDeDemonstracao(await emailDaSessao())) return { ok: false, status: 403, erro: RECUSA_DEMONSTRACAO };
+  try {
+    const { url } = await chamarBackend<{ url: string }>("/assinatura/portal", { method: "POST" });
+    if (typeof url !== "string" || !urlDoPortalValida(url, process.env.NODE_ENV === "production")) {
+      return { ok: false, status: 502, erro: INDISPONIVEL };
+    }
+    return { ok: true, dados: { url } };
+  } catch (erro) {
+    // o 409 (sem assinatura para gerenciar) chega com o texto do backend
+    return traduzir(erro, SO_ADMIN_GERENCIA);
+  }
+}
+
+/**
+ * O resgate de um código de ativação (empresas piloto): libera um plano por um prazo. O código só passa
+ * por aqui até o backend: nada dele vai para log, URL ou estado guardado.
+ */
+export async function resgatarCodigo(codigo: string): Promise<Resultado<{ plano: PlanoId | null; ate: string | null }>> {
+  // o formato é do backend (o 422 também cobre o errado); aqui, só o vazio e um teto de tamanho
+  const limpo = typeof codigo === "string" ? codigo.trim() : "";
+  if (!limpo) return { ok: false, status: 422, erro: "Informe o código de ativação." };
+  if (limpo.length > 200) return { ok: false, status: 422, erro: CODIGO_INVALIDO };
+  const porPapel = recusaPorPapel(await contaDaSessao(), ehAdmin, SO_ADMIN_CODIGO);
+  if (porPapel) return porPapel;
+  if (ehContaDeDemonstracao(await emailDaSessao())) return { ok: false, status: 403, erro: RECUSA_DEMONSTRACAO };
+  try {
+    const resposta = await chamarBackend<{ plano?: unknown; teste_termina_em?: unknown }>("/assinatura/codigo", {
+      method: "POST",
+      corpo: { codigo: limpo },
+    });
+    const ate = typeof resposta?.teste_termina_em === "string" ? diaEmSaoPaulo(resposta.teste_termina_em) : null;
+    return { ok: true, dados: { plano: PLANOS.find((plano) => plano === resposta?.plano) ?? null, ate } };
+  } catch (erro) {
+    if (erro instanceof ErroBackend && erro.status === 422) return { ok: false, status: 422, erro: CODIGO_INVALIDO };
+    // o 409 ("Sua conta já está ativa.") chega com o texto do backend
+    return traduzir(erro, SO_ADMIN_CODIGO);
   }
 }
