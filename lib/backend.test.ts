@@ -239,6 +239,17 @@ describe("IP do navegador nas chamadas públicas", () => {
     expect(cabecalhos.has("X-Ledgr-Segredo-Proxy")).toBe(false);
   });
 
+  it("uma rota com token só leva o IP quando pede (ipDoCliente, o resgate do código), junto com o Bearer", async () => {
+    fetch.mockImplementation(async () => Response.json({}));
+    await chamarBackend("/assinatura/codigo", { method: "POST", corpo: {}, ipDoCliente: true });
+    await chamarBackend("/me");
+    const [comIp, semIp] = (fetch.mock.calls as [string, RequestInit][]).map(([, init]) => new Headers(init.headers));
+    expect(comIp.get("Authorization")).toBe("Bearer jwt-de-teste");
+    expect(comIp.get("X-Ledgr-IP-Cliente")).toBe("203.0.113.7");
+    expect(comIp.get("X-Ledgr-Segredo-Proxy")).toBe(SEGREDO);
+    expect(semIp.has("X-Ledgr-IP-Cliente")).toBe(false);
+  });
+
   it("uma leitura em cache (a landing) sai sem o IP de quem visita e sem o no-store; as outras, sempre no-store", async () => {
     fetch.mockImplementation(async () => Response.json([]));
     await chamarBackend("/assinatura/precos", { publica: true, next: { revalidate: 600 } });

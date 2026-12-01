@@ -876,24 +876,32 @@ const servidor = createServer(async (req, res) => {
   // o portal do cliente da Stripe: um endereço com a forma do de verdade, porque o e2e roda o app em produção,
   // que só aceita https://billing.stripe.com/ (o e2e intercepta a ida; à mão, a Stripe mostra a sessão inválida)
   if (rota("POST", "/assinatura/portal")) {
-    if (!COBRANCA) return json(res, 503, { detail: "A cobrança não está disponível." });
+    if (!COBRANCA) return json(res, 503, { detail: "A cobrança não está disponível no momento." });
     if (eu.papel !== "admin") return proibido("Só o admin gerencia a assinatura.");
     if (!conta.assinatura) return json(res, 409, { detail: "Sua conta ainda não tem assinatura para gerenciar." });
     return json(res, 200, { url: "https://billing.stripe.com/p/session/test_ledgr_fake" });
   }
 
-  // o código de ativação das empresas piloto: PILOTO-2026 libera o Avançado por 90 dias; SIMULAR-409 e
-  // SIMULAR-429 dão as respostas do contrato; o resto é o 422
+  // o código de ativação das empresas piloto (backend #284, nota "integracao-do-codigo-de-ativacao"): o
+  // backend aceita minúsculas, espaços e hífens; ATIVA-ABCD-EFGH libera o Avançado por 30 dias. Os dois 409
+  // e o 429 também saem pelos códigos SIMULAR-*, porque a tela esconde o campo das contas que os teriam de
+  // verdade. Nenhuma recusa gasta o código, e ele vale de novo (o e2e roda mais de uma vez no mesmo fake)
   if (rota("POST", "/assinatura/codigo")) {
-    const codigo = String((await corpoJson(req)).codigo ?? "").trim().toUpperCase();
+    const bruto = (await corpoJson(req)).codigo;
     if (eu.papel !== "admin") return proibido("Só o admin usa um código de ativação.");
-    if (codigo === "SIMULAR-429") return json(res, 429, { detail: "Muitas tentativas." }, { "Retry-After": "120" });
-    if (codigo === "SIMULAR-409" || ["ativo", "pagamento_pendente"].includes(conta.situacao)) {
-      return json(res, 409, { detail: "Sua conta já está ativa." });
+    if (typeof bruto !== "string" || bruto.length < 1 || bruto.length > 64) {
+      return json(res, 422, { detail: [{ type: "string_too_long", loc: ["body", "codigo"], msg: "String should have between 1 and 64 characters" }] });
     }
-    if (codigo !== "PILOTO-2026") return json(res, 422, { detail: "Código inválido, expirado ou já usado." });
-    Object.assign(conta, { plano: "avancado", situacao: "teste", teste_termina_em: emDias(90) });
-    return json(res, 200, { plano: conta.plano, situacao: conta.situacao, teste_termina_em: conta.teste_termina_em });
+    const codigo = bruto.replace(/[\s-]/g, "").toUpperCase();
+    if (codigo === "SIMULAR429") return json(res, 429, { detail: "Muitas tentativas." }, { "Retry-After": "120" });
+    const ativa = ["ativo", "pagamento_pendente"].includes(conta.situacao) || ["active", "trialing", "past_due", "incomplete"].includes(conta.assinatura?.status);
+    if (codigo === "SIMULAR409" || ativa) return json(res, 409, { detail: "Sua conta já está ativa." });
+    if (codigo === "SIMULAR409ENCERRADA" || conta.assinatura) {
+      return json(res, 409, { detail: "O código não vale para contas que já iniciaram uma assinatura. Para usar o Ledgr, assine pela área de assinatura." });
+    }
+    if (codigo !== "ATIVAABCDEFGH") return json(res, 422, { detail: "Código inválido, expirado ou já usado." });
+    Object.assign(conta, { plano: "avancado", situacao: "teste", teste_termina_em: new Date(Date.now() + 30 * 86400000).toISOString() });
+    return json(res, 200, { plano: conta.plano, teste_termina_em: conta.teste_termina_em, situacao: conta.situacao });
   }
 
   if (rota("POST", "/empresa/plano")) {

@@ -743,18 +743,25 @@ describe("AssinaturaPage", () => {
     const campo = () => screen.queryByText("Tenho um código de ativação");
     const cobranca = { status: "active", plano: "padrao" as const, periodo: "mensal" as const, periodoAtualFim: "2026-12-14", cancelaNoFim: false };
 
-    it.each(["sem_plano", "teste", "teste_encerrado", "assinatura_encerrada"] as const)("aparece para o admin em %s", async (situacao) => {
+    it.each(["sem_plano", "teste", "teste_encerrado"] as const)("aparece para o admin em %s, sem assinatura na Stripe", async (situacao) => {
       await montar(conta({ situacao }));
       expect(campo()).toBeInTheDocument();
     });
 
-    it("some com a assinatura em andamento e para quem não é admin", async () => {
-      const { unmount } = await montar(conta({ situacao: "ativo", plano: "padrao", cobranca }));
-      expect(campo()).not.toBeInTheDocument();
-      unmount();
-      const pendente = await montar(conta({ situacao: "pagamento_pendente", plano: "padrao", cobranca: { ...cobranca, status: "past_due" } }));
-      expect(campo()).not.toBeInTheDocument();
-      pendente.unmount();
+    // nas outras, a rota responde 409 (nota do backend #284)
+    it("some com assinatura na Stripe, mesmo encerrada ou no teste, e para quem não é admin", async () => {
+      const casos = [
+        conta({ situacao: "ativo", plano: "padrao", cobranca }),
+        conta({ situacao: "pagamento_pendente", plano: "padrao", cobranca: { ...cobranca, status: "past_due" } }),
+        conta({ situacao: "assinatura_encerrada", plano: "padrao", cobranca: { ...cobranca, status: "canceled" } }),
+        conta({ situacao: "assinatura_encerrada", plano: "padrao" }),
+        conta({ situacao: "teste", plano: "padrao", cobranca: { ...cobranca, status: "trialing" } }),
+      ];
+      for (const assinatura of casos) {
+        const tela = await montar(assinatura);
+        expect(campo()).not.toBeInTheDocument();
+        tela.unmount();
+      }
       await montar(conta({ situacao: "teste" }), { papel: "gestor" });
       expect(campo()).not.toBeInTheDocument();
     });
@@ -775,7 +782,7 @@ describe("AssinaturaPage", () => {
       expect(replaceState).not.toHaveBeenCalled();
     });
 
-    it("um código recusado mostra o motivo no campo, e o 409 relê o /me", async () => {
+    it("um código recusado mostra o motivo no campo; o 409 não relê o /me, para a mensagem ficar", async () => {
       const user = userEvent.setup();
       resgatarCodigo.mockResolvedValueOnce({ ok: false, status: 422, erro: "Código inválido, expirado ou já usado." });
       await montar(conta({ situacao: "teste" }));
@@ -788,7 +795,8 @@ describe("AssinaturaPage", () => {
       resgatarCodigo.mockResolvedValueOnce({ ok: false, status: 409, erro: "Sua conta já está ativa." });
       await user.click(screen.getByRole("button", { name: "Ativar" }));
       expect(screen.getByRole("alert")).toHaveTextContent("Sua conta já está ativa.");
-      expect(router.refresh).toHaveBeenCalled();
+      expect(router.refresh).not.toHaveBeenCalled();
+      expect(screen.getByText("Tenho um código de ativação")).toBeInTheDocument();
     });
     it("se o /me relido trouxer o piloto ativo sem Stripe, a tela vira a demonstração e o aviso fica", async () => {
       const user = userEvent.setup();

@@ -150,7 +150,8 @@ describe("abrirPortal", () => {
     [new ErroBackend(403, "Proibido."), 403, "Só o administrador do escritório gerencia a assinatura."],
     [new ErroBackend(429, "Limite.", [], {}, 60), 429, "Muitas tentativas. Tente de novo em 1 minuto."],
     [new ErroBackend(503, "Cobrança desligada."), 503, INDISPONIVEL],
-    [new ErroBackend(502, "Stripe fora."), 502, INDISPONIVEL],
+    [new ErroBackend(502, "Não foi possível falar com a Stripe agora. Tente de novo em instantes."), 502, "Não foi possível falar com a Stripe agora. Tente de novo em instantes."],
+    [new ErroBackend(502, "O servidor respondeu 502."), 502, INDISPONIVEL],
     [new TypeError("fetch failed"), 0, SEM_SERVIDOR],
   ])("traduz o erro %#", async (erro, status, texto) => {
     chamarBackend.mockRejectedValueOnce(erro);
@@ -179,7 +180,8 @@ describe("resgatarCodigo", () => {
   it("recorta os espaços, manda o código e devolve o plano e o último dia em São Paulo", async () => {
     chamarBackend.mockResolvedValueOnce({ plano: "avancado", situacao: "teste", teste_termina_em: "2027-03-01T02:00:00Z" });
     expect(await resgatarCodigo("  piloto-2026 \n")).toEqual({ ok: true, dados: { plano: "avancado", ate: "2027-02-28" } });
-    expect(chamarBackend).toHaveBeenCalledWith("/assinatura/codigo", { method: "POST", corpo: { codigo: "piloto-2026" } });
+    // com o IP do navegador: a rota limita por IP, e sem ele todos dividiriam o limite da Vercel
+    expect(chamarBackend).toHaveBeenCalledWith("/assinatura/codigo", { method: "POST", corpo: { codigo: "piloto-2026" }, ipDoCliente: true });
   });
 
   it("um plano ou uma data que não reconhece vira null, sem quebrar o aviso", async () => {
@@ -205,8 +207,12 @@ describe("resgatarCodigo", () => {
 
   it.each([
     [new ErroBackend(422, "Código inválido, expirado ou já usado."), 422, "Código inválido, expirado ou já usado."],
-    [new ErroBackend(422, "value is not a valid string"), 422, "Código inválido, expirado ou já usado."],
+    // o 422 da validação do corpo vem em lista, sem texto: o mesmo texto do código recusado
+    [new ErroBackend(422, "O servidor respondeu 422.", ["codigo"]), 422, "Código inválido, expirado ou já usado."],
+    [new ErroBackend(409, "O código não vale para contas que já iniciaram uma assinatura. Para usar o Ledgr, assine pela área de assinatura."), 409, "O código não vale para contas que já iniciaram uma assinatura. Para usar o Ledgr, assine pela área de assinatura."],
     [new ErroBackend(409, "Sua conta já está ativa."), 409, "Sua conta já está ativa."],
+    // um 409 sem texto (um proxy no caminho) não vira "código inválido": o problema é a conta
+    [new ErroBackend(409, "O servidor respondeu 409."), 409, "O servidor respondeu 409."],
     [new ErroBackend(429, "Limite.", [], {}, 120), 429, "Muitas tentativas. Tente de novo em 2 minutos."],
     [new ErroBackend(403, "Proibido."), 403, "Só o administrador do escritório usa um código de ativação."],
     [new TypeError("fetch failed"), 0, SEM_SERVIDOR],
@@ -217,8 +223,10 @@ describe("resgatarCodigo", () => {
 });
 
 describe("resgatarCodigo, o tamanho", () => {
-  it("um código acima de 200 caracteres é recusado sem ir ao backend", async () => {
-    expect(await resgatarCodigo("A".repeat(201))).toEqual({ ok: false, status: 422, erro: "Código inválido, expirado ou já usado." });
+  it("um código acima de 64 caracteres, o teto do backend, é recusado sem ir ao backend", async () => {
+    expect(await resgatarCodigo("A".repeat(64))).toMatchObject({ ok: true });
+    chamarBackend.mockClear();
+    expect(await resgatarCodigo("A".repeat(65))).toEqual({ ok: false, status: 422, erro: "Código inválido, expirado ou já usado." });
     expect(chamarBackend).not.toHaveBeenCalled();
   });
 });
