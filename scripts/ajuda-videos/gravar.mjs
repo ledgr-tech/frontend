@@ -19,6 +19,10 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const BASE = process.env.BASE ?? "http://localhost:3950";
+// o backend-fake responde em localhost; a Central mostra o endereço público da API, como a tela em produção
+// (em qualquer porta: o PORT do backend-fake muda de quem grava para quem grava)
+const semEnderecoLocal = (texto) =>
+  texto.replace(/http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?/g, "https://api.ledgrfinance.com.br");
 // a conta de teste do backend-fake
 const EMAIL = process.env.EMAIL ?? "financeiro@telhacerta.com.br";
 const SENHA = process.env.SENHA ?? "ledgr2026";
@@ -411,10 +415,40 @@ const FIGURAS = {
           await pausa(800);
         },
         // a coluna Visto nas linhas que pedem revisão: uma já conferida, a outra não
-        figuras: [{ id: "conferir", alvo: (p) => [p.locator("main table thead").first(), p.locator("main tbody tr")] }],
+        figuras: [
+          { id: "conferir", alvo: (p) => [p.locator("main table thead").first(), p.locator("main tbody tr")] },
+          { id: "saldo", alvo: (p) => p.locator("table.tabela-folhas tfoot"), pad: 10 },
+        ],
       },
       {
         antes: async ({ page }) => {
+          const caixas = page.locator('main tbody tr input[type="checkbox"]');
+          await caixas.nth(0).check();
+          await caixas.nth(1).check();
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await pausa(400);
+        },
+        figuras: [
+          {
+            id: "selecionar",
+            alvo: (p) => [
+              p.locator("main table thead").first(),
+              p.locator("main tbody tr").nth(0),
+              p.locator("main tbody tr").nth(1),
+              alvo(p, "painel").locator(".soma-das-selecionadas"),
+            ],
+            // na réplica da Central (.mockup-principal) a coluna é mais estreita e filtros/cabeçalho quebram em mais linhas
+            min: 380,
+          },
+        ],
+      },
+      {
+        figuras: [{ id: "justificar-em-lote", alvo: (p) => p.locator(".lote-faixa"), pad: 10 }],
+      },
+      {
+        antes: async ({ page }) => {
+          await botao(page, /^Limpar seleção$/i).click();
+          await pausa(400);
           await linhaParaJustificar(page).locator("button.celula-abrir").first().click();
         },
         figuras: [{ id: "painel", alvo: (p) => alvo(p, "painel") }],
@@ -556,12 +590,12 @@ async function fotografar(page, t, receita, tela) {
         alturaDaTela,
         pad,
         largura: Math.round(caixa.w + 2 * pad),
-        altura: Math.round(Math.min(caixa.h, f.max ?? Infinity) + 2 * pad),
+        altura: Math.round(Math.max(Math.min(caixa.h, f.max ?? Infinity), f.min ?? 0) + 2 * pad),
       };
     }
   }
   const saida = path.join(PUBLICO, `${tela}--figuras.json`);
-  fs.writeFileSync(saida, JSON.stringify({ barra: primeira.barra, conta: primeira.conta, cenas, camadas, figuras }));
+  fs.writeFileSync(saida, semEnderecoLocal(JSON.stringify({ barra: primeira.barra, conta: primeira.conta, cenas, camadas, figuras })));
   return {
     kb: Math.round(fs.statSync(saida).size / 1024),
     figuras: Object.fromEntries(Object.entries(figuras).map(([id, f]) => [id, `${f.largura}x${f.altura}`])),
@@ -570,7 +604,7 @@ async function fotografar(page, t, receita, tela) {
 
 // sem os tutoriais do mascote e sem o roteiro de primeiros passos por cima
 const semTutoriais = (email) =>
-  localStorage.setItem(`ledgr:preferencias:${email.trim().toLowerCase()}`, JSON.stringify({ tutoriaisDispensados: ["visao-geral","conciliacoes","nova-conciliacao","comparacao","divergencia","extratos","historico","fechamentos","configuracoes"], roteiroDispensado: true }));
+  localStorage.setItem(`ledgr:preferencias:${email.trim().toLowerCase()}`, JSON.stringify({ tutoriaisDispensados: ["visao-geral","conciliacoes","nova-conciliacao","comparacao","divergencia","extratos","historico","fechamentos","empresas","configuracoes"], roteiroDispensado: true }));
 
 async function gravar(browser, estado, empresa, tela) {
   const roteiro = FIGURAS_ ? FIGURAS[tela] : ROTEIROS[tela];
@@ -731,7 +765,7 @@ async function capturar(page, t, roteiro, tela) {
 
   await roteiro.cena(t, { page });
   const saida = path.join(PUBLICO, `${tela}.json`);
-  fs.writeFileSync(saida, JSON.stringify({ barra: primeira.barra, conta: primeira.conta, cenas, camadas, passos, fim: Date.now() - t0 }));
+  fs.writeFileSync(saida, semEnderecoLocal(JSON.stringify({ barra: primeira.barra, conta: primeira.conta, cenas, camadas, passos, fim: Date.now() - t0 })));
   return { saida, cenas: cenas.length, passos: passos.length, kb: Math.round(fs.statSync(saida).size / 1024) };
 }
 

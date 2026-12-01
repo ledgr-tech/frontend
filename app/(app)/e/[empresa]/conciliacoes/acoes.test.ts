@@ -6,6 +6,7 @@ import { ErroBackend } from "@/lib/backend";
 import {
   aprovarLote,
   aprovarPendentes,
+  rejeitarLote,
   decidirLinhas,
   justificarLinhas,
   rejeitarPendentes,
@@ -2317,6 +2318,32 @@ describe("justificar em lote (#473)", () => {
     expect(await aprovarLote(BANCO_RECENTE, "lote-x")).toMatchObject({ status: 404 });
     conta.papel = "analista";
     expect(await aprovarLote(BANCO_RECENTE, LOTE)).toEqual({ ok: false, status: 403, erro: SO_O_GESTOR_APROVA });
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
+  it("rejeitar o lote manda lote_id, extrato_banco_id e o motivo aparado; vazio não vai", async () => {
+    chamarBackend.mockResolvedValue({ processadas: 3, ignoradas: 0 });
+    expect(await rejeitarLote(BANCO_RECENTE, LOTE, "  Falta comprovante.  ")).toEqual({
+      ok: true,
+      dados: { processadas: 3, ignoradas: 0 },
+    });
+    expect(chamarBackend).toHaveBeenLastCalledWith("/justificativas/lote", {
+      method: "POST",
+      corpo: { acao: "rejeitar", lote_id: LOTE, extrato_banco_id: BANCO_RECENTE, motivo: "Falta comprovante." },
+    });
+
+    await rejeitarLote(BANCO_RECENTE, LOTE, "   ");
+    expect(chamarBackend).toHaveBeenLastCalledWith("/justificativas/lote", {
+      method: "POST",
+      corpo: { acao: "rejeitar", lote_id: LOTE, extrato_banco_id: BANCO_RECENTE, motivo: undefined },
+    });
+
+    chamarBackend.mockReset();
+    expect(await rejeitarLote("nao-uuid", LOTE)).toMatchObject({ status: 404 });
+    expect(await rejeitarLote(BANCO_RECENTE, "lote-x")).toMatchObject({ status: 404 });
+    expect(await rejeitarLote(BANCO_RECENTE, LOTE, "x".repeat(1001))).toMatchObject({ status: 422 });
+    conta.papel = "analista";
+    expect(await rejeitarLote(BANCO_RECENTE, LOTE, "Motivo")).toEqual({ ok: false, status: 403, erro: SO_O_GESTOR_APROVA });
     expect(chamarBackend).not.toHaveBeenCalled();
   });
 });

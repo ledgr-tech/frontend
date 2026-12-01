@@ -11,7 +11,7 @@ import { GoogleEmOutraConta, MuitasEntradas, emailDoVinculoGoogle, esquecerGoogl
 import type { EmpresaDaConta } from "@/lib/empresa-ativa";
 import { lerPapel, type Papel } from "@/lib/papel";
 import { destinoDepoisDoLogin } from "@/lib/rotas";
-import { ehTela, type Preferencias } from "@/lib/preferencias";
+import { ehTela, TELAS_NO_BACKEND, type Preferencias } from "@/lib/preferencias";
 import { adaptarAssinatura, cobrancaLigada, type Assinatura, type PlanoId } from "@/lib/assinatura";
 import { adaptarLimites, type LimitesDaConta } from "@/lib/limites";
 import { ehUf } from "@/lib/uf";
@@ -707,7 +707,7 @@ export async function salvarPreferencias(preferencias: Preferencias): Promise<bo
       chamarBackend("/me/preferencias", {
         method: "PATCH",
         corpo: {
-          tutoriais_dispensados: preferencias.tutoriaisDispensados,
+          tutoriais_dispensados: preferencias.tutoriaisDispensados.filter((tela) => TELAS_NO_BACKEND.includes(tela)),
           roteiro_dispensado: preferencias.roteiroDispensado,
         },
       }),

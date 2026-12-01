@@ -14,10 +14,18 @@ export const TELAS_DO_TUTORIAL = [
   "extratos",
   "historico",
   "fechamentos",
+  "empresas",
   "configuracoes",
 ] as const;
 
 export type TelaDoTutorial = (typeof TELAS_DO_TUTORIAL)[number];
+
+/**
+ * As telas que o backend aceita em `tutoriais_dispensados` (`TELAS_DO_TUTORIAL` de `app/models/usuario.py`):
+ * uma tela fora da lista dele faz o `PATCH /me/preferencias` inteiro voltar 422.
+ */
+// ponytail: "empresas" fica só no navegador até ledgr-tech/backend#273 chegar à produção; aí esta lista volta a ser TELAS_DO_TUTORIAL
+export const TELAS_NO_BACKEND: readonly TelaDoTutorial[] = TELAS_DO_TUTORIAL.filter((tela) => tela !== "empresas");
 
 /** `boasVindasVista` é opcional só porque a conta (`GET /me`) ainda não a manda: ausente vale falso. */
 export type Preferencias = { tutoriaisDispensados: TelaDoTutorial[]; roteiroDispensado: boolean; boasVindasVista?: boolean };
