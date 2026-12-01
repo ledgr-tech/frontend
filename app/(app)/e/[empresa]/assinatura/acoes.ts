@@ -1,5 +1,6 @@
 "use server";
 
+import { unstable_cache } from "next/cache";
 import { adaptarPrecos, PERIODOS, urlDeCheckoutValida, type Periodo, type PlanoId, type PrecoDoPlano } from "@/lib/assinatura";
 import { ErroBackend, chamarBackend, ehContaInativa, emailDaSessao } from "@/lib/backend";
 import { RECUSA_DEMONSTRACAO, ehContaDeDemonstracao } from "@/lib/demo";
@@ -19,13 +20,27 @@ const SO_ADMIN = "Só o administrador do escritório assina.";
 const INDISPONIVEL = "A assinatura não está disponível agora. Tente de novo mais tarde.";
 const PLANO_INDISPONIVEL = "Esse plano não está disponível.";
 
-/** Null com a cobrança desligada (503), sem catálogo (502) ou com o backend fora: a tela mostra os preços de referência. */
-export async function carregarPrecos(): Promise<PrecoDoPlano[] | null> {
+async function lerPrecos(opcoes: { next?: { revalidate: number }; signal?: AbortSignal } = {}): Promise<PrecoDoPlano[] | null> {
   try {
-    return adaptarPrecos(await chamarBackend<unknown>("/assinatura/precos", { publica: true }));
+    return adaptarPrecos(await chamarBackend<unknown>("/assinatura/precos", { publica: true, ...opcoes }));
   } catch {
     return null;
   }
+}
+
+// a landing: o resultado fica 10 minutos em cache (o mesmo do backend), o "sem preços" também, porque com a
+// cobrança desligada a rota responde 503, que o cache do fetch não guarda, e a landing chamaria o backend a
+// cada visita; e espera no máximo 3 s, para um backend lento não segurar a página
+const precosDaLanding = unstable_cache(
+  () => lerPrecos({ next: { revalidate: 600 }, signal: AbortSignal.timeout(3000) }),
+  ["precos-da-landing"],
+  { revalidate: 600 },
+);
+
+/** Null com a cobrança desligada (503), sem catálogo (502) ou com o backend fora: a tela mostra os preços de referência. */
+export async function carregarPrecos(emCache = false): Promise<PrecoDoPlano[] | null> {
+  // a Assinatura lê na hora; a landing, do cache
+  return emCache === true ? precosDaLanding() : lerPrecos();
 }
 
 function traduzir(erro: unknown): Falha {

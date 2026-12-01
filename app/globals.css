@@ -1979,6 +1979,10 @@ button.link-animado { border: 0; background-color: transparent; font: inherit; p
 .regua-mede-preco { margin: 18px 0 0; display: flex; align-items: baseline; gap: 6px; }
 .regua-mede-preco span { font-family: var(--font-titulo); font-size: 32px; font-weight: 600; line-height: 1; font-variant-numeric: lining-nums tabular-nums; }
 .regua-mede-preco small { font-size: var(--texto-corpo); color: color-mix(in srgb, #201f1d 58%, transparent); }
+/* com o preço em cima, o teste grátis vira a linha de apoio dele */
+.regua-mede-preco + .regua-mede-preco { margin-top: 8px; }
+.regua-mede-preco + .regua-mede-preco span { font-family: inherit; font-size: var(--texto-corpo); }
+.regua-mede-limites { margin: 12px 0 0; font-size: var(--texto-nota); color: color-mix(in srgb, #201f1d 70%, transparent); font-variant-numeric: lining-nums tabular-nums; }
 .regua-mede-itens { list-style: none; margin: 18px 0 0; padding: 14px 0 0; border-top: 1px solid color-mix(in srgb, #201f1d 14%, transparent); display: flex; flex-direction: column; gap: 7px; font-size: var(--texto-corpo); }
 .regua-mede-itens li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 9px; }
 .regua-mede-itens svg { margin-top: 3px; color: var(--color-ok-700); }

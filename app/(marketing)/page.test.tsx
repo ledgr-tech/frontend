@@ -7,6 +7,8 @@ import LandingPage from "./page";
 // exemplo (que dependem do ambiente) podem mudar estes testes. A landing com depoimentos é
 // conferida em page-depoimentos.test.tsx, e a escolha entre reais e exemplo em lib/depoimentos.test.ts
 vi.mock("@/lib/depoimentos", () => ({ depoimentosDaLanding: () => [] }));
+// a landing lê os preços no servidor; aqui, sem catálogo (a régua tem os próprios testes, em precos.test.tsx)
+vi.mock("@/app/(app)/e/[empresa]/assinatura/acoes", () => ({ carregarPrecos: async () => null }));
 // a janela de "Na prática" usa o painel da comparação do app, que pede o roteador
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
@@ -14,8 +16,8 @@ describe("LandingPage", () => {
   // o hero é a primeira seção; a faixa de números vem logo abaixo dele
   const secoes = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>("main > section")];
 
-  it("shows the official Instagram and X profiles and leaves out networks without a profile (#388)", () => {
-    const { container } = render(<LandingPage />);
+  it("shows the official Instagram and X profiles and leaves out networks without a profile (#388)", async () => {
+    const { container } = render(await LandingPage());
     const redes = within(screen.getByRole("list", { name: "Ledgr nas redes sociais" }));
     expect(redes.getAllByRole("link")).toHaveLength(2);
     expect(redes.getByRole("link", { name: "Instagram" })).toHaveAttribute("href", "https://www.instagram.com/ledgrtech/");
@@ -28,15 +30,15 @@ describe("LandingPage", () => {
     expect(container.querySelector('footer a[href="#"]')).toBeNull();
   });
 
-  it("shows the hero headline and a link into the product", () => {
-    const { container } = render(<LandingPage />);
+  it("shows the hero headline and a link into the product", async () => {
+    const { container } = render(await LandingPage());
     const hero = within(secoes(container)[0]);
     expect(hero.getByRole("heading", { name: "Pare de conciliar extrato à mão." })).toBeInTheDocument();
     expect(hero.getByRole("link", { name: "Começar agora" })).toHaveAttribute("href", "/cadastro");
   });
 
-  it("says in the hero that you keep your system and nobody checks line by line", () => {
-    const { container } = render(<LandingPage />);
+  it("says in the hero that you keep your system and nobody checks line by line", async () => {
+    const { container } = render(await LandingPage());
     const hero = within(secoes(container)[0]);
     // os dois argumentos do pitch: não troca de sistema, e a conferência sai das mãos de alguém
     expect(hero.getByText(/^Continue no sistema de gestão que você já usa\./)).toBeInTheDocument();
@@ -45,16 +47,16 @@ describe("LandingPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("keeps the hero to the headline, the text and the CTA", () => {
-    const { container } = render(<LandingPage />);
+  it("keeps the hero to the headline, the text and the CTA", async () => {
+    const { container } = render(await LandingPage());
     const hero = within(secoes(container)[0]);
     // as provas saíram para a faixa de números; o formato dos arquivos já está no primeiro passo
     expect(hero.queryByText("categorias de divergência, sempre nomeadas")).not.toBeInTheDocument();
     expect(hero.queryByText("OFX ou CSV, direto do internet banking")).not.toBeInTheDocument();
   });
 
-  it("uses one label for every link into the signup", () => {
-    const { container } = render(<LandingPage />);
+  it("uses one label for every link into the signup", async () => {
+    const { container } = render(await LandingPage());
     // cabeçalho, hero, o fim da faixa do "Por que o Ledgr", a conexão com IA e preço; a régua de Preços
     // nomeia o plano que leva ao cadastro, de propósito
     const rotulos = [...container.querySelectorAll('a[href="/cadastro"]:not(.regua-mede-acao)')].map((link) => link.textContent);
@@ -63,8 +65,8 @@ describe("LandingPage", () => {
     expect(container.querySelector(".regua-mede-acao")).toHaveTextContent(/^Começar com o /);
   });
 
-  it("labels only the five chapters above the section titles", () => {
-    const { container } = render(<LandingPage />);
+  it("labels only the five chapters above the section titles", async () => {
+    const { container } = render(await LandingPage());
     const rotulos = [...container.querySelectorAll(".eyebrow")].map((rotulo) => rotulo.textContent);
     expect(rotulos).toEqual([
       "Cap. I · O fechamento do mês",
@@ -75,16 +77,16 @@ describe("LandingPage", () => {
     ]);
   });
 
-  it("does not hide the top of the hero behind JavaScript", () => {
+  it("does not hide the top of the hero behind JavaScript", async () => {
     // com opacity:0 no HTML, o título só aparecia depois do JavaScript (no celular, ~4 s): a entrada é CSS
-    const { container } = render(<LandingPage />);
+    const { container } = render(await LandingPage());
     const entradas = [...container.querySelectorAll<HTMLElement>(".kin-topo [data-reveal]")];
     expect(entradas.length).toBeGreaterThan(0);
     for (const entrada of entradas) expect(entrada.style.opacity).toBe("");
   });
 
-  it("sets one short stretch of each main title in the display italic", () => {
-    const { container } = render(<LandingPage />);
+  it("sets one short stretch of each main title in the display italic", async () => {
+    const { container } = render(await LandingPage());
     // o hero tem o título próprio, letra por letra (hero.tsx): o mesmo itálico no "à mão.", num h1 que
     // o leitor de tela lê inteiro pelo texto escondido, e não letra por letra
     const hero = container.querySelector<HTMLElement>("main h1")!;
@@ -108,8 +110,8 @@ describe("LandingPage", () => {
     ]);
   });
 
-  it("says who the Ledgr is for, right before the price and its call to action (#233)", () => {
-    const { container } = render(<LandingPage />);
+  it("says who the Ledgr is for, right before the price and its call to action (#233)", async () => {
+    const { container } = render(await LandingPage());
     const secao = container.querySelector("#para-quem")!;
     // do menor ao maior, cada um numa folha com o seu mascote
     expect([...secao.querySelectorAll("h3")].map((titulo) => titulo.textContent)).toEqual([
@@ -129,10 +131,10 @@ describe("LandingPage", () => {
     expect(secao.nextElementSibling).toHaveAttribute("id", "preco");
   });
 
-  it("links each profile to its plan on the price ruler", () => {
+  it("links each profile to its plan on the price ruler", async () => {
     // sem animação a régua vai direto ao plano; a corrida em si está em regua-que-mede.test.tsx
     vi.stubGlobal("matchMedia", (consulta: string) => ({ matches: consulta.includes("reduce"), media: consulta }));
-    const { container } = render(<LandingPage />);
+    const { container } = render(await LandingPage());
     const secao = container.querySelector<HTMLElement>("#para-quem")!;
     const links = within(secao).getAllByRole("link", { name: "Ver o meu plano" });
     // sem JS, o link desce até o preço
@@ -154,20 +156,20 @@ describe("LandingPage", () => {
     expect(plano()).toBe("O seu plano é o Essencial.");
   });
 
-  it("loads the display italic only on the landing, under the variable its titles use", () => {
-    const { container } = render(<LandingPage />);
+  it("loads the display italic only on the landing, under the variable its titles use", async () => {
+    const { container } = render(await LandingPage());
     expect(container.querySelector("main")!.className).toContain(fonteDestaque.variable);
   });
 
-  it("keeps the sticky header above the hover card of the hero window", () => {
-    const { container } = render(<LandingPage />);
+  it("keeps the sticky header above the hover card of the hero window", async () => {
+    const { container } = render(await LandingPage());
     // o cartão do hover é o do app (.cartao-lancamento, z-index 20 no globals.css)
     expect(container.querySelector(".kin-palco .cartao-lancamento")).not.toBeNull();
     expect(Number(container.querySelector("header")!.style.zIndex)).toBeGreaterThan(20);
   });
 
-  it("sets the big numbers in lining figures, so the 0 does not read as an o", () => {
-    const { container } = render(<LandingPage />);
+  it("sets the big numbers in lining figures, so the 0 does not read as an o", async () => {
+    const { container } = render(await LandingPage());
     const numeros = [
       ...[...container.querySelectorAll(".numeros-grade > *")].map((item) => item.firstElementChild!),
       // o relatório do último card de Preços, com o agosto da demonstração
@@ -180,8 +182,8 @@ describe("LandingPage", () => {
     for (const numero of numeros) expect(numero).toHaveClass("numero-destaque");
   });
 
-  it("downloads each mascot once, even where it shows up twice with its watermark", () => {
-    const { container } = render(<LandingPage />);
+  it("downloads each mascot once, even where it shows up twice with its watermark", async () => {
+    const { container } = render(await LandingPage());
     for (const mascote of ["mascote-explicando", "mascote-sentado"]) {
       const copias = [...container.querySelectorAll("img")].filter((img) => img.src.includes(mascote));
       // a marca d'água transparente e o mascote visível (o "explicando" ainda volta no painel 02 do Por que)
@@ -191,20 +193,20 @@ describe("LandingPage", () => {
     }
   });
 
-  it("aligns its paragraphs to the left instead of justifying them", () => {
-    const { container } = render(<LandingPage />);
+  it("aligns its paragraphs to the left instead of justifying them", async () => {
+    const { container } = render(await LandingPage());
     expect(container.querySelector(".texto-justificado")).toBeNull();
   });
 
-  it("counts the same five divergence categories the product reports", () => {
-    render(<LandingPage />);
+  it("counts the same five divergence categories the product reports", async () => {
+    render(await LandingPage());
     const prova = screen.getByText("categorias de divergência, todas com nome").parentElement!;
     // por extenso, como os outros destaques da faixa
     expect(within(prova).getByText("Cinco")).toBeInTheDocument();
   });
 
-  it("writes its copy without dashes between clauses", () => {
-    render(<LandingPage />);
+  it("writes its copy without dashes between clauses", async () => {
+    render(await LandingPage());
 
     expect(
       screen.getByText(/Suba o extrato do banco e o do sistema: em minutos o Ledgr confere linha por linha/),
@@ -217,8 +219,8 @@ describe("LandingPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("promises only what production does: the accountant joins the team, the search exists, and nobody approves yet", () => {
-    render(<LandingPage />);
+  it("promises only what production does: the accountant joins the team, the search exists, and nobody approves yet", async () => {
+    render(await LandingPage());
     expect(screen.getByText(/^Sim, no plano Avançado, que tem convites para a equipe: como analista, o contador/)).toBeInTheDocument();
     expect(screen.queryByText(/login só/)).not.toBeInTheDocument();
     expect(screen.getByText(/A busca do topo \(Ctrl K, ou ⌘K no Mac\) procura por valor, data ou palavras da descrição/)).toBeInTheDocument();
@@ -229,14 +231,14 @@ describe("LandingPage", () => {
     expect(document.body.textContent).not.toMatch(/volume de lançamentos|pelo número de lançamentos/);
   });
 
-  it("states the golden rule and the pricing model", () => {
-    render(<LandingPage />);
+  it("states the golden rule and the pricing model", async () => {
+    render(await LandingPage());
     expect(screen.getByRole("heading", { name: "O extrato do banco é sempre a fonte da verdade." })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Preço fechado, pelo tamanho do mês." })).toBeInTheDocument();
   });
 
-  it("has a header with nav links into the product and to the page sections", () => {
-    const { container } = render(<LandingPage />);
+  it("has a header with nav links into the product and to the page sections", async () => {
+    const { container } = render(await LandingPage());
     const header = within(container.querySelector("header")!);
     expect(header.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/login");
     expect(header.getByRole("link", { name: "Começar agora" })).toHaveAttribute("href", "/cadastro");
@@ -245,8 +247,8 @@ describe("LandingPage", () => {
     expect(header.getByRole("link", { name: "Assinatura" })).toHaveAttribute("href", "#preco");
   });
 
-  it("shows the numbers right below the hero, and only what is a quantity", () => {
-    const { container } = render(<LandingPage />);
+  it("shows the numbers right below the hero, and only what is a quantity", async () => {
+    const { container } = render(await LandingPage());
     const faixa = within(secoes(container)[1]);
     // abre com o argumento do pitch; as credenciais continuam na FAQ e no rodapé
     expect(faixa.getByRole("heading", { name: "O sistema que você já usa, o mês que você já fecha." })).toBeInTheDocument();
@@ -267,8 +269,8 @@ describe("LandingPage", () => {
     expect(screen.queryByText("Sem instalar nada")).not.toBeInTheDocument();
   });
 
-  it("follows one line, #1082, from the two statements to your own system, right after the how-it-works steps", () => {
-    const { container } = render(<LandingPage />);
+  it("follows one line, #1082, from the two statements to your own system, right after the how-it-works steps", async () => {
+    const { container } = render(await LandingPage());
     // seção própria, logo depois dos três passos: é o que chega no terceiro
     const porDentro = container.querySelector<HTMLElement>("#por-dentro")!;
     expect(porDentro).toContainElement(
@@ -290,8 +292,8 @@ describe("LandingPage", () => {
   describe("the vertical trail in Por dentro", () => {
     const fio = () => document.querySelector<HTMLElement>("#por-dentro .por-dentro-fio")!;
 
-    it("puts the title beside the steps, and the app window below both", () => {
-      const { container } = render(<LandingPage />);
+    it("puts the title beside the steps, and the app window below both", async () => {
+      const { container } = render(await LandingPage());
       const [passagem, janela] = [...container.querySelector<HTMLElement>("#por-dentro .por-dentro")!.children];
       const [topo, trilha] = [...passagem.children];
       expect(topo).toHaveClass("por-dentro-topo");
@@ -301,15 +303,15 @@ describe("LandingPage", () => {
       expect(janela.querySelector(".vitrine")).not.toBeNull();
     });
 
-    it("keeps the sticky title in a box that ends with the steps, so it stops before the app window", () => {
-      render(<LandingPage />);
+    it("keeps the sticky title in a box that ends with the steps, so it stops before the app window", async () => {
+      render(await LandingPage());
       // o sticky anda dentro do pai: se o pai tiver a janela, o título desce por cima dela
       const pai = document.querySelector("#por-dentro .por-dentro-topo")!.parentElement!;
       expect(pai.querySelector(".vitrine")).toBeNull();
     });
 
-    it("draws one wavy line down the steps, not a stroke per step", () => {
-      render(<LandingPage />);
+    it("draws one wavy line down the steps, not a stroke per step", async () => {
+      render(await LandingPage());
       expect(document.querySelectorAll("#por-dentro .por-dentro-fio")).toHaveLength(1);
       // fora da lista: dentro do <ol> só cabem as etapas
       expect(fio().parentElement).toHaveClass("por-dentro-percurso");
@@ -317,14 +319,14 @@ describe("LandingPage", () => {
     });
 
     // com movimento reduzido, o globals.css mostra o fio inteiro por cima do recorte
-    it("starts with the line undrawn, to be drawn as the page scrolls", () => {
-      render(<LandingPage />);
+    it("starts with the line undrawn, to be drawn as the page scrolls", async () => {
+      render(await LandingPage());
       expect(fio().style.clipPath).toMatch(/^inset\(0(?:px)? 0(?:px)? 100%(?: 0(?:px)?)?\)$/);
     });
   });
 
-  it("ends the flow in Por dentro with the app animation, which loads its screens only near the viewport", () => {
-    const { container } = render(<LandingPage />);
+  it("ends the flow in Por dentro with the app animation, which loads its screens only near the viewport", async () => {
+    const { container } = render(await LandingPage());
     const secao = container.querySelector<HTMLElement>("#por-dentro")!;
     expect(secao.querySelector("video")).toBeNull();
     const quadro = secao.querySelector<HTMLElement>(".mockup-quadro")!;
@@ -334,8 +336,8 @@ describe("LandingPage", () => {
     expect(within(secao).getByText(/animação de cerca de 40 segundos$/)).toBeInTheDocument();
   });
 
-  it("shows the app screen under the hero, with line #1082 highlighted, as a showcase that is not clickable", () => {
-    const { container } = render(<LandingPage />);
+  it("shows the app screen under the hero, with line #1082 highlighted, as a showcase that is not clickable", async () => {
+    const { container } = render(await LandingPage());
     const hero = secoes(container)[0];
     const tela = hero.querySelector<HTMLElement>(".vitrine-app")!;
     expect(tela.closest("[inert]")).not.toBeNull();
@@ -357,8 +359,8 @@ describe("LandingPage", () => {
     expect(screen.getByText(/^A tela Comparação direta do Ledgr/)).toBeInTheDocument();
   });
 
-  it("freezes the app's hover card open over line #1082 in the showcase, with the reason for the difference", () => {
-    const { container } = render(<LandingPage />);
+  it("freezes the app's hover card open over line #1082 in the showcase, with the reason for the difference", async () => {
+    const { container } = render(await LandingPage());
     const linha = secoes(container)[0].querySelector<HTMLElement>(".vitrine-app tr[data-destacada]")!;
     const cartao = within(linha.querySelector<HTMLElement>(".cartao-lancamento")!);
     expect(cartao.getByText("Lançamento · Valor diverge na mesma data")).toBeInTheDocument();
@@ -379,15 +381,15 @@ describe("LandingPage", () => {
     const linha = (nome: string, texto: string) => lista(nome).find((item) => item.textContent!.includes(texto))!;
     const marca = (item: HTMLElement) => item.querySelector(".mao-marca")?.textContent;
 
-    it("opens with the closing of August as it is done by hand", () => {
-      render(<LandingPage />);
+    it("opens with the closing of August as it is done by hand", async () => {
+      render(await LandingPage());
       expect(
         within(problema()).getByText("O extrato do banco de um lado, o do sistema do outro, e os olhos indo e voltando entre os dois até o saldo fechar."),
       ).toBeInTheDocument();
     });
 
-    it("shows the two statements as they come, without the Ledgr's marks", () => {
-      render(<LandingPage />);
+    it("shows the two statements as they come, without the Ledgr's marks", async () => {
+      render(await LandingPage());
       // as cinco linhas de agosto e a escala do mês, a mesma do relatório de Preços
       expect(lista("Extrato do banco")).toHaveLength(6);
       expect(linha("Extrato do banco", "mais 4.213 lançamentos")).toBeInTheDocument();
@@ -397,8 +399,8 @@ describe("LandingPage", () => {
       expect(problema().querySelector(".janela-conciliacao")).toBeNull();
     });
 
-    it("numbers the lines behind each pain", () => {
-      render(<LandingPage />);
+    it("numbers the lines behind each pain", async () => {
+      render(await LandingPage());
       expect(marca(linha("Extrato do banco", "mais 4.213 lançamentos"))).toBe("1");
       expect(marca(linha("Extrato do banco", "Crédito cartão D+30"))).toBe("2");
       expect(marca(linha("Sistema de gestão", "Crédito cartão D+30"))).toBe("2");
@@ -411,8 +413,8 @@ describe("LandingPage", () => {
       expect(linha("Extrato do banco", "Pagamento fornecedor #1082")).not.toHaveAttribute("data-marcada");
     });
 
-    it("names three pains, each led by its August number", () => {
-      render(<LandingPage />);
+    it("names three pains, each led by its August number", async () => {
+      render(await LandingPage());
       const dores = within(problema()).getAllByRole("listitem").filter((item) => item.classList.contains("mao-dor"));
       expect(dores.map((dor) => dor.querySelector(".mao-dor-rotulo")!.textContent)).toEqual(["Tempo", "Erro humano", "O que escapa"]);
       // o número de cada dor sai dos próprios lançamentos: a escala do hero, a diferença do cartão, a tarifa
@@ -429,8 +431,8 @@ describe("LandingPage", () => {
       ]);
     });
 
-    it("bridges to Como funciona in a band, without a button to the section right below", () => {
-      render(<LandingPage />);
+    it("bridges to Como funciona in a band, without a button to the section right below", async () => {
+      render(await LandingPage());
       const ponte = problema().querySelector(".mao-ponte")!;
       expect(ponte.querySelector("p")!.textContent).toBe("O Ledgr confere todas as linhas e aponta só as que não batem, com o motivo.");
       expect(ponte.querySelector("p em")!.textContent).toBe("O Ledgr confere todas as linhas");
@@ -440,8 +442,8 @@ describe("LandingPage", () => {
     });
   });
 
-  it("shows the Ledgr's result at the end of Como funciona, after the three steps", () => {
-    render(<LandingPage />);
+  it("shows the Ledgr's result at the end of Como funciona, after the three steps", async () => {
+    render(await LandingPage());
     const como = document.getElementById("como")!;
     const terceiro = within(como).getByText("Receba as divergências");
     const pratica = within(como).getByRole("heading", { level: 3, name: "As mesmas duas telas, conferidas pelo Ledgr." });
@@ -449,15 +451,15 @@ describe("LandingPage", () => {
     expect(pratica.compareDocumentPosition(como.querySelector(".janela-conciliacao")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("shows the bank vs. system statement comparison with a mismatch", () => {
-    render(<LandingPage />);
+  it("shows the bank vs. system statement comparison with a mismatch", async () => {
+    render(await LandingPage());
     const tabela = within(document.querySelector<HTMLElement>("#como .tabela-folhas")!);
     expect(tabela.getByText("R$ 12.640,00")).toHaveClass("marca-diverge");
     expect(tabela.getByText("R$ 12.604,00")).toHaveClass("marca-diverge");
   });
 
-  it("names each line's status with the same labels the app uses", () => {
-    render(<LandingPage />);
+  it("names each line's status with the same labels the app uses", async () => {
+    render(await LandingPage());
     // só a tabela: os selos do terceiro passo, logo acima, usam os mesmos rótulos
     const demonstracao = () => within(document.querySelector<HTMLElement>("#como .tabela-folhas")!);
     // uma linha por par, como no app: o selo aparece uma vez, na coluna de status
@@ -469,8 +471,8 @@ describe("LandingPage", () => {
     expect(demonstracao().getByText("Tarifa bancária")).toBeInTheDocument();
   });
 
-  it("draws the demo as the app's comparison in a window, with the hero's August lines among the others", () => {
-    render(<LandingPage />);
+  it("draws the demo as the app's comparison in a window, with the hero's August lines among the others", async () => {
+    render(await LandingPage());
     const janela = document.querySelector<HTMLElement>("#como .janela-conciliacao")!;
     expect(within(janela).getByText("Comparação direta · agosto/2026")).toBeInTheDocument();
     // a tabela e o painel da direita, sem o menu e a barra de cima do app
@@ -483,8 +485,8 @@ describe("LandingPage", () => {
     expect(descricoes(janela)).toEqual(expect.arrayContaining(descricoes(vitrine)));
   });
 
-  it("shows the five categories in the third step as the app's seals, with its names and tones", () => {
-    render(<LandingPage />);
+  it("shows the five categories in the third step as the app's seals, with its names and tones", async () => {
+    render(await LandingPage());
     expect(screen.getByText("Relatório nas 5 categorias:")).toBeInTheDocument();
     const selos = [...document.querySelectorAll("#como .passo-selos .selo")];
     expect(selos.map((selo) => [selo.textContent, selo.className])).toEqual([
@@ -501,8 +503,8 @@ describe("LandingPage", () => {
     expect(screen.queryByText(/Cada divergência vem com o nome da categoria/)).not.toBeInTheDocument();
   });
 
-  it("opens with the line of the flow in the panel and explains the line under the pointer", () => {
-    render(<LandingPage />);
+  it("opens with the line of the flow in the panel and explains the line under the pointer", async () => {
+    render(await LandingPage());
     const painel = () => within(document.querySelector<HTMLElement>("#como .comp-painel")!);
     expect(painel().getByRole("heading", { name: "Pagamento fornecedor #1082" })).toBeInTheDocument();
     expect(painel().getByText(/juros por atraso/)).toBeInTheDocument();
@@ -512,14 +514,14 @@ describe("LandingPage", () => {
     expect(painel().getByText(/taxa de arredondamento/)).toBeInTheDocument();
   });
 
-  it("tells mouse users to hover and touch users to tap the comparison lines", () => {
-    render(<LandingPage />);
+  it("tells mouse users to hover and touch users to tap the comparison lines", async () => {
+    render(await LandingPage());
     expect(screen.getByText("Passe o mouse sobre as linhas")).toHaveClass("so-mouse");
     expect(screen.getByText("Toque nas linhas")).toHaveClass("so-toque");
   });
 
-  it("brings a matched line to the panel too, as the app does", () => {
-    render(<LandingPage />);
+  it("brings a matched line to the panel too, as the app does", async () => {
+    render(await LandingPage());
 
     fireEvent.click(screen.getByRole("button", { name: "Recebimento cliente Alfa Comércio" }));
 
@@ -529,30 +531,30 @@ describe("LandingPage", () => {
   });
 
 
-  it("lists the three how-it-works steps", () => {
-    render(<LandingPage />);
+  it("lists the three how-it-works steps", async () => {
+    render(await LandingPage());
     expect(screen.getByText("Suba o extrato do banco")).toBeInTheDocument();
     expect(screen.getByText("Suba o extrato do sistema")).toBeInTheDocument();
     expect(screen.getByText("Receba as divergências")).toBeInTheDocument();
   });
 
-  it("with billing off (the default), shows neither a price nor the free trial", () => {
-    render(<LandingPage />);
+  it("with billing off (the default), shows neither a price nor the free trial", async () => {
+    render(await LandingPage());
     expect(document.body.textContent).not.toContain("14 dias grátis");
     expect(document.querySelector(".regua-mede")!.textContent).not.toMatch(/R\$ ?\d/);
   });
 
-  it("shows no price, only the free trial, until the final prices are in the live catalogue (#302)", () => {
+  it("shows no price, only the free trial, until the final prices are in the live catalogue (#302)", async () => {
     vi.stubEnv("NEXT_PUBLIC_LEDGR_COBRANCA", "1");
-    render(<LandingPage />);
+    render(await LandingPage());
     // só a régua: o resto da seção tem os exemplos da conciliação, com valores
     const regua = document.querySelector(".regua-mede")!;
     expect(regua.textContent).toContain("14 dias grátis");
     expect(regua.textContent).not.toMatch(/R\$ ?\d/);
   });
 
-  it("shows what comes in every plan as a trail of cards, with the page's own August in the demos", () => {
-    render(<LandingPage />);
+  it("shows what comes in every plan as a trail of cards, with the page's own August in the demos", async () => {
+    render(await LandingPage());
     const preco = within(document.getElementById("preco")!);
     expect(preco.getAllByRole("article").map((card) => within(card).getByRole("heading", { level: 3 }).textContent)).toEqual([
       "Só o que não bate",
@@ -570,8 +572,8 @@ describe("LandingPage", () => {
     const porQue = () => document.getElementById("por-que")!;
     const paineis = () => [...porQue().querySelectorAll<HTMLElement>("article.kin-motivo")];
 
-    it("sits on its own between Por dentro and Regra de ouro", () => {
-      render(<LandingPage />);
+    it("sits on its own between Por dentro and Regra de ouro", async () => {
+      render(await LandingPage());
       expect(porQue().tagName).toBe("SECTION");
       expect(document.getElementById("por-dentro")!.nextElementSibling).toBe(porQue());
       // a conexão com IA vem logo depois, e então a regra de ouro
@@ -580,16 +582,16 @@ describe("LandingPage", () => {
       expect(document.getElementById("problema")!.querySelector(".kin-motivo")).toBeNull();
     });
 
-    it("opens with its label and title, without taking a chapter label", () => {
-      render(<LandingPage />);
+    it("opens with its label and title, without taking a chapter label", async () => {
+      render(await LandingPage());
       expect(within(porQue()).getByText("Por que o Ledgr")).toHaveClass("rotulo-parte");
       const titulo = within(porQue()).getByRole("heading", { level: 2, name: "Sem trocar de sistema, e sem voltar para o manual." });
       expect(titulo.querySelector("em")!.textContent).toBe("e sem voltar para o manual.");
       expect(porQue()).toHaveAccessibleName("Sem trocar de sistema, e sem voltar para o manual.");
     });
 
-    it("gives each question its own panel, in the order of the old table", () => {
-      render(<LandingPage />);
+    it("gives each question its own panel, in the order of the old table", async () => {
+      render(await LandingPage());
       expect(paineis().map((painel) => within(painel).getByRole("heading", { level: 3 }).textContent)).toEqual([
         "Trocar de sistema",
         "Quem confere, todo mês",
@@ -600,8 +602,8 @@ describe("LandingPage", () => {
       for (const painel of paineis()) expect(painel.querySelector(".kin-motivo-num")).toHaveAttribute("aria-hidden", "true");
     });
 
-    it("leads each panel with the Ledgr's answer, big, and the rest of the sentence below", () => {
-      render(<LandingPage />);
+    it("leads each panel with the Ledgr's answer, big, and the rest of the sentence below", async () => {
+      render(await LandingPage());
       expect(paineis().map((painel) => painel.querySelector(".kin-motivo-ledgr")!.textContent)).toEqual([
         "Não precisa.",
         "O Ledgr, linha por linha.",
@@ -616,8 +618,8 @@ describe("LandingPage", () => {
       expect(quem).toBe("Você revisa só o que não bate, já com o motivo.");
     });
 
-    it("keeps the two ways of today under each answer, named, as the table compared them", () => {
-      render(<LandingPage />);
+    it("keeps the two ways of today under each answer, named, as the table compared them", async () => {
+      render(await LandingPage());
       for (const painel of paineis()) {
         expect(within(painel).getByText("Hoje")).toHaveClass("kin-hoje-rotulo");
         expect([...painel.querySelectorAll("dl dt")].map((termo) => termo.textContent)).toEqual([
@@ -628,25 +630,25 @@ describe("LandingPage", () => {
       expect(paineis()[0].querySelectorAll("dl dd")[1].textContent).toBe("Precisa. A empresa inteira passa para o sistema novo.");
     });
 
-    it("ends the strip with the call to start", () => {
-      render(<LandingPage />);
+    it("ends the strip with the call to start", async () => {
+      render(await LandingPage());
       const fim = porQue().querySelector<HTMLElement>(".kin-motivo-fim")!;
       expect(within(fim).getByRole("link", { name: "Começar agora" })).toHaveAttribute("href", "/cadastro");
     });
 
-    it("stays a strip that scrolls sideways where it cannot measure itself (no pinning, no progress line)", () => {
-      render(<LandingPage />);
+    it("stays a strip that scrolls sideways where it cannot measure itself (no pinning, no progress line)", async () => {
+      render(await LandingPage());
       expect(porQue()).not.toHaveAttribute("data-presa");
       expect(porQue().querySelector(".kin-lat-barra")).toBeNull();
     });
 
-    it("compares kinds of solution, without naming competitors", () => {
-      render(<LandingPage />);
+    it("compares kinds of solution, without naming competitors", async () => {
+      render(await LandingPage());
       expect(porQue().textContent).not.toMatch(/Conta Azul|Omie|Nibo|Domínio/);
     });
 
-    it("keeps the bands alternating", () => {
-      render(<LandingPage />);
+    it("keeps the bands alternating", async () => {
+      render(await LandingPage());
       // a onda de cada seção leva a cor da seção de cima: papel (o problema), superfície (Como
       // funciona), faixa clara (Por dentro), superfície (Por que o Ledgr), escura (a conexão com IA)
       expect(document.getElementById("como")).toHaveClass("onda", "onda-papel");
@@ -657,21 +659,21 @@ describe("LandingPage", () => {
     });
   });
 
-  it("has no invite section repeating what the steps already say", () => {
-    render(<LandingPage />);
+  it("has no invite section repeating what the steps already say", async () => {
+    render(await LandingPage());
     expect(screen.queryByRole("heading", { name: "Suba os arquivos e veja as divergências em minutos." })).not.toBeInTheDocument();
   });
 
-  it("puts the reading mascot, and its watermark, beside the FAQ title", () => {
-    render(<LandingPage />);
+  it("puts the reading mascot, and its watermark, beside the FAQ title", async () => {
+    render(await LandingPage());
     const perguntas = within(document.getElementById("perguntas")!);
     expect(perguntas.getByRole("heading", { name: "Perguntas que sempre aparecem" })).toBeInTheDocument();
     expect(perguntas.getByAltText("Mascote Ledgr sentado lendo um panfleto")).toBeInTheDocument();
     expect(document.querySelector("#perguntas .perguntas-marca")).not.toBeNull();
   });
 
-  it("answers whether uploading statements is safe, with what the privacy policy says", () => {
-    render(<LandingPage />);
+  it("answers whether uploading statements is safe, with what the privacy policy says", async () => {
+    render(await LandingPage());
     const perguntas = within(document.getElementById("perguntas")!);
     expect(perguntas.getByText("É seguro subir os meus extratos?")).toBeInTheDocument();
     const resposta = perguntas.getByText(/o arquivo que você sobe não fica guardado/);
@@ -683,16 +685,16 @@ describe("LandingPage", () => {
     );
   });
 
-  it("answers the FAQ questions", () => {
-    render(<LandingPage />);
+  it("answers the FAQ questions", async () => {
+    render(await LandingPage());
     expect(screen.getByText("Preciso instalar algo no meu banco?")).toBeInTheDocument();
     expect(screen.getByText("E se o CSV do meu sistema vier em outro formato?")).toBeInTheDocument();
     expect(screen.getByText("Quem decide o que é divergência?")).toBeInTheDocument();
     expect(screen.getByText("O contador consegue acessar?")).toBeInTheDocument();
   });
 
-  it("does not promise what the product does not do yet", () => {
-    render(<LandingPage />);
+  it("does not promise what the product does not do yet", async () => {
+    render(await LandingPage());
     // um relatório por par de extratos, sem papéis de usuário, sem cobrança no ar
     expect(screen.queryByText(/consolida tudo/)).not.toBeInTheDocument();
     expect(screen.queryByText(/papel de leitor/)).not.toBeInTheDocument();
@@ -701,18 +703,18 @@ describe("LandingPage", () => {
     expect(screen.getByText(/a cobrança ainda não está no ar/)).toBeInTheDocument();
   });
 
-  it("marks the plans by volume on the ruler, and keeps the section's own start button", () => {
-    render(<LandingPage />);
+  it("marks the plans by volume on the ruler, and keeps the section's own start button", async () => {
+    render(await LandingPage());
     const preco = within(document.getElementById("preco")!);
-    for (const marca of ["100", "200", "350", "5.000+"]) expect(preco.getByText(marca)).toBeInTheDocument();
+    for (const marca of ["10", "50", "125", "200+"]) expect(preco.getByText(marca)).toBeInTheDocument();
     expect(within(document.getElementById("preco")!).getByRole("link", { name: "Começar agora" })).toHaveAttribute(
       "href",
       "/cadastro",
     );
   });
 
-  it("has a footer organized into Produto, Empresa and Legal link columns", () => {
-    const { container } = render(<LandingPage />);
+  it("has a footer organized into Produto, Empresa and Legal link columns", async () => {
+    const { container } = render(await LandingPage());
     const footer = within(container.querySelector("footer")!);
     expect(footer.getByText("Produto")).toBeInTheDocument();
     // na ordem da página, depois dos ícones das redes

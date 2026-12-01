@@ -16,6 +16,14 @@ vi.mock("@/lib/backend", async (original) => ({
 }));
 const conta = vi.hoisted(() => ({ papel: "admin" as Papel }));
 vi.mock("../../../../(auth)/acoes", () => ({ contaDaSessao: async () => ({ papel: conta.papel }) }));
+// fora do Next não há cache: a função roda direto, e as opções ficam guardadas para o teste
+const emCache = vi.hoisted(() => ({ opcoes: [] as unknown[] }));
+vi.mock("next/cache", () => ({
+  unstable_cache: (fn: () => unknown, chave: string[], opcoes: unknown) => {
+    emCache.opcoes.push({ chave, opcoes });
+    return fn;
+  },
+}));
 
 const STRIPE = "https://checkout.stripe.com/c/pay/cs_test_123";
 
@@ -33,9 +41,17 @@ describe("carregarPrecos", () => {
   it("lê a rota pública e adapta", async () => {
     chamarBackend.mockResolvedValueOnce([{ plano: "essencial", periodo: "mensal", valor_centavos: 14900, moeda: "brl" }]);
     expect(await carregarPrecos()).toEqual([
-      { plano: "essencial", periodo: "mensal", centavos: 14900, valor: "R$ 149,00", porMes: null, desconto: null, conciliacoesPorMes: null },
+      { plano: "essencial", periodo: "mensal", centavos: 14900, valor: "R$ 149,00", porMes: null, desconto: null, conciliacoesPorMes: null, empresas: null, usuarios: null },
     ]);
     expect(chamarBackend).toHaveBeenCalledWith("/assinatura/precos", { publica: true });
+  });
+
+  it("para a landing, guarda 10 minutos (o 'sem preços' também) e espera o backend no máximo 3 s", async () => {
+    // o resultado inteiro vai para o unstable_cache, porque o cache do fetch não guarda o 503 da cobrança desligada
+    expect(emCache.opcoes).toEqual([{ chave: ["precos-da-landing"], opcoes: { revalidate: 600 } }]);
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(503, "Cobrança indisponível."));
+    expect(await carregarPrecos(true)).toBeNull();
+    expect(chamarBackend).toHaveBeenCalledWith("/assinatura/precos", { publica: true, next: { revalidate: 600 }, signal: expect.any(AbortSignal) });
   });
 
   it("com a cobrança desligada (503) ou qualquer falha, devolve null", async () => {

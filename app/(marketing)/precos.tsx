@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { PrecoDoPlano } from "@/lib/assinatura";
 import { estaResolvida, seloDoStatus } from "@/app/(app)/e/[empresa]/dashboard/resumo";
 import { IconeOrigem } from "@/app/(app)/e/[empresa]/icone-origem";
 import { SeloIa } from "@/app/(app)/e/[empresa]/selo-ia";
@@ -213,10 +214,10 @@ function CartaoBeneficio({ beneficio, children }: { beneficio: Beneficio; childr
 }
 
 /** Onde o fio termina: os planos, como a escolha guiada do /plano (regua-que-mede.tsx). */
-function ReguaDePlanos() {
+function ReguaDePlanos({ precos }: { precos: PrecoDoPlano[] | null }) {
   return (
     <Reveal viewport={NA_PONTA_DO_FIO} className="preco-regua">
-      <ReguaQueMede />
+      <ReguaQueMede precos={precos} />
     </Reveal>
   );
 }
@@ -226,12 +227,15 @@ export function Precos({
   banco,
   destaque,
   resumo,
+  precos,
   children,
 }: {
   banco: LinhaExtrato[];
   /** A descrição da linha que o card II explica (a #1082 que a página inteira acompanha). */
   destaque: string;
   resumo: ResumoDoMes;
+  /** De `GET /assinatura/precos`; null sem cobrança ou com o backend fora, e a folha fica sem preço. */
+  precos: PrecoDoPlano[] | null;
   children: ReactNode;
 }) {
   const demonstracoes: Record<Demonstracao, ReactNode> = {
@@ -268,7 +272,7 @@ export function Precos({
           </div>
         </div>
       </div>
-      <ReguaDePlanos />
+      <ReguaDePlanos precos={precos} />
     </div>
   );
 }
