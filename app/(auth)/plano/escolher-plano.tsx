@@ -7,6 +7,7 @@ import { Check } from "lucide-react";
 import { NumeroAnimado } from "@/app/(app)/e/[empresa]/numero-animado";
 import { formatarVolume, teclarNoMedidor, useAlturaQueDesliza } from "@/app/medidor-suave";
 import { planosDoTeste, type PlanoId } from "@/lib/assinatura";
+import { ehRedirectDoNext } from "@/lib/redirect-do-next";
 import {
   CONTATO,
   DETALHES,
@@ -55,7 +56,9 @@ export function EscolherPlano() {
   async function escolher(escolhido: PlanoId) {
     setErro(null);
     setEscolhendo(escolhido);
-    const resposta = await escolherPlano(escolhido).catch(() => ({ ok: false as const, erro: SEM_SERVIDOR }));
+    // sem sessão ou num 401 a action redireciona ao /login: a página já está saindo, não é falha
+    const resposta = await escolherPlano(escolhido).catch((e: unknown) => (ehRedirectDoNext(e) ? null : { ok: false as const, erro: SEM_SERVIDOR }));
+    if (resposta === null) return;
     if (resposta.ok) {
       router.push("/visao-geral");
       return;
