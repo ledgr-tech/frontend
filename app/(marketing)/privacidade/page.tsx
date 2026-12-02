@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function PrivacidadePage() {
   return (
-    <DocumentoLegal titulo="Política de privacidade" versao="19 de novembro de 2026">
+    <DocumentoLegal titulo="Política de privacidade" versao="2 de dezembro de 2026">
       <h2>Quem é quem</h2>
       <p>
         O Ledgr concilia o extrato do banco com o extrato do sistema de gestão da sua empresa. Nos
@@ -60,6 +60,17 @@ export default function PrivacidadePage() {
           e-mail. Sem erro, nada é enviado.
         </li>
         <li>
+          <strong>Endereço IP:</strong> quando você entra, se cadastra, pede uma senha nova, aceita um
+          convite ou faz outra ação com limite de tentativas, o servidor do app repassa ao servidor do
+          Ledgr o endereço IP do seu navegador, para limitar as tentativas e proteger as contas.
+        </li>
+        <li>
+          <strong>Visitas ao site e ao app:</strong> o Web Analytics da Vercel conta as páginas abertas,
+          sem cookie e sem identificar quem visita. Ele recebe o endereço da página sem os códigos de
+          empresa e de acesso, de onde a pessoa veio, o tipo de aparelho, o navegador e o país. Não recebe
+          o seu nome, o seu e-mail nem o que você digita.
+        </li>
+        <li>
           <strong>O que fica só no seu navegador:</strong> as preferências de tela (tema, densidade das
           tabelas, menu recolhido), a saudação do login e a contagem de tentativas de entrada. O cadastro
           também pergunta o sistema de gestão e o e-mail do responsável; hoje essas respostas não são
@@ -74,6 +85,10 @@ export default function PrivacidadePage() {
         senha), manter você conectado e descobrir e corrigir as falhas do site e do app. A base legal é a execução do contrato com a sua empresa (art. 7º, V, da
         LGPD). O Ledgr não vende dados e não os usa para publicidade.
       </p>
+      <EmDefinicao>
+        a base legal das finalidades que não são o contrato, como a proteção das contas, a contagem de
+        visitas e saber em que regiões estão os clientes.
+      </EmDefinicao>
 
       <h2>Cookies</h2>
       <p>
@@ -82,7 +97,10 @@ export default function PrivacidadePage() {
         funcionamento do app:
       </p>
       <ul>
-        <li>a última empresa que você abriu, para o app voltar a ela (fica só no seu navegador);</li>
+        <li>
+          a última empresa que você abriu, para o app voltar a ela: o servidor do app lê esse cookie para
+          escolher a tela, e ele não vai ao servidor do Ledgr;
+        </li>
         <li>
           durante uma entrada, um cadastro ou o aceite de um convite pelo Google, os dados dessa etapa, por
           até 1 hora;
@@ -247,16 +265,27 @@ export default function PrivacidadePage() {
         </li>
       </ul>
       <EmDefinicao>o prazo de exclusão dos dados depois que a conta é encerrada.</EmDefinicao>
+      <EmDefinicao>
+        a guarda dos registros de acesso (data, hora e endereço IP) por 6 meses, como pede o Marco Civil da
+        Internet (art. 15).
+      </EmDefinicao>
 
       <h2 id="direitos">Seus direitos</h2>
       <p>Pela LGPD (art. 18), você pode pedir:</p>
       <ul>
         <li>a confirmação de que tratamos os seus dados, e acesso a eles;</li>
         <li>a correção de dados incompletos ou errados;</li>
+        <li>a anonimização, o bloqueio ou a eliminação de dados desnecessários, excessivos ou tratados em desacordo com a LGPD;</li>
         <li>a eliminação dos dados;</li>
         <li>a portabilidade: o relatório de cada conciliação já sai em CSV, pelo próprio app;</li>
-        <li>a informação de com quem compartilhamos: os fornecedores listados acima.</li>
+        <li>a informação de com quem compartilhamos: os fornecedores listados acima;</li>
+        <li>opor-se a um tratamento feito sem o seu consentimento, se ele não cumprir a LGPD.</li>
       </ul>
+      <p>
+        Os pedidos não custam nada. A confirmação de que tratamos os seus dados e o acesso a eles saem na
+        hora, de forma simplificada, ou em até 15 dias, numa declaração completa (art. 19 da LGPD). Você
+        também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD), pelo site gov.br/anpd.
+      </p>
       <p>
         Por enquanto, os pedidos são feitos por e-mail. Nas configurações, você desativa a sua conta: o
         acesso acaba e o e-mail fica livre. A exclusão dos dados da empresa é feita a pedido, por e-mail.
@@ -271,6 +300,11 @@ export default function PrivacidadePage() {
         os <Link href="/termos">Termos de uso</Link>.
       </p>
       <ul>
+        <li>
+          2 de dezembro de 2026: o endereço IP, a contagem de visitas da Vercel, o cookie da última empresa,
+          todos os direitos da LGPD com os prazos de resposta, e o que ainda está em definição sobre base
+          legal e registros de acesso.
+        </li>
         <li>19 de novembro de 2026: os relatórios de erro e o Sentry como fornecedor.</li>
         <li>
           11 de novembro de 2026: entrada pelo Google, convites, cidade e estado da conta, link público do
