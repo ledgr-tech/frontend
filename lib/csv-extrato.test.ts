@@ -257,3 +257,129 @@ describe("analisarCsv", () => {
     });
   });
 });
+
+// Backend #255: as regras do upload ficaram mais estritas, e o "pronto" segue o contrato novo.
+describe("analisarCsv com as regras do backend #255", () => {
+  const ilegivel = (mensagem: string) => ({ pronto: false, motivo: "ilegivel", mensagem });
+  const cortado = (linha: number, tem: number, de: number) =>
+    ilegivel(
+      `A linha ${linha} tem menos colunas que o cabeçalho (${tem} de ${de}). O arquivo pode ter sido cortado no download: baixe de novo e envie outra vez.`,
+    );
+
+  describe("arquivo cortado", () => {
+    it("não é pronto quando a última linha tem menos campos que o cabeçalho", () => {
+      const csv = "data,valor,descricao\n2026-10-12,-120.00,Tarifa\n2026-10-13,-780";
+      expect(analisarCsv(utf8(csv))).toEqual(cortado(3, 2, 3));
+    });
+
+    it("pega também a linha curta no meio do arquivo", () => {
+      const csv = "data;valor;descricao;saldo\n2026-10-12;-120.00;Tarifa;10.00\n2026-10-13;-780.40\n2026-10-14;5.00;Pix;15.00\n";
+      expect(analisarCsv(utf8(csv))).toEqual(cortado(3, 2, 4));
+    });
+
+    it("conta a linha do editor, com quebra de linha dentro de aspas e linha em branco antes", () => {
+      const csv = 'data;valor;descricao\r\n2026-10-12;-120.00;"Tarifa\r\nde setembro"\r\n\r\n2026-10-13';
+      expect(analisarCsv(utf8(csv))).toEqual(cortado(5, 1, 3));
+    });
+
+    it("não confunde separador e quebra de linha dentro de aspas com linha curta", () => {
+      const csv = 'data,valor,descricao\n2026-10-12,-120.00,"Tarifa, ref. 9"\n2026-10-13,-780.40,"Pix\nsegunda linha"\n';
+      expect(analisarCsv(utf8(csv))).toEqual({ pronto: true });
+    });
+
+    it("deixa passar o corte no meio da descrição: a linha fica completa (limite do backend)", () => {
+      const csv = "data,valor,descricao\n2026-10-12,-120.00,Tarifa\n2026-10-13,-780.40,Comb";
+      expect(analisarCsv(utf8(csv))).toEqual({ pronto: true });
+    });
+  });
+
+  describe("descrição vazia", () => {
+    it.each([
+      ["vazia", "data;valor;descricao\n2026-10-12;-120.00;\n"],
+      ["só espaços", "data;valor;descricao\n2026-10-12;-120.00;   \n"],
+      ["entre aspas", 'data;valor;descricao\n2026-10-12;-120.00;" "\n'],
+    ])("não é pronto com a descrição %s, e volta com o mapa sugerido", (_, csv) => {
+      expect(analisarCsv(utf8(csv))).toMatchObject({
+        pronto: false,
+        motivo: "formato",
+        mapa: ["data", "valor", "historico"],
+        faltando: [],
+      });
+    });
+  });
+
+  describe("valor no formato do contrato", () => {
+    const comValor = (valor: string) => utf8(`data;valor;descricao\n2026-10-12;${valor};Pix\n`);
+
+    it.each(["-780.", "1E3", ".5", "+5.00", "1.234", "1234567890123", "-1234567890123.00"])(
+      "%s não é pronto",
+      (valor) => {
+        expect(analisarCsv(comValor(valor))).toMatchObject({ pronto: false, motivo: "formato" });
+      },
+    );
+
+    it.each(["-78", "-780.4", "0", " 12.50 ", "123456789012.99", "-123456789012"])("%s continua pronto", (valor) => {
+      expect(analisarCsv(comValor(valor))).toEqual({ pronto: true });
+    });
+
+    it("não aplica o formato do contrato ao saldo", () => {
+      const csv = "data;valor;descricao;saldo\n2026-10-12;-120.00;Tarifa;1.234,56\n2026-10-13;5.00;Pix;+5\n";
+      expect(analisarCsv(utf8(csv))).toEqual({ pronto: true });
+    });
+  });
+
+  describe("o que continua pronto", () => {
+    const linhas = ["2026-09-04;-12604.00;Boleto Aço Norte", "05/09/2026;7912.40;Repasse cartão D+30"];
+
+    it.each([
+      ["UTF-8", utf8(`data;valor;descricao\n${linhas.join("\n")}\n`)],
+      ["Latin-1", latin1(`data;valor;descricao\n${linhas.join("\n")}\n`)],
+      ["com saldo", utf8(`data;valor;descricao;saldo\n${linhas.map((l) => `${l};100.00`).join("\n")}\n`)],
+      ["Latin-1 com saldo", latin1(`data;valor;descricao;saldo\n${linhas.map((l) => `${l};100.00`).join("\n")}\n`)],
+      ["CRLF", utf8(`data;valor;descricao\r\n${linhas.join("\r\n")}\r\n`)],
+      ["sem quebra no fim", utf8(`data;valor;descricao\n${linhas.join("\n")}`)],
+      ["campo entre aspas com vírgula", utf8('data,valor,descricao\n2026-09-04,-12604.00,"Boleto, Aço Norte"\n')],
+      ["campo entre aspas com quebra de linha", utf8('data;valor;descricao\n2026-09-04;-12604.00;"Boleto\nAço Norte"\n')],
+      ["linha em branco no meio e no fim", utf8(`data;valor;descricao\n${linhas[0]}\n\n${linhas[1]}\n\n\n`)],
+      ["linha só de espaços no meio e no fim", utf8(`data;valor;descricao\n${linhas[0]}\n   \n${linhas[1]}\n \t \n`)],
+      ["linha em branco com CRLF", utf8(`data;valor;descricao\r\n${linhas[0]}\r\n\r\n${linhas[1]}\r\n\r\n`)],
+    ])("%s", (_, bytes) => {
+      expect(analisarCsv(bytes)).toEqual({ pronto: true });
+    });
+  });
+});
+
+describe("montarLancamentos com as regras do backend #255", () => {
+  const tabela: Tabela = {
+    colunas: ["data", "historico", "valor"],
+    linhas: [
+      ["04/09/2026", "Pix", "10,00"],
+      ["05/09/2026", "  ", "10,00"],
+      ["06/09/2026", "Boleto", "1.234"],
+      ["07/09/2026", "Boleto", "1234567890123"],
+      ["08/09/2026", "Boleto", "+5,00"],
+    ],
+  };
+
+  it("deixa de fora a linha sem histórico e o valor que o backend recusa, com o motivo", () => {
+    const { lancamentos, problemas } = montarLancamentos(tabela, ["data", "historico", "valor"], {
+      inverterDebito: true,
+    });
+    expect(lancamentos.map(({ linha, valor }) => [linha, valor])).toEqual([
+      [2, "10.00"],
+      [6, "5.00"],
+    ]);
+    expect(problemas).toEqual([
+      { linha: 3, motivo: "Linha sem histórico." },
+      { linha: 4, motivo: 'Valor com mais de 2 casas decimais ou mais de 12 dígitos: "1.234".' },
+      { linha: 5, motivo: 'Valor com mais de 2 casas decimais ou mais de 12 dígitos: "1234567890123".' },
+    ]);
+  });
+
+  it("o arquivo reescrito a partir da descrição vazia volta pronto", () => {
+    const analise = analisarCsv(utf8("data;valor;descricao\n2026-10-12;-120.00;\n2026-10-13;-780.40;Posto\n"));
+    if (analise.pronto || analise.motivo === "ilegivel") throw new Error("devia ter a tabela");
+    const { lancamentos } = montarLancamentos(analise.tabela, analise.mapa, { inverterDebito: true });
+    expect(analisarCsv(utf8(gerarCsv(lancamentos)))).toEqual({ pronto: true });
+  });
+});
