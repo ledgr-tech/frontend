@@ -80,7 +80,7 @@ describe("ImportarDoSistema", () => {
     unmount();
 
     montar({ habilitada: true, configurada: false, papel: "analista" });
-    expect(screen.getByText("Peça a quem administra o Ledgr para configurar a integração.")).toBeInTheDocument();
+    expect(screen.getByText("Peça ao admin ou ao gestor para configurar a integração.")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
@@ -177,7 +177,7 @@ describe("ImportarDoSistema", () => {
     const { unmount: unmountAnalista } = montar({ papel: "analista" });
     await user.click(screen.getByRole("button", { name: "Importar de um sistema" }));
     await user.click(screen.getByRole("button", { name: "Buscar no sistema" }));
-    expect(await screen.findByText(/Avise quem administra o Ledgr/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Avise o admin ou o gestor/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Configurações/ })).not.toBeInTheDocument();
     unmountAnalista();
 
@@ -324,4 +324,40 @@ describe("ImportarDoSistema", () => {
     await Promise.resolve();
     expect(assign).not.toHaveBeenCalled();
   });
+
+  it("usa botão secundário em Buscar no sistema (nunca primário)", async () => {
+    const user = userEvent.setup();
+    montar();
+
+    await user.click(screen.getByRole("button", { name: "Importar de um sistema" }));
+
+    const botao = screen.getByRole("button", { name: "Buscar no sistema" });
+    expect(botao).toHaveClass("btn", "btn-secondary");
+    expect(botao).not.toHaveClass("btn-primary");
+  });
+
+  it.each([
+    [502, "sistema_redirecionou", "Avise o admin ou o gestor para conferir o endereço da integração."],
+    [409, "integracao_nao_configurada", "Avise o admin ou o gestor para configurar a integração."],
+  ])(
+    "analista vê aviso nomeando admin ou gestor em %i / %s",
+    async (status, codigo, avisoEsperado) => {
+      const user = userEvent.setup();
+      importarDoSistema.mockResolvedValueOnce({
+        ok: false,
+        status,
+        codigo,
+        erro: "Detalhe do erro.",
+        erros: [],
+        totalErros: 0,
+      });
+      montar({ papel: "analista" });
+
+      await user.click(screen.getByRole("button", { name: "Importar de um sistema" }));
+      await user.click(screen.getByRole("button", { name: "Buscar no sistema" }));
+
+      expect(await screen.findByText(avisoEsperado)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Configurações|Configurar/ })).not.toBeInTheDocument();
+    },
+  );
 });
