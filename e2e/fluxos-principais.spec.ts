@@ -58,6 +58,8 @@ async function entrar(page: Page) {
 }
 
 test("entrar, conciliar, justificar e fechar o mês", async ({ page }) => {
+  // justifica pelo painel da comparação, que com o menu aberto só existe a partir de 1440px (#560)
+  await page.setViewportSize({ width: 1440, height: 900 });
   const empresa = await entrar(page);
 
   await page.goto(`/e/${empresa}/conciliacoes/nova`);
