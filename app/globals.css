@@ -2828,7 +2828,8 @@ html[data-tema="escuro"] .app-shell {
 }
 
 /* ── O painel da direita da comparação (#338, guia v5 págs. 14 e 15) ─────────────────────────────────────────
-   Abaixo de 1100px a comparação usa o balão. Com painel, a tabela ocupa o espaço que sobra;
+   Sem espaço para o painel (LARGURA_DO_PAINEL em painel-ativo.ts: 1440px com o menu aberto, 1200px
+   recolhido), a comparação usa o balão. Com painel, a tabela ocupa o espaço que sobra;
    a partir de 1700px voltam a tabela de até 1240px e o painel de 348px. */
 .comparacao-grade[data-painel] {
   display: grid; grid-template-columns: minmax(0, 1fr) var(--comp-largura-painel, clamp(300px, 24vw, 348px));
@@ -2845,11 +2846,20 @@ html[data-tema="escuro"] .app-shell {
 }
 .comparacao-grade > .comparacao-corpo { min-width: 0; }
 .comparacao-grade[data-painel] .dash-tabela-rolagem { container: tabela-comparacao / inline-size; }
+/* Sem o painel, a tabela do app também aperta abaixo de 900px (#560: entre 1100 e 1280px, com o menu aberto,
+   rolava de lado e cortava o Sistema). Fora do modo cartão (até 680px), que tira a largura mínima da tabela. */
+@container tela (min-width: 681px) {
+  .app-principal .comparacao-grade .dash-tabela-rolagem { container: tabela-comparacao / inline-size; }
+}
 @container tabela-comparacao (width < 900px) {
   /* Seleção, data, valor, veredito e Visto têm espaço próprio; as descrições repartem o restante. A seleção
      só conta onde existe: a landing e as gravações da Central não têm a coluna. */
   .dash-tabela-rolagem .folhas-com-eixo { min-width: calc(20.25rem + 2 * var(--valor-largura, 8rem)); }
   .dash-tabela-rolagem .folhas-com-eixo:has(col.col-selecao) { min-width: calc(22.5rem + 2 * var(--valor-largura, 8rem)); }
+  /* no app, 5rem guardados para cada descrição (#560: sem eles, ao lado do painel ficavam com 24px, uma
+     letra); mais estreita que isso, a tabela rola */
+  .app-principal .dash-tabela-rolagem .folhas-com-eixo { min-width: calc(27.25rem + 2 * var(--valor-largura, 8rem)); }
+  .app-principal .dash-tabela-rolagem .folhas-com-eixo:has(col.col-selecao) { min-width: calc(29.5rem + 2 * var(--valor-largura, 8rem)); }
   .folhas-com-eixo col.col-selecao { width: 2.25rem; }
   .folhas-com-eixo col.col-data { width: 3.5rem; }
   .folhas-com-eixo col.col-valor { width: var(--valor-largura, 8rem); }
