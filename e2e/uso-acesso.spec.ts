@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 
 const SENHA = "ledgr2026";
 const CAFE_AROMA = "semplano@cafearoma.com.br";
-const BOM_PRECO = "encerrado@bompreco.com.br";
+// conta só deste teste: a Bom Preço é ativada por código no assinatura.spec, que roda antes
+const MERCADO_VILA = "acabou@mercadovila.com.br";
 
 async function entrar(page: Page, email: string, senha = SENHA) {
   await page.goto("/login");
@@ -59,8 +60,8 @@ test("F18 semplano@cafearoma.com.br cai em /plano", async ({ page }) => {
   await page.waitForURL(/\/plano(?:[/?#]|$)/);
 });
 
-test("F19 encerrado@bompreco.com.br vê os planos no lugar da nova conciliação", async ({ page }) => {
-  await entrar(page, BOM_PRECO);
+test("F19 acabou@mercadovila.com.br vê os planos no lugar da nova conciliação", async ({ page }) => {
+  await entrar(page, MERCADO_VILA);
   const empresa = page.url().match(/\/e\/([0-9a-f-]{36})\//)![1];
 
   await page.goto(`/e/${empresa}/conciliacoes/nova`);

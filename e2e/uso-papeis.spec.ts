@@ -26,10 +26,15 @@ test("F01 analista não vê ações de fechamento, API nem Conexões", async ({ 
 
   await page.goto(`/e/${EMPRESA}/fechamentos`);
   await pularTutorial(page);
+  // o aviso prova que o painel do mês carregou: sem ele, a ausência do "Fechar" não diria nada
+  await expect(page.getByText("Só o admin ou o gestor do escritório fecham e reabrem o mês.").first()).toBeVisible();
   await expect(page.getByRole("button", { name: /^Fechar / })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Reabrir / })).toHaveCount(0);
 
   await page.keyboard.press("Control+,");
   const configuracoes = page.getByRole("dialog", { name: "Configurações" });
+  // idem: a janela aberta, com uma seção que o analista vê, antes de dizer que API e Conexões faltam
+  await expect(configuracoes.getByRole("button", { name: "Conciliação", exact: true })).toBeVisible();
   await expect(configuracoes.getByRole("button", { name: "API", exact: true })).toHaveCount(0);
   await expect(configuracoes.getByRole("button", { name: "Conexões", exact: true })).toHaveCount(0);
 });
@@ -48,6 +53,14 @@ test("F02 gestor convida somente uma pessoa com papel de analista", async ({ pag
   await convite.getByLabel("E-mail da pessoa").fill(email);
   await convite.getByRole("button", { name: "Enviar convite", exact: true }).click();
   await expect(convite.getByRole("status")).toContainText(`Convite enviado para ${email}`);
+
+  // cancela o convite, para não acumular pendentes na Telha a cada rodada no mesmo fake
+  await page.keyboard.press("Escape");
+  await expect(convite).toBeHidden();
+  const pendentes = page.getByRole("table", { name: "Convites pendentes" });
+  await pendentes.getByRole("button", { name: email }).click();
+  await page.getByRole("complementary", { name: "Convite escolhido" }).getByRole("button", { name: "Cancelar convite" }).click();
+  await expect(pendentes.getByRole("button", { name: email })).toHaveCount(0);
 });
 
 test("F03 admin muda o papel de André para Gestor e o painel atualiza", async ({ page }) => {

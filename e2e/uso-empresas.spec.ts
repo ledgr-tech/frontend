@@ -69,7 +69,8 @@ test("F14 editar o nome de exibição atualiza o topo e permite voltar à razão
     const painel = page.getByRole("complementary", { name: "Empresa escolhida" });
     await painel.getByRole("button", { name: "Editar nome", exact: true }).click();
     const voltar = painel.getByRole("button", { name: "Voltar à razão social", exact: true });
-    if (await voltar.isVisible()) {
+    // espera o formulário: sem o botão, o nome já é a razão social
+    if (await voltar.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
       await voltar.click();
       await expect(painel.getByRole("heading", { name: RAZAO_TELHA, exact: true })).toBeVisible();
     }

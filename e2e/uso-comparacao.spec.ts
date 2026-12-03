@@ -39,6 +39,7 @@ test("F04 busca por descrição, data e valor e Limpar busca restaura as linhas"
   await abrirComparacao(page, "financeiro@telhacerta.com.br", TELHA);
 
   const linhas = page.getByRole("table").locator("tbody tr");
+  await expect(linhas.first()).toBeVisible();
   const total = await linhas.count();
   const busca = page.getByRole("searchbox", { name: "Buscar nesta conciliação" });
 
@@ -58,19 +59,28 @@ test("F04 busca por descrição, data e valor e Limpar busca restaura as linhas"
 test("F05 Ocultar conferidas esconde as linhas marcadas como Visto", async ({ page }) => {
   await abrirComparacao(page, "financeiro@telhacerta.com.br", HORIZONTE);
 
-  const conferir = page.getByRole("button", { name: /^Marcar .* como conferida$/ }).first();
-  const rotulo = await conferir.getAttribute("aria-label");
+  // uma linha ainda não conferida: o rótulo é o mesmo nos dois estados, só o aria-pressed muda
+  const rotulo = await page
+    .getByRole("button", { name: /^Marcar .* como conferida$/, pressed: false })
+    .first()
+    .getAttribute("aria-label");
   if (!rotulo) throw new Error("A linha não tem o rótulo acessível de conferência.");
-  const linha = page.getByRole("row").filter({
-    has: page.getByRole("button", { name: rotulo, exact: true }),
-  });
+  const conferir = page.getByRole("button", { name: rotulo, exact: true });
+  const linha = page.getByRole("row").filter({ has: conferir });
   await expect(linha).toBeVisible();
   await conferir.click();
   await expect(conferir).toHaveAttribute("aria-pressed", "true");
 
   const ocultar = page.getByRole("checkbox", { name: "Ocultar conferidas" });
-  await ocultar.check();
-  await expect(linha).toHaveCount(0);
+  try {
+    await ocultar.check();
+    await expect(linha).toHaveCount(0);
+  } finally {
+    // desfaz a marca: o fake guarda o Visto e a próxima rodada acharia a linha já conferida
+    if (await ocultar.isChecked()) await ocultar.uncheck();
+    await conferir.click();
+    await expect(conferir).toHaveAttribute("aria-pressed", "false");
+  }
 });
 
 test("F06 selecionar divergências mostra a soma e Limpar seleção a zera", async ({ page }) => {
@@ -95,7 +105,8 @@ test("F07 justificar três linhas em lote", async ({ page }) => {
   await page.goto(`/e/${TELHA}/conciliacoes/nova`);
   await pularTutorial(page);
 
-  const ano = 2010 + Math.floor(Math.random() * 15);
+  // anos 1990: o fluxos-principais fecha um mês entre 2000 e 2024 na Telha, e mês fechado recusa conciliar
+  const ano = 1990 + Math.floor(Math.random() * 10);
   const mes = String(1 + Math.floor(Math.random() * 12)).padStart(2, "0");
   const id = Date.now();
   const correspondencias = [
