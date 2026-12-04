@@ -5662,8 +5662,10 @@ html[data-tema="escuro"] .app-shell {
 .ass-volume .btn { flex: none; margin: 0; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 /* o código de ativação das empresas piloto: um link discreto abaixo do Volume, que abre o campo */
 .ass-codigo { font-size: var(--texto-corpo); }
-.ass-codigo summary { width: fit-content; cursor: pointer; color: var(--color-accent-700); font-weight: 600; }
+.ass-codigo summary { width: fit-content; cursor: pointer; color: var(--color-text); font-weight: 600; }
 .ass-codigo-form { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-width: 420px; }
+/* o gap da coluna já separa o erro do campo */
+.ass-codigo-form .campo-erro { margin-top: 0; }
 .ass-codigo-form label { font-size: var(--texto-legenda); color: var(--texto-apagado); }
 .ass-codigo-linha { display: flex; gap: 8px; }
 .ass-codigo-linha .input { flex: 1; min-width: 0; }

@@ -4,6 +4,7 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { formatarDiaCurto, NOME_DO_PLANO } from "@/lib/assinatura";
 import { useRoteador } from "@/lib/roteador";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
 import { resgatarCodigo } from "./acoes";
 
 /**
@@ -65,11 +66,7 @@ export function CodigoDeAtivacao({ aoLiberar }: { aoLiberar: (aviso: string | nu
             {enviando ? "Ativando…" : "Ativar"}
           </button>
         </div>
-        {erro && (
-          <p id={`${idCampo}-erro`} role="alert" className="ass-plano-erro">
-            {erro}
-          </p>
-        )}
+        {erro && <MensagemErro id={`${idCampo}-erro`}>{erro}</MensagemErro>}
       </form>
     </details>
   );
