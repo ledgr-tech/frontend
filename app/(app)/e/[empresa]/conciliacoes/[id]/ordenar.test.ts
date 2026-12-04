@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Decisao, LinhaComparacao, StatusLinha } from "@/lib/mock-data";
+import { juntarGrupos } from "./grupos";
 import { buscarLinhas, filtrarLinhas, ordenarLinhas } from "./ordenar";
 
 function linha(
@@ -65,6 +66,59 @@ describe("ordenarLinhas", () => {
     const comLixo = [...lista, linha("x", "sem data", "Estranho", 1, 1)];
     expect(() => ordenarLinhas(comLixo, { coluna: "data", crescente: true })).not.toThrow();
     expect(ordenarLinhas(comLixo, { coluna: "data", crescente: true })).toHaveLength(5);
+  });
+});
+
+describe("ordenarLinhas pelo maior valor em aberto (#558)", () => {
+  const maior = { coluna: "valorEmAberto", crescente: false } as const;
+  const emAberto = [
+    linha("tarifa", "05/09", "Tarifa TED", -2.5, null, "tarifa_bancaria"),
+    linha("batida", "01/09", "Folha de pagamento", -48200, -48200),
+    linha("saida", "10/09", "Pagamento fornecedor", -45000, null, "sem_correspondencia"),
+    linha("entrada", "12/09", "Recebimento cliente", null, 30000, "sem_correspondencia"),
+    linha("juros", "04/09", "Aço Norte", -12640, -12604, "divergente_valor"),
+    linha("data", "03/09", "Aluguel", -9000, -9000, "divergente_data"),
+  ];
+
+  it("põe o débito e o crédito grandes no topo, pelo tamanho e não pelo sinal", () => {
+    const ids = ordenarLinhas(emAberto, maior).map((l) => l.id);
+    expect(ids.slice(0, 3)).toEqual(["saida", "entrada", "juros"]);
+    expect(ids.indexOf("tarifa")).toBeGreaterThan(ids.indexOf("juros"));
+  });
+
+  it("com os dois lados, pesa a diferença |banco − sistema|, não o valor da linha", () => {
+    const ids = ordenarLinhas(emAberto, maior).map((l) => l.id);
+    // R$ 36 de diferença numa linha de R$ 12.640 fica atrás da saída órfã e antes da tarifa de R$ 2,50
+    expect(ids.indexOf("juros")).toBe(2);
+    expect(ids.indexOf("tarifa")).toBe(3);
+  });
+
+  it("joga a resolvida e a que só diverge na data para o fim, nas duas direções", () => {
+    for (const crescente of [false, true]) {
+      const ids = ordenarLinhas(emAberto, { coluna: "valorEmAberto", crescente }).map((l) => l.id);
+      expect(ids.slice(-2).sort()).toEqual(["batida", "data"]);
+    }
+  });
+
+  it("desempata pela data, da mais antiga para a mais nova", () => {
+    const iguais = [
+      linha("depois", "20/09", "Boleto B", -500, null, "sem_correspondencia"),
+      linha("antes", "02/09", "Boleto A", null, 500, "sem_correspondencia"),
+    ];
+    expect(ordenarLinhas(iguais, maior).map((l) => l.id)).toEqual(["antes", "depois"]);
+  });
+
+  it("mantém o lote conciliado por soma junto depois de ordenar", () => {
+    const comLote = [
+      ...emAberto,
+      { ...linha("lote", "13/09", "PAGTO LOTE", -300, null, "match_agrupado"), grupoId: "g1" },
+      { ...linha("m1", "13/09", "Fornecedor Alfa", null, -100, "match_agrupado"), grupoId: "g1" },
+      { ...linha("m2", "14/09", "Fornecedor Beta", null, -200, "match_agrupado"), grupoId: "g1" },
+    ];
+    const ids = juntarGrupos(ordenarLinhas(comLote, maior)).map((l) => l.id);
+    const inicio = ids.indexOf("lote");
+    expect(ids.slice(inicio, inicio + 3)).toEqual(["lote", "m1", "m2"]);
+    expect(ids.slice(0, 3)).toEqual(["saida", "entrada", "juros"]);
   });
 });
 
