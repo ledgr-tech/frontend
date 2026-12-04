@@ -33,7 +33,7 @@ import { parDoOutroLado } from "./par";
 import { decidir, type ResultadoDaDecisao } from "./decidir";
 import { aplicarDensidade, densidadeAtual, type Densidade } from "../../densidade";
 import { IconeOrigem, type Origem } from "../../icone-origem";
-import { CartaoLancamento, juntoComOutras, ladosDaLinha, type CartaoAberto } from "./cartao-lancamento";
+import { CartaoLancamento, juntoComOutras, ladosDaLinha, quemDecidiu, type CartaoAberto } from "./cartao-lancamento";
 import { Relatorio } from "./relatorio";
 import { NovaVersao } from "./nova-versao";
 import { LinhaDasRodadas } from "./linha-das-rodadas";
@@ -1490,6 +1490,7 @@ function EspiaDaLinha({
   const souQuemAprovou = podeAprovar && podeDesfazerAprovacao(linha.decisao, nome);
   // a mesma regra de acoesDoPainel (painel-da-comparacao.ts): mude as duas
   const podeLote = Boolean(linha.decisao?.loteId) && (linha.decisao?.loteTamanho ?? 0) > 1;
+  const aceito = linha.decisao?.tipo === "valor_do_banco_aceito";
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const mensagem = emBranco ? "Escreva o motivo da justificativa." : erro;
@@ -1593,7 +1594,7 @@ function EspiaDaLinha({
             o analista vê que aguarda, e quem pode decidir ainda pode desfazer */}
         {situacao === "aguardando" && linha.decisao && (
           <div className="espia-decisao">
-            <strong>{`Justificada por ${linha.decisao.autor} em ${formatarDataHora(linha.decisao.em)} · aguardando aprovação`}</strong>
+            <strong>{`${quemDecidiu(linha.decisao)} em ${formatarDataHora(linha.decisao.em)} · aguardando aprovação`}</strong>
             {juntoComOutras(linha.decisao) && <p className="espia-aviso">{juntoComOutras(linha.decisao)}</p>}
             {linha.decisao.texto && <p className="dialog-body">{linha.decisao.texto}</p>}
             {podeDecidir && podeAprovar && !rejeitando && (
@@ -1667,7 +1668,8 @@ function EspiaDaLinha({
               </form>
             )}
             {!podeAprovar && <p className="espia-aviso">Aguarda a aprovação do admin ou do gestor do escritório.</p>}
-            {podeDecidir && !rejeitando && (
+            {/* o valor do banco aceito (backend #217) se desfaz ponta a ponta, no detalhe da linha */}
+            {podeDecidir && !rejeitando && !aceito && (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -1735,6 +1737,14 @@ function EspiaDaLinha({
               <p className="espia-aviso">{`Para alterar ou retirar, ${linha.decisao.aprovadaPor} precisa desfazer a aprovação.`}</p>
             )}
             {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
+          </div>
+        )}
+        {/* o valor do banco aceito e valendo (backend #217): só se lê aqui; desfazer, no detalhe da linha */}
+        {situacao === "aceita" && linha.decisao && (
+          <div className="espia-decisao">
+            <strong>{`${quemDecidiu(linha.decisao)} em ${formatarDataHora(linha.decisao.em)}`}</strong>
+            {juntoComOutras(linha.decisao) && <p className="espia-aviso">{juntoComOutras(linha.decisao)}</p>}
+            {linha.decisao.texto && <p className="dialog-body">{linha.decisao.texto}</p>}
           </div>
         )}
         {podeDecidir && (situacao === "a_conferir" || situacao === "conferida") && (

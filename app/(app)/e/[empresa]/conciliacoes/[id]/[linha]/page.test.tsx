@@ -18,7 +18,9 @@ vi.mock("next/navigation", () => ({
 
 const carregarConciliacao = vi.fn();
 const explicarDivergencia = vi.fn();
+const registrarDecisao = vi.fn();
 vi.mock("../../acoes", () => ({
+  registrarDecisao: (...args: unknown[]) => registrarDecisao(...args),
   // um backend anterior ao #196: sem a rota dos fatos, a tela segue como estava
   carregarDetalhesDaDivergencia: async () => ({ ok: false, status: 404, erro: "Não encontrada." }),
   carregarConciliacao: (...args: unknown[]) => carregarConciliacao(...args),
@@ -108,6 +110,7 @@ describe("DetalheDivergenciaPage", () => {
     rota.busca = "";
     carregarConciliacao.mockReset();
     explicarDivergencia.mockReset();
+    registrarDecisao.mockReset();
     buscarConciliacao.mockReset();
     aceitarValorDoBanco.mockReset();
     restaurarLinha.mockReset();
@@ -513,5 +516,209 @@ describe("DetalheDivergenciaPage", () => {
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     // a divergência do lado de lá não vira par da linha agrupada
     expect(screen.queryByText("R$ 15.000,00")).not.toBeInTheDocument();
+  });
+
+  describe("aceitar o valor do banco com dado do backend (backend #217)", () => {
+    const pontaBanco = {
+      id: "lc-2", chave: "lb-2", descricao: "Boleto Aço Norte Bobinas", data: "04/09", dataISO: "2026-09-04",
+      valorBanco: 12640, valorSistema: null, status: "divergente_valor" as const, explicacao: "Sem par exato.", historico: [], decisao: null,
+    };
+    const pontaSistema = {
+      id: "lc-9", chave: "ls-9", descricao: "Pagamento Aço Norte", data: "04/09", dataISO: "2026-09-04", dataSistema: "04/09",
+      valorBanco: null, valorSistema: 12604, status: "divergente_valor" as const, explicacao: null, historico: [], decisao: null,
+    };
+    const aceito = {
+      tipo: "valor_do_banco_aceito" as const, texto: null, autor: "Ana", em: "2026-09-30T13:12:00Z", rodada: 1,
+      situacao: "pendente" as const, loteId: "l1", loteTamanho: 2,
+    };
+
+    const vigente = {
+      numero: 1, total: 1, extratoSistemaId: SISTEMA, arquivoSistema: "erp-setembro.csv",
+      executadaEm: "2026-09-29T17:02:00Z", periodoInicio: "2026-09-01",
+    };
+
+    function doBackend(linhas: Conciliacao["linhas"], extra: Record<string, unknown> = {}) {
+      rota.id = BANCO;
+      rota.busca = `sistema=${SISTEMA}`;
+      carregarConciliacao.mockResolvedValue({
+        ok: true,
+        dados: {
+          conciliacao: { ...conciliacao, id: BANCO, extratoSistemaId: SISTEMA, linhas },
+          truncada: false,
+          rodada: vigente,
+          ...extra,
+        },
+      });
+    }
+
+    it("com o par à vista, mostra as duas linhas e grava a do banco em chave e a do sistema em outra_chave", async () => {
+      doBackend([pontaBanco, pontaSistema]);
+      registrarDecisao.mockResolvedValue({ ok: true, dados: { ...aceito, texto: "Juros do boleto." } });
+      const user = userEvent.setup();
+      render(<DetalheDivergenciaPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Aceitar valor do banco" }));
+      const formulario = screen.getByRole("form", { name: "Aceitar o valor do banco" });
+      expect(within(formulario).getByText("Banco: Boleto Aço Norte Bobinas · 04/09 · R$ 12.640,00")).toBeInTheDocument();
+      expect(within(formulario).getByText("Sistema: Pagamento Aço Norte · 04/09 · R$ 12.604,00")).toBeInTheDocument();
+      await user.type(within(formulario).getByLabelText("Observação (opcional)"), "Juros do boleto.");
+      const cargas = carregarConciliacao.mock.calls.length;
+      await user.click(within(formulario).getByRole("button", { name: "Confirmar" }));
+
+      expect(registrarDecisao).toHaveBeenCalledWith(BANCO, "lb-2", "valor_do_banco_aceito", "Juros do boleto.", "ls-9");
+      expect(await screen.findByText("Valor do banco aceito. Aguarda a aprovação do admin ou do gestor.")).toBeInTheDocument();
+      // relida, a tela mostra as duas pontas como o backend gravou
+      expect(carregarConciliacao.mock.calls.length).toBeGreaterThan(cargas);
+    });
+
+    it("da ponta do sistema, manda a do banco em chave do mesmo jeito", async () => {
+      doBackend([{ ...pontaSistema, id: "lc-2" }, { ...pontaBanco, id: "lc-1" }]);
+      registrarDecisao.mockResolvedValue({ ok: true, dados: aceito });
+      const user = userEvent.setup();
+      render(<DetalheDivergenciaPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Aceitar valor do banco" }));
+      await user.click(screen.getByRole("button", { name: "Confirmar" }));
+      expect(registrarDecisao).toHaveBeenCalledWith(BANCO, "lb-2", "valor_do_banco_aceito", undefined, "ls-9");
+    });
+
+    it("sem par à vista, avisa e manda só a ponta da linha", async () => {
+      doBackend([pontaBanco]);
+      registrarDecisao.mockResolvedValue({ ok: true, dados: { ...aceito, loteId: undefined, loteTamanho: undefined } });
+      const user = userEvent.setup();
+      render(<DetalheDivergenciaPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Aceitar valor do banco" }));
+      expect(screen.getByText("Sem par à vista do outro lado: só esta ponta fica com o valor aceito.")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Confirmar" }));
+      expect(registrarDecisao).toHaveBeenCalledWith(BANCO, "lb-2", "valor_do_banco_aceito", undefined, undefined);
+    });
+
+    it("mostra o erro do backend e deixa o formulário aberto", async () => {
+      doBackend([pontaBanco, pontaSistema]);
+      registrarDecisao.mockResolvedValue({ ok: false, status: 422, erro: "Só dá para aceitar o valor do banco em “Valor diverge”." });
+      const user = userEvent.setup();
+      render(<DetalheDivergenciaPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Aceitar valor do banco" }));
+      await user.click(screen.getByRole("button", { name: "Confirmar" }));
+      expect(await screen.findByText("Só dá para aceitar o valor do banco em “Valor diverge”.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Confirmar" })).toBeInTheDocument();
+    });
+
+    it("não oferece aceitar em linha já conciliada nem em outra categoria", async () => {
+      doBackend([{ ...pontaBanco, status: "match_exato", valorSistema: 12640 }]);
+      const { unmount } = render(<DetalheDivergenciaPage />);
+      expect(await screen.findByText("Extrato do banco")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Aceitar valor do banco" })).not.toBeInTheDocument();
+      unmount();
+
+      doBackend([{ ...pontaBanco, status: "sem_correspondencia" }]);
+      render(<DetalheDivergenciaPage />);
+      expect(await screen.findByText("Extrato do banco")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Aceitar valor do banco" })).not.toBeInTheDocument();
+    });
+
+    it("não oferece aceitar nem desfazer com o mês fechado, numa rodada passada ou sem saber do fechamento", async () => {
+      const fechado = {
+        competencia: "2026-09", estado: "fechado" as const, ressalva: null, fechadoPor: "Ana",
+        fechadoEm: "2026-10-01T12:00:00Z", reabertoPor: null, reabertoEm: null,
+      };
+      for (const extra of [
+        { fechamento: fechado },
+        { rodada: { ...vigente, total: 2 } },
+        { fechamentoIndisponivel: true },
+        { rodada: null },
+      ]) {
+        doBackend([pontaBanco, pontaSistema], extra);
+        const { unmount } = render(<DetalheDivergenciaPage />);
+        expect(await screen.findByText("Extrato do banco")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Aceitar valor do banco" })).not.toBeInTheDocument();
+        unmount();
+
+        doBackend([{ ...pontaBanco, decisao: aceito }, { ...pontaSistema, decisao: aceito }], extra);
+        const segunda = render(<DetalheDivergenciaPage />);
+        expect(await screen.findByText("Extrato do banco")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Desfazer aceite" })).not.toBeInTheDocument();
+        segunda.unmount();
+      }
+    });
+
+    it("não junta crédito com débito: sem par do mesmo sentido, aceita só a ponta (backend #217)", async () => {
+      const sistemaOposto = { ...pontaSistema, valorSistema: -500 };
+      doBackend([pontaBanco, sistemaOposto]);
+      registrarDecisao.mockResolvedValue({ ok: true, dados: { ...aceito, loteId: undefined, loteTamanho: undefined } });
+      const user = userEvent.setup();
+      render(<DetalheDivergenciaPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Aceitar valor do banco" }));
+      expect(screen.getByText("Sem par à vista do outro lado: só esta ponta fica com o valor aceito.")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Confirmar" }));
+      expect(registrarDecisao).toHaveBeenCalledWith(BANCO, "lb-2", "valor_do_banco_aceito", undefined, undefined);
+    });
+
+    it("não junta com uma ponta que já tem o valor aceito noutro lote", async () => {
+      const outraDoBanco = { ...pontaBanco, id: "lc-3", chave: "lb-3", descricao: "Boleto Aço Norte Chapas", valorBanco: 12610, decisao: aceito };
+      doBackend([pontaBanco, outraDoBanco, { ...pontaSistema, decisao: aceito }]);
+      registrarDecisao.mockResolvedValue({ ok: true, dados: { ...aceito, loteId: undefined, loteTamanho: undefined } });
+      const user = userEvent.setup();
+      render(<DetalheDivergenciaPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Aceitar valor do banco" }));
+      expect(screen.getByText("Sem par à vista do outro lado: só esta ponta fica com o valor aceito.")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Confirmar" }));
+      expect(registrarDecisao).toHaveBeenCalledWith(BANCO, "lb-2", "valor_do_banco_aceito", undefined, undefined);
+    });
+
+    it("mostra a linha aceita aguardando aprovação, sem oferecer aceitar de novo", async () => {
+      doBackend([{ ...pontaBanco, decisao: aceito }, { ...pontaSistema, decisao: aceito }]);
+      render(<DetalheDivergenciaPage />);
+
+      expect(await screen.findByText(/^Valor diverge na mesma data · aguardando aprovação/)).toBeInTheDocument();
+      expect(screen.getByText("Aguardando aprovação")).toBeInTheDocument();
+      expect(screen.getByText("Aceito junto com a outra ponta do lançamento")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Aceitar valor do banco" })).not.toBeInTheDocument();
+    });
+
+    it("aprovado, a linha fica resolvida", async () => {
+      const aprovado = { ...aceito, situacao: "aprovada" as const };
+      doBackend([{ ...pontaBanco, decisao: aprovado }, { ...pontaSistema, decisao: aprovado }]);
+      render(<DetalheDivergenciaPage />);
+
+      expect(await screen.findByText("Valor diverge na mesma data · valor do banco aceito")).toBeInTheDocument();
+      const sistema = screen.getByText("Extrato do sistema").closest(".det-cartao") as HTMLElement;
+      expect(within(sistema).getByText("Valor do banco aceito")).toHaveAttribute("class", "selo selo-ok");
+    });
+
+    it("desfaz com uma chamada por ponta, as duas do lote", async () => {
+      doBackend([{ ...pontaBanco, decisao: aceito }, { ...pontaSistema, decisao: aceito }]);
+      registrarDecisao.mockResolvedValue({ ok: true, dados: null });
+      const user = userEvent.setup();
+      render(<DetalheDivergenciaPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Desfazer aceite" }));
+      expect(registrarDecisao).toHaveBeenNthCalledWith(1, BANCO, "lb-2", "valor_do_banco_desfeito");
+      expect(registrarDecisao).toHaveBeenNthCalledWith(2, BANCO, "ls-9", "valor_do_banco_desfeito");
+      expect(await screen.findByText("Aceite desfeito nas duas pontas.")).toBeInTheDocument();
+    });
+
+    it("se a segunda ponta falha, relê e diz qual ficou com o valor aceito", async () => {
+      doBackend([{ ...pontaBanco, decisao: aceito }, { ...pontaSistema, decisao: aceito }]);
+      registrarDecisao
+        .mockResolvedValueOnce({ ok: true, dados: null })
+        .mockResolvedValueOnce({ ok: false, status: 500, erro: "O servidor respondeu 500." });
+      const user = userEvent.setup();
+      render(<DetalheDivergenciaPage />);
+
+      await screen.findByRole("button", { name: "Desfazer aceite" });
+      const cargas = carregarConciliacao.mock.calls.length;
+      await user.click(screen.getByRole("button", { name: "Desfazer aceite" }));
+      expect(
+        await screen.findByText(
+          "O aceite foi desfeito só em parte: Pagamento Aço Norte continua com o valor do banco aceito. O servidor respondeu 500.",
+        ),
+      ).toBeInTheDocument();
+      expect(carregarConciliacao.mock.calls.length).toBeGreaterThan(cargas);
+    });
   });
 });

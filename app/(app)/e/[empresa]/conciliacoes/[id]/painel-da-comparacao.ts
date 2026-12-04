@@ -43,6 +43,8 @@ export function acoesDoPainel({
   // aprovada por alguém: não se retira (o backend responde 409) antes de quem aprovou desfazer a aprovação
   const aprovada = podeDecidir && situacao === "justificada" && aprovadaDepois(linha.decisao);
   const souQuemAprovou = podeAprovar && podeDesfazerAprovacao(linha.decisao, nome);
+  // o valor do banco aceito (backend #217) se desfaz no detalhe da linha, ponta a ponta: aqui não vira "Desfazer justificativa"
+  const aceito = linha.decisao?.tipo === "valor_do_banco_aceito";
   const podeLote =
     podeDecidir && podeAprovar && aguardando && Boolean(linha.decisao?.loteId) && (linha.decisao?.loteTamanho ?? 0) > 1;
   return {
@@ -51,7 +53,7 @@ export function acoesDoPainel({
     aprovarLote: podeLote,
     rejeitarLote: podeLote,
     avisoDeAprovacao: aguardando && !podeAprovar,
-    desfazer: podeDecidir && (aguardando || (situacao === "justificada" && !aprovada)),
+    desfazer: podeDecidir && !aceito && (aguardando || (situacao === "justificada" && !aprovada)),
     desfazerAprovacao: aprovada && souQuemAprovou,
     avisoDeQuemAprovou: aprovada && !souQuemAprovou,
   };

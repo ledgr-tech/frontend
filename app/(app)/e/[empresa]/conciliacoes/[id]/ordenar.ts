@@ -69,8 +69,9 @@ export function filtrarLinhas(linhas: LinhaComparacao[], filtro: Filtro, rodada 
     if (filtro === "revisao") return situacao === "a_conferir" || situacao === "conferida" || situacao === "aguardando";
     if (filtro === "justificadas") return situacao === "justificada";
     if (filtro === "aguardando") return situacao === "aguardando";
-    // a justificada continua na categoria do motor, mas sai dela aqui: tem o filtro dela
-    return linha.status === filtro && situacao !== "justificada";
+    // a justificada continua na categoria do motor, mas sai dela aqui: tem o filtro dela. A do valor do banco
+    // aceito (backend #217) também: já está resolvida
+    return linha.status === filtro && situacao !== "justificada" && situacao !== "aceita";
   });
 }
 

@@ -208,3 +208,32 @@ describe("os lotes conciliados por soma no relatório do fechamento (backend #13
     expect(semChave.agrupamentos).toBe(0);
   });
 });
+
+describe("o valor do banco aceito no relatório (backend #217)", () => {
+  it("as conciliadas somam os pares, não as linhas", () => {
+    const CONTAGENS = { total: 20, match_exato: 5, match_tolerancia: 1, match_agrupado: 0, divergente_valor: 3, duplicado: 0, divergente_data: 0, sem_correspondencia: 0, tarifa_bancaria: 0 };
+    const relatorio = montarRelatorio({
+      fechamento: fechamento(),
+      resumo: resumo({ contagens: CONTAGENS, valoresAceitos: 2, valoresAceitosPares: 1 }),
+      empresa: EMPRESA,
+      conciliacoes: [],
+    });
+    expect(relatorio.conciliadas).toBe(7);
+  });
+
+  it("lista a linha aceita entre as decididas do par, e não entre as pendentes", () => {
+    const aceita = linha({
+      id: "a",
+      decisao: { tipo: "valor_do_banco_aceito", texto: "Juros do boleto.", autor: "Ana", em: "2026-10-05T13:00:00Z", rodada: 1, situacao: "aprovada" },
+    });
+    const relatorio = montarRelatorio({
+      fechamento: fechamento(),
+      resumo: resumo(),
+      empresa: EMPRESA,
+      conciliacoes: [{ conciliacao: conciliacao([aceita]), truncada: false }],
+    });
+    const [par] = relatorio.pares;
+    expect(par.justificadas).toMatchObject([{ justificativa: "Valor do banco aceito: Juros do boleto.", decididoPor: "Ana" }]);
+    expect(par.pendentes).toEqual([]);
+  });
+});
