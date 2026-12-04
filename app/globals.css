@@ -5664,6 +5664,8 @@ html[data-tema="escuro"] .app-shell {
 .ass-codigo { font-size: var(--texto-corpo); }
 .ass-codigo summary { width: fit-content; cursor: pointer; color: var(--color-text); font-weight: 600; }
 .ass-codigo-form { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-width: 420px; }
+/* o gap da coluna já separa o erro do campo */
+.ass-codigo-form .campo-erro { margin-top: 0; }
 .ass-codigo-form label { font-size: var(--texto-legenda); color: var(--texto-apagado); }
 .ass-codigo-linha { display: flex; gap: 8px; }
 .ass-codigo-linha .input { flex: 1; min-width: 0; }
