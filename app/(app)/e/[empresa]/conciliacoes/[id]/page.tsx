@@ -364,6 +364,9 @@ export default function ConciliacaoPage() {
     window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
   }
 
+  // invertida nos cartões ("Ordem crescente"), a lista começa do menor: o botão não fica pressionado
+  const maiorPrimeiro = ordem.coluna === "valorEmAberto" && !ordem.crescente;
+
   function alternarOrdem(coluna: Coluna) {
     setOrdem((atual) =>
       // o maior valor em aberto começa do maior: é por onde quem fecha o mês começa
@@ -790,10 +793,10 @@ export default function ConciliacaoPage() {
           <button
             type="button"
             className="pill"
-            aria-pressed={ordem.coluna === "valorEmAberto"}
+            aria-pressed={maiorPrimeiro}
             onClick={() =>
               setOrdem(
-                ordem.coluna === "valorEmAberto"
+                maiorPrimeiro
                   ? { coluna: "data", crescente: true }
                   : { coluna: "valorEmAberto", crescente: false },
               )

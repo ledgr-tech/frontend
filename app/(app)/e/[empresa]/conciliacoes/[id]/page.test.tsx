@@ -1002,6 +1002,11 @@ describe("ConciliacaoPage", () => {
       expect(screen.getByRole("button", { name: "Ordem decrescente" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Maior valor em aberto primeiro" })).toHaveAttribute("aria-pressed", "true");
       expect(ordemNaTela().slice(0, 2)).toEqual(["Pagamento fornecedor", "Recebimento cliente"]);
+
+      // invertida, começa do menor: o botão da tabela deixa de dizer "maior primeiro"
+      await user.click(screen.getByRole("button", { name: "Ordem decrescente" }));
+      expect(screen.getByRole("button", { name: "Maior valor em aberto primeiro" })).toHaveAttribute("aria-pressed", "false");
+      expect(ordemNaTela()[0]).toBe("Tarifa TED");
     });
   });
 
