@@ -1,4 +1,4 @@
-import { estaJustificada } from "@/lib/aprovacao";
+import { estaJustificada, valorDoBancoAceito } from "@/lib/aprovacao";
 import type { Conciliacao, LinhaComparacao, StatusLinha, Tom } from "@/lib/mock-data";
 
 // Rótulos e tons das 8 categorias que o motor do backend produz
@@ -38,10 +38,11 @@ export function estaResolvida(status: StatusLinha): boolean {
  * Diverge e ninguém justificou: é o que ainda segura o fechamento. A justificada não
  * bateu, mas já tem o motivo no registro (spec 2026-10-02-conciliacao-em-rodadas); a
  * conferida continua aqui, porque conferir é a promessa de corrigir no sistema, e a
- * justificada que espera aprovação também, porque o mês não fecha com ela.
+ * justificada que espera aprovação também, porque o mês não fecha com ela. O valor do banco aceito e valendo
+ * (backend #217) resolve a linha; o que espera aprovação continua aqui, como a justificada.
  */
 export function pedeDecisao(linha: LinhaComparacao): boolean {
-  return !estaResolvida(linha.status) && !estaJustificada(linha.decisao);
+  return !estaResolvida(linha.status) && !estaJustificada(linha.decisao) && !valorDoBancoAceito(linha.decisao);
 }
 
 /** Rótulo e tom de um código do motor, sem a linha (as contagens de `/execucoes`). */
@@ -121,9 +122,17 @@ function divergenciaEmCentavos(linha: LinhaComparacao): number {
 
 export type Resumo = {
   processados: number;
+  /** Conciliadas: o que o motor casou mais os pares com o valor do banco aceito (backend #217). */
   batidos: number;
-  /** Percentual de 0 a 100. */
+  /** Só o que o motor casou sozinho, sem os pares aceitos: o "casaram sozinhos" do assistente. */
+  casadosPeloMotor: number;
+  /**
+   * O "% conciliado", de 0 a 100: as conciliadas (com os pares aceitos) sobre as linhas, o mesmo número da `taxa` da
+   * mesa de Fechamentos. Um par aceito pela pessoa está conciliado.
+   */
   taxaMatch: number;
+  /** De 0 a 100, só o que o motor casou: a taxa do "casaram sozinhos". */
+  taxaDoMotor: number;
   divergentes: number;
   valorDivergente: number;
   semCorrespondente: number;
@@ -135,17 +144,35 @@ export function valorEmAberto(linhas: LinhaComparacao[]): number {
   return linhas.reduce((total, linha) => total + divergenciaEmCentavos(linha), 0) / 100;
 }
 
+/**
+ * Pares com o valor do banco aceito e valendo (backend #217): um por lote de duas pontas, como
+ * `valores_aceitos_pares` do backend. O boleto aceito nas duas pontas conta 1, não 2.
+ */
+function paresAceitos(linhas: LinhaComparacao[]): number {
+  const lotes = new Set<string>();
+  for (const linha of linhas) {
+    if (valorDoBancoAceito(linha.decisao) && linha.decisao?.loteId && linha.decisao.loteTamanho === 2) {
+      lotes.add(linha.decisao.loteId);
+    }
+  }
+  return lotes.size;
+}
+
 export function resumir(conciliacoes: Conciliacao[]): Resumo {
   const linhas = conciliacoes.flatMap((conciliacao) => conciliacao.linhas);
-  const resolvidas = linhas.filter((linha) => estaResolvida(linha.status));
+  // conciliadas = os matches do motor + os pares aceitos (nunca as linhas aceitas: contaria dobrado)
+  const peloMotor = linhas.filter((linha) => estaResolvida(linha.status)).length;
+  const conciliadas = peloMotor + paresAceitos(linhas);
   // as justificadas ficam à parte: nem batidas, nem em aberto
   const emAberto = linhas.filter(pedeDecisao);
   const orfas = emAberto.filter((linha) => linha.status === "sem_correspondencia");
 
   return {
     processados: linhas.length,
-    batidos: resolvidas.length,
-    taxaMatch: linhas.length === 0 ? 0 : (resolvidas.length / linhas.length) * 100,
+    batidos: conciliadas,
+    casadosPeloMotor: peloMotor,
+    taxaMatch: linhas.length === 0 ? 0 : (conciliadas / linhas.length) * 100,
+    taxaDoMotor: linhas.length === 0 ? 0 : (peloMotor / linhas.length) * 100,
     divergentes: emAberto.length,
     valorDivergente: valorEmAberto(emAberto),
     semCorrespondente: orfas.length,

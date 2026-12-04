@@ -262,6 +262,21 @@ describe("Galeria de extratos", () => {
     expect(painel().getByText("Tolerância usada").nextSibling).toHaveTextContent("Mesmo dia");
   });
 
+  it("não conta como pendência as linhas com o valor do banco aceito, como a mesa de fechamentos (backend #217)", () => {
+    render(
+      <Galeria
+        arquivos={[
+          arquivo({
+            id: "b-set",
+            nome: "sicredi-setembro.ofx",
+            ultimaRodada: { com: "erp-setembro.csv", acerto: 80, divergencias: 5, justificadas: 1, valoresAceitos: 2, toleranciaDias: 0 },
+          }),
+        ]}
+      />,
+    );
+    expect(painel().getByText(/^2 pendências · 1 justificada/)).toBeInTheDocument();
+  });
+
   it("sem o resumo da rodada, não inventa resultado nem par", () => {
     render(<Galeria arquivos={ARQUIVOS} />);
     expect(painel().queryByText(/bateu/)).not.toBeInTheDocument();

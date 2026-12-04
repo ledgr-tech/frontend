@@ -480,6 +480,27 @@ describe("FechamentosPage", () => {
   });
 
   describe("justified divergences", () => {
+    it("o valor do banco aceito conta como decidido: pronto, e a lista desconta as linhas (backend #217)", async () => {
+      await renderizar([
+        par("set", { acerto: 98.6, divergencias: { divergente_valor: 2 }, justificadas: 0, valoresAceitos: 2, valoresAceitosPares: 1 }),
+      ]);
+
+      expect(screen.getByRole("button", { name: /Setembro de 2026/ })).toHaveTextContent("Pronto para fechar");
+      const passos = within(painel()).getByRole("list", { name: "Para fechar o mês" });
+      expect(within(passos).getByText(/Divergências decididas/)).toHaveTextContent("(feito)");
+    });
+
+    it("com mais uma divergência sem decisão, o selo conta só ela e a lista mostra o aceito descontado", async () => {
+      await renderizar([
+        par("set", { acerto: 98.6, divergencias: { divergente_valor: 3 }, justificadas: 0, valoresAceitos: 2, valoresAceitosPares: 1 }),
+      ]);
+
+      expect(screen.getByRole("button", { name: /Setembro de 2026/ })).toHaveTextContent("1 pendência");
+      const passos = within(painel()).getByRole("list", { name: "Para fechar o mês" });
+      const aceitas = within(passos).getByText("Valor do banco aceito").closest("li") as HTMLElement;
+      expect(aceitas).toHaveTextContent("−2");
+    });
+
     it("calls a month ready when every divergence is justified, and says how many", async () => {
       await renderizar([par("set", { acerto: 98.6, divergencias: { divergente_valor: 2 }, justificadas: 2 })]);
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { useRoteador } from "@/lib/roteador";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
@@ -23,10 +23,14 @@ import { recarregarOhNavegador, useConciliacao } from "../../usar-conciliacao";
 import { IconeOrigem, type Origem } from "../../../icone-origem";
 import { ExplicacaoDaDivergencia } from "./explicacao";
 import { DetalhesDaLinha } from "./detalhes-da-divergencia";
-import { historicoDaLinha, rotuloComDecisao, situacaoDaLinha } from "../situacao";
-import { aguardaAprovacao, estaJustificada } from "@/lib/aprovacao";
+import { decisoesLigadas, historicoDaLinha, rotuloComDecisao, situacaoDaLinha } from "../situacao";
+import { aguardaAprovacao, estaJustificada, valorDoBancoAceito } from "@/lib/aprovacao";
 import { juntoComOutras } from "../cartao-lancamento";
-import { parDoOutroLado } from "../par";
+import { linhaDoOutroLado, parDoOutroLado } from "../par";
+import { registrarDecisao } from "../../acoes";
+import { chaveDaLinha } from "@/lib/rodadas";
+import { MensagemErro } from "@/app/(auth)/_compartilhado/mensagem-erro";
+import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { cabecalhoDoGrupo } from "../grupos";
 import { Cabecalho } from "../../../cabecalho";
 import { InkHover, Reveal } from "@/app/reveal";
@@ -97,9 +101,17 @@ function CartaoExtrato({
 export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
   const params = useParams<{ id: string; linha: string }>();
   const sistema = useSearchParams().get("sistema") || undefined;
-  const { estado, substituir } = useConciliacao(params.id, sistema);
+  const { estado, substituir, recarregar } = useConciliacao(params.id, sistema);
   // retrato da linha antes da decisão; existir significa "dá para desfazer"
   const [desfazivel, setDesfazivel] = useState<LinhaComparacao | null>(null);
+  // com dado do backend (backend #217): o formulário de aceitar aberto, a observação, a gravação e o que ela disse
+  const [aceitando, setAceitando] = useState(false);
+  const [observacao, setObservacao] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const idObservacao = useId();
+  const idErro = useId();
 
   // A linha sai da conciliação carregada, em vez de virar um segundo estado:
   // com duas cópias, uma decisão precisaria lembrar de atualizar as duas.
@@ -159,13 +171,16 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
     );
   }
 
-  const { conciliacao, real } = estado;
+  const { conciliacao, real, rodada, fechamento, fechamentoIndisponivel } = estado;
   const status = statusDaLinha(linha);
   // as que ainda pedem decisão: a justificada já foi decidida e sai da conta, como no eixo da comparação
   const emAberto = conciliacao.linhas.filter(pedeDecisao);
   const justificada = estaJustificada(linha.decisao);
   // a que espera o admin ou o gestor aprovar (backend #132) ainda segura o fechamento do mês
   const aguardando = aguardaAprovacao(linha.decisao);
+  // o valor do banco aceito e valendo (backend #217): resolvida por decisão, o status do motor não muda
+  const aceito = valorDoBancoAceito(linha.decisao);
+  const resolvida = estaResolvida(linha.status) || aceito;
   const posicao = emAberto.findIndex((item) => item.id === linha.id);
   // no painel, anda entre as que pedem decisão; de uma linha fora delas, a próxima é a primeira
   const anterior = posicao > 0 ? emAberto[posicao - 1] : null;
@@ -191,6 +206,100 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
     const atualizada = restaurarLinha(conciliacao.id, desfazivel);
     if (atualizada) substituir(atualizada);
     setDesfazivel(null);
+  }
+
+  // Com dado do backend (backend #217) o aceite vale para o par: a ponta do banco em `chave` e a do sistema em
+  // `outra_chave`, gravadas juntas. Sem par à vista, só a ponta desta linha.
+  // o par do aceite é outra divergência de valor ainda sem aceite (a ponta já aceita está noutro lote) e do mesmo
+  // sentido: o backend recusa crédito com débito (422); sem par assim, a linha vai sozinha
+  const sentido = Math.sign(linha.valorBanco ?? linha.valorSistema ?? 0);
+  const linhaDoPar = linhaDoOutroLado(
+    linha,
+    conciliacao.linhas.filter(
+      (outra) =>
+        outra === linha ||
+        (outra.status === "divergente_valor" &&
+          outra.decisao?.tipo !== "valor_do_banco_aceito" &&
+          Math.sign(outra.valorBanco ?? outra.valorSistema ?? 0) === sentido),
+    ),
+  );
+  const pontaDoBanco = linha.valorBanco !== null ? linha : linhaDoPar;
+  const pontaDoSistema = linha.valorBanco !== null ? linhaDoPar : linha;
+  const temDecisaoDoValor = linha.decisao?.tipo === "valor_do_banco_aceito";
+  // as travas da comparação (`podeDecidir`): só na rodada que vale e com o mês aberto; no fechado o backend recusa (409)
+  const podeMexerNoValor =
+    real && decisoesLigadas(conciliacao, real) && !!rodada && rodada.numero === rodada.total && !fechamento && !fechamentoIndisponivel;
+  const podeAceitar = real
+    ? linha.status === "divergente_valor" && podeMexerNoValor && !temDecisaoDoValor
+    : linha.valorBanco !== null && !estaResolvida(linha.status);
+  // as pontas que desfazer devolve: as do mesmo lote; sem lote, só esta
+  const loteDoAceite = temDecisaoDoValor ? linha.decisao?.loteId : undefined;
+  const pontasAceitas = !temDecisaoDoValor
+    ? []
+    : loteDoAceite
+      ? conciliacao.linhas.filter(
+          (outra) => outra.decisao?.tipo === "valor_do_banco_aceito" && outra.decisao.loteId === loteDoAceite,
+        )
+      : [linha];
+
+  /** Uma gravação por vez; a Server Action que lança (rede caída) vira a mensagem de sempre. */
+  async function gravar(acao: () => Promise<string | null>) {
+    if (enviando) return;
+    setEnviando(true);
+    setErro(null);
+    setAviso(null);
+    let falha: string | null;
+    try {
+      falha = await acao();
+    } catch {
+      falha = SEM_SERVIDOR;
+    }
+    setEnviando(false);
+    setErro(falha);
+  }
+
+  function aceitarNoBackend(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    const chave = chaveDaLinha(pontaDoBanco ?? linha!);
+    const outra = linhaDoPar && pontaDoSistema ? chaveDaLinha(pontaDoSistema) : undefined;
+    void gravar(async () => {
+      const resposta = await registrarDecisao(conciliacao.id, chave, "valor_do_banco_aceito", observacao.trim() || undefined, outra);
+      if (!resposta.ok) {
+        // a linha ou o mês mudaram depois que a tela abriu: relida, ela mostra o que vale agora
+        if (resposta.status === 404 || resposta.status === 409) recarregar();
+        return resposta.erro;
+      }
+      setAceitando(false);
+      setObservacao("");
+      setAviso(
+        resposta.dados?.situacao === "pendente"
+          ? "Valor do banco aceito. Aguarda a aprovação do admin ou do gestor."
+          : "Valor do banco aceito.",
+      );
+      recarregar();
+      return null;
+    });
+  }
+
+  function desfazerNoBackend() {
+    const pontas = pontasAceitas;
+    void gravar(async () => {
+      // uma chamada por ponta; se uma passar e a outra não, a tela relê e diz o que ficou
+      let desfeitas = 0;
+      for (const ponta of pontas) {
+        const resposta = await registrarDecisao(conciliacao.id, chaveDaLinha(ponta), "valor_do_banco_desfeito");
+        if (!resposta.ok) {
+          recarregar();
+          if (desfeitas === 0) return resposta.erro;
+          const restantes = pontas.slice(desfeitas).map((p) => p.descricaoSistema ?? p.descricao).join(", ");
+          return `O aceite foi desfeito só em parte: ${restantes} continua com o valor do banco aceito. ${resposta.erro}`;
+        }
+        desfeitas++;
+      }
+      setAviso(pontas.length > 1 ? "Aceite desfeito nas duas pontas." : "Aceite desfeito.");
+      recarregar();
+      return null;
+    });
   }
 
   return (
@@ -222,12 +331,22 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
             Voltar para a conciliação
           </Link>
           )}
-          {/* ponytail: só faz sentido aceitar o banco quando ele tem a linha.
-              E com dado do backend o botão não aparece: não existe endpoint que
-              grave a decisão, então ele mudaria a tela e nada mais. */}
-          {!real && linha.valorBanco !== null && !estaResolvida(linha.status) && (
-            <button type="button" className="btn btn-primary" onClick={aceitar}>
+          {/* no mock, aceitar é na hora, quando o banco tem a linha; com dado do backend (backend #217), só em
+              "Valor diverge" e com o formulário que mostra as duas linhas que vão juntas */}
+          {podeAceitar && !aceitando && (
+            <button type="button" className="btn btn-primary" onClick={real ? () => setAceitando(true) : aceitar}>
               Aceitar valor do banco
+            </button>
+          )}
+          {podeMexerNoValor && temDecisaoDoValor && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={enviando}
+              aria-busy={enviando || undefined}
+              onClick={desfazerNoBackend}
+            >
+              Desfazer aceite
             </button>
           )}
           </>
@@ -235,6 +354,58 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
       />
 
       <div className="det-corpo">
+        {real && aceitando && (
+          <form className="espia-decisao" onSubmit={aceitarNoBackend} noValidate aria-label="Aceitar o valor do banco">
+            <strong>{linhaDoPar ? "Aceitar o valor do banco juntando estas duas linhas" : "Aceitar o valor do banco só nesta linha"}</strong>
+            <ul className="espia-aviso">
+              {pontaDoBanco && (
+                <li>{`Banco: ${pontaDoBanco.descricao} · ${pontaDoBanco.data} · ${formatarMoeda(pontaDoBanco.valorBanco ?? 0)}`}</li>
+              )}
+              {pontaDoSistema && (
+                <li>
+                  {`Sistema: ${pontaDoSistema.descricaoSistema ?? pontaDoSistema.descricao} · ${pontaDoSistema.dataSistema ?? pontaDoSistema.data} · ${formatarMoeda(pontaDoSistema.valorSistema ?? 0)}`}
+                </li>
+              )}
+            </ul>
+            {!linhaDoPar && <p className="espia-aviso">Sem par à vista do outro lado: só esta ponta fica com o valor aceito.</p>}
+            <div className="field">
+              <label htmlFor={idObservacao}>Observação (opcional)</label>
+              <textarea
+                id={idObservacao}
+                className="input"
+                rows={2}
+                maxLength={1000}
+                value={observacao}
+                disabled={enviando}
+                aria-describedby={erro ? idErro : undefined}
+                onChange={(evento) => setObservacao(evento.target.value)}
+              />
+            </div>
+            {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
+            <div className="cfg-form-botoes">
+              <button type="submit" className="btn btn-primary" disabled={enviando} aria-busy={enviando || undefined}>
+                Confirmar
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={enviando}
+                onClick={() => {
+                  setAceitando(false);
+                  setErro(null);
+                }}
+              >
+                Voltar
+              </button>
+            </div>
+          </form>
+        )}
+        {!aceitando && erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
+        {aviso && (
+          <p role="status" className="vg-nota">
+            {aviso}
+          </p>
+        )}
         <Reveal className="det-comparacao" tutorial="lados">
           <CartaoExtrato
             titulo="Extrato do banco"
@@ -243,11 +414,11 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
             valor={valorBanco}
             campos={linha.camposBanco ?? (par?.lado === "banco" ? par.campos : undefined)}
             origem="banco"
-            diverge={!estaResolvida(linha.status)}
+            diverge={!resolvida}
           />
           <div className="det-delta">
             <div className="det-delta-linha" />
-            <div className="det-delta-valor" data-resolvida={estaResolvida(linha.status) || undefined}>
+            <div className="det-delta-valor" data-resolvida={resolvida || undefined}>
               {/* o Δ do design vai sem símbolo de moeda; formatar o número direto evita
                   depender do espaço não-quebrável que o formato de moeda insere */}
               {/* o lote conciliado por soma (backend #131) tem uma ponta só, e está resolvido: o centro diz o lote */}
@@ -264,14 +435,16 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
             marca={
               estaResolvida(linha.status)
                 ? "Conciliado"
-                : justificada
-                  ? "Justificada"
-                  : aguardando
-                    ? "Aguardando aprovação"
-                    : "Precisa de ajuste"
+                : aceito
+                  ? "Valor do banco aceito"
+                  : justificada
+                    ? "Justificada"
+                    : aguardando
+                      ? "Aguardando aprovação"
+                      : "Precisa de ajuste"
             }
             marcaClasse={
-              estaResolvida(linha.status)
+              resolvida
                 ? "selo selo-ok"
                 : justificada
                   ? "selo"
@@ -282,11 +455,11 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
             valor={valorSistema}
             campos={linha.camposSistema ?? (par?.lado === "sistema" ? par.campos : undefined)}
             origem="sistema"
-            diverge={!estaResolvida(linha.status)}
+            diverge={!resolvida}
           />
         </Reveal>
-        {/* justificada num lote (backend #237): a linha diz que não foi sozinha */}
-        {(justificada || aguardando) && juntoComOutras(linha.decisao) && <p className="vg-nota">{juntoComOutras(linha.decisao)}</p>}
+        {/* justificada num lote (backend #237): a linha diz que não foi sozinha; o valor aceito, que foi com o par */}
+        {(justificada || aguardando || aceito) && juntoComOutras(linha.decisao) && <p className="vg-nota">{juntoComOutras(linha.decisao)}</p>}
 
         {/* Com dado do backend, a linha chega com o porquê: a regra que casou ou,
             quando o backend gerar na conciliação (backend#28), a explicação da

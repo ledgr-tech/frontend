@@ -10,6 +10,7 @@ import {
   adaptarPessoa,
   formatarDia,
   adaptarConciliacao,
+  adaptarDecisao,
   adaptarExecucao,
   adaptarLinha,
   adaptarResumoDoFechamento,
@@ -470,8 +471,19 @@ describe("adaptarExecucao", () => {
       justificadas: 0,
       aguardandoAprovacao: 0,
       agrupamentos: 0,
+      // nem o valor do banco aceito (backend #217): ausente, zero
+      valoresAceitos: 0,
+      valoresAceitosPares: 0,
       periodoInicio: "2026-09-01",
     });
+  });
+
+  it("lê as linhas com o valor do banco aceito e os pares que formam (backend #217)", () => {
+    const comAceitos = execucao();
+    comAceitos.contagens = { ...comAceitos.contagens, valores_aceitos: 2, valores_aceitos_pares: 1 };
+    const adaptada = adaptarExecucao(comAceitos);
+    expect(adaptada.valoresAceitos).toBe(2);
+    expect(adaptada.valoresAceitosPares).toBe(1);
   });
 
   it("não inventa período para extrato do banco que ainda não tem, nem para backend que não o manda", () => {
@@ -612,6 +624,13 @@ describe("adaptarResumoDoFechamento", () => {
   it("lê as justificativas que aguardavam aprovação, e 0 no resumo gravado antes do #132", () => {
     expect(adaptarResumoDoFechamento({ ...resumo, aguardando_aprovacao: 3 }).aguardandoAprovacao).toBe(3);
     expect(adaptarResumoDoFechamento(resumo).aguardandoAprovacao).toBe(0);
+  });
+
+  it("lê o valor do banco aceito (backend #217), e 0 no resumo gravado antes dele", () => {
+    const lido = adaptarResumoDoFechamento({ ...resumo, valores_aceitos: 2, valores_aceitos_pares: 1 });
+    expect([lido.valoresAceitos, lido.valoresAceitosPares]).toEqual([2, 1]);
+    const antigo = adaptarResumoDoFechamento(resumo);
+    expect([antigo.valoresAceitos, antigo.valoresAceitosPares]).toEqual([0, 0]);
   });
 });
 
@@ -788,5 +807,23 @@ describe("integração com o sistema de gestão (backend #253)", () => {
       atualizadaEm: null,
       atualizadaPor: null,
     });
+  });
+});
+
+describe("adaptarDecisao com o valor do banco aceito (backend #217)", () => {
+  const base = { tipo: "valor_do_banco_aceito" as const, texto: null, autor: "Ana", em: "2026-09-30T13:12:00Z", rodada: 1, situacao: "pendente" as const };
+
+  it("o valor aceito vira número, e o lote vem junto", () => {
+    expect(adaptarDecisao({ ...base, valor_aceito: "12640.00", lote_id: "l1", lote_tamanho: 2 })).toEqual({
+      ...base,
+      valorAceito: 12640,
+      loteId: "l1",
+      loteTamanho: 2,
+    });
+  });
+
+  it("a ponta só do sistema traz null, e a decisão sem o campo fica sem ele", () => {
+    expect(adaptarDecisao({ ...base, valor_aceito: null }).valorAceito).toBeNull();
+    expect("valorAceito" in adaptarDecisao(base)).toBe(false);
   });
 });

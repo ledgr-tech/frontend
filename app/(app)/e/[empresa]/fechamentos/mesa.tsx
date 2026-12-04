@@ -63,9 +63,9 @@ function taxa(mes: MesDeFechamento): number {
   return mes.lancamentos === 0 ? 0 : (mes.conciliados / mes.lancamentos) * 100;
 }
 
-/** As divergências que ainda pedem decisão: as justificadas já foram decididas. */
+/** As divergências que ainda pedem decisão: as justificadas e as com o valor do banco aceito já foram decididas. */
 function pendentes(mes: MesDeFechamento): number {
-  return Math.max(0, mes.divergentes - mes.justificadas);
+  return Math.max(0, mes.divergentes - mes.justificadas - mes.valoresAceitos);
 }
 
 /** Sem a lista de fechamentos, nenhum mês pode ser dito aberto, pronto ou fechado. */
@@ -470,6 +470,13 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
                     <span className="vg-ponto vg-ponto-ok" aria-hidden="true" />
                     <span>Já justificadas</span>
                     <span className="fech-pendencia-quantidade">{`−${formatarInteiro(mes.justificadas)}`}</span>
+                  </li>
+                )}
+                {mes.valoresAceitos > 0 && (
+                  <li className="fech-pendencia">
+                    <span className="vg-ponto vg-ponto-ok" aria-hidden="true" />
+                    <span>Valor do banco aceito</span>
+                    <span className="fech-pendencia-quantidade">{`−${formatarInteiro(mes.valoresAceitos)}`}</span>
                   </li>
                 )}
               </ul>
