@@ -100,7 +100,8 @@ test("F06 selecionar divergências mostra a soma e Limpar seleção a zera", asy
   const primeira = divergencias.first();
   await expect(primeira).toBeVisible();
   // a soma esperada sai da própria linha: o teste não quebra quando o fake muda os valores
-  const linha = page.getByRole("row").filter({ has: primeira });
+  // a linha da própria caixa: um filtro `has` com o .first() casaria toda linha que tem caixa
+  const linha = primeira.locator("xpath=ancestor::tr[1]");
   const banco = await centavosDaCelula(linha.locator('td[data-rotulo="Banco"]'));
   const sistema = await centavosDaCelula(linha.locator('td[data-rotulo="Sistema"]'));
   await primeira.check();
