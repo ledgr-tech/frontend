@@ -189,6 +189,18 @@ export function PainelDeConexoes({ itens: iniciais, endereco }: { itens: Conexao
   );
 }
 
+/** "Lê Dell, Natura e mais 2 · só leitura": até três nomes; com mais, dois e a conta do resto. */
+export function textoDasEmpresas(nomes: string[]): string {
+  if (nomes.length === 0) return "Só leitura";
+  const lista =
+    nomes.length === 1
+      ? nomes[0]
+      : nomes.length <= 3
+        ? `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}`
+        : `${nomes.slice(0, 2).join(", ")} e mais ${nomes.length - 2}`;
+  return `Lê ${lista} · só leitura`;
+}
+
 function LinhaDaConexao({ conexao, onRevogada }: { conexao: ConexaoMcp; onRevogada: (revogadaEm: string) => void }) {
   const [confirmando, setConfirmando] = useState(false);
   const [enviando, setEnviando] = useState(false);
@@ -220,7 +232,9 @@ function LinhaDaConexao({ conexao, onRevogada }: { conexao: ConexaoMcp; onRevoga
           {conexao.cliente}
           {conexao.revogadaEm && <span className="tag">Revogada</span>}
         </span>
-        <span className="cfg-linha-descricao">{`Lê ${conexao.empresa.razaoSocial} · só leitura`}</span>
+        <span className="cfg-linha-descricao" title={conexao.empresas.length > 3 ? conexao.empresas.map((e) => e.nome).join(", ") : undefined}>
+          {textoDasEmpresas(conexao.empresas.map((empresa) => empresa.nome))}
+        </span>
         <span className="cfg-linha-descricao">
           {[
             `Autorizada${conexao.criadaPor ? ` por ${conexao.criadaPor}` : ""} em ${formatarDataHora(conexao.criadoEm)}`,

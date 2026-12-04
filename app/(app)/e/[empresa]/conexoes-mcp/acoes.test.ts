@@ -67,49 +67,66 @@ describe("carregarPedidoDeConexao", () => {
 });
 
 describe("autorizarConexao", () => {
-  it("manda a empresa e devolve o endereço de volta do cliente", async () => {
+  it("manda as empresas em empresa_ids e devolve o endereço de volta do cliente", async () => {
     chamarBackend.mockResolvedValueOnce({ redirecionar_para: "https://claude.ai/api/mcp/auth_callback?code=c&state=s&iss=i" });
 
-    expect(await autorizarConexao(PEDIDO, EMPRESA)).toEqual({
+    expect(await autorizarConexao(PEDIDO, [EMPRESA])).toEqual({
       ok: true,
       dados: { destino: "https://claude.ai/api/mcp/auth_callback?code=c&state=s&iss=i" },
     });
     expect(chamarBackend).toHaveBeenCalledWith(`/conexoes-mcp/pedidos/${PEDIDO}/aprovar`, {
       method: "POST",
-      corpo: { empresa_id: EMPRESA },
+      corpo: { empresa_ids: [EMPRESA] },
+    });
+  });
+
+  it("manda várias empresas, sem repetir", async () => {
+    const OUTRA = "9d2f1a3b-5c6e-4f70-8a91-b2c3d4e5f607";
+    chamarBackend.mockResolvedValueOnce({ redirecionar_para: "https://claude.ai/cb?code=c" });
+
+    expect(await autorizarConexao(PEDIDO, [EMPRESA, OUTRA, EMPRESA])).toMatchObject({ ok: true });
+    expect(chamarBackend).toHaveBeenCalledWith(`/conexoes-mcp/pedidos/${PEDIDO}/aprovar`, {
+      method: "POST",
+      corpo: { empresa_ids: [EMPRESA, OUTRA] },
     });
   });
 
   it("não leva o navegador a um endereço que não seja http(s)", async () => {
     chamarBackend.mockResolvedValueOnce({ redirecionar_para: "javascript:alert(1)" });
 
-    expect(await autorizarConexao(PEDIDO, EMPRESA)).toMatchObject({ ok: false, status: 502 });
+    expect(await autorizarConexao(PEDIDO, [EMPRESA])).toMatchObject({ ok: false, status: 502 });
   });
 
-  it("a empresa de outra conta (404) vira 422, para a tela pedir outra", async () => {
+  it("a empresa de outra conta ou removida (404) vira 422 com o nosso texto, para a tela pedir outra escolha", async () => {
     chamarBackend.mockRejectedValueOnce(new ErroBackend(404, "Empresa não encontrada."));
 
-    expect(await autorizarConexao(PEDIDO, EMPRESA)).toEqual({ ok: false, status: 422, erro: "Empresa não encontrada." });
+    expect(await autorizarConexao(PEDIDO, [EMPRESA])).toEqual({
+      ok: false,
+      status: 422,
+      erro: "Uma das empresas marcadas não está mais na conta. Recarregue a página e marque de novo.",
+    });
   });
 
-  it("o limite de 10 conexões (409) chega com o texto do backend", async () => {
-    chamarBackend.mockRejectedValueOnce(new ErroBackend(409, "Sua conta já tem 10 conexões ativas. Revogue uma antes de criar outra."));
+  it("o limite de conexões (409) diz onde revogar uma", async () => {
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(409, "Limite de conexões ativas."));
 
-    expect(await autorizarConexao(PEDIDO, EMPRESA)).toMatchObject({ status: 409, erro: expect.stringContaining("10 conexões") });
+    expect(await autorizarConexao(PEDIDO, [EMPRESA])).toMatchObject({ status: 409, erro: expect.stringContaining("Configurações › Conexões") });
   });
 
   it("o analista e a demonstração não autorizam, sem chamar o backend", async () => {
     conta.papel = "analista";
-    expect(await autorizarConexao(PEDIDO, EMPRESA)).toMatchObject({ ok: false, status: 403 });
+    expect(await autorizarConexao(PEDIDO, [EMPRESA])).toMatchObject({ ok: false, status: 403 });
 
     conta.papel = "gestor";
     vi.stubEnv("LEDGR_CONTA_TESTE_EMAIL", "ana@x.com");
-    expect(await autorizarConexao(PEDIDO, EMPRESA)).toMatchObject({ ok: false, status: 403 });
+    expect(await autorizarConexao(PEDIDO, [EMPRESA])).toMatchObject({ ok: false, status: 403 });
     expect(chamarBackend).not.toHaveBeenCalled();
   });
 
-  it("sem empresa válida não chama o backend", async () => {
-    expect(await autorizarConexao(PEDIDO, "")).toMatchObject({ status: 422 });
+  it("sem empresa, ou com um id fora do formato, não chama o backend", async () => {
+    expect(await autorizarConexao(PEDIDO, [])).toMatchObject({ status: 422, erro: "Marque pelo menos uma empresa para autorizar." });
+    expect(await autorizarConexao(PEDIDO, [EMPRESA, "../me"])).toMatchObject({ status: 422 });
+    expect(await autorizarConexao(PEDIDO, "x" as unknown as string[])).toMatchObject({ status: 422 });
     expect(chamarBackend).not.toHaveBeenCalled();
   });
 });
@@ -142,7 +159,11 @@ describe("carregarConexoesMcp", () => {
         {
           id: CONEXAO,
           cliente: "Claude",
-          empresa: { id: EMPRESA, razao_social: "Telha Certa Ltda" },
+          empresa: { id: EMPRESA, razao_social: "Telha Certa Ltda", nome_exibicao: null },
+          empresas: [
+            { id: EMPRESA, razao_social: "Telha Certa Ltda", nome_exibicao: null },
+            { id: "9d2f1a3b-5c6e-4f70-8a91-b2c3d4e5f607", razao_social: "Obra Firme Ltda", nome_exibicao: "Obra Firme SP" },
+          ],
           criada_por: "Ana",
           criado_em: "2026-10-22T12:00:00Z",
           ultimo_uso_em: null,
@@ -158,7 +179,10 @@ describe("carregarConexoesMcp", () => {
           {
             id: CONEXAO,
             cliente: "Claude",
-            empresa: { id: EMPRESA, razaoSocial: "Telha Certa Ltda" },
+            empresas: [
+              { id: EMPRESA, nome: "Telha Certa Ltda" },
+              { id: "9d2f1a3b-5c6e-4f70-8a91-b2c3d4e5f607", nome: "Obra Firme SP" },
+            ],
             criadaPor: "Ana",
             criadoEm: "2026-10-22T12:00:00Z",
             ultimoUsoEm: null,
@@ -168,6 +192,17 @@ describe("carregarConexoesMcp", () => {
         endereco: "https://api.ledgr.test/mcp",
       },
     });
+  });
+
+  it("a conexão de um backend antes do #281, só com `empresa`, vira uma lista de uma", async () => {
+    chamarBackend.mockImplementation(async (caminho: string) =>
+      caminho === "/conexoes-mcp"
+        ? { itens: [{ id: CONEXAO, cliente: "ChatGPT", empresa: { id: EMPRESA, razao_social: "Telha Certa Ltda" }, criada_por: null, criado_em: "2026-10-22T12:00:00Z", ultimo_uso_em: null, revogada_em: null }] }
+        : {},
+    );
+
+    const resposta = await carregarConexoesMcp();
+    expect(resposta.ok && resposta.dados.itens[0].empresas).toEqual([{ id: EMPRESA, nome: "Telha Certa Ltda" }]);
   });
 
   it("com a conexão desligada no backend (404), o 404 chega à tela", async () => {
