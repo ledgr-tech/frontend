@@ -366,7 +366,8 @@ export default function ConciliacaoPage() {
 
   function alternarOrdem(coluna: Coluna) {
     setOrdem((atual) =>
-      atual.coluna === coluna ? { coluna, crescente: !atual.crescente } : { coluna, crescente: true },
+      // o maior valor em aberto começa do maior: é por onde quem fecha o mês começa
+      atual.coluna === coluna ? { coluna, crescente: !atual.crescente } : { coluna, crescente: coluna !== "valorEmAberto" },
     );
   }
 
@@ -785,6 +786,21 @@ export default function ConciliacaoPage() {
             onChange={(evento) => setTermo(evento.target.value)}
             style={{ flex: "1 1 220px", maxWidth: 320, minWidth: 0 }}
           />
+          {/* fora da tabela, sem coluna própria: clicar num cabeçalho volta à ordem dele */}
+          <button
+            type="button"
+            className="pill"
+            aria-pressed={ordem.coluna === "valorEmAberto"}
+            onClick={() =>
+              setOrdem(
+                ordem.coluna === "valorEmAberto"
+                  ? { coluna: "data", crescente: true }
+                  : { coluna: "valorEmAberto", crescente: false },
+              )
+            }
+          >
+            Maior valor em aberto primeiro
+          </button>
           {densidade !== null && (
             <div className="pills segmentado" role="group" aria-label="Densidade da tabela">
               <button
@@ -821,6 +837,7 @@ export default function ConciliacaoPage() {
                 <option value="valorBanco">Valor no banco</option>
                 <option value="valorSistema">Valor no sistema</option>
                 <option value="status">Status</option>
+                <option value="valorEmAberto">Maior valor em aberto</option>
               </select>
             </label>
             <button type="button" className="btn btn-secondary" onClick={() => alternarOrdem(ordem.coluna)}>
