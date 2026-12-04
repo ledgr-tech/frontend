@@ -79,7 +79,7 @@ function traduzir(erro: unknown, aoPedir = false): Falha {
   if (aoPedir && status === 404) return { ok: false, status, erro: PEDIDO_VENCIDO };
   if (status === 429) return { ok: false, status, erro: "Muitas tentativas. Espere um minuto e tente de novo." };
   if (status === 503) return { ok: false, status, erro: "A conexão com assistentes de IA está indisponível no momento." };
-  // 409 (10 conexões ativas), 402 (plano) e o 404 da conexão chegam com o texto do backend
+  // 409 (fora do aprovar, que tem texto nosso), 402 (plano) e o 404 da conexão chegam com o texto do backend
   return { ok: false, status, erro: erro.detalhe };
 }
 

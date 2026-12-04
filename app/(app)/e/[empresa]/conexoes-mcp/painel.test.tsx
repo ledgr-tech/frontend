@@ -30,13 +30,19 @@ describe("PainelDeConexoes", () => {
     expect(screen.getByRole("heading", { name: "Perguntas que você pode fazer" })).toBeInTheDocument();
   });
 
-  it("mostra todas as empresas de cada conexão, resumindo quando são muitas", () => {
+  it("mostra todas as empresas de cada conexão: o resumo e, com muitas, a lista inteira num recolhível", async () => {
     const seis = ["Dell", "Natura", "Telha", "Obra", "Padaria", "Horizonte"].map((nome, i) => ({ id: `e${i}`, nome }));
-    render(<PainelDeConexoes itens={[{ ...conexao, empresas: seis }]} endereco={null} />);
+    const user = userEvent.setup();
+    render(<PainelDeConexoes itens={[{ ...conexao, empresas: seis }, { ...conexao, id: "c2", empresas: seis.slice(0, 2) }]} endereco={null} />);
 
-    const descricao = screen.getByText("Lê Dell, Natura e mais 4 · só leitura");
-    // o nome de todas fica no title, para quem passa o mouse
-    expect(descricao).toHaveAttribute("title", "Dell, Natura, Telha, Obra, Padaria, Horizonte");
+    expect(screen.getByText("Lê Dell, Natura e mais 4 · só leitura")).toBeInTheDocument();
+    expect(screen.getByText("Lê Dell e Natura · só leitura")).toBeInTheDocument();
+    // só a conexão de seis ganha o recolhível
+    const ver = screen.getByText("Ver as 6 empresas");
+    expect(screen.getAllByText(/^Ver as/)).toHaveLength(1);
+    await user.click(ver);
+    const todas = within(ver.closest("details")!).getByRole("list");
+    expect(within(todas).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Dell", "Natura", "Telha", "Obra", "Padaria", "Horizonte"]);
   });
 
   it("monta o texto das empresas para uma, duas, três e muitas, e não quebra sem nenhuma", () => {

@@ -189,15 +189,12 @@ export function PainelDeConexoes({ itens: iniciais, endereco }: { itens: Conexao
   );
 }
 
+const EM_LISTA = new Intl.ListFormat("pt-BR", { style: "long", type: "conjunction" });
+
 /** "Lê Dell, Natura e mais 2 · só leitura": até três nomes; com mais, dois e a conta do resto. */
 export function textoDasEmpresas(nomes: string[]): string {
   if (nomes.length === 0) return "Só leitura";
-  const lista =
-    nomes.length === 1
-      ? nomes[0]
-      : nomes.length <= 3
-        ? `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}`
-        : `${nomes.slice(0, 2).join(", ")} e mais ${nomes.length - 2}`;
+  const lista = nomes.length <= 3 ? EM_LISTA.format(nomes) : `${nomes.slice(0, 2).join(", ")} e mais ${nomes.length - 2}`;
   return `Lê ${lista} · só leitura`;
 }
 
@@ -232,9 +229,18 @@ function LinhaDaConexao({ conexao, onRevogada }: { conexao: ConexaoMcp; onRevoga
           {conexao.cliente}
           {conexao.revogadaEm && <span className="tag">Revogada</span>}
         </span>
-        <span className="cfg-linha-descricao" title={conexao.empresas.length > 3 ? conexao.empresas.map((e) => e.nome).join(", ") : undefined}>
-          {textoDasEmpresas(conexao.empresas.map((empresa) => empresa.nome))}
-        </span>
+        <span className="cfg-linha-descricao">{textoDasEmpresas(conexao.empresas.map((empresa) => empresa.nome))}</span>
+        {/* com mais de três, o resumo esconde nomes: a lista inteira abre aqui, no toque e no teclado também */}
+        {conexao.empresas.length > 3 && (
+          <details className="conexao-empresas">
+            <summary>{`Ver as ${conexao.empresas.length} empresas`}</summary>
+            <ul>
+              {conexao.empresas.map((empresa) => (
+                <li key={empresa.id}>{empresa.nome}</li>
+              ))}
+            </ul>
+          </details>
+        )}
         <span className="cfg-linha-descricao">
           {[
             `Autorizada${conexao.criadaPor ? ` por ${conexao.criadaPor}` : ""} em ${formatarDataHora(conexao.criadoEm)}`,

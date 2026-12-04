@@ -517,11 +517,11 @@ function chaveApi(conta, c) {
 }
 
 // backend #281: `empresas` são as que a conexão lê agora (as removidas saem); `empresa`, a primeira, fica por uma
-// release. A revogada pela remoção da última empresa guarda as dela, e a lista mostra a primeira, como a coluna antiga
+// release. Sem nenhuma empresa viva a conexão sai da lista, como no backend; a revogada pela remoção da última
+// guarda as dela, e volta à lista (revogada) se a empresa for restaurada
 const daConexao = (e) => ({ id: e.id, razao_social: e.razao_social, ...comNome(e) });
 const conexao = (c, conta) => {
-  const vivas = c.empresa_ids.filter((id) => conta.empresas.includes(id));
-  const lista = (vivas.length ? vivas : c.empresa_ids.slice(0, 1)).map((id) => empresas.get(id)).filter(Boolean).map(daConexao);
+  const lista = c.empresa_ids.filter((id) => conta.empresas.includes(id)).map((id) => empresas.get(id)).filter(Boolean).map(daConexao);
   return lista.length ? { ...c, empresa_ids: undefined, empresa: lista[0], empresas: lista } : null;
 };
 
@@ -1280,15 +1280,20 @@ const servidor = createServer(async (req, res) => {
         descricao_escopo: "Ler extratos, conciliações e fechamentos das empresas que você escolher. Não altera nada.", expira_em: p.expira_em,
         empresas: conta.empresas.map((id) => empresaDoMe(empresas.get(id))) });
     }
-    pedidosMcp.delete(pedido[1]);
-    if (pedido[2] === "/recusar") return json(res, 200, { redirecionar_para: `${p.redirect}?error=access_denied&state=${p.state}` });
+    if (pedido[2] === "/recusar") {
+      pedidosMcp.delete(pedido[1]);
+      return json(res, 200, { redirecionar_para: `${p.redirect}?error=access_denied&state=${p.state}` });
+    }
     if (!gestao) return proibido("Só o admin ou o gestor autorizam conexões.");
     const corpo = await corpoJson(req);
-    if ((corpo.empresa_id === undefined) === (corpo.empresa_ids === undefined)) return json(res, 422, { detail: "Mande `empresa_ids` ou `empresa_id`, não os dois." });
+    // como no backend, o pedido só é gasto quando a conexão nasce: um 422, 404 ou 409 deixa tentar de novo
+    if (corpo.empresa_id !== undefined && corpo.empresa_ids !== undefined) return json(res, 422, { detail: "Mande `empresa_ids` ou `empresa_id`, não os dois." });
+    if (corpo.empresa_id === undefined && corpo.empresa_ids === undefined) return json(res, 422, { detail: "Mande `empresa_ids`, com pelo menos uma empresa." });
     const empresa_ids = corpo.empresa_ids ?? [corpo.empresa_id];
     if (!Array.isArray(empresa_ids) || !empresa_ids.length || new Set(empresa_ids).size !== empresa_ids.length) return json(res, 422, { detail: "`empresa_ids` precisa de pelo menos uma empresa, sem repetir." });
     if (!empresa_ids.every((id) => conta.empresas.includes(id))) return json(res, 404, { detail: "Empresa não encontrada." });
     if (conta.conexoes.filter((c) => !c.revogada_em).length >= 10) return json(res, 409, { detail: "A conta já tem 10 conexões ativas." });
+    pedidosMcp.delete(pedido[1]);
     conta.conexoes.unshift({ id: randomUUID(), cliente: p.cliente, empresa_ids, criada_por: eu.nome, criado_em: agora(), ultimo_uso_em: null, revogada_em: null });
     return json(res, 200, { redirecionar_para: `${p.redirect}?code=${randomUUID()}&state=${p.state}` });
   }

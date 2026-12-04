@@ -136,6 +136,9 @@ describe("Consentimento", () => {
     const autorizar = screen.getByRole("button", { name: "Autorizar a leitura" });
     expect(autorizar).toBeDisabled();
     expect(autorizar).toHaveAccessibleDescription("Marque pelo menos uma empresa para autorizar.");
+    // o botão desligado sai do Tab: o motivo também é anunciado e descreve o grupo das caixas
+    expect(screen.getByRole("status")).toHaveTextContent("Marque pelo menos uma empresa para autorizar.");
+    expect(screen.getByRole("group", { name: "Quais empresas?" })).toHaveAccessibleDescription("Marque pelo menos uma empresa para autorizar.");
     await user.click(autorizar);
     expect(autorizarConexao).not.toHaveBeenCalled();
     // recusar continua livre

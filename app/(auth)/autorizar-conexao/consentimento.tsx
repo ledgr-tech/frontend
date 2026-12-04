@@ -215,7 +215,10 @@ export function Consentimento({
           </div>
 
           {podeAutorizar && varias ? (
-            <fieldset className="consent-empresas" aria-describedby={erro ? idErro : undefined}>
+            <fieldset
+              className="consent-empresas"
+              aria-describedby={[erro ? idErro : "", semEmpresa ? idSemEmpresa : ""].filter(Boolean).join(" ") || undefined}
+            >
               <legend className="consent-pergunta">Quais empresas?</legend>
               {dados.empresas.map((opcao) => (
                 <label key={opcao.id} className="consent-empresa" data-marcada={marcadas.includes(opcao.id) || undefined}>
@@ -234,6 +237,10 @@ export function Consentimento({
                 </label>
               ))}
               <p className="consent-nota">Para perguntar sobre uma empresa, é só citá-la na conversa.</p>
+              {/* sempre montado: ao desmarcar a última, o leitor de tela ouve o motivo (o botão desligado sai do Tab) */}
+              <p id={idSemEmpresa} className="consent-nota" role="status">
+                {semEmpresa ? "Marque pelo menos uma empresa para autorizar." : ""}
+              </p>
             </fieldset>
           ) : podeAutorizar ? (
             // com uma empresa só, não há o que marcar: a tela diz qual é
@@ -255,12 +262,6 @@ export function Consentimento({
           )}
 
           {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
-
-          {semEmpresa && (
-            <p id={idSemEmpresa} className="consent-nota">
-              Marque pelo menos uma empresa para autorizar.
-            </p>
-          )}
 
           <div className="consent-botoes">
             {podeAutorizar && (

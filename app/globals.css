@@ -4408,6 +4408,10 @@ html:not([data-menu="recolhido"]) .app-assistente-figura {
 }
 .api-chave-texto { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 18rem; overflow-wrap: anywhere; }
 .api-chave-texto .cfg-linha-titulo { display: inline-flex; align-items: center; gap: 8px; }
+/* Conexões: a lista inteira das empresas de uma conexão, quando o resumo esconde nomes */
+.conexao-empresas { font-size: var(--texto-nota); color: var(--texto-apagado); }
+.conexao-empresas summary { width: fit-content; cursor: pointer; }
+.conexao-empresas ul { margin: 4px 0 0; padding-left: 18px; }
 .api-chave .tag { border: 1px solid var(--color-divider); }
 /* a tolerância de data: − campo + numa peça só, e as mensagens embaixo, alinhadas ao controle */
 .cfg-numero { display: inline-flex; align-items: center; gap: 6px; }
