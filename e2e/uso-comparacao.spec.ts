@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const SENHA = "ledgr2026";
 const TELHA = "e0000000-0000-4000-8000-000000000001";
@@ -21,6 +21,15 @@ async function pularTutorial(page: Page) {
     await pular.click();
     await expect(pular).not.toBeVisible();
   }
+}
+
+const reais = (centavos: number) => (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+// o valor de uma célula da comparação em centavos; sem lançamento naquele lado ("—" ou a folha vazia) é zero
+async function centavosDaCelula(celula: Locator): Promise<number> {
+  const texto = (await celula.innerText()).trim();
+  if (!texto.includes("R$")) return 0;
+  return (/[-−]/.test(texto) ? -1 : 1) * Number(texto.replace(/\D/g, ""));
 }
 
 async function abrirComparacao(page: Page, email: string, empresa: string) {
@@ -88,13 +97,21 @@ test("F06 selecionar divergências mostra a soma e Limpar seleção a zera", asy
   await abrirComparacao(page, "limite@autopecasrota.com.br", AUTO_PECAS);
 
   const divergencias = page.getByRole("checkbox", { name: /^Selecionar:/ });
-  await expect(divergencias.first()).toBeVisible();
-  await divergencias.first().check();
+  const primeira = divergencias.first();
+  await expect(primeira).toBeVisible();
+  // a soma esperada sai da própria linha: o teste não quebra quando o fake muda os valores
+  const linha = page.getByRole("row").filter({ has: primeira });
+  const banco = await centavosDaCelula(linha.locator('td[data-rotulo="Banco"]'));
+  const sistema = await centavosDaCelula(linha.locator('td[data-rotulo="Sistema"]'));
+  await primeira.check();
 
   const selecao = page.getByRole("region", { name: "Linhas selecionadas" });
   await expect(selecao).toContainText("1 linha selecionada");
-  await expect(selecao.getByText("Banco", { exact: true })).toBeVisible();
-  await expect(selecao.getByText("Sistema", { exact: true })).toBeVisible();
+  const valor = (rotulo: string) =>
+    selecao.locator("dl > div").filter({ has: page.locator("dt").getByText(rotulo, { exact: true }) }).locator("dd");
+  await expect(valor("Banco")).toHaveText(reais(banco));
+  await expect(valor("Sistema")).toHaveText(reais(sistema));
+  await expect(valor("Diferença")).toHaveText(reais(banco - sistema));
   await selecao.getByRole("button", { name: "Limpar seleção", exact: true }).click();
   await expect(selecao).toHaveCount(0);
 });

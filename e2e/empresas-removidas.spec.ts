@@ -53,4 +53,12 @@ test("remover a empresa aberta troca o contexto e restaurar devolve empresa e se
   await page.getByRole("button", { name: "Abrir esta empresa", exact: true }).click();
   await page.waitForURL((url) => url.pathname === `/e/${criada}/visao-geral`);
   await expect(page.getByRole("button", { name: `Empresa: ${nome}`, exact: true })).toBeVisible();
+
+  // devolve a vaga: restaurada, a sintética conta no limite de 5 empresas do plano Padrão, e contra o
+  // mesmo fake (local, reaproveitado) a segunda rodada já acha o Adicionar empresa desligado (F13)
+  await page.goto(`/e/${principal}/empresas`);
+  await page.getByRole("button", { name: nome, exact: true }).click();
+  await page.getByRole("button", { name: "Remover empresa", exact: true }).click();
+  await page.getByRole("button", { name: "Confirmar remoção", exact: true }).click();
+  await expect(page.getByRole("row", { name: new RegExp(nome) })).toHaveCount(0);
 });

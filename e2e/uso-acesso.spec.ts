@@ -5,12 +5,15 @@ const CAFE_AROMA = "semplano@cafearoma.com.br";
 // conta só deste teste: a Bom Preço é ativada por código no assinatura.spec, que roda antes
 const MERCADO_VILA = "acabou@mercadovila.com.br";
 
-async function entrar(page: Page, email: string, senha = SENHA) {
+const DENTRO_DA_EMPRESA = /\/e\/[0-9a-f-]{36}\//;
+
+// `destino`: a conta sem plano nunca chega a /e/<uuid>/ (o layout da empresa a manda direto a /plano)
+async function entrar(page: Page, email: string, destino: RegExp = DENTRO_DA_EMPRESA, senha = SENHA) {
   await page.goto("/login");
   await page.getByLabel(/e-?mail/i).first().fill(email);
   await page.getByLabel(/^senha$/i).fill(senha);
   await page.getByRole("button", { name: /^entrar$/i }).click();
-  await page.waitForURL(/\/e\/[0-9a-f-]{36}\//);
+  await page.waitForURL(destino);
 }
 
 async function pularTutorial(page: Page) {
@@ -55,9 +58,7 @@ test("F17 Esqueci a senha confirma o envio para qualquer e-mail", async ({ page 
 });
 
 test("F18 semplano@cafearoma.com.br cai em /plano", async ({ page }) => {
-  await entrar(page, CAFE_AROMA);
-
-  await page.waitForURL(/\/plano(?:[/?#]|$)/);
+  await entrar(page, CAFE_AROMA, /\/plano(?:[/?#]|$)/);
 });
 
 test("F19 acabou@mercadovila.com.br vê os planos no lugar da nova conciliação", async ({ page }) => {
