@@ -1,7 +1,7 @@
 "use server";
 
 import { enderecoPublicoDoConector } from "@/lib/endereco-do-conector";
-import { pareceUuid } from "@/lib/adaptadores";
+import { nomeDaEmpresa, pareceUuid } from "@/lib/adaptadores";
 import { ErroBackend, chamarBackend, ehContaInativa, emailDaSessao } from "@/lib/backend";
 import { RECUSA_DEMONSTRACAO, ehContaDeDemonstracao } from "@/lib/demo";
 import { podeFecharMes, recusaPorPapel } from "@/lib/papel";
@@ -38,17 +38,22 @@ type PedidoAPI = {
 export type ConexaoMcp = {
   id: string;
   cliente: string;
-  empresa: { id: string; razaoSocial: string };
+  /** As empresas que ela lê (backend #281), pelo nome de exibição ou pela razão social. */
+  empresas: { id: string; nome: string }[];
   criadaPor: string | null;
   criadoEm: string;
   ultimoUsoEm: string | null;
   revogadaEm: string | null;
 };
 
+type EmpresaDaConexaoAPI = { id: string; razao_social: string; nome_exibicao?: string | null };
+
 type ConexaoAPI = {
   id: string;
   cliente: string;
-  empresa: { id: string; razao_social: string };
+  /** Antes do #281 só vinha `empresa`; ela fica por uma release, a primeira de `empresas`. */
+  empresa?: EmpresaDaConexaoAPI;
+  empresas?: EmpresaDaConexaoAPI[];
   criada_por: string | null;
   criado_em: string;
   ultimo_uso_em: string | null;
@@ -58,19 +63,23 @@ type ConexaoAPI = {
 const SO_ADMIN_OU_GESTOR_CONECTA = "Só o admin ou o gestor do escritório autorizam conexões com assistentes de IA.";
 const PEDIDO_VENCIDO = "Este pedido de conexão não vale mais. Volte ao ChatGPT ou ao Claude e conecte de novo.";
 const PEDIDO_INVALIDO: Falha = { ok: false, status: 404, erro: PEDIDO_VENCIDO };
+const ESCOLHA_UMA_EMPRESA = "Marque pelo menos uma empresa para autorizar.";
+const EMPRESA_FORA_DA_CONTA = "Uma das empresas marcadas não está mais na conta. Recarregue a página e marque de novo.";
+const LIMITE_DE_CONEXOES =
+  "A conta já chegou ao limite de conexões ativas. Revogue uma em Configurações › Conexões e conecte de novo.";
 
 function traduzir(erro: unknown, aoPedir = false): Falha {
   if (!(erro instanceof ErroBackend)) return { ok: false, status: 0, erro: SEM_SERVIDOR };
   const { status } = erro;
   if (status === 401) return { ok: false, status, erro: "Sua sessão expirou. Entre de novo para continuar." };
   if (status === 403 && !ehContaInativa(erro)) return { ok: false, status, erro: SO_ADMIN_OU_GESTOR_CONECTA };
-  // no pedido, o 404 é o pedido vencido ou já usado; o da empresa (de outra conta) vira 422, para a tela
-  // pedir outra empresa em vez de dar o pedido por perdido
-  if (aoPedir && status === 404 && erro.detalhe === "Empresa não encontrada.") return { ok: false, status: 422, erro: erro.detalhe };
+  // no pedido, o 404 é o pedido vencido ou já usado; o da empresa (de outra conta ou removida) vira 422,
+  // para a tela pedir outra escolha em vez de dar o pedido por perdido
+  if (aoPedir && status === 404 && erro.detalhe === "Empresa não encontrada.") return { ok: false, status: 422, erro: EMPRESA_FORA_DA_CONTA };
   if (aoPedir && status === 404) return { ok: false, status, erro: PEDIDO_VENCIDO };
   if (status === 429) return { ok: false, status, erro: "Muitas tentativas. Espere um minuto e tente de novo." };
   if (status === 503) return { ok: false, status, erro: "A conexão com assistentes de IA está indisponível no momento." };
-  // 409 (10 conexões ativas), 402 (plano) e o 404 da conexão chegam com o texto do backend
+  // 409 (fora do aprovar, que tem texto nosso), 402 (plano) e o 404 da conexão chegam com o texto do backend
   return { ok: false, status, erro: erro.detalhe };
 }
 
@@ -111,21 +120,26 @@ export async function carregarPedidoDeConexao(pedido: string): Promise<Resultado
   }
 }
 
-/** Autoriza o pedido para uma empresa e devolve para onde mandar o navegador (o cliente, com o código). */
-export async function autorizarConexao(pedido: string, empresaId: string): Promise<Resultado<{ destino: string }>> {
+/** Autoriza o pedido para as empresas marcadas e devolve para onde mandar o navegador (o cliente, com o código). */
+export async function autorizarConexao(pedido: string, empresaIds: string[]): Promise<Resultado<{ destino: string }>> {
   if (!ehPedidoDeConexao(pedido)) return PEDIDO_INVALIDO;
-  if (!pareceUuid(empresaId)) return { ok: false, status: 422, erro: "Escolha a empresa que a conexão vai ler." };
+  // vem do navegador: uma lista de uuids, sem repetir (o backend recusa repetidas com 422)
+  if (!Array.isArray(empresaIds) || empresaIds.length === 0 || empresaIds.length > 500 || !empresaIds.every(pareceUuid)) {
+    return { ok: false, status: 422, erro: ESCOLHA_UMA_EMPRESA };
+  }
   const recusa = await recusaQuemNaoConecta();
   if (recusa) return recusa;
   try {
     const resposta = await chamarBackend<{ redirecionar_para: string }>(`/conexoes-mcp/pedidos/${pedido}/aprovar`, {
       method: "POST",
-      corpo: { empresa_id: empresaId },
+      corpo: { empresa_ids: [...new Set(empresaIds)] },
     });
     const destino = destinoSeguro(resposta.redirecionar_para);
     if (!destino) return { ok: false, status: 502, erro: "O endereço de volta do assistente não é válido." };
     return { ok: true, dados: { destino } };
   } catch (erro) {
+    // o 409 do aprovar é o limite de conexões ativas, que o texto do backend não diz como resolver
+    if (erro instanceof ErroBackend && erro.status === 409) return { ok: false, status: 409, erro: LIMITE_DE_CONEXOES };
     return traduzir(erro, true);
   }
 }
@@ -161,7 +175,10 @@ export async function carregarConexoesMcp(): Promise<Resultado<{ itens: ConexaoM
         itens: lista.itens.map((conexao) => ({
           id: conexao.id,
           cliente: conexao.cliente,
-          empresa: { id: conexao.empresa.id, razaoSocial: conexao.empresa.razao_social },
+          empresas: (conexao.empresas ?? (conexao.empresa ? [conexao.empresa] : [])).map((empresa) => ({
+            id: empresa.id,
+            nome: nomeDaEmpresa(empresa.razao_social, empresa.nome_exibicao).nome,
+          })),
           criadaPor: conexao.criada_por,
           criadoEm: conexao.criado_em,
           ultimoUsoEm: conexao.ultimo_uso_em,
