@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 // #575 (WCAG 2.4.11): voltando com Shift+Tab, o navegador rola o foco até o topo da tela. Sem o
-// scroll-padding-top do app, ele parava embaixo da barra que gruda ali (.app-topo em tela larga,
+// scroll-margin-top dos focáveis do conteúdo, ele parava embaixo da barra que gruda ali (.app-topo em tela larga,
 // .app-aside no celular) e o anel de foco sumia.
 
 async function entrar(page: Page) {
@@ -63,3 +63,23 @@ for (const largura of [390, 1440]) {
     }
   });
 }
+
+// O outro lado: o que mora na barra grudada já está sempre à vista. Com um scroll-padding na página inteira,
+// o foco na busca ou em Avisos achava que ela estava escondida e rolava a página até o topo.
+test("o foco na própria barra do topo não rola a página (1440px)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await entrar(page);
+  await page.locator(".app-conteudo h1").first().waitFor();
+  await pularTutorial(page);
+  for (const alvo of [".app-topo input", ".app-topo button"]) {
+    const rolagem = await page.evaluate(async (seletor) => {
+      window.scrollTo(0, 371);
+      await new Promise((r) => setTimeout(r, 100));
+      const antes = scrollY;
+      document.querySelector<HTMLElement>(seletor)!.focus();
+      await new Promise((r) => setTimeout(r, 100));
+      return { antes, depois: scrollY };
+    }, alvo);
+    expect(rolagem.depois, alvo).toBe(rolagem.antes);
+  }
+});

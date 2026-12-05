@@ -3545,10 +3545,9 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
   margin-inline: -16px; padding-inline: 16px;
 }
 /* o que rola some num degradê da cor da página logo abaixo da faixa, em vez de cortar seco na borda */
-/* o foco que volta com Shift+Tab para abaixo da faixa grudada, não atrás dela (#575): soma ao scroll-padding-top
-   do app, que já deixa a barra do topo livre. Até 1000px a faixa não gruda, e a margem sai (abaixo) */
-.extratos-corpo > :not(.extratos-filtros) :is(a, button, input, select, textarea, summary, [tabindex]) {
-  scroll-margin-top: var(--extratos-filtros-altura, 58px);
+/* acima de 1000px a faixa também gruda, sob a barra: o que vem abaixo dela soma a altura da faixa (#575) */
+.extratos-corpo:has(> .extratos-filtros) > :not(.extratos-filtros) :is(a, button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px + var(--extratos-filtros-altura, 58px));
 }
 .extratos-filtros::after {
   content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 28px; pointer-events: none;
@@ -3726,11 +3725,13 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 @container tela (max-width: 1000px) {
   .extratos-area { grid-template-columns: 1fr; }
   .extratos-filtros { position: static; }
-  .extratos-corpo > :not(.extratos-filtros) :is(a, button, input, select, textarea, summary, [tabindex]) { scroll-margin-top: 0; }
+  .extratos-corpo:has(> .extratos-filtros) > :not(.extratos-filtros) :is(a, button, input, select, textarea, summary, [tabindex]) {
+    scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px);
+  }
   .extrato-painel { position: static; max-height: none; overflow: visible; }
   /* o painel do escolhido antes da lista, como em Conciliações, Histórico e Empresas (M-02); em
      Fechamentos ele ficava ~1.650px abaixo, depois dos cartões dos meses */
-  .extratos-area > .extrato-painel { order: -1; }
+  .extratos-area > .extrato-painel { order: -1; scroll-margin-top: calc(var(--app-topo-altura, 0px) + 12px); }
 }
 
 /* ── Shell do app: menu lateral + barra superior ─────────────────────────────
@@ -4561,11 +4562,6 @@ html:not([data-menu="recolhido"]) .app-assistente-figura {
 /* a barra de rolagem do Windows ocupa ~16px e some em tela curta: sem o espaço
    reservado, a coluna centralizada pulava 8px ao trocar de tela */
 html:has(.app-shell) { scrollbar-gutter: stable; }
-/* o foco do teclado não para atrás da barra que gruda no topo (WCAG 2.4.11, #575): a rolagem que o Tab e o
-   Shift+Tab provocam deixa a altura dela livre. Só o topo: um scroll-padding embaixo contava os botões da faixa
-   da seleção (comparação) como escondidos. A barra é a .app-topo em tela larga e a .app-aside no celular */
-html:has(.app-principal) { scroll-padding-top: calc(78px + 12px); }
-@media (max-width: 900px) { html:has(.app-principal) { scroll-padding-top: calc(var(--barra-celular) + 12px); } }
 .app-principal {
   min-width: 0; position: relative;
   --recuo-lateral: max(clamp(16px, 3.5vw, 40px), calc((100% - 1240px) / 2));
@@ -4582,6 +4578,13 @@ html:has(.app-principal) { scroll-padding-top: calc(78px + 12px); }
   background: var(--color-bg);
 }
 .app-conteudo { padding: 0 var(--recuo-lateral); }
+/* o foco do teclado não para atrás da barra que gruda no topo (WCAG 2.4.11, #575): o Shift+Tab rola o focado
+   até abaixo dela. Só nos focáveis do conteúdo, não um scroll-padding na página: com ele, o que mora na própria
+   barra (a busca, Avisos) contava como escondido e o foco nele rolava a página até o topo, e embaixo ele já
+   tinha quebrado a faixa da seleção da comparação */
+.app-conteudo :is(a, button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px);
+}
 
 .app-busca-envelope { position: relative; flex: 1 1 320px; min-width: 0; }
 .app-busca {
@@ -5614,7 +5617,7 @@ html[data-tema="escuro"] .app-shell {
   border: 1px solid var(--color-divider);
 }
 /* levantado como a opção escolhida do controle segmentado; :target é o plano que a tela de bloqueio escolheu */
-.ass-plano { scroll-margin-top: 6px; } /* soma ao scroll-padding-top do app: 96px em tela larga */
+.ass-plano { scroll-margin-top: 96px; }
 .ass-plano:is([data-atual="true"], :target) {
   border-color: color-mix(in srgb, var(--color-text) 30%, transparent);
   background: var(--superficie-elevada);
@@ -5640,7 +5643,7 @@ html[data-tema="escuro"] .app-shell {
 .extratos-area.ass-mesa { grid-template-columns: minmax(0, 8fr) minmax(300px, 4fr); gap: 24px; }
 .ass-mesa .grupos { gap: 24px; }
 .ass-folhas { margin: 0; padding: 0; list-style: none; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
-.ass-folhas > li { display: flex; min-width: 0; scroll-margin-top: 6px; }
+.ass-folhas > li { display: flex; min-width: 0; scroll-margin-top: 96px; }
 .ass-folhas .extrato-cartao { width: 100%; }
 /* o mesmo pé nas três: o preço fica na mesma altura; o período mais longo traz mais linhas */
 .ass-folha {
