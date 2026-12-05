@@ -3546,9 +3546,11 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 }
 /* o que rola some num degradê da cor da página logo abaixo da faixa, em vez de cortar seco na borda */
 /* acima de 1000px a faixa também gruda, sob a barra: o que vem abaixo dela soma a altura da faixa (#575) */
-.extratos-corpo:has(> .extratos-filtros) > :not(.extratos-filtros) :is(a, button, input, select, textarea, summary, [tabindex]) {
+.extratos-corpo:has(> .extratos-filtros) > :not(.extratos-filtros) :is(a, button, input, select, textarea, summary, [tabindex]):not(dialog *) {
   scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px + var(--extratos-filtros-altura, 58px));
 }
+/* e o que mora na faixa grudada já está sempre à vista: com a margem, o foco nele rolava a página */
+.extratos-corpo > .extratos-filtros :is(a, button, input, select, textarea, summary, [tabindex]) { scroll-margin-top: 0; }
 .extratos-filtros::after {
   content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 28px; pointer-events: none;
   background: linear-gradient(var(--color-bg), transparent);
@@ -3725,7 +3727,10 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 @container tela (max-width: 1000px) {
   .extratos-area { grid-template-columns: 1fr; }
   .extratos-filtros { position: static; }
-  .extratos-corpo:has(> .extratos-filtros) > :not(.extratos-filtros) :is(a, button, input, select, textarea, summary, [tabindex]) {
+  .extratos-corpo:has(> .extratos-filtros) > :not(.extratos-filtros) :is(a, button, input, select, textarea, summary, [tabindex]):not(dialog *) {
+    scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px);
+  }
+  .extratos-corpo > .extratos-filtros :is(a, button, input, select, textarea, summary, [tabindex]) {
     scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px);
   }
   .extrato-painel { position: static; max-height: none; overflow: visible; }
@@ -4581,8 +4586,9 @@ html:has(.app-shell) { scrollbar-gutter: stable; }
 /* o foco do teclado não para atrás da barra que gruda no topo (WCAG 2.4.11, #575): o Shift+Tab rola o focado
    até abaixo dela. Só nos focáveis do conteúdo, não um scroll-padding na página: com ele, o que mora na própria
    barra (a busca, Avisos) contava como escondido e o foco nele rolava a página até o topo, e embaixo ele já
-   tinha quebrado a faixa da seleção da comparação */
-.app-conteudo :is(a, button, input, select, textarea, summary, [tabindex]) {
+   tinha quebrado a faixa da seleção da comparação. Ficam de fora as janelas modais, que rolam por dentro sem
+   barra nenhuma em cima */
+.app-conteudo :is(a, button, input, select, textarea, summary, [tabindex]):not(dialog *) {
   scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px);
 }
 

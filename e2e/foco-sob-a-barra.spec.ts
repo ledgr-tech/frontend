@@ -64,22 +64,32 @@ for (const largura of [390, 1440]) {
   });
 }
 
-// O outro lado: o que mora na barra grudada já está sempre à vista. Com um scroll-padding na página inteira,
-// o foco na busca ou em Avisos achava que ela estava escondida e rolava a página até o topo.
-test("o foco na própria barra do topo não rola a página (1440px)", async ({ page }) => {
+// O outro lado: o que gruda já está sempre à vista. Com um scroll-padding na página inteira, o foco na busca
+// ou em Avisos achava que a barra estava escondida e rolava a página até o topo; com a margem dos focáveis do
+// conteúdo, o mesmo valia para "Ver o histórico", na faixa de filtros grudada de Conciliações.
+test("o foco no que gruda no topo não rola a página (1440px)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 800 });
-  await entrar(page);
-  await page.locator(".app-conteudo h1").first().waitFor();
-  await pularTutorial(page);
-  for (const alvo of [".app-topo input", ".app-topo button"]) {
+  const empresa = await entrar(page);
+  const casos = [
+    { tela: "visao-geral", alvo: ".app-topo input" },
+    { tela: "visao-geral", alvo: ".app-topo button" },
+    { tela: "dashboard", alvo: ".extratos-filtros a, .extratos-filtros button" },
+  ];
+  for (const { tela, alvo } of casos) {
+    await page.goto(`/e/${empresa}/${tela}`);
+    await pularTutorial(page);
+    await page.locator(".app-conteudo h1").first().waitFor();
     const rolagem = await page.evaluate(async (seletor) => {
-      window.scrollTo(0, 371);
-      await new Promise((r) => setTimeout(r, 100));
+      window.scrollTo(0, Math.min(371, document.documentElement.scrollHeight - innerHeight));
+      await new Promise((r) => setTimeout(r, 150));
       const antes = scrollY;
-      document.querySelector<HTMLElement>(seletor)!.focus();
-      await new Promise((r) => setTimeout(r, 100));
-      return { antes, depois: scrollY };
+      const elemento = [...document.querySelectorAll<HTMLElement>(seletor)].at(-1)!;
+      elemento.focus();
+      await new Promise((r) => setTimeout(r, 150));
+      return { antes, depois: scrollY, focado: document.activeElement === elemento };
     }, alvo);
-    expect(rolagem.depois, alvo).toBe(rolagem.antes);
+    expect(rolagem.antes, `${tela}: a página precisa estar rolada para o teste valer`).toBeGreaterThan(100);
+    expect(rolagem.focado, alvo).toBe(true);
+    expect(rolagem.depois, `${tela} ${alvo}`).toBe(rolagem.antes);
   }
 });
