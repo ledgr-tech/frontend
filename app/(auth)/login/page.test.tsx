@@ -235,6 +235,61 @@ describe("LoginPage", () => {
     expect(screen.getByRole("button", { name: "Entrar com Google" })).toBeDisabled();
   });
 
+  // Next 16 rejeita a action com o redirect enquanto a página já vai ao Google: não pode piscar erro
+  it("shows no error while the action redirects to Google", async () => {
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_GOOGLE", "1");
+    entrarComGoogle.mockRejectedValue(
+      Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;push;https://accounts.google.com/o;307;" }),
+    );
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.click(screen.getByRole("button", { name: "Entrar com Google" }));
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+
+    expect(screen.queryByText("Não foi possível entrar com o Google. Tente de novo em instantes.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Entrar com Google" })).toBeDisabled();
+  });
+
+  it("leaves Entrando… when the page comes back from the bfcache", async () => {
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_GOOGLE", "1");
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.click(screen.getByRole("button", { name: "Entrar com Google" }));
+    expect(screen.getByRole("button", { name: "Entrar com Google" })).toBeDisabled();
+    act(() => {
+      window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    });
+
+    expect(screen.getByRole("button", { name: "Entrar com Google" })).toBeEnabled();
+  });
+
+  it("shows the failure when the action redirects back to the login (Auth.js error)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_GOOGLE", "1");
+    entrarComGoogle.mockRejectedValue(
+      Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;push;/login?error=Configuration;307;" }),
+    );
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.click(screen.getByRole("button", { name: "Entrar com Google" }));
+
+    expect(await screen.findByText("Não foi possível entrar com o Google. Tente de novo em instantes.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Entrar com Google" })).toBeEnabled();
+  });
+
+  it("still shows the failure when the action itself fails", async () => {
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_GOOGLE", "1");
+    entrarComGoogle.mockRejectedValue(new Error("Failed to fetch"));
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.click(screen.getByRole("button", { name: "Entrar com Google" }));
+
+    expect(await screen.findByText("Não foi possível entrar com o Google. Tente de novo em instantes.")).toBeInTheDocument();
+  });
+
   it("says Google is unavailable when the server has no Google provider", async () => {
     vi.stubEnv("NEXT_PUBLIC_LEDGR_GOOGLE", "1");
     entrarComGoogle.mockResolvedValue(false);

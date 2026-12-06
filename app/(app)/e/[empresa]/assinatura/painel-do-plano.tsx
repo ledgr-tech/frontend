@@ -20,7 +20,8 @@ import { textoDoLimite, type Limite, type LimitesDaConta } from "@/lib/limites";
 import { useRoteador } from "@/lib/roteador";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { CURVA_DE_SAIDA, useTrocaSuave } from "@/lib/troca-suave";
-import { iniciarCheckout } from "./acoes";
+import { usePapel } from "../conta";
+import { abrirPortal, iniciarCheckout } from "./acoes";
 
 export const POR_EXTENSO: Record<Periodo, string> = { mensal: "por mês", trimestral: "por trimestre", semestral: "por semestre", anual: "por ano" };
 
@@ -248,21 +249,52 @@ function SuaAssinatura({
           </Passo>
         )}
       </ol>
-      {/* ponytail: cartão, faturas e cancelamento esperam o PR 2 do backend #166; até lá, pela equipe */}
-      <p className="fech-passo-texto ass-painel-texto">Cartão, faturas e cancelamento ainda não aparecem aqui.</p>
-      <div className="conc-previa-acoes">
-        <a href="mailto:ledgrtech@gmail.com?subject=Trocar%20o%20cart%C3%A3o" className="btn btn-primary">
-          Trocar o cartão
-        </a>
-        <a href="mailto:ledgrtech@gmail.com?subject=Pedir%20uma%20fatura" className="btn btn-secondary">
-          Pedir uma fatura
-        </a>
-      </div>
-      {!termina && (
-        <a href="mailto:ledgrtech@gmail.com?subject=Cancelar%20a%20assinatura" className="conc-mes-link ass-painel-link">
-          Cancelar a assinatura
-        </a>
+      <GerenciarAssinatura />
+    </>
+  );
+}
+
+/**
+ * O portal do cliente da Stripe, na mesma aba: plano, cartão, faturas e cancelamento ficam lá. Só o admin;
+ * para os outros, o texto diz quem gerencia. Uma `ref` trava antes do primeiro `await`.
+ */
+function GerenciarAssinatura() {
+  const admin = usePapel() === "admin";
+  const { refresh } = useRoteador();
+  const travado = useRef(false);
+  const [abrindo, setAbrindo] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  if (!admin) return <p className="fech-passo-texto ass-painel-texto">Só o administrador do escritório gerencia a assinatura.</p>;
+
+  async function abrir() {
+    if (travado.current) return;
+    travado.current = true;
+    setAbrindo(true);
+    setErro(null);
+    const resposta = await abrirPortal().catch(() => ({ ok: false as const, status: 0, erro: SEM_SERVIDOR }));
+    // a trava fica: a página está saindo para a Stripe
+    if (resposta.ok) return window.location.assign(resposta.dados.url);
+    travado.current = false;
+    setAbrindo(false);
+    setErro(resposta.erro);
+    // 403 (o papel mudou) ou 409 (sem assinatura, outra aba cancelou): relê o /me
+    if (resposta.status === 403 || resposta.status === 409) refresh();
+  }
+
+  return (
+    <>
+      <p className="fech-passo-texto ass-painel-texto">Trocar de plano ou de cartão, ver faturas e cancelar.</p>
+      {erro && (
+        <p role="alert" className="ass-plano-erro">
+          {erro}
+        </p>
       )}
+      <div className="conc-previa-acoes">
+        <button type="button" className="btn btn-primary" disabled={abrindo} onClick={abrir}>
+          {abrindo ? "Abrindo a Stripe…" : "Gerenciar assinatura"}
+        </button>
+      </div>
     </>
   );
 }

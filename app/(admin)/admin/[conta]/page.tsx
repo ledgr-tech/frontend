@@ -4,7 +4,7 @@ import { formatarCnpj } from "../../../(auth)/cadastro/passos";
 import { formatarDataHora, formatarInteiro } from "../../../(app)/e/[empresa]/dashboard/resumo";
 import { detalharConta } from "../acoes";
 import { ROTULO_DA_SITUACAO, chaveDaSituacao, classeDoSelo, localDaConta } from "../situacao";
-import { ROTULO_DA_ORIGEM, ROTULO_DO_PAGAMENTO, ROTULO_DO_PERIODO, ROTULO_DO_STATUS, formatarValor } from "../cobranca";
+import { ROTULO_DA_ORIGEM, ROTULO_DO_PAGAMENTO, ROTULO_DO_PERIODO, ROTULO_DO_STATUS, formatarValor, origemDoEvento } from "../cobranca";
 import { AcoesDaConta } from "./acoes-da-conta";
 import { AcoesDaAssinatura, DarCupom } from "./cobranca-da-conta";
 
@@ -17,6 +17,7 @@ const ROTULO_DO_EVENTO: Record<string, string> = {
   assinatura_cancelada: "Assinatura cancelada",
   cancelamento_desfeito: "Cancelamento desfeito",
   cupom_enviado: "Cupom enviado",
+  codigo_ativacao_resgatado: "Código de ativação resgatado",
 };
 
 /** Os status em que a Stripe ainda cobra: cancelar e dar desconto direto valem só para eles (backend `STATUS_VIVOS`). */
@@ -139,7 +140,7 @@ export default async function ContaPage({ params }: { params: Promise<{ conta: s
               {c.eventos.map((e, i) => (
                 <li key={i}>
                   <strong>{ROTULO_DO_EVENTO[e.tipo] ?? e.tipo}</strong>
-                  {` · ${formatarDataHora(e.em).slice(0, 10)} · ${e.operador ?? e.origem}`}
+                  {` · ${formatarDataHora(e.em).slice(0, 10)} · ${origemDoEvento(e)}`}
                   <br />
                   <span className="adm-apagado">{e.motivo}</span>
                 </li>

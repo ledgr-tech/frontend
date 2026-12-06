@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 import { NumeroAnimado, pediuMenosMovimento } from "@/app/(app)/e/[empresa]/numero-animado";
 import { formatarVolume, teclarNoMedidor, useAlturaQueDesliza } from "@/app/medidor-suave";
-import { cobrancaNoSite, planosDoTeste, type PlanoId } from "@/lib/assinatura";
+import { cobrancaNoSite, planosDoTeste, textoDosLimites, type PlanoId, type PrecoDoPlano } from "@/lib/assinatura";
 import {
   CONTATO,
   DETALHES,
@@ -14,9 +14,9 @@ import {
   PASSO_INICIAL,
   ULTIMO_PASSO,
   lembrarPlano,
-  marcaDoPlano,
   passoDoPlano,
   planoDoVolume,
+  unidade,
   volumeDoPasso,
 } from "@/lib/medidor-de-planos";
 
@@ -58,17 +58,22 @@ function quandoVisivel(no: Element | null, acao: () => void): () => void {
  * é o controle, a marca do plano indicado acende) e o plano numa folha de papel, como os cards de "Em
  * todo plano" no hover. "Começar com o …" guarda o plano para o /plano abrir nele depois do cadastro.
  *
- * ponytail: sem preço, o teste grátis no lugar. Os preços entram lendo GET /assinatura/precos quando
- * os definitivos estiverem no catálogo live da Stripe (#302); antes disso, a rota traz os provisórios.
+ * O preço e os limites vêm de GET /assinatura/precos (`precos`, lido pela landing no servidor), nunca
+ * escritos aqui: a landing só mostra preço quando o backend tem a cobrança ligada e o catálogo. Sem
+ * eles (rota fora do ar, cobrança desligada, plano sem mensal), a folha fica sem preço e sem limites.
  */
-export function ReguaQueMede() {
+export function ReguaQueMede({ precos }: { precos: PrecoDoPlano[] | null }) {
   const idMedidor = useId();
   const [passo, setPasso] = useState(PASSO_INICIAL);
-  const lancamentos = volumeDoPasso(passo);
-  const indicado = planoDoVolume(lancamentos);
+  const volume = volumeDoPasso(passo);
+  const indicado = planoDoVolume(volume);
   const plano = planosDoTeste().find((p) => p.id === indicado) ?? null;
   const detalhes = DETALHES[indicado];
-  const acesa = marcaDoPlano(indicado);
+  const acesa = passoDoPlano(indicado);
+  // só o mensal vai para a landing: nada de desconto, equivalente por mês ou cupom
+  const mensal = plano ? precos?.find((p) => p.plano === plano.id && p.periodo === "mensal") : undefined;
+  // os limites andam com o preço: sem mensal, a folha fica como era, sem nenhum dos dois
+  const limites = mensal ? textoDosLimites(precos, mensal.plano) : null;
   const { caixa, conteudo } = useAlturaQueDesliza(indicado);
 
   // a corrida até o plano de um perfil: o passo anda quadro a quadro (traço, preenchimento e número juntos)
@@ -137,18 +142,18 @@ export function ReguaQueMede() {
           <span className="preco-regua-nota">pelo tamanho do seu mês</span>
         </div>
         <p className="titulo-misto regua-mede-titulo">
-          Quantos lançamentos você <em>confere por mês?</em>
+          Quantas conciliações você <em>faz por mês?</em>
         </p>
         <label htmlFor={idMedidor} className="regua-mede-valor">
           {/* na corrida o número vem do próprio passo, quadro a quadro; fora dela, o NumeroAnimado suaviza o arrasto */}
           <output htmlFor={idMedidor} className="numero-destaque" aria-live={chegando ? "off" : undefined}>
             {chegando ? (
-              formatarVolume(passo)(lancamentos)
+              formatarVolume(passo)(volume)
             ) : (
-              <NumeroAnimado valor={lancamentos} duracao={350} formatar={formatarVolume(passo)} />
+              <NumeroAnimado valor={volume} duracao={350} formatar={formatarVolume(passo)} />
             )}
           </output>
-          <span>lançamentos</span>
+          <span>{unidade(volume)}</span>
         </label>
         <input
           id={idMedidor}
@@ -158,7 +163,7 @@ export function ReguaQueMede() {
           max={ULTIMO_PASSO}
           step={0.01}
           value={passo}
-          aria-valuetext={`${lancamentos.toLocaleString("pt-BR")}${passo === ULTIMO_PASSO ? " ou mais" : ""} lançamentos por mês`}
+          aria-valuetext={`${volume.toLocaleString("pt-BR")}${passo === ULTIMO_PASSO ? " ou mais" : ""} ${unidade(volume)} por mês`}
           style={{ "--cheio": `${(passo / ULTIMO_PASSO) * 100}%` } as CSSProperties}
           // quem mexe na régua assume o controle: a corrida para onde estiver
           onChange={(evento) => {
@@ -186,7 +191,7 @@ export function ReguaQueMede() {
 
       {/* a folha: o plano para o volume escolhido */}
       <section className="regua-mede-folha" aria-live="polite" aria-labelledby="regua-mede-plano">
-        <p className="regua-mede-rotulo">{plano ? "O plano para o seu volume" : "Mais de 350 por mês"}</p>
+        <p className="regua-mede-rotulo">{plano ? "O plano para o seu volume" : "Mais de 125 por mês"}</p>
         <div ref={caixa} className="regua-mede-corpo">
           <div ref={conteudo} key={indicado} className="regua-mede-indicacao">
             <h3 id="regua-mede-plano" className="titulo-misto regua-mede-nome">
@@ -201,13 +206,18 @@ export function ReguaQueMede() {
               )}
             </h3>
             <p className="regua-mede-para">{detalhes.para}</p>
+            {mensal && (
+              <p className="regua-mede-preco">
+                <span>{mensal.valor}</span> <small>por mês</small>
+              </p>
+            )}
             {/* o teste grátis só existe com a cobrança ligada (NEXT_PUBLIC_LEDGR_COBRANCA) */}
             {plano && cobrancaNoSite() && (
               <p className="regua-mede-preco">
-                {/* sem preço até os definitivos estarem no catálogo live da Stripe (#302): o teste grátis no lugar */}
                 <span>14 dias grátis</span> <small>sem cartão</small>
               </p>
             )}
+            {limites && <p className="regua-mede-limites">{limites}</p>}
             <ul className="regua-mede-itens">
               {detalhes.itens.map(([item, emBreve]) => (
                 <li key={item} data-depois={emBreve ? "" : undefined}>

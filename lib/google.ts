@@ -61,6 +61,18 @@ export function erroEhDoGoogle(erro: string | null): boolean {
 }
 
 /**
+ * No Next 16 a Server Action que manda ao Google rejeita a promessa com o redirect enquanto a página
+ * já está saindo para lá: não é falha, e mostrar erro nesse instante pisca a mensagem antes do Google.
+ * Só o redirect para fora do site conta: o interno (o Auth.js devolvendo `/login?error=…`) troca a
+ * página sem recarregar, e aí o botão precisa sair do "Entrando…" e mostrar o erro.
+ */
+// shortcut: lê o `digest` NEXT_REDIRECT;<tipo>;<url>;… do Next em vez de `unstable_rethrow` (os testes mocam next/navigation); rever se o Next mudar o formato
+export function ehIdaAoGoogle(erro: unknown): boolean {
+  const digest = (erro as { digest?: unknown } | null)?.digest;
+  return typeof digest === "string" && /^NEXT_REDIRECT;[^;]*;https?:\/\//.test(digest);
+}
+
+/**
  * Quem aceita um convite pelo Google (backend #69/#73) vai ao Google com o token do
  * convite neste cookie httpOnly, pelo mesmo tempo do `id_token`. Na volta, o
  * `aoVoltarDoGoogle` vê o cookie e aceita o convite em vez de entrar.

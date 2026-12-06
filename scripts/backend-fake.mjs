@@ -444,8 +444,8 @@ function csv(lista) {
   return "﻿" + ["data;descricao;valor_banco;valor_sistema;status", ...linhas].join("\r\n");
 }
 
-function json(res, status, corpo) {
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+function json(res, status, corpo, cabecalhos = {}) {
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", ...cabecalhos });
   res.end(JSON.stringify(corpo));
 }
 
@@ -715,6 +715,18 @@ const servidor = createServer(async (req, res) => {
     return json(res, 200, respostaDeLogin(u));
   }
 
+  // o catálogo da Stripe (backend #180/#183), só no mensal, com os planos definidos; 503 com a cobrança desligada
+  if (rota("GET", "/assinatura/precos")) {
+    if (!COBRANCA) return json(res, 503, { detail: "A cobrança não está disponível." });
+    return json(res, 200, [
+      ["essencial", 9900, 1, 2, 10],
+      ["padrao", 29900, 10, 5, 50],
+      ["avancado", 59900, 25, 10, 125],
+    ].map(([plano, valor_centavos, empresas, usuarios, conciliacoes_por_mes]) => ({
+      plano, periodo: "mensal", valor_centavos, moeda: "brl", limites: { empresas, usuarios, conciliacoes_por_mes },
+    })));
+  }
+
   if (rota("POST", "/register/verificar")) {
     const corpo = await corpoJson(req);
     const cnpj = String(corpo.cnpj ?? "").replace(/[.\-/\s]/g, "").toUpperCase();
@@ -860,6 +872,8 @@ const servidor = createServer(async (req, res) => {
       situacao: conta.situacao,
       plano: conta.plano,
       teste_termina_em: conta.teste_termina_em,
+      // a assinatura na Stripe (backend #180): só a conta que assina pelo cartão tem
+      assinatura: conta.assinatura ?? null,
       cobranca_habilitada: COBRANCA,
       integracao_sistema_habilitada: INTEGRACAO_SISTEMA,
       limites: {
@@ -902,6 +916,37 @@ const servidor = createServer(async (req, res) => {
     }
     usuarios.delete(eu.email);
     return semCorpo();
+  }
+
+  // o portal do cliente da Stripe: um endereço com a forma do de verdade, porque o e2e roda o app em produção,
+  // que só aceita https://billing.stripe.com/ (o e2e intercepta a ida; à mão, a Stripe mostra a sessão inválida)
+  if (rota("POST", "/assinatura/portal")) {
+    if (!COBRANCA) return json(res, 503, { detail: "A cobrança não está disponível no momento." });
+    if (eu.papel !== "admin") return proibido("Só o admin gerencia a assinatura.");
+    if (!conta.assinatura) return json(res, 409, { detail: "Sua conta ainda não tem assinatura para gerenciar." });
+    return json(res, 200, { url: "https://billing.stripe.com/p/session/test_ledgr_fake" });
+  }
+
+  // o código de ativação das empresas piloto (backend #284, nota "integracao-do-codigo-de-ativacao"): o
+  // backend aceita minúsculas, espaços e hífens; ATIVA-ABCD-EFGH libera o Avançado por 30 dias. Os dois 409
+  // e o 429 também saem pelos códigos SIMULAR-*, porque a tela esconde o campo das contas que os teriam de
+  // verdade. Nenhuma recusa gasta o código, e ele vale de novo (o e2e roda mais de uma vez no mesmo fake)
+  if (rota("POST", "/assinatura/codigo")) {
+    const bruto = (await corpoJson(req)).codigo;
+    if (eu.papel !== "admin") return proibido("Só o admin usa um código de ativação.");
+    if (typeof bruto !== "string" || bruto.length < 1 || bruto.length > 64) {
+      return json(res, 422, { detail: [{ type: "string_too_long", loc: ["body", "codigo"], msg: "String should have between 1 and 64 characters" }] });
+    }
+    const codigo = bruto.replace(/[\s-]/g, "").toUpperCase();
+    if (codigo === "SIMULAR429") return json(res, 429, { detail: "Muitas tentativas." }, { "Retry-After": "120" });
+    const ativa = ["ativo", "pagamento_pendente"].includes(conta.situacao) || ["active", "trialing", "past_due", "incomplete"].includes(conta.assinatura?.status);
+    if (codigo === "SIMULAR409" || ativa) return json(res, 409, { detail: "Sua conta já está ativa." });
+    if (codigo === "SIMULAR409ENCERRADA" || conta.assinatura) {
+      return json(res, 409, { detail: "O código não vale para contas que já iniciaram uma assinatura. Para usar o Ledgr, assine pela área de assinatura." });
+    }
+    if (codigo !== "ATIVAABCDEFGH") return json(res, 422, { detail: "Código inválido, expirado ou já usado." });
+    Object.assign(conta, { plano: "avancado", situacao: "teste", teste_termina_em: new Date(Date.now() + 30 * 86400000).toISOString() });
+    return json(res, 200, { plano: conta.plano, teste_termina_em: conta.teste_termina_em, situacao: conta.situacao });
   }
 
   if (rota("POST", "/empresa/plano")) {
@@ -1753,6 +1798,8 @@ const encerrada = novaConta("c0000000-0000-4000-8000-000000000003", "Bom Preço"
 carregarExemplos(novaEmpresa(encerrada, "e0000000-0000-4000-8000-000000000005", "Bom Preço Supermercados Ltda", "22333444000106"), [9, 10], 0.8);
 novoUsuario(encerrada, "d0000000-0000-4000-8000-000000000005", "Seu Jorge", "encerrado@bompreco.com.br", "admin");
 const apertada = novaConta("c0000000-0000-4000-8000-000000000004", "Auto Peças Rota", "ativo", "essencial");
+// assina pela Stripe (a única do fake): a Assinatura mostra "Sua assinatura" e o portal abre para ela
+apertada.assinatura = { status: "active", plano: "essencial", periodo: "mensal", periodo_atual_fim: emDias(20), cancelar_no_fim_do_periodo: false };
 carregarExemplos(novaEmpresa(apertada, "e0000000-0000-4000-8000-000000000006", "Auto Peças Rota Ltda", "55666777000190"), [10], 1.2);
 novaEmpresa(apertada, "e0000000-0000-4000-8000-000000000007", "Rota Oficina Mecânica ME", "66777888000123");
 novoUsuario(apertada, "d0000000-0000-4000-8000-000000000006", "Marta", "limite@autopecasrota.com.br", "admin");

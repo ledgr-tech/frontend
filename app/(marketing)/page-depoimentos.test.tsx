@@ -11,6 +11,7 @@ vi.mock("@/lib/depoimentos", () => ({
 }));
 // a janela de "Na prática" usa o painel da comparação do app, que pede o roteador
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/app/(app)/e/[empresa]/assinatura/acoes", () => ({ carregarPrecos: async () => null }));
 
 const UM: Depoimento = {
   citacao: "O fechamento que levava a semana inteira agora cabe numa tarde.",
@@ -26,24 +27,24 @@ describe("LandingPage with testimonials", () => {
     lista.depoimentos = [];
   });
 
-  it("puts the testimonials between the golden rule and the FAQ, where the design export had them", () => {
+  it("puts the testimonials between the golden rule and the FAQ, where the design export had them", async () => {
     lista.depoimentos = [UM];
-    const { container } = render(<LandingPage />);
+    const { container } = render(await LandingPage());
     const ids = idsDasSecoes(container);
     expect(ids.slice(ids.indexOf("regra"), ids.indexOf("regra") + 3)).toEqual(["regra", "depoimentos", "perguntas"]);
     expect(within(container.querySelector("footer")!).getByRole("link", { name: "Avaliações" })).toHaveAttribute("href", "#depoimentos");
   });
 
-  it("keeps the bands alternating: the dark band takes the golden rule's paper wave, and the FAQ takes its dark one", () => {
+  it("keeps the bands alternating: the dark band takes the golden rule's paper wave, and the FAQ takes its dark one", async () => {
     lista.depoimentos = [UM];
-    render(<LandingPage />);
+    render(await LandingPage());
     expect(document.getElementById("depoimentos")).toHaveClass("onda", "onda-papel");
     expect(document.getElementById("perguntas")).toHaveClass("onda", "onda-escura");
     expect(document.getElementById("perguntas")).not.toHaveClass("onda-papel");
   });
 
-  it("leaves the page as before while there are no testimonials", () => {
-    const { container } = render(<LandingPage />);
+  it("leaves the page as before while there are no testimonials", async () => {
+    const { container } = render(await LandingPage());
     expect(idsDasSecoes(container)).not.toContain("depoimentos");
     expect(within(container.querySelector("footer")!).queryByRole("link", { name: "Avaliações" })).toBeNull();
     expect(document.getElementById("perguntas")).toHaveClass("onda", "onda-papel");

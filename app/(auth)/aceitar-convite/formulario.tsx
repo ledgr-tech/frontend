@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import type { ConsultaConvite } from "@/lib/adaptadores";
-import { MENSAGEM_GOOGLE, type ErroConviteGoogle } from "@/lib/google";
+import { MENSAGEM_GOOGLE, ehIdaAoGoogle, type ErroConviteGoogle } from "@/lib/google";
 import {
   aceitarConvite,
   aceitarConviteComGoogle,
@@ -146,7 +146,8 @@ export function AceitarConvite({ conectadoComo, google }: { conectadoComo: strin
     setErros({});
     // a action sai redirecionando para o Google; só volta quando não há como ir
     // false é o Google desligado no servidor; null, a action que nem chegou lá
-    const foi = await aceitarConviteComGoogle(token.current).catch(() => null);
+    const foi = await aceitarConviteComGoogle(token.current).catch((erro: unknown) => (ehIdaAoGoogle(erro) ? "indo" : null));
+    if (foi === "indo") return;
     setErros({ geral: foi === null ? SEM_RESPOSTA_DO_GOOGLE : MENSAGEM_GOOGLE.indisponivel });
   }
 

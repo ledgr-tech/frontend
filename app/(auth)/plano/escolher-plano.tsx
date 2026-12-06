@@ -7,6 +7,7 @@ import { Check } from "lucide-react";
 import { NumeroAnimado } from "@/app/(app)/e/[empresa]/numero-animado";
 import { formatarVolume, teclarNoMedidor, useAlturaQueDesliza } from "@/app/medidor-suave";
 import { planosDoTeste, type PlanoId } from "@/lib/assinatura";
+import { ehRedirectDoNext } from "@/lib/redirect-do-next";
 import {
   CONTATO,
   DETALHES,
@@ -15,6 +16,7 @@ import {
   ULTIMO_PASSO,
   passoDoPlano,
   planoDoVolume,
+  unidade,
   planoLembrado,
   volumeDoPasso,
   type Indicado,
@@ -24,8 +26,8 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 /**
  * A escolha do plano que começa o teste de 14 dias (spec 2026-10-15-primeiro-uso), guiada: a pessoa
- * diz quantos lançamentos concilia por mês e a tela indica o plano (lib/medidor-de-planos.ts, a mesma
- * conta do Cap. IV da landing). Acima de 350, o plano é combinado com a equipe.
+ * diz quantas conciliações faz por mês e a tela indica o plano (lib/medidor-de-planos.ts, a mesma
+ * conta do Cap. V da landing). Acima de 125, o plano é combinado com a equipe.
  *
  * shortcut: sem o seletor de período (mensal, anual e "ver outros planos"), porque o teste é sem
  * cartão e os descontos ainda não foram decididos; ele entra com o gateway (#167).
@@ -45,9 +47,9 @@ export function EscolherPlano() {
     if (lembrado) setPasso(passoDoPlano(lembrado));
   }, []);
 
-  const lancamentos = volumeDoPasso(passo);
+  const volume = volumeDoPasso(passo);
   const planos = planosDoTeste();
-  const indicado = planoDoVolume(lancamentos);
+  const indicado = planoDoVolume(volume);
   const plano = planos.find((p) => p.id === indicado) ?? null;
   const detalhes = DETALHES[indicado];
   const { caixa, conteudo } = useAlturaQueDesliza(indicado);
@@ -55,7 +57,9 @@ export function EscolherPlano() {
   async function escolher(escolhido: PlanoId) {
     setErro(null);
     setEscolhendo(escolhido);
-    const resposta = await escolherPlano(escolhido).catch(() => ({ ok: false as const, erro: SEM_SERVIDOR }));
+    // sem sessão ou num 401 a action redireciona ao /login: a página já está saindo, não é falha
+    const resposta = await escolherPlano(escolhido).catch((e: unknown) => (ehRedirectDoNext(e) ? null : { ok: false as const, erro: SEM_SERVIDOR }));
+    if (resposta === null) return;
     if (resposta.ok) {
       router.push("/visao-geral");
       return;
@@ -71,19 +75,19 @@ export function EscolherPlano() {
       <div className="plano-pergunta">
         <p className="eyebrow plano-rotulo">Último passo · 14 dias grátis</p>
         <h1 className="titulo-misto plano-titulo">
-          Quantos lançamentos você <em>concilia por mês?</em>
+          Quantas conciliações você <em>faz por mês?</em>
         </h1>
         <hr className="plano-traco" />
         <p className="plano-texto">
-          {"Conte os lançamentos do extrato do banco de um mês. Se não souber, arraste até perto: o teste é de 14 dias, sem cartão, e dá para trocar de plano quando quiser."}
+          {"Conte as conciliações de um mês: uma para cada conta de banco de cada empresa. Se não souber, arraste até perto: o teste é de 14 dias, sem cartão, e dá para trocar de plano quando quiser."}
         </p>
 
         <div className="plano-medidor">
           <label htmlFor={idMedidor} className="plano-valor">
             <output htmlFor={idMedidor}>
-              <NumeroAnimado valor={lancamentos} duracao={350} formatar={formatarVolume(passo)} />
+              <NumeroAnimado valor={volume} duracao={350} formatar={formatarVolume(passo)} />
             </output>
-            <span>lançamentos por mês</span>
+            <span>{unidade(volume)} por mês</span>
           </label>
           <input
             id={idMedidor}
@@ -92,7 +96,7 @@ export function EscolherPlano() {
             max={ULTIMO_PASSO}
             step={0.01}
             value={passo}
-            aria-valuetext={`${lancamentos.toLocaleString("pt-BR")}${passo === ULTIMO_PASSO ? " ou mais" : ""} lançamentos por mês`}
+            aria-valuetext={`${volume.toLocaleString("pt-BR")}${passo === ULTIMO_PASSO ? " ou mais" : ""} ${unidade(volume)} por mês`}
             style={{ "--cheio": `${(passo / ULTIMO_PASSO) * 100}%` } as CSSProperties}
             onChange={(evento) => setPasso(Number(evento.target.value))}
             onKeyDown={teclarNoMedidor(setPasso)}
@@ -109,7 +113,7 @@ export function EscolherPlano() {
 
       <section className="plano-resposta" aria-live="polite" aria-labelledby="plano-indicado">
         <Image src="/mascotes/mascote-joinha.png" alt="" width={1073} height={1173} sizes="104px" className="plano-mascote" loading="eager" />
-        <p className="eyebrow plano-rotulo">{plano ? "O plano para o seu volume" : "Mais de 350 por mês"}</p>
+        <p className="eyebrow plano-rotulo">{plano ? "O plano para o seu volume" : "Mais de 125 por mês"}</p>
         {/* a key reinicia a entrada a cada plano indicado; o resto do cartão fica parado */}
         <div ref={caixa} className="plano-corpo">
           <div ref={conteudo} key={indicado} className="plano-indicacao">
