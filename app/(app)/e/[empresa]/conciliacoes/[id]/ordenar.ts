@@ -63,41 +63,21 @@ export type Filtro = "todos" | "revisao" | "justificadas" | "aguardando" | Diver
 
 export type Direcao = "todas" | "entradas" | "saidas";
 
+/**
+ * O sinal que decide a direção: o valor do banco, ou do sistema quando só ele existe. Num lote conciliado por soma
+ * (backend #131), o do lançamento único (`grupo.valorUnico`, com sinal), que todo membro traz: o lote entra ou sai
+ * inteiro, mesmo quando a busca deixou à vista só um membro.
+ */
 function valorDaDirecao(linha: LinhaComparacao): number | null {
-  return linha.valorBanco ?? linha.valorSistema;
+  return linha.grupo ? linha.grupo.valorUnico : (linha.valorBanco ?? linha.valorSistema);
 }
 
-function valorCombinaComDirecao(valor: number | null, direcao: Exclude<Direcao, "todas">): boolean {
-  if (valor === null) return false;
-  return direcao === "entradas" ? valor > 0 : valor < 0;
-}
-
-function ehPontaUnica(linha: LinhaComparacao): boolean {
-  if (!linha.grupo) return false;
-  const quantidadeDoLado = linha.valorBanco !== null ? linha.grupo.quantidadeBanco : linha.grupo.quantidadeSistema;
-  return quantidadeDoLado === 1;
-}
-
-/** Filtra créditos e débitos pelo valor do banco, ou do sistema quando só ele existe. */
+/** Créditos ("entradas") ou débitos ("saidas"); o zero só aparece em "todas". */
 export function filtrarDirecao(linhas: LinhaComparacao[], direcao: Direcao): LinhaComparacao[] {
   if (direcao === "todas") return linhas;
-
-  // Um lote conciliado por soma acompanha o sinal da ponta única, não o de cada membro.
-  const lotesNaDirecao = new Set(
-    linhas
-      .filter(
-        (linha) =>
-          linha.grupoId &&
-          ehPontaUnica(linha) &&
-          valorCombinaComDirecao(valorDaDirecao(linha), direcao),
-      )
-      .map((linha) => linha.grupoId),
-  );
-  const lotesComPonta = new Set(linhas.filter((linha) => linha.grupoId && ehPontaUnica(linha)).map((linha) => linha.grupoId));
-
   return linhas.filter((linha) => {
-    if (linha.grupoId && lotesComPonta.has(linha.grupoId)) return lotesNaDirecao.has(linha.grupoId);
-    return valorCombinaComDirecao(valorDaDirecao(linha), direcao);
+    const valor = valorDaDirecao(linha);
+    return valor !== null && (direcao === "entradas" ? valor > 0 : valor < 0);
   });
 }
 

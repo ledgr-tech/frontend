@@ -196,6 +196,7 @@ export default function ConciliacaoPage() {
   const [termo, setTermo] = useState("");
   const [ocultarConferidas, setOcultarConferidas] = useState(false);
   const [direcao, setDirecao] = useState<Direcao>("todas");
+  const pilulaTodas = useRef<HTMLButtonElement>(null);
   const campoBusca = useRef<HTMLInputElement>(null);
   const [ordem, setOrdem] = useState<Ordem>({ coluna: "data", crescente: true });
   // null enquanto não lemos a preferência: só existe no cliente
@@ -785,6 +786,7 @@ export default function ConciliacaoPage() {
                   type="button"
                   className="pill"
                   aria-pressed={direcaoAtiva === opcao}
+                  ref={opcao === "todas" ? pilulaTodas : undefined}
                   onClick={() => setDirecao(opcao)}
                 >
                   {opcao === "todas" ? "Todas" : opcao === "entradas" ? "Entradas" : "Saídas"}
@@ -1352,7 +1354,15 @@ export default function ConciliacaoPage() {
                 {textoDoVazio(filtro, justificadas.length, termoLimpo, ocultouTodas, direcaoAtiva, vazioPorDirecao)}
               </p>
               {vazioPorDirecao && (
-                <button type="button" className="btn btn-secondary" onClick={() => setDirecao("todas")}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setDirecao("todas");
+                    // o botão some com o vazio: o foco vai à pílula que ele ligou, como o "Limpar busca" volta ao campo
+                    pilulaTodas.current?.focus();
+                  }}
+                >
                   Mostrar todas
                 </button>
               )}

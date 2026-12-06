@@ -168,6 +168,9 @@ describe("filtrarDirecao", () => {
       "membro-c",
     ]);
     expect(filtrarDirecao(lote, "saidas").map((l) => l.id)).toEqual(["debito"]);
+    // a busca deixou à vista só o estorno do lote: ele segue a ponta única, não o próprio sinal
+    expect(filtrarDirecao([lote[3]], "entradas").map((l) => l.id)).toEqual(["membro-c"]);
+    expect(filtrarDirecao([lote[3]], "saidas")).toEqual([]);
   });
 });
 
