@@ -40,6 +40,7 @@ import { LinhaDasRodadas } from "./linha-das-rodadas";
 import { CirculoDeConferir } from "./circulo-de-conferir";
 import { PainelDoExtrato } from "./painel-do-extrato";
 import { usePainelAtivo } from "./painel-ativo";
+import { semMovimento } from "../aviso-de-rolagem";
 import { competencia, proximoDaCompetencia, tituloDaCompetencia } from "../../fechamentos/fechamento";
 import { larguraDoValor } from "./largura";
 import { Reveal } from "@/app/reveal";
@@ -170,6 +171,7 @@ export default function ConciliacaoPage() {
   const [foco, setFoco] = useState<string | null>(null);
   const [fixada, setFixada] = useState(false);
   const [ocupada, setOcupada] = useState(false);
+  const chaveParaRolar = useRef<string | null>(null);
   // a categoria do relatório chega pela URL: quem volta do detalhe de uma linha
   // reencontra o mesmo recorte
   const [filtro, setFiltro] = useState<Filtro>(() => {
@@ -182,6 +184,15 @@ export default function ConciliacaoPage() {
   const [ordem, setOrdem] = useState<Ordem>({ coluna: "data", crescente: true });
   // null enquanto não lemos a preferência: só existe no cliente
   const [densidade, setDensidade] = useState<Densidade | null>(null);
+  useEffect(() => {
+    const chave = chaveParaRolar.current;
+    if (chave === null) return;
+    chaveParaRolar.current = null;
+    const linha = Array.from(document.querySelectorAll<HTMLTableRowElement>("[data-chave-linha]")).find(
+      (elemento) => elemento.dataset.chaveLinha === chave,
+    );
+    linha?.scrollIntoView({ block: "nearest", behavior: semMovimento() ? "auto" : "smooth" });
+  }, [foco, lotesFechados]);
   // a decisão que não gravou, dita acima da tabela
   const [erroDecisao, setErroDecisao] = useState<string | null>(null);
   // as linhas com uma decisão a caminho: o segundo clique não manda o contrário por cima
@@ -526,6 +537,24 @@ export default function ConciliacaoPage() {
 
   const linhaEmFoco = foco === null ? null : (conciliacao.linhas.find((linha) => chaveDaLinha(linha) === foco) ?? null);
   const linhaAberta = chaveAberta === null ? null : (conciliacao.linhas.find((linha) => chaveDaLinha(linha) === chaveAberta) ?? null);
+  const indiceEmFoco =
+    fixada && linhaEmFoco ? ordenadas.findIndex((linha) => chaveDaLinha(linha) === chaveDaLinha(linhaEmFoco)) : -1;
+
+  function navegarPara(indice: number) {
+    if (!fixada || ocupada || indice < 0 || indice >= ordenadas.length) return;
+    const linha = ordenadas[indice];
+    const chave = chaveDaLinha(linha);
+    chaveParaRolar.current = chave;
+    const grupoId = linha.grupoId;
+    if (grupoId && lotesFechados.has(grupoId)) {
+      setLotesFechados((atuais) => {
+        const proximos = new Set(atuais);
+        proximos.delete(grupoId);
+        return proximos;
+      });
+    }
+    setFoco(chave);
+  }
 
   /** Troca uma linha na conciliação que estiver na tela quando a resposta chegar. */
   function trocarLinha(
@@ -1007,7 +1036,7 @@ export default function ConciliacaoPage() {
                     diverge(campo) ? <span className="marca-diverge">{texto}</span> : texto;
                   // a descrição fica numa linha só (globals.css); o texto inteiro vem na dica do
                   // navegador, menos onde o cartão abre, que já traz as duas inteiras
-                  const dica = (descricao: string) => (comCartao ? undefined : descricao);
+                  const dica = (descricao: string) => (painel || !comCartao ? descricao : undefined);
                   // o cartão sai do selo do status, centrado nele: é o veredito que ele explica
                   const abrirCartao = (tr: Element) => {
                     clearTimeout(fechandoCartao.current);
@@ -1042,6 +1071,7 @@ export default function ConciliacaoPage() {
                     <button
                       type="button"
                       className="celula-abrir"
+                      title={dica(descricao)}
                       aria-describedby={cartao?.linha.id === linha.id ? idCartao : undefined}
                       // com o painel, um clique na descrição só escolhe a linha (como na tabela: um clique
                       // escolhe, dois abrem); a janela da linha fica para as telas sem margem
@@ -1084,7 +1114,7 @@ export default function ConciliacaoPage() {
                     return (
                       <>
                         <td role="cell" data-rotulo={rotulo[0]} className={`dash-celula-fraca ${folha}`}>{dados.data}</td>
-                        <td role="cell" data-rotulo={rotulo[1]} data-destaque="true" className={`${folha} celula-descricao`} title={dados.descricao}>
+                        <td role="cell" data-rotulo={rotulo[1]} data-destaque="true" className={`${folha} celula-descricao`} title={dica(dados.descricao)}>
                           {abrir(dados.descricao, l)}
                         </td>
                         <td role="cell" data-rotulo={rotulo[2]} className={`dash-valor-celula ${folha}`}>
@@ -1125,7 +1155,7 @@ export default function ConciliacaoPage() {
                     <Fragment key={linha.id}>
                     {lote && !ehPonta ? (
                       loteAberto && (
-                        <tr role="row" data-tom={tom} data-situacao={situacao} data-lote-membro="">
+                        <tr role="row" data-tom={tom} data-situacao={situacao} data-lote-membro="" data-chave-linha={chaveDaLinha(linha)}>
                           <td role="cell" className="celula-selecao" />
                           {pontaNoBanco ? <td role="cell" colSpan={3} className="folha-banco" /> : celulasDe(linha, "banco")}
                           <td role="cell" data-rotulo="Status" className="celula-status" />
@@ -1139,6 +1169,7 @@ export default function ConciliacaoPage() {
                       role="row"
                       data-tom={tom}
                       data-situacao={situacao}
+                      data-chave-linha={chaveDaLinha(linha)}
                       data-foco={painel && foco === chaveDaLinha(linha) ? "" : undefined}
                       data-fixo={painel && fixada && foco === chaveDaLinha(linha) ? "" : undefined}
                       onMouseEnter={
@@ -1374,6 +1405,11 @@ export default function ConciliacaoPage() {
           <PainelDoExtrato
             linha={linhaEmFoco}
             fixada={fixada}
+            posicao={indiceEmFoco >= 0 ? indiceEmFoco + 1 : undefined}
+            total={indiceEmFoco >= 0 ? ordenadas.length : undefined}
+            ocupada={ocupada}
+            onAnterior={indiceEmFoco >= 0 ? () => navegarPara(indiceEmFoco - 1) : undefined}
+            onProxima={indiceEmFoco >= 0 ? () => navegarPara(indiceEmFoco + 1) : undefined}
             rodada={rodadaDasLinhas}
             linhas={conciliacao.linhas}
             soma={soma}

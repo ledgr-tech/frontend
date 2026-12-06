@@ -2455,6 +2455,81 @@ describe("ConciliacaoPage", () => {
         expect(within(painel()).getByText("Fixado")).toBeInTheDocument();
       });
 
+      it("mostra a dica completa da descrição no painel, mas não quando o cartão está em uso", async () => {
+        const descricaoBanco = "Lançamento só no sistema número 1";
+        const descricaoSistema = "Recebimento referente ao lançamento número 1";
+        const comDescricaoLonga: Conciliacao = {
+          ...comSaldo,
+          linhas: comSaldo.linhas.map((linha) =>
+            linha.id === "lc-2" ? { ...linha, descricao: descricaoBanco, descricaoSistema } : linha,
+          ),
+        };
+        vi.stubGlobal("matchMedia", (consulta: string) => ({
+          matches: consulta === "(hover: hover)" || consulta === "(min-width: 1100px)",
+        }));
+        doBackend(comDescricaoLonga);
+        const desktop = render(<ConciliacaoPage />);
+        const banco = await screen.findByRole("button", { name: descricaoBanco });
+        expect(banco).toHaveAttribute("title", descricaoBanco);
+        expect(banco.closest("td")).toHaveAttribute("title", descricaoBanco);
+        const sistema = screen.getByText(descricaoSistema).closest("td")!;
+        expect(sistema).toHaveAttribute("title", descricaoSistema);
+        desktop.unmount();
+
+        vi.stubGlobal("matchMedia", (consulta: string) => ({
+          matches: consulta === "(hover: hover)",
+        }));
+        doBackend(comDescricaoLonga);
+        render(<ConciliacaoPage />);
+        const cartao = await screen.findByRole("button", { name: descricaoBanco });
+        expect(cartao).not.toHaveAttribute("title");
+        expect(cartao.closest("td")).not.toHaveAttribute("title");
+      });
+
+      it("navega na ordem filtrada, fixa a nova linha e rola a tabela até ela", async () => {
+        doBackend(comCampo);
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+
+        await user.click(await screen.findByRole("button", { name: "Só revisão (3)" }));
+        const primeira = screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" }).closest("tr")!;
+        await user.click(within(primeira).getAllByRole("cell")[0]);
+        expect(within(painel()).getByText("1 de 3")).toBeInTheDocument();
+
+        const proximaLinha = screen.getByRole("button", { name: "Tarifa pacote de serviços" }).closest("tr")!;
+        proximaLinha.scrollIntoView = vi.fn();
+        await user.click(within(painel()).getByRole("button", { name: "Próxima" }));
+
+        expect(within(painel()).getByRole("heading", { name: "Tarifa pacote de serviços" })).toBeInTheDocument();
+        expect(within(painel()).getByText("2 de 3")).toBeInTheDocument();
+        expect(proximaLinha.scrollIntoView).toHaveBeenCalledWith(
+          expect.objectContaining({ block: "nearest" }),
+        );
+        expect(proximaLinha).toHaveAttribute("data-fixo");
+      });
+
+      it("esconde a navegação sem pular para outra linha quando a fixada sai do filtro", async () => {
+        doBackend(comSaldo);
+        registrarDecisao.mockResolvedValue({
+          ok: true,
+          dados: { ...decisao("justificada"), situacao: "aprovada" },
+        });
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+
+        await user.click(await screen.findByRole("button", { name: "Só revisão (3)" }));
+        const linha = screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" }).closest("tr")!;
+        await user.click(within(linha).getAllByRole("cell")[0]);
+        await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+        await user.type(within(painel()).getByLabelText("Justificativa"), "Motivo registrado.");
+        await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+
+        await waitFor(() =>
+          expect(within(painel()).queryByRole("group", { name: "Navegação entre lançamentos" })).not.toBeInTheDocument(),
+        );
+        expect(within(painel()).getByRole("heading", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
+      });
+
       it("o teclado também preenche o painel: o foco na descrição leva a linha a ele", async () => {
         doBackend(comSaldo);
         render(<ConciliacaoPage />);

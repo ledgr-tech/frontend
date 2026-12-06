@@ -42,6 +42,11 @@ export type PropsDoPainel = {
   /** A linha em foco (o ponteiro, ou a que foi fixada com um clique); null enquanto não houve nenhuma. */
   linha: LinhaComparacao | null;
   fixada: boolean;
+  posicao?: number;
+  total?: number;
+  ocupada?: boolean;
+  onAnterior?: () => void;
+  onProxima?: () => void;
   /** A rodada das linhas na tela: diz se uma conferência ainda vale. */
   rodada: number;
   /** Todas as linhas: o lado que falta numa divergência está numa delas. */
@@ -90,6 +95,11 @@ export function PainelDoExtrato(props: PropsDoPainel) {
 function QuadroDoLancamento({
   linha,
   fixada,
+  posicao,
+  total,
+  ocupada = false,
+  onAnterior,
+  onProxima,
   rodada,
   linhas,
   real,
@@ -128,6 +138,13 @@ function QuadroDoLancamento({
 
   const dados = linha ? dadosDoLancamento(linha, rodada, linhas) : null;
   const explicacaoNaTela = dados?.explicacao;
+  const podeNavegar =
+    fixada &&
+    linha !== null &&
+    posicao !== undefined &&
+    total !== undefined &&
+    onAnterior !== undefined &&
+    onProxima !== undefined;
   useEffect(() => {
     const caixa = caixaDoDetalhe.current;
     if (!recemExplicada || !explicacaoNaTela || !cartao.current || !caixa) return;
@@ -251,6 +268,27 @@ function QuadroDoLancamento({
         <span className="rotulo comp-ao-vivo">{!linha ? "Lançamento em foco" : fixada ? "Fixado" : "Em foco"}</span>
         {selo && <span className={`selo selo-${selo.tom}`} title={dados?.rotulo}>{selo.rotulo}</span>}
       </div>
+      {podeNavegar && (
+        <div role="group" aria-label="Navegação entre lançamentos">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={ocupada || posicao === 1}
+            onClick={onAnterior}
+          >
+            Anterior
+          </button>{" "}
+          <span>{posicao} de {total}</span>{" "}
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={ocupada || posicao === total}
+            onClick={onProxima}
+          >
+            Próxima
+          </button>
+        </div>
+      )}
 
       {/* o quadro rola inteiro, sem barra, e as ações ficam no pé: com uma justificativa longa, os dois lados
           sobem e o texto ganha a altura toda. A borda esfuma e o "Mais abaixo" dizem que há mais */}

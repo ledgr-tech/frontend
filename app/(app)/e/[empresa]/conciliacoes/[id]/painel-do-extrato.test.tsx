@@ -79,6 +79,49 @@ describe("PainelDoExtrato", () => {
     expect(screen.queryByRole("region", { name: "Soma das selecionadas" })).not.toBeInTheDocument();
   });
 
+  describe("navegação entre lançamentos", () => {
+    it("mostra a posição e chama os caminhos anterior e próximo", async () => {
+      const onAnterior = vi.fn();
+      const onProxima = vi.fn();
+      const { user } = montar({ fixada: true, posicao: 2, total: 4, onAnterior, onProxima });
+
+      expect(screen.getByText("2 de 4")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Anterior" }));
+      await user.click(screen.getByRole("button", { name: "Próxima" }));
+      expect(onAnterior).toHaveBeenCalledOnce();
+      expect(onProxima).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ["na primeira linha", 1, false, true, false],
+      ["na última linha", 4, false, false, true],
+      ["enquanto está ocupada", 2, true, true, true],
+    ])("%s, desabilita o que não pode navegar", (_estado, posicao, ocupada, anteriorDesabilitado, proximaDesabilitada) => {
+      montar({
+        fixada: true,
+        posicao,
+        total: 4,
+        ocupada,
+        onAnterior: vi.fn(),
+        onProxima: vi.fn(),
+      });
+
+      expect(screen.getByRole("button", { name: "Anterior" })).toHaveProperty("disabled", anteriorDesabilitado);
+      expect(screen.getByRole("button", { name: "Próxima" })).toHaveProperty("disabled", proximaDesabilitada);
+    });
+
+    it("não aparece na prévia por hover nem sem os caminhos de navegação", () => {
+      montar({
+        fixada: false,
+        posicao: 2,
+        total: 4,
+        onAnterior: vi.fn(),
+        onProxima: vi.fn(),
+      });
+      expect(screen.queryByRole("group", { name: "Navegação entre lançamentos" })).not.toBeInTheDocument();
+    });
+  });
+
   describe("sem linha em foco", () => {
     it("é um molde na tela: os campos vazios, a dica e o Abrir detalhe desligado", () => {
       montar({ linha: null });
