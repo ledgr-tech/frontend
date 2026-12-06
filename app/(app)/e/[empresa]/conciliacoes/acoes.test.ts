@@ -1669,17 +1669,17 @@ describe("fecharMes", () => {
     });
   });
 
-  it("mostra o 409 do valor do banco aceito aguardando aprovação com o texto do backend, e um texto nosso quando ele não explica (backend #217)", async () => {
-    const texto = "Há 2 linhas com o valor do banco aceito aguardando aprovação. Aprove ou rejeite antes de fechar.";
+  it("mostra o 409 do valor do banco aceito aguardando aprovação com o texto do backend (backend #217)", async () => {
+    const texto = "Há 2 valores do banco aceitos aguardando aprovação nesta competência. Aprove ou rejeite antes de fechar.";
     chamarBackend.mockRejectedValueOnce(new ErroBackend(409, texto));
     expect(await fecharMes("2026-09")).toEqual({ ok: false, status: 409, erro: texto });
+  });
 
+  it("um 409 sem texto não diz 'aguardando aprovação': a mesa ainda oferece a ressalva", async () => {
     chamarBackend.mockRejectedValueOnce(new ErroBackend(409, "O servidor respondeu 409."));
-    expect(await fecharMes("2026-09")).toEqual({
-      ok: false,
-      status: 409,
-      erro: "O mês ainda tem decisões aguardando aprovação ou divergências sem justificativa. Resolva antes de fechar.",
-    });
+    const resultado = await fecharMes("2026-09");
+    expect(resultado).toMatchObject({ ok: false, status: 409 });
+    expect(resultado.ok ? "" : resultado.erro).not.toMatch(/aguardando aprovação/);
   });
 
   it("devolve o que falta, no texto do backend, quando há pendência sem ressalva", async () => {

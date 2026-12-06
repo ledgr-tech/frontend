@@ -487,11 +487,11 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
           )}
         </Passo>
 
-        {/* justificadas que esperam aprovação (backend #132): seguram o mês, e a ressalva não as libera */}
+        {/* justificativas e valores do banco aceitos que esperam aprovação (backend #132 e #217): seguram o mês, e a ressalva não os libera */}
         {mes.aguardandoAprovacao > 0 && (
           <Passo
             feito={false}
-            titulo={plural(mes.aguardandoAprovacao, "justificativa aguardando aprovação", "justificativas aguardando aprovação")}
+            titulo={plural(mes.aguardandoAprovacao, "decisão aguardando aprovação", "decisões aguardando aprovação")}
           >
             <span className="fech-passo-texto">O mês só fecha depois que o admin ou o gestor aprovar ou rejeitar cada uma.</span>
             <AprovarPendentes mes={mes} />
@@ -607,7 +607,7 @@ function AprovarPendentes({ mes }: { mes: MesDeFechamento }) {
     return resposta.erro;
   }
 
-  return <DecisaoEmLote quantidade={mes.aguardandoAprovacao} objeto={{ um: "justificativa", varios: "justificativas" }} onDecidir={decidir} />;
+  return <DecisaoEmLote quantidade={mes.aguardandoAprovacao} objeto={{ um: "decisão", varios: "decisões" }} onDecidir={decidir} />;
 }
 
 /**

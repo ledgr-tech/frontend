@@ -1097,15 +1097,8 @@ export async function fecharMes(competencia: string, ressalva?: string): Promise
     });
     return { ok: true, dados: adaptarFechamento(fechamento) };
   } catch (erro) {
-    // o 409 traz o que falta em texto (inclusive o valor do banco aceito aguardando aprovação, backend #217);
-    // sem texto, diz o mesmo em geral
-    if (erro instanceof ErroBackend && erro.status === 409 && DETALHE_GENERICO.test(erro.detalhe)) {
-      return {
-        ok: false,
-        status: 409,
-        erro: "O mês ainda tem decisões aguardando aprovação ou divergências sem justificativa. Resolva antes de fechar.",
-      };
-    }
+    // o 409 traz o que falta em texto, inclusive o valor do banco aceito aguardando aprovação (backend #217).
+    // Um texto nosso aqui casaria com o /aguardando aprovação/ da mesa e tiraria a ressalva de todo 409 sem texto.
     return traduzirDoFechamento(erro, SO_O_GESTOR_FECHA);
   }
 }

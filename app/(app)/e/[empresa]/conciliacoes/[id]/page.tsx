@@ -27,7 +27,7 @@ import { EsqueletoTela } from "../../esqueleto";
 import { FalhaAoCarregar } from "../../falha-ao-carregar";
 import { TelaDeAviso } from "@/app/tela-de-aviso";
 import { buscarLinhas, filtrarLinhas, ordenarLinhas, type Coluna, type Filtro, type Ordem } from "./ordenar";
-import { continuaDivergindo, decisoesLigadas, seloDaLinha, situacaoDaLinha, tomDaLinha } from "./situacao";
+import { continuaDivergindo, decisoesLigadas, rotuloComDecisao, seloDaLinha, situacaoDaLinha, tomDaLinha } from "./situacao";
 import { contarGrupos, juntarGrupos, montarLotes } from "./grupos";
 import { parDoOutroLado } from "./par";
 import { decidir, type ResultadoDaDecisao } from "./decidir";
@@ -48,7 +48,7 @@ import { Cabecalho } from "../../cabecalho";
 import { DiferencaDosSaldos, FaixaDoSaldo, SaldoDaFolha, temTextoDaDiferenca } from "../../saldo";
 import { SeloIa } from "../../selo-ia";
 import { useNome, usePodeFechar } from "../../conta";
-import { aprovadaDepois, podeDesfazerAprovacao } from "@/lib/aprovacao";
+import { aprovadaDepois, podeDesfazerAprovacao, valorDoBancoAceito } from "@/lib/aprovacao";
 import { aprovarLote, decidirLinhas, justificarLinhas, rejeitarLote } from "../acoes";
 import { JustificarEmLote, textoDoLote } from "./justificar-em-lote";
 import { DecisaoEmLote } from "../decisao-em-lote";
@@ -1221,11 +1221,9 @@ export default function ConciliacaoPage() {
                           {seloDaLinha(linha, rodadaDasLinhas).rotulo}
                         </span>
                         <span className="sr-only">
-                          {situacao === "justificada"
-                            ? `${status.rotulo} · justificada`
-                            : situacao === "aguardando"
-                              ? `${status.rotulo} · justificada, aguardando aprovação`
-                              : status.rotulo}
+                          {situacao === "aguardando"
+                            ? `${status.rotulo} · ${valorDoBancoAceito(linha.decisao) ? "valor do banco aceito" : "justificada"}, aguardando aprovação`
+                            : rotuloComDecisao(status.rotulo, situacao)}
                         </span>
                       </td>
                       {sistema ? (
