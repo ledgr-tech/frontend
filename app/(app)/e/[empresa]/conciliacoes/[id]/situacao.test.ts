@@ -9,6 +9,8 @@ import {
   situacaoDaLinha,
   tomDaLinha,
 } from "./situacao";
+import { filtrarLinhas } from "./ordenar";
+import { pedeDecisao } from "../../dashboard/resumo";
 
 const DIVERGENTE: LinhaComparacao = {
   id: "lc-1",
@@ -234,5 +236,53 @@ describe("tomDaLinha e seloDaLinha", () => {
     expect(seloDaLinha(conferida, 1).rotulo).toBe("Valor diverge");
     // conferida numa rodada passada: a linha volta a chamar atenção, na cor dela
     expect(tomDaLinha(conferida, 2)).toBe("risco");
+  });
+});
+
+describe("valor do banco aceito (backend #217)", () => {
+  const aceito = (situacao?: "pendente" | "aprovada"): LinhaComparacao => ({
+    ...DIVERGENTE,
+    decisao: { ...decisao("valor_do_banco_aceito", 1), texto: "Juros do boleto.", valorAceito: -12640, loteId: "l1", loteTamanho: 2, ...(situacao && { situacao }) },
+  });
+
+  it("pendente aguarda aprovação; aprovado (ou sem aprovação) resolve a linha", () => {
+    expect(situacaoDaLinha(aceito("pendente"), 1)).toBe("aguardando");
+    expect(situacaoDaLinha(aceito("aprovada"), 1)).toBe("aceita");
+    expect(situacaoDaLinha(aceito(), 1)).toBe("aceita");
+  });
+
+  it("o rótulo, o tom e o selo da linha aceita", () => {
+    expect(rotuloComDecisao("Valor diverge", "aceita")).toBe("Valor diverge · valor do banco aceito");
+    expect(tomDaLinha(aceito("aprovada"), 1)).toBe("ok");
+    expect(seloDaLinha(aceito("aprovada"), 1)).toEqual({ tom: "ok", rotulo: "Aceito" });
+    expect(seloDaLinha(aceito("pendente"), 1)).toEqual({ tom: "atencao", rotulo: "Aguardando" });
+  });
+
+  it("entra nos filtros certos: aguardando e revisão enquanto pendente; fora da revisão, das justificadas e da categoria depois", () => {
+    const pendente = { ...aceito("pendente"), id: "p" };
+    const valendo = { ...aceito("aprovada"), id: "v" };
+    const linhas = [pendente, valendo];
+    const ids = (filtro: Parameters<typeof filtrarLinhas>[1]) => filtrarLinhas(linhas, filtro).map((linha) => linha.id);
+    expect(ids("todos")).toEqual(["p", "v"]);
+    expect(ids("revisao")).toEqual(["p"]);
+    expect(ids("aguardando")).toEqual(["p"]);
+    expect(ids("justificadas")).toEqual([]);
+    expect(ids("divergente_valor")).toEqual(["p"]);
+  });
+
+  it("não pede decisão quando vale; pendente, ainda pede", () => {
+    expect(pedeDecisao(aceito("aprovada"))).toBe(false);
+    expect(pedeDecisao(aceito("pendente"))).toBe(true);
+  });
+
+  it("o histórico diz quem aceitou, com a observação, e quem desfez", () => {
+    const eventos: EventoDecisao[] = [
+      { tipo: "valor_do_banco_aceito", texto: "Juros do boleto.", autor: "Ana", em: "2026-09-30T13:12:00Z", rodada: 1 },
+      { tipo: "valor_do_banco_desfeito", texto: null, autor: "Ana", em: "2026-09-30T14:12:00Z", rodada: 1 },
+    ];
+    expect(historicoDaLinha({ ...DIVERGENTE, eventos }, 1).map((evento) => evento.evento)).toEqual([
+      "Valor do banco aceito por Ana: Juros do boleto.",
+      "Aceite do valor do banco desfeito por Ana",
+    ]);
   });
 });

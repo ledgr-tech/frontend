@@ -339,18 +339,37 @@ const fechamentoAtivo = (b, competencia) => {
 };
 const respostaFechamento = (f) => ({ ...f, estado: f.reaberto_em ? "reaberto" : "fechado" });
 
-/** Justificadas que valem e as que esperam aprovacao, entre as linhas que nao bateram. */
+/**
+ * Justificadas que valem e as que esperam aprovacao, entre as linhas que nao bateram; e o valor do banco aceito
+ * (backend #217): linhas que valem, os pares (lotes de 2) que formam, e as que esperam aprovacao (tambem em
+ * `aguardando_aprovacao`, que segura o fechamento).
+ */
 function contarDecisoes(b, bancoId, lista = []) {
   let justificadas = 0;
   let aguardando = 0;
+  let aceitos = 0;
+  let aceitosAguardando = 0;
+  const pares = new Set();
   for (const item of lista) {
     if (item.status.startsWith("match_")) continue;
     const d = b.decisoes.get(`${bancoId}|${item.chave}`)?.decisao;
+    if (d?.tipo === "valor_do_banco_aceito") {
+      if (d.situacao === "pendente") {
+        aguardando++;
+        aceitosAguardando++;
+      } else {
+        aceitos++;
+        // como pares_de_valor_aceito do backend: o lote conta 1, e a linha aceita sozinha também
+        pares.add(d.lote_id ?? item.chave);
+      }
+      continue;
+    }
     if (d?.tipo !== "justificada") continue;
     if (d.situacao === "pendente") aguardando++;
     else justificadas++;
   }
-  return { justificadas, aguardando_aprovacao: aguardando };
+  return { justificadas, aguardando_aprovacao: aguardando, valores_aceitos: aceitos, valores_aceitos_pares: pares.size,
+    valores_aceitos_aguardando: aceitosAguardando };
 }
 
 // a frase de cada tipo de divergência, no tom do backend #196 (o texto dele vem do motor, sem IA)
@@ -373,10 +392,12 @@ const detalhesDaDivergencia = (item) => {
   return linhas;
 };
 
-const comDecisoes = (b, e) => ({
-  ...e,
-  contagens: { ...e.contagens, ...contarDecisoes(b, e.extrato_banco_id, b.itens.get(`${e.extrato_banco_id}|${e.extrato_sistema_id}`)) },
-});
+const comDecisoes = (b, e) => {
+  const decisoes = contarDecisoes(b, e.extrato_banco_id, b.itens.get(`${e.extrato_banco_id}|${e.extrato_sistema_id}`));
+  // `valores_aceitos_aguardando` e so do fake (a mensagem do 409): nao sai na resposta
+  delete decisoes.valores_aceitos_aguardando;
+  return { ...e, contagens: { ...e.contagens, ...decisoes } };
+};
 
 function resumoDoMes(b, competencia) {
   const { execucoes, extratos } = b;
@@ -388,7 +409,9 @@ function resumoDoMes(b, competencia) {
   for (const e of atuais) for (const c of Object.keys(contagens)) contagens[c] += e.contagens[c];
   const justificadas = atuais.reduce((n, e) => n + e.contagens.justificadas, 0);
   const aguardando = atuais.reduce((n, e) => n + e.contagens.aguardando_aprovacao, 0);
-  const pendentes = contagens.total - contagens.match_exato - contagens.match_tolerancia - justificadas;
+  const valoresAceitos = atuais.reduce((n, e) => n + e.contagens.valores_aceitos, 0);
+  const valoresAceitosPares = atuais.reduce((n, e) => n + e.contagens.valores_aceitos_pares, 0);
+  const pendentes = contagens.total - contagens.match_exato - contagens.match_tolerancia - justificadas - valoresAceitos;
   const linhasNaoLidas = atuais.reduce(
     (n, e) => n + extratos.get(e.extrato_banco_id).erros.length + extratos.get(e.extrato_sistema_id).erros.length, 0);
   return {
@@ -403,6 +426,8 @@ function resumoDoMes(b, competencia) {
     contagens,
     justificadas,
     aguardando_aprovacao: aguardando,
+    valores_aceitos: valoresAceitos,
+    valores_aceitos_pares: valoresAceitosPares,
     pendentes,
     linhas_nao_lidas: linhasNaoLidas,
     valor_em_aberto: "0.00",
@@ -525,6 +550,12 @@ function linhasDoBanco(b, bancoId) {
   return [...b.itens.entries()].filter(([k]) => k.startsWith(`${bancoId}|`)).flatMap(([, lista]) => lista);
 }
 
+/** As linhas da rodada que vale de um extrato do banco: a execucao mais recente dele (`execucoes` vem da mais nova). */
+function linhasDaRodadaAtual(b, bancoId) {
+  const atual = b.execucoes.find((e) => e.extrato_banco_id === bancoId);
+  return atual ? (b.itens.get(`${bancoId}|${atual.extrato_sistema_id}`) ?? []) : [];
+}
+
 const rodadaDe = (b, bancoId) => b.execucoes.filter((e) => e.extrato_banco_id === bancoId).length;
 
 // O lote de justificativas (backend #237). LOTE_DE_JUSTIFICATIVAS=0 é a produção de antes: a rota responde o
@@ -549,7 +580,7 @@ function decidir(b, eu, bancoId, chave, tipo, texto, em = agora(), lote = null) 
 
   if (tipo === "justificativa_aprovada" || tipo === "justificativa_rejeitada") {
     if (!gestao) return { status: 403, corpo: { detail: "Só o admin ou o gestor aprovam justificativas." } };
-    if (atual?.tipo !== "justificada" || atual.situacao !== "pendente") {
+    if ((atual?.tipo !== "justificada" && atual?.tipo !== "valor_do_banco_aceito") || atual.situacao !== "pendente") {
       return { status: 409, corpo: { detail: "Esta justificativa não está aguardando aprovação." } };
     }
     registro.decisao = tipo === "justificativa_aprovada" ? { ...atual, situacao: "aprovada", aprovada_por: eu.nome, aprovada_em: em } : null;
@@ -564,6 +595,21 @@ function decidir(b, eu, bancoId, chave, tipo, texto, em = agora(), lote = null) 
       : gestao
       ? { ...base, situacao: "aprovada", aprovada_por: eu.nome, aprovada_em: em }
       : { ...base, situacao: "pendente" };
+  } else if (tipo === "valor_do_banco_aceito") {
+    // backend #217: so em "Valor diverge" que ainda nao foi decidido assim; o par chega pelo `lote`
+    const item = linhasDaRodadaAtual(b, bancoId).find((i) => i.chave === chave);
+    if (item?.status !== "divergente_valor") {
+      return { status: 422, corpo: { detail: "Só dá para aceitar o valor do banco numa linha \"Valor diverge\"." } };
+    }
+    if (atual?.tipo === "valor_do_banco_aceito") return { status: 422, corpo: { detail: "Esta linha já está conciliada." } };
+    if (typeof texto === "string" && texto.trim().length > 1000) return { status: 422, corpo: { detail: "A observação pode ter até 1.000 caracteres." } };
+    const base = { tipo, texto: texto_, autor: eu.nome, em, rodada, valor_aceito: item.lancamento_banco?.valor ?? null,
+      lote_id: lote?.id ?? null, lote_tamanho: lote?.tamanho ?? null };
+    // com a aprovacao ligada, nasce pendente para todos os papeis; desligada, vale na hora
+    registro.decisao = APROVACAO ? { ...base, situacao: "pendente" } : base;
+  } else if (tipo === "valor_do_banco_desfeito") {
+    if (atual?.tipo !== "valor_do_banco_aceito") return { status: 422, corpo: { detail: "Esta linha não tem o valor do banco aceito." } };
+    registro.decisao = null;
   } else if (tipo === "conferencia_desfeita" || tipo === "justificativa_desfeita") {
     registro.decisao = null;
   } else {
@@ -1417,7 +1463,35 @@ const servidor = createServer(async (req, res) => {
 
   const decisao = rota("POST", /^\/conciliacoes\/([0-9a-f-]{36})\/decisoes$/i);
   if (decisao) {
-    const { chave, tipo, texto } = await corpoJson(req);
+    const { chave, tipo, texto, outra_chave } = await corpoJson(req);
+    // backend #217: com `outra_chave`, uma ponta do banco e outra do sistema, mesmo sentido, gravadas juntas (tudo ou nada)
+    if (tipo === "valor_do_banco_aceito" && outra_chave !== undefined && outra_chave !== null) {
+      const bancoId = decisao[1];
+      if (!b.extratos.get(bancoId)) return json(res, 404, { detail: "Conciliação não encontrada." });
+      const linhas = linhasDaRodadaAtual(b, bancoId);
+      const uma = linhas.find((i) => i.chave === chave);
+      const outra = linhas.find((i) => i.chave === outra_chave);
+      if (!uma || !outra) return json(res, 404, { detail: "Linha não encontrada." });
+      const lados = [uma, outra];
+      const doBanco = lados.filter((i) => i.lancamento_banco && !i.lancamento_sistema);
+      const doSistema = lados.filter((i) => i.lancamento_sistema && !i.lancamento_banco);
+      if (doBanco.length !== 1 || doSistema.length !== 1) {
+        return json(res, 422, { detail: "As duas linhas precisam ser uma só do banco e outra só do sistema." });
+      }
+      if (Math.sign(Number(doBanco[0].lancamento_banco.valor)) !== Math.sign(Number(doSistema[0].lancamento_sistema.valor))) {
+        return json(res, 422, { detail: "As duas linhas precisam ter o mesmo sentido (crédito com crédito, débito com débito)." });
+      }
+      for (const linha of lados) {
+        if (linha.status !== "divergente_valor") return json(res, 422, { detail: "Só dá para aceitar o valor do banco numa linha \"Valor diverge\"." });
+        if (b.decisoes.get(`${bancoId}|${linha.chave}`)?.decisao?.tipo === "valor_do_banco_aceito") return json(res, 422, { detail: "Esta linha já está conciliada." });
+      }
+      const lote = { id: randomUUID(), tamanho: 2 };
+      const em = agora();
+      const r = decidir(b, eu, bancoId, uma.chave, tipo, texto, em, lote);
+      if (r.status !== 200) return json(res, r.status, r.corpo);
+      decidir(b, eu, bancoId, outra.chave, tipo, texto, em, lote);
+      return json(res, 200, r.corpo);
+    }
     const r = decidir(b, eu, decisao[1], chave, tipo, texto);
     return json(res, r.status, r.corpo);
   }
@@ -1505,6 +1579,7 @@ const servidor = createServer(async (req, res) => {
     return json(res, 200, { extrato_id: bancoId, total: encontradas.length, limit: lim, offset, ...b.extratos.get(bancoId)?.saldo,
       ...saldoDoSistema(b, bancoId, sistemaId),
       aguardando_aprovacao: encontradas.filter((i) => i.decisao?.situacao === "pendente").length,
+      ...(({ valores_aceitos, valores_aceitos_pares }) => ({ valores_aceitos, valores_aceitos_pares }))(contarDecisoes(b, bancoId, encontradas)),
       itens: encontradas.slice(offset, offset + lim) });
   }
 
@@ -1596,6 +1671,12 @@ const servidor = createServer(async (req, res) => {
     if (fechamentoAtivo(b, competencia)) return json(res, 409, { detail: "Esta competência já está fechada." });
     const resumo = resumoDoMes(b, competencia);
     if (!resumo.pares.length) return json(res, 422, { detail: "Não há conciliação nesta competência." });
+    // backend #217: o valor do banco aceito que espera aprovacao tambem segura o mes, com a contagem na mensagem
+    const aceitosAguardando = resumo.pares.reduce((n, par) => n + contarDecisoes(b, par.extrato_banco_id,
+      b.itens.get(`${par.extrato_banco_id}|${par.extrato_sistema_id}`)).valores_aceitos_aguardando, 0);
+    if (aceitosAguardando) {
+      return json(res, 409, { detail: `Há ${aceitosAguardando} ${aceitosAguardando === 1 ? "linha" : "linhas"} com o valor do banco aceito aguardando aprovação. Aprove ou rejeite antes de fechar.` });
+    }
     if (resumo.aguardando_aprovacao) {
       return json(res, 409, { detail: `Há ${resumo.aguardando_aprovacao} justificativa(s) aguardando aprovação. Aprove ou rejeite antes de fechar.` });
     }

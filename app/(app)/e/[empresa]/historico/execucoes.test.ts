@@ -293,3 +293,53 @@ describe("conciliados com o agrupamento (backend #131)", () => {
     expect(conciliados(execucao)).toBe(11);
   });
 });
+
+describe("conciliados com o valor do banco aceito (backend #217)", () => {
+  const comAceito = (): Execucao => ({
+    ...doMes("v", "banco-v", "2026-09-24T17:02:11Z", 10, 4),
+    // as duas pontas de um boleto aceitas: 2 linhas, 1 par
+    valoresAceitos: 2,
+    valoresAceitosPares: 1,
+  });
+
+  it("soma os pares, não as linhas: o boleto aceito nas duas pontas conta 1", () => {
+    expect(conciliados(comAceito())).toBe(6 + 1);
+  });
+
+  it("a taxa de match segue a do motor", () => {
+    expect(taxaDeMatch(comAceito())).toBe(60);
+  });
+
+  it("as linhas aceitas saem do que ainda pede revisão", () => {
+    expect(paraRevisar(comAceito())).toBe(2);
+  });
+
+  it("sem as contagens (backend anterior), nada muda", () => {
+    const antes = doMes("w", "banco-w", "2026-09-24T17:02:11Z", 10, 4);
+    expect(conciliados(antes)).toBe(6);
+    expect(paraRevisar(antes)).toBe(4);
+    expect(segmentos(antes).map((parte) => [parte.rotulo, parte.quantidade])).toEqual([
+      ["Conciliado", 6],
+      ["Valor diverge, Duplicidade", 4],
+    ]);
+  });
+
+  it("a barra diz o mesmo que o 'batem': o par entra no Conciliado e as linhas aceitas saem do Valor diverge", () => {
+    expect(segmentos(comAceito()).map((parte) => [parte.rotulo, parte.quantidade])).toEqual([
+      ["Conciliado", 7],
+      ["Valor diverge, Duplicidade", 2],
+    ]);
+  });
+
+  it("sem outra divergência de valor, o tom some da barra", () => {
+    const tudoAceito = { ...doMes("t", "banco-t", "2026-09-24T17:02:11Z", 10, 2), valoresAceitos: 2, valoresAceitosPares: 1 };
+    expect(segmentos(tudoAceito).map((parte) => parte.rotulo)).toEqual(["Conciliado"]);
+  });
+
+  it("o gráfico da taxa automática conta só o motor, como taxaDeMatch", () => {
+    const comPar = { ...comAceito(), periodoInicio: "2026-09-01" };
+    const [ponto] = serieMensal([comPar]);
+    expect(ponto.conciliados).toBe(6);
+    expect(ponto.taxa).toBe(taxaDeMatch(comPar));
+  });
+});
