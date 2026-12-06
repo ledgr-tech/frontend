@@ -331,7 +331,7 @@ describe("PainelDoExtrato", () => {
     });
   });
 
-  // as mesmas ações de desfazer da janela da linha, que não abre a partir de 1100px (#368)
+  // as mesmas ações de desfazer da janela da linha, que não abre onde o painel aparece (#368)
   describe("desfazer", () => {
     const APROVADA: LinhaComparacao = {
       ...DIVERGENTE,

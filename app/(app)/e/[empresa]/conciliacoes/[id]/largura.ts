@@ -2,7 +2,7 @@ import { formatarMoeda, type LinhaComparacao } from "@/lib/mock-data";
 
 /** Quantos caracteres cabem na coluna de valor de 10rem: "-R$ 1.234.567,89". */
 const CABE_NO_PADRAO = 16;
-/** E na de 8rem da tabela estreita, ao lado do painel (@container tabela-comparacao): "R$ 1.234.567,89". */
+/** E na de 8rem da tabela estreita, abaixo de 900px de caixa, com ou sem o painel (@container tabela-comparacao): "R$ 1.234.567,89". */
 const CABE_NO_ESTREITO = 15;
 
 /** A largura da coluna de valor quando o padrão não basta, ou null: na tabela larga e na estreita. */

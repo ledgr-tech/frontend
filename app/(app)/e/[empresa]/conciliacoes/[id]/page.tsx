@@ -261,6 +261,12 @@ export default function ConciliacaoPage() {
       window.removeEventListener("resize", fechar);
     };
   }, [cartao]);
+  // abrir ou recolher o menu liga ou desliga o painel sem um resize (#560): o cartão também fecha
+  const [painelDoCartao, setPainelDoCartao] = useState(painel);
+  if (painelDoCartao !== painel) {
+    setPainelDoCartao(painel);
+    if (cartao) setCartao(null);
+  }
 
   if (estado.situacao === "carregando") {
     return <EsqueletoTela />;

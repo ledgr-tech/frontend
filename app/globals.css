@@ -1554,8 +1554,8 @@ button.link-animado { border: 0; background-color: transparent; font: inherit; p
   .mockup-cena { animation: none; }
 }
 /* "Na prática" (comparacao.tsx): a Comparação direta do app numa janela do Mac, só a faixa da tabela, a
-   tabela e o painel da direita, com as classes do app. Onde há margem (1100px, o limite do painel no app)
-   o painel fica ao lado, da altura da tabela; abaixo disso, desce para baixo dela */
+   tabela e o painel da direita, com as classes do app. Onde há margem (1100px de janela; no app, o painel
+   depende também do menu, painel-ativo.ts) o painel fica ao lado, da altura da tabela; abaixo disso, desce para baixo dela */
 .janela-conciliacao { margin: 0; scroll-margin-top: 96px; text-align: left; }
 /* as duas janelas do app na landing ("Na prática" e "Por dentro") têm o nome da tela no meio da barra */
 :is(.janela-conciliacao, .mockup-demo) .vitrine-barra { position: relative; align-items: center; }
@@ -2848,7 +2848,7 @@ html[data-tema="escuro"] .app-shell {
 .comparacao-grade[data-painel] .dash-tabela-rolagem { container: tabela-comparacao / inline-size; }
 /* Sem o painel, a tabela do app também aperta abaixo de 900px (#560: entre 1100 e 1280px, com o menu aberto,
    rolava de lado e cortava o Sistema). Fora do modo cartão (até 680px), que tira a largura mínima da tabela. */
-@container tela (min-width: 681px) {
+@container tela (width > 680px) {
   .app-principal .comparacao-grade .dash-tabela-rolagem { container: tabela-comparacao / inline-size; }
 }
 @container tabela-comparacao (width < 900px) {
