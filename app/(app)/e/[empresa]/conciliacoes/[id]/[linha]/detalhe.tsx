@@ -350,7 +350,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
                   <div key={mes.mes} className="det-cronico-linha">
                     <span className="det-cronico-mes">{mes.mes}</span>
                     <span className="det-cronico-num">{formatarMoeda(mes.valorBanco)}</span>
-                    <span style={{ flex: "none", fontSize: 14, color: "var(--texto-apagado)" }}>
+                    <span style={{ flex: "none", fontSize: "var(--texto-corpo)", color: "var(--texto-apagado)" }}>
                       contra
                     </span>
                     <span className="det-cronico-num" style={{ color: "var(--color-risco-700)" }}>
@@ -390,7 +390,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
                   <tr key={`${indice}-${evento.evento}`}>
                     <td className="dash-celula-fraca">{evento.quando}</td>
                     <td>{evento.evento}</td>
-                    <td className="dash-celula-fraca" style={{ textAlign: "right", fontSize: 14 }}>
+                    <td className="dash-celula-fraca" style={{ textAlign: "right" }}>
                       {evento.origem ?? "—"}
                     </td>
                   </tr>
