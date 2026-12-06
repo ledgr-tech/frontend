@@ -121,8 +121,17 @@ describe("o valor do banco aceito no painel (backend #217)", () => {
     expect(acoesDoPainel({ linha, rodada: 1, ...ANALISTA })).toMatchObject({ avisoDeAprovacao: true, desfazer: false });
   });
 
-  it("aprovado: nada a decidir no painel", () => {
+  it("aprovado ao nascer (aprovação desligada): nada a decidir no painel", () => {
     const linha = { ...DIVERGENTE, decisao: decisao("valor_do_banco_aceito", "aprovada") };
     expect(acoesDoPainel({ linha, rodada: 1, ...ADMIN })).toEqual(NADA);
+  });
+
+  it("aprovado por alguém depois: só sai pelo desfazer da aprovação, e só por quem aprovou", () => {
+    const linha = {
+      ...DIVERGENTE,
+      decisao: { ...decisao("valor_do_banco_aceito", "aprovada"), aprovadaPor: "Gil Gestor", aprovadaEm: "2026-10-01T09:00:00Z" },
+    };
+    expect(acoesDoPainel({ linha, rodada: 1, ...ADMIN, nome: "Gil Gestor" })).toEqual({ ...NADA, desfazerAprovacao: true });
+    expect(acoesDoPainel({ linha, rodada: 1, ...ADMIN, nome: "Bia" })).toEqual({ ...NADA, avisoDeQuemAprovou: true });
   });
 });

@@ -359,7 +359,8 @@ function contarDecisoes(b, bancoId, lista = []) {
         aceitosAguardando++;
       } else {
         aceitos++;
-        if (d.lote_id && d.lote_tamanho === 2) pares.add(d.lote_id);
+        // como pares_de_valor_aceito do backend: o lote conta 1, e a linha aceita sozinha também
+        pares.add(d.lote_id ?? item.chave);
       }
       continue;
     }

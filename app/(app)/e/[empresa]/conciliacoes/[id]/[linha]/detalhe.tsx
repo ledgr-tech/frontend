@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { useRoteador } from "@/lib/roteador";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
@@ -24,7 +24,7 @@ import { IconeOrigem, type Origem } from "../../../icone-origem";
 import { ExplicacaoDaDivergencia } from "./explicacao";
 import { DetalhesDaLinha } from "./detalhes-da-divergencia";
 import { decisoesLigadas, historicoDaLinha, rotuloComDecisao, situacaoDaLinha } from "../situacao";
-import { aguardaAprovacao, estaJustificada, valorDoBancoAceito } from "@/lib/aprovacao";
+import { aguardaAprovacao, aprovadaDepois, estaJustificada, valorDoBancoAceito } from "@/lib/aprovacao";
 import { juntoComOutras } from "../cartao-lancamento";
 import { linhaDoOutroLado, parDoOutroLado } from "../par";
 import { registrarDecisao } from "../../acoes";
@@ -106,6 +106,12 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
   const [desfazivel, setDesfazivel] = useState<LinhaComparacao | null>(null);
   // com dado do backend (backend #217): o formulário de aceitar aberto, a observação, a gravação e o que ela disse
   const [aceitando, setAceitando] = useState(false);
+  const roteador = useRoteador();
+  // o botão que abre o formulário some ao abri-lo: o foco vai para o campo, não cai no body
+  const campoDaObservacao = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (aceitando) campoDaObservacao.current?.focus();
+  }, [aceitando]);
   const [observacao, setObservacao] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -229,8 +235,10 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
   // as travas da comparação (`podeDecidir`): só na rodada que vale e com o mês aberto; no fechado o backend recusa (409)
   const podeMexerNoValor =
     real && decisoesLigadas(conciliacao, real) && !!rodada && rodada.numero === rodada.total && !fechamento && !fechamentoIndisponivel;
+  // aprovada por alguém (a justificativa ou o próprio aceite): o backend recusa mudar antes de quem aprovou desfazer
+  const presaPelaAprovacao = aprovadaDepois(linha.decisao);
   const podeAceitar = real
-    ? linha.status === "divergente_valor" && podeMexerNoValor && !temDecisaoDoValor
+    ? linha.status === "divergente_valor" && podeMexerNoValor && !temDecisaoDoValor && !presaPelaAprovacao
     : linha.valorBanco !== null && !estaResolvida(linha.status);
   // as pontas que desfazer devolve: as do mesmo lote; sem lote, só esta
   const loteDoAceite = temDecisaoDoValor ? linha.decisao?.loteId : undefined;
@@ -265,6 +273,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
     void gravar(async () => {
       const resposta = await registrarDecisao(conciliacao.id, chave, "valor_do_banco_aceito", observacao.trim() || undefined, outra);
       if (!resposta.ok) {
+        if (resposta.status === 401) roteador.push("/login");
         // a linha ou o mês mudaram depois que a tela abriu: relida, ela mostra o que vale agora
         if (resposta.status === 404 || resposta.status === 409) recarregar();
         return resposta.erro;
@@ -289,6 +298,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
       for (const ponta of pontas) {
         const resposta = await registrarDecisao(conciliacao.id, chaveDaLinha(ponta), "valor_do_banco_desfeito");
         if (!resposta.ok) {
+          if (resposta.status === 401) roteador.push("/login");
           recarregar();
           if (desfeitas === 0) return resposta.erro;
           const restantes = pontas.slice(desfeitas).map((p) => p.descricaoSistema ?? p.descricao).join(", ");
@@ -338,7 +348,12 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
               Aceitar valor do banco
             </button>
           )}
-          {podeMexerNoValor && temDecisaoDoValor && (
+          {podeMexerNoValor && temDecisaoDoValor && presaPelaAprovacao && (
+            <p className="espia-aviso">
+              {`Aprovado por ${linha.decisao?.aprovadaPor}: para desfazer o aceite, quem aprovou desfaz a aprovação na comparação.`}
+            </p>
+          )}
+          {podeMexerNoValor && temDecisaoDoValor && !presaPelaAprovacao && (
             <button
               type="button"
               className="btn btn-secondary"
@@ -372,6 +387,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
               <label htmlFor={idObservacao}>Observação (opcional)</label>
               <textarea
                 id={idObservacao}
+                ref={campoDaObservacao}
                 className="input"
                 rows={2}
                 maxLength={1000}

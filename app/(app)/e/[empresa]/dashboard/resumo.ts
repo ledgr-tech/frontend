@@ -145,17 +145,18 @@ export function valorEmAberto(linhas: LinhaComparacao[]): number {
 }
 
 /**
- * Pares com o valor do banco aceito e valendo (backend #217): um por lote de duas pontas, como
- * `valores_aceitos_pares` do backend. O boleto aceito nas duas pontas conta 1, não 2.
+ * Pares com o valor do banco aceito e valendo (backend #217), como `pares_de_valor_aceito` do backend:
+ * as linhas do mesmo lote (as duas pontas de um boleto) contam 1, e a linha aceita sozinha também.
  */
 function paresAceitos(linhas: LinhaComparacao[]): number {
   const lotes = new Set<string>();
+  let sozinhas = 0;
   for (const linha of linhas) {
-    if (valorDoBancoAceito(linha.decisao) && linha.decisao?.loteId && linha.decisao.loteTamanho === 2) {
-      lotes.add(linha.decisao.loteId);
-    }
+    if (!valorDoBancoAceito(linha.decisao)) continue;
+    if (linha.decisao?.loteId) lotes.add(linha.decisao.loteId);
+    else sozinhas += 1;
   }
-  return lotes.size;
+  return lotes.size + sozinhas;
 }
 
 export function resumir(conciliacoes: Conciliacao[]): Resumo {

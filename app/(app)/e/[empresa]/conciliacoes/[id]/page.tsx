@@ -48,7 +48,7 @@ import { Cabecalho } from "../../cabecalho";
 import { DiferencaDosSaldos, FaixaDoSaldo, SaldoDaFolha, temTextoDaDiferenca } from "../../saldo";
 import { SeloIa } from "../../selo-ia";
 import { useNome, usePodeFechar } from "../../conta";
-import { aprovadaDepois, podeDesfazerAprovacao, valorDoBancoAceito } from "@/lib/aprovacao";
+import { aprovadaDepois, podeDesfazerAprovacao } from "@/lib/aprovacao";
 import { aprovarLote, decidirLinhas, justificarLinhas, rejeitarLote } from "../acoes";
 import { JustificarEmLote, textoDoLote } from "./justificar-em-lote";
 import { DecisaoEmLote } from "../decisao-em-lote";
@@ -458,20 +458,20 @@ export default function ConciliacaoPage() {
   }
 
   // justificar em lote (#473): todos os papéis, só com o backend (a demo não tem lote) e nos mesmos portões do
-  // "Justificar" da linha (rodada que vale, mês aberto e conhecido). Vão todas as selecionadas: a seleção só
-  // aceita linhas que pedem revisão, e o que não serve o backend conta em ignoradas
+  // "Justificar" da linha (rodada que vale, mês aberto e conhecido). Vão as selecionadas menos as com o valor do
+  // banco aceito à espera de aprovação (backend #217): o backend gravaria a justificativa por cima do aceite. O que
+  // mais não serve o backend conta em ignoradas
   const podeJustificarEmLote = podeDecidir && real && !loteIndisponivel;
+  const paraJustificar = conciliacao.linhas.filter(
+    (linha) => valendo.has(chaveDaLinha(linha)) && linha.decisao?.tipo !== "valor_do_banco_aceito",
+  );
   const jaJustificadas = podeJustificarEmLote
-    ? conciliacao.linhas.filter((linha) => {
-        if (!valendo.has(chaveDaLinha(linha))) return false;
-        const situacao = situacaoDaLinha(linha, rodadaDasLinhas);
-        return situacao === "justificada" || situacao === "aguardando";
-      }).length
+    ? paraJustificar.filter((linha) => linha.decisao?.tipo === "justificada").length
     : 0;
 
   async function justificarSelecionadas(texto: string): Promise<string | null> {
     setAvisoDoLote(null);
-    const resposta = await justificarLinhas(conciliacao.id, chavesSelecionadas, texto);
+    const resposta = await justificarLinhas(conciliacao.id, paraJustificar.map(chaveDaLinha), texto);
     if (resposta.ok) {
       esvaziarSelecao(true);
       recarregar();
@@ -853,8 +853,8 @@ export default function ConciliacaoPage() {
             ) : (
               <SomaDasSelecionadas soma={soma} />
             )}
-            {podeJustificarEmLote && (
-              <JustificarEmLote quantidade={chavesSelecionadas.length} jaJustificadas={jaJustificadas} onJustificar={justificarSelecionadas} />
+            {podeJustificarEmLote && paraJustificar.length > 0 && (
+              <JustificarEmLote quantidade={paraJustificar.length} jaJustificadas={jaJustificadas} onJustificar={justificarSelecionadas} />
             )}
             {/* quando nem todas aguardam, diz quantas vão no lote; o botão já diz o resto */}
             {aguardandoSelecionadas.length > 0 && aguardandoSelecionadas.length < chavesSelecionadas.length && (
@@ -1222,7 +1222,7 @@ export default function ConciliacaoPage() {
                         </span>
                         <span className="sr-only">
                           {situacao === "aguardando"
-                            ? `${status.rotulo} · ${valorDoBancoAceito(linha.decisao) ? "valor do banco aceito" : "justificada"}, aguardando aprovação`
+                            ? `${status.rotulo} · ${linha.decisao?.tipo === "valor_do_banco_aceito" ? "valor do banco aceito" : "justificada"}, aguardando aprovação`
                             : rotuloComDecisao(status.rotulo, situacao)}
                         </span>
                       </td>
@@ -1737,12 +1737,48 @@ function EspiaDaLinha({
             {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
           </div>
         )}
-        {/* o valor do banco aceito e valendo (backend #217): só se lê aqui; desfazer, no detalhe da linha */}
+        {/* o valor do banco aceito e valendo (backend #217): desfazer o aceite é no detalhe da linha; o aprovado
+            por alguém antes sai pelo desfazer da aprovação, como a justificativa */}
         {situacao === "aceita" && linha.decisao && (
           <div className="espia-decisao">
             <strong>{`${quemDecidiu(linha.decisao)} em ${formatarDataHora(linha.decisao.em)}`}</strong>
             {juntoComOutras(linha.decisao) && <p className="espia-aviso">{juntoComOutras(linha.decisao)}</p>}
+            {aprovada && linha.decisao.aprovadaPor && (
+              <p className="espia-aviso">
+                {`Aprovado por ${linha.decisao.aprovadaPor}${linha.decisao.aprovadaEm ? ` em ${formatarDataHora(linha.decisao.aprovadaEm)}` : ""}`}
+              </p>
+            )}
             {linha.decisao.texto && <p className="dialog-body">{linha.decisao.texto}</p>}
+            {podeDecidir && aprovada && souQuemAprovou && !desfazendoAprovacao && (
+              <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setDesfazendoAprovacao(true)}>
+                Desfazer aprovação…
+              </button>
+            )}
+            {podeDecidir && aprovada && souQuemAprovou && desfazendoAprovacao && (
+              <div className="espia-decisao" role="group" aria-label="Desfazer a aprovação">
+                <p className="espia-aviso">
+                  O valor do banco aceito volta a aguardar aprovação, e o mês só fecha depois que for aprovado de novo.
+                </p>
+                <div className="cfg-form-botoes">
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={enviando}
+                    aria-busy={enviando || undefined}
+                    onClick={() => void enviar(onDesfazerAprovacao)}
+                  >
+                    Desfazer aprovação
+                  </button>
+                  <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setDesfazendoAprovacao(false)}>
+                    Voltar
+                  </button>
+                </div>
+              </div>
+            )}
+            {podeDecidir && aprovada && !souQuemAprovou && (
+              <p className="espia-aviso">{`Para desfazer o aceite, ${linha.decisao.aprovadaPor} precisa desfazer a aprovação.`}</p>
+            )}
+            {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
           </div>
         )}
         {podeDecidir && (situacao === "a_conferir" || situacao === "conferida") && (

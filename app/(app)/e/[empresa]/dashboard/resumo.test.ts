@@ -202,6 +202,17 @@ describe("resumir", () => {
     // o "% conciliado" conta o par aceito; só a taxa do motor fica sem ele
     expect(resumo).toMatchObject({ processados: 5, batidos: 2, casadosPeloMotor: 1, taxaMatch: 40, taxaDoMotor: 20, divergentes: 2 });
   });
+
+  it("conta como par a linha com o valor do banco aceito sozinha, sem lote (backend #217)", () => {
+    const sozinha: LinhaComparacao = {
+      ...linha("divergente_valor", -500, null),
+      id: "sozinha",
+      decisao: { tipo: "valor_do_banco_aceito", texto: null, autor: "Ana", em: "2026-09-30T13:12:00Z", rodada: 1, situacao: "aprovada" },
+    };
+    const resumo = resumir([conciliacao([linha("match_exato", 100, 100), sozinha])]);
+
+    expect(resumo).toMatchObject({ processados: 2, batidos: 2, casadosPeloMotor: 1, divergentes: 0 });
+  });
 });
 
 describe("origemDaLinha", () => {

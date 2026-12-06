@@ -293,7 +293,7 @@ function QuadroDoLancamento({
         {linha && modo === "desfazerAprovacao" ? (
           <div className="comp-form" role="group" aria-label="Desfazer a aprovação">
             <p className="espia-aviso">
-              A justificativa volta a aguardar aprovação, e o mês só fecha depois que ela for aprovada de novo.
+              {`${linha.decisao?.tipo === "valor_do_banco_aceito" ? "O valor do banco aceito volta" : "A justificativa volta"} a aguardar aprovação, e o mês só fecha depois que for aprovado de novo.`}
             </p>
             {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
           </div>

@@ -644,6 +644,24 @@ describe("DetalheDivergenciaPage", () => {
       }
     });
 
+    it("o aceite aprovado por alguém não se desfaz aqui, e a justificativa aprovada não vira aceite: o backend recusaria (409)", async () => {
+      const aprovadoPorGil = { ...aceito, situacao: "aprovada" as const, aprovadaPor: "Gil Gestor", aprovadaEm: "2026-10-05T09:00:00Z" };
+      doBackend([{ ...pontaBanco, decisao: aprovadoPorGil }, { ...pontaSistema, decisao: aprovadoPorGil }]);
+      const { unmount } = render(<DetalheDivergenciaPage />);
+      expect(await screen.findByText(/Aprovado por Gil Gestor/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Desfazer aceite" })).not.toBeInTheDocument();
+      unmount();
+
+      const justificadaPorGil = {
+        tipo: "justificada" as const, texto: "Juros.", autor: "Ana", em: "2026-10-01T09:00:00Z", rodada: 1,
+        situacao: "aprovada" as const, aprovadaPor: "Gil Gestor", aprovadaEm: "2026-10-05T09:00:00Z",
+      };
+      doBackend([{ ...pontaBanco, decisao: justificadaPorGil }, pontaSistema]);
+      render(<DetalheDivergenciaPage />);
+      expect(await screen.findByText("Extrato do banco")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Aceitar valor do banco" })).not.toBeInTheDocument();
+    });
+
     it("não junta crédito com débito: sem par do mesmo sentido, aceita só a ponta (backend #217)", async () => {
       const sistemaOposto = { ...pontaSistema, valorSistema: -500 };
       doBackend([pontaBanco, sistemaOposto]);
