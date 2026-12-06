@@ -394,6 +394,7 @@ function QuadroDoLancamento({
           aria-hidden="true"
           tabIndex={-1}
           data-visivel={abaixo || undefined}
+          onMouseDown={(evento) => evento.preventDefault()}
           onClick={descer}
         >
           Mais abaixo <ChevronDown size={14} aria-hidden="true" />
