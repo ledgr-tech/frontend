@@ -2464,8 +2464,9 @@ describe("ConciliacaoPage", () => {
             linha.id === "lc-2" ? { ...linha, descricao: descricaoBanco, descricaoSistema } : linha,
           ),
         };
+        // qualquer largura mínima: o limite do painel depende do menu (#560)
         vi.stubGlobal("matchMedia", (consulta: string) => ({
-          matches: consulta === "(hover: hover)" || consulta === "(min-width: 1100px)",
+          matches: consulta === "(hover: hover)" || consulta.startsWith("(min-width"),
         }));
         doBackend(comDescricaoLonga);
         const desktop = render(<ConciliacaoPage />);

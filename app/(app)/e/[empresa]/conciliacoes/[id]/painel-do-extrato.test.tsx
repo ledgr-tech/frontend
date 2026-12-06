@@ -110,6 +110,43 @@ describe("PainelDoExtrato", () => {
       expect(screen.getByRole("button", { name: "Próxima" })).toHaveProperty("disabled", proximaDesabilitada);
     });
 
+    it("com o teclado, o foco fica no botão usado quando a linha troca; na ponta, vai ao outro", async () => {
+      const user = userEvent.setup();
+      const outra: LinhaComparacao = { ...DIVERGENTE, id: "lc-9", descricao: "Tarifa de cobrança" };
+      const onProxima = vi.fn();
+      const base = {
+        fixada: true,
+        total: 3,
+        rodada: 1,
+        linhas: [DIVERGENTE, outra],
+        real: true,
+        podeDecidir: true,
+        podeAprovar: true,
+        onAnterior: vi.fn(),
+        onProxima,
+        onJustificar: vi.fn(async () => null),
+        onAprovar: vi.fn(async () => null),
+        onRejeitar: vi.fn(async () => null),
+        onDesfazer: vi.fn(async () => null),
+        onDesfazerAprovacao: vi.fn(async () => null),
+        onExplicada: vi.fn(),
+        onAbrirDetalhe: vi.fn(),
+        onOcupar: vi.fn(),
+      };
+      const { rerender } = render(<PainelDoExtrato {...base} linha={DIVERGENTE} posicao={1} />);
+
+      screen.getByRole("button", { name: "Próxima" }).focus();
+      await user.keyboard("{Enter}");
+      expect(onProxima).toHaveBeenCalledOnce();
+      rerender(<PainelDoExtrato {...base} linha={outra} posicao={2} />);
+      expect(screen.getByRole("button", { name: "Próxima" })).toHaveFocus();
+
+      await user.keyboard("{Enter}");
+      rerender(<PainelDoExtrato {...base} linha={DIVERGENTE} posicao={3} />);
+      expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Anterior" })).toHaveFocus();
+    });
+
     it("não aparece na prévia por hover nem sem os caminhos de navegação", () => {
       montar({
         fixada: false,

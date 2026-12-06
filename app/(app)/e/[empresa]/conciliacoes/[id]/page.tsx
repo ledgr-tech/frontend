@@ -191,7 +191,11 @@ export default function ConciliacaoPage() {
     const linha = Array.from(document.querySelectorAll<HTMLTableRowElement>("[data-chave-linha]")).find(
       (elemento) => elemento.dataset.chaveLinha === chave,
     );
-    linha?.scrollIntoView({ block: "nearest", behavior: semMovimento() ? "auto" : "smooth" });
+    if (!linha) return;
+    // a barra do topo e a faixa da seleção ficam presas por cima da tabela: a linha para antes delas
+    linha.style.scrollMarginTop = "calc(var(--app-topo-altura, 78px) + 8px)";
+    linha.style.scrollMarginBottom = "calc(var(--reserva-da-faixa, 0px) + 8px)";
+    linha.scrollIntoView({ block: "nearest", behavior: semMovimento() ? "auto" : "smooth" });
   }, [foco, lotesFechados]);
   // a decisão que não gravou, dita acima da tabela
   const [erroDecisao, setErroDecisao] = useState<string | null>(null);
