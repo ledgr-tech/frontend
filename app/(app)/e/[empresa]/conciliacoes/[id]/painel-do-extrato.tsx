@@ -82,12 +82,12 @@ export function PainelDoExtrato(props: PropsDoPainel) {
   const { linha, fixada, soma } = props;
   // o quadro remonta a cada linha (key): o botão de navegação com o foco some junto, então o quadro novo devolve o
   // foco ao mesmo botão (ou ao outro, na ponta); sem isso, o teclado caía no body a cada Anterior ou Próxima
-  const navegouPor = useRef<"anterior" | "proxima" | null>(null);
+  const navegouPorRef = useRef<"anterior" | "proxima" | null>(null);
   return (
     <aside className="comp-painel conc-previa" aria-label="Detalhe da linha" data-tutorial="painel">
       {/* só avisa leitor de tela quando a linha está fixada: o ponteiro passando mudaria o texto a cada linha */}
       <div aria-live={fixada ? "polite" : "off"}>
-        <QuadroDoLancamento key={linha?.id ?? "vazio"} {...props} navegouPor={navegouPor} />
+        <QuadroDoLancamento key={linha?.id ?? "vazio"} {...props} navegouPorRef={navegouPorRef} />
       </div>
       {soma && <SomaDasSelecionadas soma={soma} />}
       <VoltarAoTopo />
@@ -96,7 +96,7 @@ export function PainelDoExtrato(props: PropsDoPainel) {
 }
 
 function QuadroDoLancamento({
-  navegouPor,
+  navegouPorRef,
   linha,
   fixada,
   posicao,
@@ -119,7 +119,7 @@ function QuadroDoLancamento({
   onExplicada,
   onAbrirDetalhe,
   onOcupar,
-}: PropsDoPainel & { navegouPor: RefObject<"anterior" | "proxima" | null> }) {
+}: PropsDoPainel & { navegouPorRef: RefObject<"anterior" | "proxima" | null> }) {
   const router = useRoteador();
   const nome = useNome();
   const idCampo = useId();
@@ -146,12 +146,12 @@ function QuadroDoLancamento({
   const botaoProxima = useRef<HTMLButtonElement>(null);
   // montado por uma navegação: o foco volta ao botão usado; na ponta, desligado, vai ao outro
   useEffect(() => {
-    const usado = navegouPor.current;
+    const usado = navegouPorRef.current;
     if (!usado) return;
-    navegouPor.current = null;
+    navegouPorRef.current = null;
     const [mesmo, outro] = usado === "proxima" ? [botaoProxima, botaoAnterior] : [botaoAnterior, botaoProxima];
     (mesmo.current && !mesmo.current.disabled ? mesmo.current : outro.current)?.focus();
-  }, [navegouPor]);
+  }, [navegouPorRef]);
   const podeNavegar =
     fixada &&
     linha !== null &&
@@ -290,7 +290,7 @@ function QuadroDoLancamento({
             className="btn btn-ghost"
             disabled={ocupada || posicao === 1}
             onClick={() => {
-              navegouPor.current = "anterior";
+              navegouPorRef.current = "anterior";
               onAnterior();
             }}
           >
@@ -303,7 +303,7 @@ function QuadroDoLancamento({
             className="btn btn-ghost"
             disabled={ocupada || posicao === total}
             onClick={() => {
-              navegouPor.current = "proxima";
+              navegouPorRef.current = "proxima";
               onProxima();
             }}
           >
