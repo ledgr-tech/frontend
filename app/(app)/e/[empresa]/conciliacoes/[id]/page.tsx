@@ -777,13 +777,12 @@ export default function ConciliacaoPage() {
           <input
             ref={campoBusca}
             type="search"
-            className="input"
+            className="input tabela-busca"
             autoComplete="off"
             aria-label="Buscar nesta conciliação"
             placeholder="Descrição, valor ou data"
             value={termoAtivo}
             onChange={(evento) => setTermo(evento.target.value)}
-            style={{ flex: "1 1 220px", maxWidth: 320, minWidth: 0 }}
           />
           {densidade !== null && (
             <div className="pills segmentado" role="group" aria-label="Densidade da tabela">
@@ -1316,12 +1315,11 @@ export default function ConciliacaoPage() {
 
           {ordenadas.length === 0 && (
             <div className="tabela-vazia">
-              <p style={{ margin: 0 }}>{textoDoVazio(filtro, justificadas.length, termoLimpo, ocultouTodas)}</p>
+              <p>{textoDoVazio(filtro, justificadas.length, termoLimpo, ocultouTodas)}</p>
               {termoLimpo !== "" && (
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  style={{ marginTop: 12 }}
                   onClick={() => {
                     setTermo("");
                     campoBusca.current?.focus();
