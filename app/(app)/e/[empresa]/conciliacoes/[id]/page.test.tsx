@@ -3026,6 +3026,8 @@ describe("ConciliacaoPage", () => {
       expect(screen.getByRole("region", { name: "Linhas selecionadas" })).toHaveTextContent("2 linhas selecionadas");
 
       await user.click(screen.getByRole("button", { name: "Mostrar todas" }));
+      // o botão sumiu com o vazio: o foco foi à pílula que ele ligou
+      expect(within(screen.getByRole("group", { name: "Filtrar por direção" })).getByRole("button", { name: "Todas" })).toHaveFocus();
       expect(screen.getByRole("button", { name: "Tarifa pacote de serviços" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Tarifa TED" })).toBeInTheDocument();
       expect(screen.getByRole("region", { name: "Linhas selecionadas" })).toHaveTextContent("2 linhas selecionadas");
