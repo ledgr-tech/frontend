@@ -61,6 +61,46 @@ export function ordenarLinhas(
  */
 export type Filtro = "todos" | "revisao" | "justificadas" | "aguardando" | Divergencia;
 
+export type Direcao = "todas" | "entradas" | "saidas";
+
+function valorDaDirecao(linha: LinhaComparacao): number | null {
+  return linha.valorBanco ?? linha.valorSistema;
+}
+
+function valorCombinaComDirecao(valor: number | null, direcao: Exclude<Direcao, "todas">): boolean {
+  if (valor === null) return false;
+  return direcao === "entradas" ? valor > 0 : valor < 0;
+}
+
+function ehPontaUnica(linha: LinhaComparacao): boolean {
+  if (!linha.grupo) return false;
+  const quantidadeDoLado = linha.valorBanco !== null ? linha.grupo.quantidadeBanco : linha.grupo.quantidadeSistema;
+  return quantidadeDoLado === 1;
+}
+
+/** Filtra créditos e débitos pelo valor do banco, ou do sistema quando só ele existe. */
+export function filtrarDirecao(linhas: LinhaComparacao[], direcao: Direcao): LinhaComparacao[] {
+  if (direcao === "todas") return linhas;
+
+  // Um lote conciliado por soma acompanha o sinal da ponta única, não o de cada membro.
+  const lotesNaDirecao = new Set(
+    linhas
+      .filter(
+        (linha) =>
+          linha.grupoId &&
+          ehPontaUnica(linha) &&
+          valorCombinaComDirecao(valorDaDirecao(linha), direcao),
+      )
+      .map((linha) => linha.grupoId),
+  );
+  const lotesComPonta = new Set(linhas.filter((linha) => linha.grupoId && ehPontaUnica(linha)).map((linha) => linha.grupoId));
+
+  return linhas.filter((linha) => {
+    if (linha.grupoId && lotesComPonta.has(linha.grupoId)) return lotesNaDirecao.has(linha.grupoId);
+    return valorCombinaComDirecao(valorDaDirecao(linha), direcao);
+  });
+}
+
 export function filtrarLinhas(linhas: LinhaComparacao[], filtro: Filtro, rodada = 1): LinhaComparacao[] {
   if (filtro === "todos") return linhas;
   return linhas.filter((linha) => {

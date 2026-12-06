@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Decisao, LinhaComparacao, StatusLinha } from "@/lib/mock-data";
-import { buscarLinhas, filtrarLinhas, ordenarLinhas } from "./ordenar";
+import { buscarLinhas, filtrarDirecao, filtrarLinhas, ordenarLinhas } from "./ordenar";
 
 function linha(
   id: string,
@@ -114,6 +114,60 @@ describe("filtrarLinhas", () => {
     it("a categoria deixa a justificada de fora: ela tem o filtro dela", () => {
       expect(filtrarLinhas(comDecisoes, "divergente_valor", 2).map((l) => l.id)).toEqual(["f"]);
     });
+  });
+});
+
+describe("filtrarDirecao", () => {
+  const movimentos: LinhaComparacao[] = [
+    linha("entrada", "01/10", "Recebimento", 120, 120),
+    linha("saida", "02/10", "Pagamento", -80, -80),
+    linha("zero", "03/10", "Saldo zerado", 0, 0),
+    linha("sistema", "04/10", "Crédito no sistema", null, 25),
+  ];
+
+  it("filtra entradas e saídas pelo valor do banco ou, se ausente, pelo do sistema", () => {
+    expect(filtrarDirecao(movimentos, "entradas").map((l) => l.id)).toEqual(["entrada", "sistema"]);
+    expect(filtrarDirecao(movimentos, "saidas").map((l) => l.id)).toEqual(["saida"]);
+  });
+
+  it("mantém o valor zero apenas em todas", () => {
+    expect(filtrarDirecao(movimentos, "todas")).toEqual(movimentos);
+    expect(filtrarDirecao(movimentos, "entradas").map((l) => l.id)).not.toContain("zero");
+    expect(filtrarDirecao(movimentos, "saidas").map((l) => l.id)).not.toContain("zero");
+  });
+
+  it("filtra o lote conciliado por soma pelo sinal da ponta única e mantém todos os membros", () => {
+    const lote: LinhaComparacao[] = [
+      {
+        ...linha("ponta", "05/10", "Recebimento agrupado", null, 1000, "match_agrupado"),
+        grupoId: "lote-1",
+        grupo: { quantidadeBanco: 3, quantidadeSistema: 1, valorUnico: 1000, maiorDesvioDias: 0 },
+      },
+      {
+        ...linha("membro-a", "05/10", "Crédito A", 500, null, "match_agrupado"),
+        grupoId: "lote-1",
+        grupo: { quantidadeBanco: 3, quantidadeSistema: 1, valorUnico: 1000, maiorDesvioDias: 0 },
+      },
+      {
+        ...linha("membro-b", "05/10", "Crédito B", 600, null, "match_agrupado"),
+        grupoId: "lote-1",
+        grupo: { quantidadeBanco: 3, quantidadeSistema: 1, valorUnico: 1000, maiorDesvioDias: 0 },
+      },
+      {
+        ...linha("membro-c", "05/10", "Crédito C", -100, null, "match_agrupado"),
+        grupoId: "lote-1",
+        grupo: { quantidadeBanco: 3, quantidadeSistema: 1, valorUnico: 1000, maiorDesvioDias: 0 },
+      },
+      linha("debito", "06/10", "Pagamento", -10, -10),
+    ];
+
+    expect(filtrarDirecao(lote, "entradas").map((l) => l.id)).toEqual([
+      "ponta",
+      "membro-a",
+      "membro-b",
+      "membro-c",
+    ]);
+    expect(filtrarDirecao(lote, "saidas").map((l) => l.id)).toEqual(["debito"]);
   });
 });
 
