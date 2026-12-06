@@ -892,8 +892,13 @@ export default function ConciliacaoPage() {
             <table
               className="table tabela-folhas folhas-com-eixo"
               role="table"
-              // a coluna de valor cresce para o maior valor da conciliação, quando passa dos milhões
-              style={larguraValor ? ({ "--valor-largura": larguraValor } as CSSProperties) : undefined}
+              // a coluna de valor cresce para o maior valor da conciliação, na tabela larga e na estreita (#572)
+              style={
+                {
+                  "--valor-largura": larguraValor.larga ?? undefined,
+                  "--valor-largura-estreita": larguraValor.estreita ?? undefined,
+                } as CSSProperties
+              }
             >
               {/* larguras fixas (globals.css): as folhas saem iguais dos dois lados do eixo,
                   e as colunas não mudam de largura ao trocar de página ou de filtro */}
