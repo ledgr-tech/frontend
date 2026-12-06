@@ -390,7 +390,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
                   <tr key={`${indice}-${evento.evento}`}>
                     <td className="dash-celula-fraca">{evento.quando}</td>
                     <td>{evento.evento}</td>
-                    <td className="dash-celula-fraca" style={{ textAlign: "right", fontSize: "var(--texto-corpo)" }}>
+                    <td className="dash-celula-fraca" style={{ textAlign: "right" }}>
                       {evento.origem ?? "—"}
                     </td>
                   </tr>
