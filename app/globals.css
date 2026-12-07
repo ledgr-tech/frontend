@@ -776,6 +776,10 @@ dialog::backdrop {
   border: none; background: transparent; color: var(--color-text); overflow: visible;
 }
 .espia .dialog { width: 100%; }
+/* A caixa rola por dentro quando passa da altura da janela (#563: em 390x844, com três empresas removidas,
+   o Fechar ficava abaixo da tela, e atrás de um showModal a página não rola). Na caixa, não no <dialog>: o
+   `fundo` do ModalDaTela (a comemoração) desenha fora dela. 38px é a folga do max-height do <dialog>. */
+.espia > .dialog { max-height: calc(100vh - 38px); max-height: calc(100dvh - 38px); overflow-y: auto; overscroll-behavior: contain; }
 /* justificar na janela da linha: o campo, o aviso do registro e o botão; ou a justificativa feita */
 .espia-decisao {
   display: flex; flex-direction: column; gap: 8px;
@@ -2616,7 +2620,7 @@ html:has(.app-shell):has(.painel-lateral) { overflow: hidden; scrollbar-gutter: 
   display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 22px; font-size: var(--texto-corpo);
   border: 1px solid var(--color-divider); border-radius: var(--radius-md);
 }
-.conc-previa-titulo { margin: 0; font-size: 24px; }
+.conc-previa-titulo { margin: 0; font-size: 24px; overflow-wrap: anywhere; } /* razão social de palavra longa (#574) */
 .conc-previa-arquivos > .hist-arquivo:not(.hist-arquivo-sistema) { font-weight: 500; }
 .conc-previa-arquivos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .conc-previa-numero { display: flex; align-items: baseline; gap: 8px; margin: 0; color: var(--texto-apagado); }
@@ -3545,6 +3549,12 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
   margin-inline: -16px; padding-inline: 16px;
 }
 /* o que rola some num degradê da cor da página logo abaixo da faixa, em vez de cortar seco na borda */
+/* acima de 1000px a faixa também gruda, sob a barra: o que vem abaixo dela soma a altura da faixa (#575) */
+.extratos-corpo:has(> .extratos-filtros) > :not(.extratos-filtros) :is(a, button, input, select, textarea, summary, [tabindex]):not(dialog *) {
+  scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px + var(--extratos-filtros-altura, 58px));
+}
+/* e o que mora na faixa grudada já está sempre à vista: com a margem, o foco nele rolava a página */
+.extratos-corpo > .extratos-filtros :is(a, button, input, select, textarea, summary, [tabindex]) { scroll-margin-top: 0; }
 .extratos-filtros::after {
   content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 28px; pointer-events: none;
   background: linear-gradient(var(--color-bg), transparent);
@@ -3594,6 +3604,9 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
   padding: 0; border: none; background: transparent; cursor: pointer; text-align: left;
   font: inherit; color: inherit;
 }
+/* O selo quebra linha dentro do cartão (#562): em 375px "Versão anterior · rodada N" tinha ~180px num
+   cartão de 163px e a página rolava de lado. Vale também para "Fechado com ressalva" em Fechamentos. */
+.extrato-cartao .selo { white-space: normal; max-width: 100%; }
 .extrato-cartao:focus-visible {
   outline: 2px solid var(--color-accent); outline-offset: 4px; border-radius: var(--radius-sm);
 }
@@ -3721,6 +3734,12 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 @container tela (max-width: 1000px) {
   .extratos-area { grid-template-columns: 1fr; }
   .extratos-filtros { position: static; }
+  .extratos-corpo:has(> .extratos-filtros) > :not(.extratos-filtros) :is(a, button, input, select, textarea, summary, [tabindex]):not(dialog *) {
+    scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px);
+  }
+  .extratos-corpo > .extratos-filtros :is(a, button, input, select, textarea, summary, [tabindex]) {
+    scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px);
+  }
   .extrato-painel { position: static; max-height: none; overflow: visible; }
   /* o painel do escolhido antes da lista, como em Conciliações, Histórico e Empresas (M-02); em
      Fechamentos ele ficava ~1.650px abaixo, depois dos cartões dos meses */
@@ -4330,8 +4349,8 @@ html:not([data-menu="recolhido"]) .app-assistente-figura {
   display: flex; align-items: flex-start; gap: 12px; padding: 9px 12px; border-radius: var(--radius-sm); cursor: pointer;
   font-size: var(--texto-destaque); line-height: 1.35;
 }
-.consent-empresa:not(:has(input:disabled)):hover { background: var(--tinta-hover); }
-.consent-empresa:has(input:disabled) { cursor: default; }
+.consent-empresa:has(input:not(:disabled)):hover { background: var(--tinta-hover); }
+.consent-empresa:not(:has(input:not(:disabled))) { cursor: default; }
 /* a escolha é neutra, como a linha ativa do app: tinta e um filete na cor do texto, nunca dourado */
 .consent-empresa[data-marcada] {
   background: var(--tinta-ativa); box-shadow: inset 2px 0 0 var(--color-text);
@@ -4406,8 +4425,12 @@ html:not([data-menu="recolhido"]) .app-assistente-figura {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px;
   padding: 14px 0; border-top: 1px solid var(--color-divider);
 }
-.api-chave-texto { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 18rem; }
+.api-chave-texto { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 18rem; overflow-wrap: anywhere; }
 .api-chave-texto .cfg-linha-titulo { display: inline-flex; align-items: center; gap: 8px; }
+/* Conexões: a lista inteira das empresas de uma conexão, quando o resumo esconde nomes */
+.conexao-empresas { font-size: var(--texto-nota); color: var(--texto-apagado); }
+.conexao-empresas summary { width: fit-content; cursor: pointer; }
+.conexao-empresas ul { margin: 4px 0 0; padding-left: 18px; }
 .api-chave .tag { border: 1px solid var(--color-divider); }
 /* a tolerância de data: − campo + numa peça só, e as mensagens embaixo, alinhadas ao controle */
 .cfg-numero { display: inline-flex; align-items: center; gap: 6px; }
@@ -4571,6 +4594,14 @@ html:has(.app-shell) { scrollbar-gutter: stable; }
   background: var(--color-bg);
 }
 .app-conteudo { padding: 0 var(--recuo-lateral); }
+/* o foco do teclado não para atrás da barra que gruda no topo (WCAG 2.4.11, #575): o Shift+Tab rola o focado
+   até abaixo dela. Só nos focáveis do conteúdo, não um scroll-padding na página: com ele, o que mora na própria
+   barra (a busca, Avisos) contava como escondido e o foco nele rolava a página até o topo, e embaixo ele já
+   tinha quebrado a faixa da seleção da comparação. Ficam de fora as janelas modais, que rolam por dentro sem
+   barra nenhuma em cima */
+.app-conteudo :is(a, button, input, select, textarea, summary, [tabindex]):not(dialog *) {
+  scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px);
+}
 
 .app-busca-envelope { position: relative; flex: 1 1 320px; min-width: 0; }
 .app-busca {
@@ -5670,8 +5701,10 @@ html[data-tema="escuro"] .app-shell {
 .ass-volume .btn { flex: none; margin: 0; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 /* o código de ativação das empresas piloto: um link discreto abaixo do Volume, que abre o campo */
 .ass-codigo { font-size: var(--texto-corpo); }
-.ass-codigo summary { width: fit-content; cursor: pointer; color: var(--color-accent-700); font-weight: 600; }
+.ass-codigo summary { width: fit-content; cursor: pointer; color: var(--color-text); font-weight: 600; }
 .ass-codigo-form { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-width: 420px; }
+/* o gap da coluna já separa o erro do campo */
+.ass-codigo-form .campo-erro { margin-top: 0; }
 .ass-codigo-form label { font-size: var(--texto-legenda); color: var(--texto-apagado); }
 .ass-codigo-linha { display: flex; gap: 8px; }
 .ass-codigo-linha .input { flex: 1; min-width: 0; }

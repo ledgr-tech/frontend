@@ -541,7 +541,14 @@ function chaveApi(conta, c) {
     criada_por: c.criada_por, criado_em: c.criado_em, ultimo_uso_em: c.ultimo_uso_em, revogada_em: c.revogada_em };
 }
 
-const conexao = (c) => ({ ...c, empresa: { id: c.empresa_id, razao_social: empresas.get(c.empresa_id)?.razao_social ?? "" }, empresa_id: undefined });
+// backend #281: `empresas` são as que a conexão lê agora (as removidas saem); `empresa`, a primeira, fica por uma
+// release. Sem nenhuma empresa viva a conexão sai da lista, como no backend; a revogada pela remoção da última
+// guarda as dela, e volta à lista (revogada) se a empresa for restaurada
+const daConexao = (e) => ({ id: e.id, razao_social: e.razao_social, ...comNome(e) });
+const conexao = (c, conta) => {
+  const lista = c.empresa_ids.filter((id) => conta.empresas.includes(id)).map((id) => empresas.get(id)).filter(Boolean).map(daConexao);
+  return lista.length ? { ...c, empresa_ids: undefined, empresa: lista[0], empresas: lista } : null;
+};
 
 // ---------- decisoes por linha (backend #83 e #132, com a aprovacao ligada) ----------
 
@@ -978,8 +985,14 @@ const servidor = createServer(async (req, res) => {
     if (conta.empresas.length <= 1) return json(res, 409, { codigo: "ultima_empresa", detail: "A última empresa ativa não pode ser removida." });
     Object.assign(alvo, { removida_em: agora(), removida_por_nome: eu.nome, apagar_em: emDias(30) });
     conta.empresas = conta.empresas.filter((id) => id !== alvo.id);
-    for (const credencial of [...conta.chaves, ...conta.conexoes]) {
-      if (credencial.empresa_id === alvo.id) credencial.revogada_em ??= agora();
+    for (const chave of conta.chaves) {
+      if (chave.empresa_id === alvo.id) chave.revogada_em ??= agora();
+    }
+    // a empresa sai da conexão; só a última a revoga, e a lista dela fica guardada (#281)
+    for (const c of conta.conexoes) {
+      if (!c.empresa_ids.includes(alvo.id)) continue;
+      if (c.empresa_ids.some((id) => id !== alvo.id && conta.empresas.includes(id))) c.empresa_ids = c.empresa_ids.filter((id) => id !== alvo.id);
+      else c.revogada_em ??= agora();
     }
     return json(res, 200, respostaRemovida(alvo));
   }
@@ -1310,20 +1323,28 @@ const servidor = createServer(async (req, res) => {
     if (!p || Date.parse(p.expira_em) < Date.now()) return json(res, 404, { detail: "Pedido não encontrado ou expirado." });
     if (metodo === "GET") {
       return json(res, 200, { cliente: p.cliente, origem: { host: p.host, loopback: p.loopback }, escopo: "leitura",
-        descricao_escopo: "Ler extratos, conciliações e fechamentos da empresa escolhida. Não altera nada.", expira_em: p.expira_em,
+        descricao_escopo: "Ler extratos, conciliações e fechamentos das empresas que você escolher. Não altera nada.", expira_em: p.expira_em,
         empresas: conta.empresas.map((id) => empresaDoMe(empresas.get(id))) });
     }
-    pedidosMcp.delete(pedido[1]);
-    if (pedido[2] === "/recusar") return json(res, 200, { redirecionar_para: `${p.redirect}?error=access_denied&state=${p.state}` });
+    if (pedido[2] === "/recusar") {
+      pedidosMcp.delete(pedido[1]);
+      return json(res, 200, { redirecionar_para: `${p.redirect}?error=access_denied&state=${p.state}` });
+    }
     if (!gestao) return proibido("Só o admin ou o gestor autorizam conexões.");
-    const { empresa_id } = await corpoJson(req);
-    if (!conta.empresas.includes(empresa_id)) return json(res, 422, { detail: "Escolha uma empresa da conta." });
+    const corpo = await corpoJson(req);
+    // como no backend, o pedido só é gasto quando a conexão nasce: um 422, 404 ou 409 deixa tentar de novo
+    if (corpo.empresa_id !== undefined && corpo.empresa_ids !== undefined) return json(res, 422, { detail: "Mande `empresa_ids` ou `empresa_id`, não os dois." });
+    if (corpo.empresa_id === undefined && corpo.empresa_ids === undefined) return json(res, 422, { detail: "Mande `empresa_ids`, com pelo menos uma empresa." });
+    const empresa_ids = corpo.empresa_ids ?? [corpo.empresa_id];
+    if (!Array.isArray(empresa_ids) || !empresa_ids.length || new Set(empresa_ids).size !== empresa_ids.length) return json(res, 422, { detail: "`empresa_ids` precisa de pelo menos uma empresa, sem repetir." });
+    if (!empresa_ids.every((id) => conta.empresas.includes(id))) return json(res, 404, { detail: "Empresa não encontrada." });
     if (conta.conexoes.filter((c) => !c.revogada_em).length >= 10) return json(res, 409, { detail: "A conta já tem 10 conexões ativas." });
-    conta.conexoes.unshift({ id: randomUUID(), cliente: p.cliente, empresa_id, criada_por: eu.nome, criado_em: agora(), ultimo_uso_em: null, revogada_em: null });
+    pedidosMcp.delete(pedido[1]);
+    conta.conexoes.unshift({ id: randomUUID(), cliente: p.cliente, empresa_ids, criada_por: eu.nome, criado_em: agora(), ultimo_uso_em: null, revogada_em: null });
     return json(res, 200, { redirecionar_para: `${p.redirect}?code=${randomUUID()}&state=${p.state}` });
   }
   if (caminho.startsWith("/conexoes-mcp") && !gestao) return proibido("Só o admin ou o gestor veem as conexões.");
-  if (rota("GET", "/conexoes-mcp")) return json(res, 200, { itens: conta.conexoes.map(conexao) });
+  if (rota("GET", "/conexoes-mcp")) return json(res, 200, { itens: conta.conexoes.map((c) => conexao(c, conta)).filter(Boolean) });
   const umaConexao = rota("DELETE", /^\/conexoes-mcp\/([^/]+)$/);
   if (umaConexao) {
     const c = conta.conexoes.find((x) => x.id === umaConexao[1]);
@@ -1785,7 +1806,7 @@ escritorio.chaves.push(
   { id: randomUUID(), nome: "Teste antigo", prefixo: "9f8e7d6c", empresa_id: null, criada_por: quem.gestor.nome,
     criado_em: "2026-09-02T10:00:00Z", ultimo_uso_em: null, revogada_em: "2026-09-20T18:30:00Z" },
 );
-escritorio.conexoes.push({ id: randomUUID(), cliente: "ChatGPT", empresa_id: telha.id, criada_por: quem.admin.nome,
+escritorio.conexoes.push({ id: randomUUID(), cliente: "ChatGPT", empresa_ids: [telha.id, horizonte.id], criada_por: quem.admin.nome,
   criado_em: "2026-10-12T16:40:00Z", ultimo_uso_em: "2026-10-24T11:05:00Z", revogada_em: null });
 
 // Conta 2 (teste gratis acabando): uma empresa so, vazia, para o primeiro uso e a faixa do teste.
@@ -1809,6 +1830,11 @@ novoUsuario(apertada, "d0000000-0000-4000-8000-000000000007", "Paulo", "paulo@au
 const semPlano = novaConta("c0000000-0000-4000-8000-000000000005", "Café Aroma", "sem_plano", null);
 novaEmpresa(semPlano, "e0000000-0000-4000-8000-000000000008", "Café Aroma Ltda", "77888999000145");
 novoUsuario(semPlano, "d0000000-0000-4000-8000-000000000008", "Lia", "semplano@cafearoma.com.br", "admin");
+// outro teste acabado, só para o e2e que espera os planos na nova conciliação: o da Bom Preço resgata
+// um código de ativação no assinatura.spec e deixa de estar encerrado no mesmo fake
+const vila = novaConta("c0000000-0000-4000-8000-000000000006", "Mercado Vila", "teste_encerrado", "essencial", emDias(-5));
+novaEmpresa(vila, "e0000000-0000-4000-8000-000000000009", "Mercado Vila Nova Ltda", "88999000000117");
+novoUsuario(vila, "d0000000-0000-4000-8000-000000000009", "Rita", "acabou@mercadovila.com.br", "admin");
 
 if (PIOR_CASO) semearPiorCaso();
 
@@ -1856,7 +1882,8 @@ function semearPiorCaso() {
     { id: randomUUID(), nome: "x", prefixo: "0badf00d", empresa_id: null, criada_por: analista.nome,
       criado_em: "2026-09-02T10:00:00Z", ultimo_uso_em: null, revogada_em: "2026-09-20T18:30:00Z" },
   );
-  grande.conexoes.push({ id: randomUUID(), cliente: "Claude", empresa_id: principal.id, criada_por: admin.nome,
+  // seis empresas: a lista resume ("…, … e mais 4") sem estourar no celular
+  grande.conexoes.push({ id: randomUUID(), cliente: "Claude", empresa_ids: [1, 2, 3, 4, 5, 6].map(ids), criada_por: admin.nome,
     criado_em: "2026-10-12T16:40:00Z", ultimo_uso_em: agora(), revogada_em: null });
 
   // agosto e setembro em escala de milhões, a partir dos exemplos de sempre; agosto fechado
