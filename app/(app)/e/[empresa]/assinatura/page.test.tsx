@@ -791,6 +791,9 @@ describe("AssinaturaPage", () => {
       await user.click(screen.getByRole("button", { name: "Ativar" }));
       expect(screen.getByRole("alert")).toHaveTextContent("Código inválido, expirado ou já usado.");
       expect(screen.getByLabelText("Código de ativação")).toHaveAttribute("aria-invalid", "true");
+      const erro = screen.getByRole("alert");
+      expect(erro).toHaveClass("campo-erro");
+      expect(screen.getByLabelText("Código de ativação")).toHaveAttribute("aria-describedby", erro.id);
       expect(router.refresh).not.toHaveBeenCalled();
       resgatarCodigo.mockResolvedValueOnce({ ok: false, status: 409, erro: "Sua conta já está ativa." });
       await user.click(screen.getByRole("button", { name: "Ativar" }));

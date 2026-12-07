@@ -480,6 +480,27 @@ describe("FechamentosPage", () => {
   });
 
   describe("justified divergences", () => {
+    it("o valor do banco aceito conta como decidido: pronto, e a lista desconta as linhas (backend #217)", async () => {
+      await renderizar([
+        par("set", { acerto: 98.6, divergencias: { divergente_valor: 2 }, justificadas: 0, valoresAceitos: 2, valoresAceitosPares: 1 }),
+      ]);
+
+      expect(screen.getByRole("button", { name: /Setembro de 2026/ })).toHaveTextContent("Pronto para fechar");
+      const passos = within(painel()).getByRole("list", { name: "Para fechar o mês" });
+      expect(within(passos).getByText(/Divergências decididas/)).toHaveTextContent("(feito)");
+    });
+
+    it("com mais uma divergência sem decisão, o selo conta só ela e a lista mostra o aceito descontado", async () => {
+      await renderizar([
+        par("set", { acerto: 98.6, divergencias: { divergente_valor: 3 }, justificadas: 0, valoresAceitos: 2, valoresAceitosPares: 1 }),
+      ]);
+
+      expect(screen.getByRole("button", { name: /Setembro de 2026/ })).toHaveTextContent("1 pendência");
+      const passos = within(painel()).getByRole("list", { name: "Para fechar o mês" });
+      const aceitas = within(passos).getByText("Valor do banco aceito").closest("li") as HTMLElement;
+      expect(aceitas).toHaveTextContent("−2");
+    });
+
     it("calls a month ready when every divergence is justified, and says how many", async () => {
       await renderizar([par("set", { acerto: 98.6, divergencias: { divergente_valor: 2 }, justificadas: 2 })]);
 
@@ -518,7 +539,7 @@ describe("FechamentosPage", () => {
 
       expect(screen.getByRole("button", { name: /Setembro de 2026/ })).toHaveTextContent("Aguardando aprovação");
       const passos = within(painel()).getByRole("list", { name: "Para fechar o mês" });
-      expect(within(passos).getByText("2 justificativas aguardando aprovação")).toBeInTheDocument();
+      expect(within(passos).getByText("2 decisões aguardando aprovação")).toBeInTheDocument();
       expect(within(painel()).getByText("Fechamento · em aberto")).toBeInTheDocument();
     });
 
@@ -527,7 +548,7 @@ describe("FechamentosPage", () => {
       const user = userEvent.setup();
       await renderizar([AGUARDANDO()]);
 
-      await user.click(within(painel()).getByRole("button", { name: "Aprovar as 2 justificativas" }));
+      await user.click(within(painel()).getByRole("button", { name: "Aprovar as 2 decisões" }));
 
       expect(aprovarPendentes).toHaveBeenCalledWith("2026-09");
       expect(refresh).toHaveBeenCalled();
@@ -540,7 +561,7 @@ describe("FechamentosPage", () => {
 
       await user.click(within(painel()).getByRole("button", { name: "Rejeitar…" }));
       await user.type(within(painel()).getByLabelText("Motivo da rejeição (opcional)"), "  Faltam os comprovantes. ");
-      await user.click(within(painel()).getByRole("button", { name: "Rejeitar as 2 justificativas" }));
+      await user.click(within(painel()).getByRole("button", { name: "Rejeitar as 2 decisões" }));
 
       expect(rejeitarPendentes).toHaveBeenCalledWith("2026-09", "Faltam os comprovantes.");
       expect(aprovarPendentes).not.toHaveBeenCalled();
@@ -554,18 +575,18 @@ describe("FechamentosPage", () => {
 
       await user.click(within(painel()).getByRole("button", { name: "Rejeitar…" }));
       await user.click(within(painel()).getByRole("button", { name: "Voltar" }));
-      expect(within(painel()).getByRole("button", { name: "Aprovar as 2 justificativas" })).toBeInTheDocument();
+      expect(within(painel()).getByRole("button", { name: "Aprovar as 2 decisões" })).toBeInTheDocument();
       expect(rejeitarPendentes).not.toHaveBeenCalled();
 
       await user.click(within(painel()).getByRole("button", { name: "Rejeitar…" }));
-      await user.click(within(painel()).getByRole("button", { name: "Rejeitar as 2 justificativas" }));
+      await user.click(within(painel()).getByRole("button", { name: "Rejeitar as 2 decisões" }));
       expect(rejeitarPendentes).toHaveBeenCalledWith("2026-09", undefined);
     });
 
     it("com uma só, o botão fala no singular", async () => {
       await renderizar([par("set", { divergencias: { divergente_valor: 1 }, aguardandoAprovacao: 1 })]);
 
-      expect(within(painel()).getByRole("button", { name: "Aprovar a justificativa" })).toBeInTheDocument();
+      expect(within(painel()).getByRole("button", { name: "Aprovar a decisão" })).toBeInTheDocument();
     });
 
     it("mostra o motivo de a aprovação não ter gravado", async () => {
@@ -573,7 +594,7 @@ describe("FechamentosPage", () => {
       const user = userEvent.setup();
       await renderizar([AGUARDANDO()]);
 
-      await user.click(within(painel()).getByRole("button", { name: "Aprovar as 2 justificativas" }));
+      await user.click(within(painel()).getByRole("button", { name: "Aprovar as 2 decisões" }));
 
       expect(await within(painel()).findByRole("alert")).toHaveTextContent("O mês 2026-09 está fechado.");
       expect(refresh).toHaveBeenCalledTimes(1);

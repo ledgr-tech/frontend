@@ -23,8 +23,12 @@ export type Contexto = {
   mes: string;
   Mes: string;
   processados: number;
+  /** O que o motor casou sozinho, sem os pares com o valor do banco aceito: o "casaram sozinhos". */
   batidos: number;
+  /** O "% conciliado", com os pares aceitos (o anel da Visão geral e a mesa de Fechamentos). */
   taxa: number;
+  /** A taxa só do motor, a do "casaram sozinhos"; sem ela, a `taxa`. */
+  taxaDoMotor?: number;
   divergentes: number;
   fechado?: boolean;
   valorAberto: number;
@@ -53,8 +57,10 @@ export function montarContexto(visao: VisaoGeral): Contexto | null {
     mes: Mes.toLowerCase(),
     Mes,
     processados: resumo.processados,
-    batidos: resumo.batidos,
+    // "casaram sozinhos": só o motor; o par aceito à mão não casou sozinho (backend #217)
+    batidos: resumo.casadosPeloMotor,
     taxa: resumo.taxaMatch,
+    taxaDoMotor: resumo.taxaDoMotor,
     divergentes: resumo.divergentes,
     fechado: visao.mes?.fechado,
     valorAberto: resumo.valorDivergente,
@@ -255,7 +261,7 @@ export function responder(pergunta: string, contexto: Contexto, assunto = assunt
           ? ` ${sobraSemDinheiro(contexto.divergentes)}.`
           : " Nada ficou em aberto.";
     return {
-      texto: `${Mes}: ${plural(contexto.processados, "lançamento", "lançamentos")}. ${plural(contexto.batidos, "casou sozinho", "casaram sozinhos")} (${formatarPercentual(contexto.taxa)}).${aberto}${naoLidas(contexto)}`,
+      texto: `${Mes}: ${plural(contexto.processados, "lançamento", "lançamentos")}. ${plural(contexto.batidos, "casou sozinho", "casaram sozinhos")} (${formatarPercentual(contexto.taxaDoMotor ?? contexto.taxa)}).${aberto}${naoLidas(contexto)}`,
       link: { href: contexto.caminho, rotulo: "Abrir a conciliação" },
     };
   }

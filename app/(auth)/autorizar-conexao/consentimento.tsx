@@ -13,6 +13,7 @@ import {
   recusarConexao,
   type PedidoDeConexao,
 } from "../../(app)/e/[empresa]/conexoes-mcp/acoes";
+import { escolherEmpresa } from "@/lib/rotas";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 const estiloTitulo: CSSProperties = {
@@ -46,22 +47,25 @@ function cnpjFormatado(cnpj: string): string {
 
 /**
  * Quem está pedindo (o nome que o cliente deu e, em destaque, o host para onde o código volta), o que
- * poderá ler (só leitura) e de qual empresa. Autorizar e recusar mandam o navegador de volta ao cliente.
+ * poderá ler (só leitura) e de quais empresas. Autorizar e recusar mandam o navegador de volta ao cliente.
  * O analista só pode recusar: autorizar é do admin e do gestor.
  */
 export function Consentimento({
   pedido,
   email,
   podeAutorizar,
+  empresaAtiva = null,
 }: {
   pedido: string | null;
   email: string;
   podeAutorizar: boolean;
+  /** A última empresa aberta no app (o cookie de empresa recente): vem marcada quando está no pedido. */
+  empresaAtiva?: string | null;
 }) {
   const [estado, setEstado] = useState<Estado>(
     pedido ? { situacao: "carregando" } : { situacao: "invalido", erro: "Este endereço não tem um pedido de conexão." },
   );
-  const [empresa, setEmpresa] = useState<string | null>(null);
+  const [marcadas, setMarcadas] = useState<string[]>([]);
   const [enviando, setEnviando] = useState<"autorizar" | "recusar" | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   // um envio por vez: o pedido é de uso único, e o segundo clique só veria o 404
@@ -70,6 +74,7 @@ export function Consentimento({
   const idDecisao = useId();
   const idLe = useId();
   const idFica = useId();
+  const idSemEmpresa = useId();
 
   useEffect(() => {
     if (!pedido) return;
@@ -82,27 +87,26 @@ export function Consentimento({
           return;
         }
         setEstado({ situacao: "pronto", pedido: resposta.dados });
-        // com uma empresa só, ela já vem marcada; com mais, a pessoa escolhe
-        if (resposta.dados.empresas.length === 1) setEmpresa(resposta.dados.empresas[0].id);
+        // a ativa vem marcada (a do cookie de empresa recente ou, sem ele, a primeira, como o app escolhe ao
+        // entrar); com uma empresa só, é ela
+        const ativa = escolherEmpresa(resposta.dados.empresas, empresaAtiva ?? undefined);
+        setMarcadas(ativa ? [ativa] : []);
       })
       .catch(() => vivo && setEstado({ situacao: "invalido", erro: SEM_SERVIDOR }));
     return () => {
       vivo = false;
     };
-  }, [pedido]);
+  }, [pedido, empresaAtiva]);
 
   async function decidir(acao: "autorizar" | "recusar") {
     if (!pedido || travado.current) return;
-    if (acao === "autorizar" && !empresa) {
-      setErro("Escolha a empresa que a conexão vai ler.");
-      return;
-    }
+    if (acao === "autorizar" && marcadas.length === 0) return;
     travado.current = true;
     setEnviando(acao);
     setErro(null);
     let resposta: Awaited<ReturnType<typeof autorizarConexao>>;
     try {
-      resposta = acao === "autorizar" ? await autorizarConexao(pedido, empresa!) : await recusarConexao(pedido);
+      resposta = acao === "autorizar" ? await autorizarConexao(pedido, marcadas) : await recusarConexao(pedido);
     } catch {
       resposta = { ok: false, status: 0, erro: SEM_SERVIDOR };
     }
@@ -149,6 +153,11 @@ export function Consentimento({
   const { pedido: dados } = estado;
   // o nome do cliente é livre ("Ferramenta local"): sem artigo na frente dele (A-06, #386)
   const sujeito = dados.origem.loopback ? "O programa" : dados.cliente;
+  const varias = dados.empresas.length > 1;
+  const semEmpresa = podeAutorizar && marcadas.length === 0;
+  function alternar(id: string) {
+    setMarcadas((atuais) => (atuais.includes(id) ? atuais.filter((outra) => outra !== id) : [...atuais, id]));
+  }
   return (
     <MolduraAuth rotulo="Conexão" larguraConteudo={1020}>
       <div className={`consent ${fonteDestaque.variable}`}>
@@ -205,18 +214,21 @@ export function Consentimento({
             <span className="consent-validade">{`vale até ${hora(dados.expiraEm)}`}</span>
           </div>
 
-          {podeAutorizar ? (
-            <fieldset className="consent-empresas" aria-describedby={erro ? idErro : undefined}>
-              <legend className="consent-pergunta">De qual empresa?</legend>
+          {podeAutorizar && varias ? (
+            <fieldset
+              className="consent-empresas"
+              aria-describedby={[erro ? idErro : "", semEmpresa ? idSemEmpresa : ""].filter(Boolean).join(" ") || undefined}
+            >
+              <legend className="consent-pergunta">Quais empresas?</legend>
               {dados.empresas.map((opcao) => (
-                <label key={opcao.id} className="consent-empresa" data-marcada={empresa === opcao.id || undefined}>
+                <label key={opcao.id} className="consent-empresa" data-marcada={marcadas.includes(opcao.id) || undefined}>
                   <input
-                    type="radio"
+                    type="checkbox"
                     name="empresa"
                     value={opcao.id}
-                    checked={empresa === opcao.id}
+                    checked={marcadas.includes(opcao.id)}
                     disabled={enviando !== null}
-                    onChange={() => setEmpresa(opcao.id)}
+                    onChange={() => alternar(opcao.id)}
                   />
                   <span>
                     {opcao.razaoSocial}
@@ -224,8 +236,25 @@ export function Consentimento({
                   </span>
                 </label>
               ))}
-              <p className="consent-nota">Uma conexão lê uma empresa só. Para outra, conecte de novo.</p>
+              <p className="consent-nota">Para perguntar sobre uma empresa, é só citá-la na conversa.</p>
+              {/* sempre montado: ao desmarcar a última, o leitor de tela ouve o motivo (o botão desligado sai do Tab) */}
+              <p id={idSemEmpresa} className="consent-nota" role="status">
+                {semEmpresa ? "Marque pelo menos uma empresa para autorizar." : ""}
+              </p>
             </fieldset>
+          ) : podeAutorizar ? (
+            // com uma empresa só, não há o que marcar: a tela diz qual é
+            <div className="consent-empresas">
+              <span className="consent-pergunta">Empresa</span>
+              {dados.empresas.map((opcao) => (
+                <div key={opcao.id} className="consent-empresa" data-marcada>
+                  <span>
+                    {opcao.razaoSocial}
+                    <span className="consent-cnpj">{cnpjFormatado(opcao.cnpj)}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
           ) : (
             <p className="consent-alerta" role="note">
               Só o admin ou o gestor do escritório autorizam conexões com assistentes de IA. Peça a um deles, ou recuse.
@@ -239,7 +268,8 @@ export function Consentimento({
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={enviando !== null}
+                disabled={enviando !== null || semEmpresa}
+                aria-describedby={semEmpresa ? idSemEmpresa : undefined}
                 aria-busy={enviando === "autorizar" || undefined}
                 onClick={() => void decidir("autorizar")}
               >
@@ -281,7 +311,7 @@ export function Consentimento({
 }
 
 const LE = [
-  "A razão social e o CNPJ da empresa escolhida (numa empresa individual, costuma ser o nome do dono)",
+  "A razão social e o CNPJ das empresas escolhidas (numa empresa individual, costuma ser o nome do dono)",
   "Os meses, os números de cada conciliação, o período de cada extrato e a data de cada conciliação",
   "As divergências: categoria, data, valor, situação e o lado, banco ou sistema",
   "Os fechamentos, e se houve ressalva",
