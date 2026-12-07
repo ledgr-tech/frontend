@@ -3598,6 +3598,9 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
   padding: 0; border: none; background: transparent; cursor: pointer; text-align: left;
   font: inherit; color: inherit;
 }
+/* O selo quebra linha dentro do cartão (#562): em 375px "Versão anterior · rodada N" tinha ~180px num
+   cartão de 163px e a página rolava de lado. Vale também para "Fechado com ressalva" em Fechamentos. */
+.extrato-cartao .selo { white-space: normal; max-width: 100%; }
 .extrato-cartao:focus-visible {
   outline: 2px solid var(--color-accent); outline-offset: 4px; border-radius: var(--radius-sm);
 }
