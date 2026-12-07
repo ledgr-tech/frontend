@@ -457,10 +457,11 @@ function tolerancia(dias: number): string {
 
 /**
  * O que a conciliação do arquivo deu, das contagens de `/execucoes`: quanto bateu e quantas
- * divergências ainda pedem decisão (as que não estão justificadas, a regra de `pedeDecisao`).
+ * divergências ainda pedem decisão (nem justificadas nem com o valor do banco aceito, a regra de
+ * `pedeDecisao` e a das pendências da mesa de fechamentos).
  */
 function ResultadoDaRodada({ rodada }: { rodada: ResumoDaRodada }) {
-  const pendentes = Math.max(rodada.divergencias - rodada.justificadas, 0);
+  const pendentes = Math.max(rodada.divergencias - rodada.justificadas - (rodada.valoresAceitos ?? 0), 0);
   return (
     <div className="extrato-resultado">
       {rodada.acerto !== null && (

@@ -85,6 +85,20 @@ describe("montarContexto", () => {
     });
   });
 
+  it("'casaram sozinhos' e a taxa contam só o motor, sem o par com o valor do banco aceito (backend #217)", () => {
+    const aceito = { tipo: "valor_do_banco_aceito" as const, texto: null, autor: "Ana", em: "2026-09-30T13:12:00Z", rodada: 1, situacao: "aprovada" as const, loteId: "lote-1", loteTamanho: 2 };
+    const ctx = contexto([
+      linha("m1", "match_exato", 100, 100),
+      { ...linha("b1", "divergente_valor", -12640, null), decisao: aceito },
+      { ...linha("s1", "divergente_valor", null, -12604), decisao: aceito },
+      linha("x1", "sem_correspondencia", 50, null),
+    ]);
+    // o "% conciliado" conta o par aceito (2 de 4); o "casaram sozinhos", só o motor (1 de 4)
+    expect(ctx).toMatchObject({ processados: 4, batidos: 1, taxa: 50, taxaDoMotor: 25 });
+    expect(texto("resumo do mês", ctx)).toContain("1 casou sozinho (25,0%)");
+    expect(saudacao(ctx)).toContain("Setembro está 50,0% conciliado.");
+  });
+
   it("aponta a divergência que mais deixa dinheiro em aberto, com o link direto para ela", () => {
     expect(contexto().maior).toEqual({
       id: "l4",

@@ -87,6 +87,14 @@ describe("podeSelecionar", () => {
     expect(podeSelecionar(linha({ status: "divergente_valor" }))).toBe(true);
     expect(podeSelecionar(linha({ status: "sem_correspondencia" }))).toBe(true);
   });
+
+  it("não aceita o valor do banco aceito e valendo, mas aceita o que aguarda aprovação (backend #217)", () => {
+    const aceite = (situacao?: "pendente" | "aprovada") =>
+      linha({ decisao: { tipo: "valor_do_banco_aceito", texto: null, autor: "Ana", em: "2026-09-30T13:12:00Z", rodada: 1, situacao } });
+    expect(podeSelecionar(aceite())).toBe(false);
+    expect(podeSelecionar(aceite("aprovada"))).toBe(false);
+    expect(podeSelecionar(aceite("pendente"))).toBe(true);
+  });
 });
 
 describe("limparSelecao", () => {
