@@ -1728,6 +1728,11 @@ novoUsuario(apertada, "d0000000-0000-4000-8000-000000000007", "Paulo", "paulo@au
 const semPlano = novaConta("c0000000-0000-4000-8000-000000000005", "Café Aroma", "sem_plano", null);
 novaEmpresa(semPlano, "e0000000-0000-4000-8000-000000000008", "Café Aroma Ltda", "77888999000145");
 novoUsuario(semPlano, "d0000000-0000-4000-8000-000000000008", "Lia", "semplano@cafearoma.com.br", "admin");
+// outro teste acabado, só para o e2e que espera os planos na nova conciliação: o da Bom Preço resgata
+// um código de ativação no assinatura.spec e deixa de estar encerrado no mesmo fake
+const vila = novaConta("c0000000-0000-4000-8000-000000000006", "Mercado Vila", "teste_encerrado", "essencial", emDias(-5));
+novaEmpresa(vila, "e0000000-0000-4000-8000-000000000009", "Mercado Vila Nova Ltda", "88999000000117");
+novoUsuario(vila, "d0000000-0000-4000-8000-000000000009", "Rita", "acabou@mercadovila.com.br", "admin");
 
 if (PIOR_CASO) semearPiorCaso();
 
