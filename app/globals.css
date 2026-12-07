@@ -2620,7 +2620,7 @@ html:has(.app-shell):has(.painel-lateral) { overflow: hidden; scrollbar-gutter: 
   display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 22px; font-size: var(--texto-corpo);
   border: 1px solid var(--color-divider); border-radius: var(--radius-md);
 }
-.conc-previa-titulo { margin: 0; font-size: 24px; }
+.conc-previa-titulo { margin: 0; font-size: 24px; overflow-wrap: anywhere; } /* razão social de palavra longa (#574) */
 .conc-previa-arquivos > .hist-arquivo:not(.hist-arquivo-sistema) { font-weight: 500; }
 .conc-previa-arquivos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .conc-previa-numero { display: flex; align-items: baseline; gap: 8px; margin: 0; color: var(--texto-apagado); }
@@ -3549,6 +3549,12 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
   margin-inline: -16px; padding-inline: 16px;
 }
 /* o que rola some num degradê da cor da página logo abaixo da faixa, em vez de cortar seco na borda */
+/* acima de 1000px a faixa também gruda, sob a barra: o que vem abaixo dela soma a altura da faixa (#575) */
+.extratos-corpo:has(> .extratos-filtros) > :not(.extratos-filtros) :is(a, button, input, select, textarea, summary, [tabindex]):not(dialog *) {
+  scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px + var(--extratos-filtros-altura, 58px));
+}
+/* e o que mora na faixa grudada já está sempre à vista: com a margem, o foco nele rolava a página */
+.extratos-corpo > .extratos-filtros :is(a, button, input, select, textarea, summary, [tabindex]) { scroll-margin-top: 0; }
 .extratos-filtros::after {
   content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 28px; pointer-events: none;
   background: linear-gradient(var(--color-bg), transparent);
@@ -3728,6 +3734,12 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 @container tela (max-width: 1000px) {
   .extratos-area { grid-template-columns: 1fr; }
   .extratos-filtros { position: static; }
+  .extratos-corpo:has(> .extratos-filtros) > :not(.extratos-filtros) :is(a, button, input, select, textarea, summary, [tabindex]):not(dialog *) {
+    scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px);
+  }
+  .extratos-corpo > .extratos-filtros :is(a, button, input, select, textarea, summary, [tabindex]) {
+    scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px);
+  }
   .extrato-painel { position: static; max-height: none; overflow: visible; }
   /* o painel do escolhido antes da lista, como em Conciliações, Histórico e Empresas (M-02); em
      Fechamentos ele ficava ~1.650px abaixo, depois dos cartões dos meses */
@@ -4578,6 +4590,14 @@ html:has(.app-shell) { scrollbar-gutter: stable; }
   background: var(--color-bg);
 }
 .app-conteudo { padding: 0 var(--recuo-lateral); }
+/* o foco do teclado não para atrás da barra que gruda no topo (WCAG 2.4.11, #575): o Shift+Tab rola o focado
+   até abaixo dela. Só nos focáveis do conteúdo, não um scroll-padding na página: com ele, o que mora na própria
+   barra (a busca, Avisos) contava como escondido e o foco nele rolava a página até o topo, e embaixo ele já
+   tinha quebrado a faixa da seleção da comparação. Ficam de fora as janelas modais, que rolam por dentro sem
+   barra nenhuma em cima */
+.app-conteudo :is(a, button, input, select, textarea, summary, [tabindex]):not(dialog *) {
+  scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px);
+}
 
 .app-busca-envelope { position: relative; flex: 1 1 320px; min-width: 0; }
 .app-busca {
