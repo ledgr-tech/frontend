@@ -4967,6 +4967,8 @@ html:not([data-densidade="padrao"]) .app-shell .selo { padding-block: 1px; }
   font-size: var(--texto-corpo); font-variant-numeric: tabular-nums;
   color: color-mix(in srgb, var(--color-text) 70%, transparent);
 }
+/* "Buscar nesta conciliação" (#527): cresce até 320px e encolhe com a faixa */
+.tabela-busca { flex: 1 1 220px; max-width: 320px; min-width: 0; }
 .exportar-csv { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .exportar-csv-erro { margin: 0; max-width: 320px; font-size: var(--texto-nota); color: var(--color-risco-700); text-align: right; }
 
@@ -5171,6 +5173,9 @@ th:is([aria-sort="ascending"], [aria-sort="descending"]) .th-ordena-seta { opaci
   color: color-mix(in srgb, var(--color-text) 68%, transparent);
   border-bottom: 1px solid var(--color-divider);
 }
+/* o vazio com ação (a busca da comparação, #527): o texto e, abaixo, "Limpar busca" */
+.tabela-vazia > p { margin: 0; }
+.tabela-vazia > .btn { margin-top: 12px; }
 
 @media (prefers-reduced-motion: reduce) {
   .celula-abrir { transition: none; }
@@ -5443,7 +5448,10 @@ html[data-tema="escuro"] .app-shell {
 :is(.th-selecao, .celula-selecao, .selecionar-todas) input { width: 18px; height: 18px; margin: 0; accent-color: var(--color-accent); cursor: pointer; vertical-align: middle; }
 .th-selecao input:disabled { cursor: default; }
 /* "Selecionar todas" nos controles dos cartões, onde o cabeçalho some: alvo de 44px para o dedo */
-.selecionar-todas { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+/* a letra da faixa (#567): sem ela o rótulo herdava a do body, 20px no desktop, ao lado das pílulas de 14px */
+.selecionar-todas {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; font-size: var(--texto-corpo);
+}
 /* a soma das selecionadas (#475): na faixa, numa linha que quebra; no painel, embaixo da linha em foco */
 .soma-das-selecionadas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
 .soma-das-selecionadas p { margin: 0; }
