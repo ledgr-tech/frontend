@@ -1558,8 +1558,8 @@ button.link-animado { border: 0; background-color: transparent; font: inherit; p
   .mockup-cena { animation: none; }
 }
 /* "Na prática" (comparacao.tsx): a Comparação direta do app numa janela do Mac, só a faixa da tabela, a
-   tabela e o painel da direita, com as classes do app. Onde há margem (1100px, o limite do painel no app)
-   o painel fica ao lado, da altura da tabela; abaixo disso, desce para baixo dela */
+   tabela e o painel da direita, com as classes do app. Onde há margem (1100px de janela; no app, o painel
+   depende também do menu, painel-ativo.ts) o painel fica ao lado, da altura da tabela; abaixo disso, desce para baixo dela */
 .janela-conciliacao { margin: 0; scroll-margin-top: 96px; text-align: left; }
 /* as duas janelas do app na landing ("Na prática" e "Por dentro") têm o nome da tela no meio da barra */
 :is(.janela-conciliacao, .mockup-demo) .vitrine-barra { position: relative; align-items: center; }
@@ -2832,7 +2832,8 @@ html[data-tema="escuro"] .app-shell {
 }
 
 /* ── O painel da direita da comparação (#338, guia v5 págs. 14 e 15) ─────────────────────────────────────────
-   Abaixo de 1100px a comparação usa o balão. Com painel, a tabela ocupa o espaço que sobra;
+   Sem espaço para o painel (LARGURA_DO_PAINEL em painel-ativo.ts: 1440px com o menu aberto, 1200px
+   recolhido), a comparação usa o balão. Com painel, a tabela ocupa o espaço que sobra;
    a partir de 1700px voltam a tabela de até 1240px e o painel de 348px. */
 .comparacao-grade[data-painel] {
   display: grid; grid-template-columns: minmax(0, 1fr) var(--comp-largura-painel, clamp(300px, 24vw, 348px));
@@ -2849,14 +2850,24 @@ html[data-tema="escuro"] .app-shell {
 }
 .comparacao-grade > .comparacao-corpo { min-width: 0; }
 .comparacao-grade[data-painel] .dash-tabela-rolagem { container: tabela-comparacao / inline-size; }
+/* Sem o painel, a tabela do app também aperta abaixo de 900px (#560: entre 1100 e 1280px, com o menu aberto,
+   rolava de lado e cortava o Sistema). Fora do modo cartão (até 680px), que tira a largura mínima da tabela. */
+@container tela (width > 680px) {
+  .app-principal .comparacao-grade .dash-tabela-rolagem { container: tabela-comparacao / inline-size; }
+}
 @container tabela-comparacao (width < 900px) {
   /* Seleção, data, valor, veredito e Visto têm espaço próprio; as descrições repartem o restante. A seleção
      só conta onde existe: a landing e as gravações da Central não têm a coluna. */
-  .dash-tabela-rolagem .folhas-com-eixo { min-width: calc(20.25rem + 2 * var(--valor-largura, 8rem)); }
-  .dash-tabela-rolagem .folhas-com-eixo:has(col.col-selecao) { min-width: calc(22.5rem + 2 * var(--valor-largura, 8rem)); }
+  .dash-tabela-rolagem .folhas-com-eixo { min-width: calc(20.25rem + 2 * var(--valor-largura-estreita, 8rem)); }
+  .dash-tabela-rolagem .folhas-com-eixo:has(col.col-selecao) { min-width: calc(22.5rem + 2 * var(--valor-largura-estreita, 8rem)); }
+  /* no app, 4,5rem guardados para cada descrição (#560: sem eles, ao lado do painel ficavam com 24px, uma
+     letra); mais estreita que isso, a tabela rola. 4,5rem e não 5: com valores de 16 caracteres a coluna de
+     valor cresce (#572, --valor-largura-estreita de largura.ts) e a tabela ainda cabe nos 739px de 1440 */
+  .app-principal .dash-tabela-rolagem .folhas-com-eixo { min-width: calc(26.25rem + 2 * var(--valor-largura-estreita, 8rem)); }
+  .app-principal .dash-tabela-rolagem .folhas-com-eixo:has(col.col-selecao) { min-width: calc(28.5rem + 2 * var(--valor-largura-estreita, 8rem)); }
   .folhas-com-eixo col.col-selecao { width: 2.25rem; }
   .folhas-com-eixo col.col-data { width: 3.5rem; }
-  .folhas-com-eixo col.col-valor { width: var(--valor-largura, 8rem); }
+  .folhas-com-eixo col.col-valor { width: var(--valor-largura-estreita, 8rem); }
   .folhas-com-eixo col.col-eixo { width: 6.75rem; }
   .folhas-com-eixo :is(col.col-conferir, .th-conferir) { width: 3.5rem; }
   .folhas-com-eixo :is(th, td) { padding-inline: 5px; }

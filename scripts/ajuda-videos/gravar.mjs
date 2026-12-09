@@ -617,6 +617,8 @@ async function gravar(browser, estado, empresa, tela) {
     reducedMotion: "reduce",
   });
   await ctx.addInitScript(semTutoriais, EMAIL);
+  // o painel da comparação só cabe em 1280px com o menu recolhido (#560: aberto, só a partir de 1440px)
+  if (tela === "comparacao") await ctx.addInitScript(() => localStorage.setItem("ledgr_menu", "recolhido"));
   const page = await ctx.newPage();
   page.setDefaultTimeout(10000);
   const t = ferramentas(page, empresa);

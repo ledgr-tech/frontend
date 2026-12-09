@@ -23,7 +23,7 @@ import type { SomaDasLinhas } from "./selecao";
 /**
  * O painel da direita da comparação (issue #338): o lançamento em que o mouse está, grande, e embaixo o caminho
  * de volta ao topo (o saldo do extrato fica nas colunas da tabela, #474). Substitui o balão do hover onde há margem para ele
- * (a partir de 1100px, ver `.comparacao-grade` em globals.css). A altura do quadro acompanha a
+ * (a partir de 1440px com o menu aberto e 1200px com ele recolhido, `LARGURA_DO_PAINEL` em painel-ativo.ts). A altura do quadro acompanha a
  * janela; dentro da mesma janela só o conteúdo muda quando o ponteiro troca de linha.
  */
 
