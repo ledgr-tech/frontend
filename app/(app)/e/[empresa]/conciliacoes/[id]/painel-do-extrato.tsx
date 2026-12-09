@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from "react";
 import { ArrowRight, ChevronDown } from "lucide-react";
 import type { LinhaComparacao } from "@/lib/mock-data";
 import { useRoteador } from "@/lib/roteador";
@@ -42,6 +42,11 @@ export type PropsDoPainel = {
   /** A linha em foco (o ponteiro, ou a que foi fixada com um clique); null enquanto não houve nenhuma. */
   linha: LinhaComparacao | null;
   fixada: boolean;
+  posicao?: number;
+  total?: number;
+  ocupada?: boolean;
+  onAnterior?: () => void;
+  onProxima?: () => void;
   /** A rodada das linhas na tela: diz se uma conferência ainda vale. */
   rodada: number;
   /** Todas as linhas: o lado que falta numa divergência está numa delas. */
@@ -75,11 +80,14 @@ export type PropsDoPainel = {
 
 export function PainelDoExtrato(props: PropsDoPainel) {
   const { linha, fixada, soma } = props;
+  // o quadro remonta a cada linha (key): o botão de navegação com o foco some junto, então o quadro novo devolve o
+  // foco ao mesmo botão (ou ao outro, na ponta); sem isso, o teclado caía no body a cada Anterior ou Próxima
+  const navegouPorRef = useRef<"anterior" | "proxima" | null>(null);
   return (
     <aside className="comp-painel conc-previa" aria-label="Detalhe da linha" data-tutorial="painel">
       {/* só avisa leitor de tela quando a linha está fixada: o ponteiro passando mudaria o texto a cada linha */}
       <div aria-live={fixada ? "polite" : "off"}>
-        <QuadroDoLancamento key={linha?.id ?? "vazio"} {...props} />
+        <QuadroDoLancamento key={linha?.id ?? "vazio"} {...props} navegouPorRef={navegouPorRef} />
       </div>
       {soma && <SomaDasSelecionadas soma={soma} />}
       <VoltarAoTopo />
@@ -88,8 +96,14 @@ export function PainelDoExtrato(props: PropsDoPainel) {
 }
 
 function QuadroDoLancamento({
+  navegouPorRef,
   linha,
   fixada,
+  posicao,
+  total,
+  ocupada = false,
+  onAnterior,
+  onProxima,
   rodada,
   linhas,
   real,
@@ -105,7 +119,7 @@ function QuadroDoLancamento({
   onExplicada,
   onAbrirDetalhe,
   onOcupar,
-}: PropsDoPainel) {
+}: PropsDoPainel & { navegouPorRef: RefObject<"anterior" | "proxima" | null> }) {
   const router = useRoteador();
   const nome = useNome();
   const idCampo = useId();
@@ -128,6 +142,23 @@ function QuadroDoLancamento({
 
   const dados = linha ? dadosDoLancamento(linha, rodada, linhas) : null;
   const explicacaoNaTela = dados?.explicacao;
+  const botaoAnterior = useRef<HTMLButtonElement>(null);
+  const botaoProxima = useRef<HTMLButtonElement>(null);
+  // montado por uma navegação: o foco volta ao botão usado; na ponta, desligado, vai ao outro
+  useEffect(() => {
+    const usado = navegouPorRef.current;
+    if (!usado) return;
+    navegouPorRef.current = null;
+    const [mesmo, outro] = usado === "proxima" ? [botaoProxima, botaoAnterior] : [botaoAnterior, botaoProxima];
+    (mesmo.current && !mesmo.current.disabled ? mesmo.current : outro.current)?.focus();
+  }, [navegouPorRef]);
+  const podeNavegar =
+    fixada &&
+    linha !== null &&
+    posicao !== undefined &&
+    total !== undefined &&
+    onAnterior !== undefined &&
+    onProxima !== undefined;
   useEffect(() => {
     const caixa = caixaDoDetalhe.current;
     if (!recemExplicada || !explicacaoNaTela || !cartao.current || !caixa) return;
@@ -251,6 +282,35 @@ function QuadroDoLancamento({
         <span className="rotulo comp-ao-vivo">{!linha ? "Lançamento em foco" : fixada ? "Fixado" : "Em foco"}</span>
         {selo && <span className={`selo selo-${selo.tom}`} title={dados?.rotulo}>{selo.rotulo}</span>}
       </div>
+      {podeNavegar && (
+        <div className="comp-foco-topo" role="group" aria-label="Navegação entre lançamentos">
+          <button
+            ref={botaoAnterior}
+            type="button"
+            className="btn btn-ghost"
+            disabled={ocupada || posicao === 1}
+            onClick={() => {
+              navegouPorRef.current = "anterior";
+              onAnterior();
+            }}
+          >
+            Anterior
+          </button>
+          <span className="tabela-progresso">{`${posicao} de ${total}`}</span>
+          <button
+            ref={botaoProxima}
+            type="button"
+            className="btn btn-ghost"
+            disabled={ocupada || posicao === total}
+            onClick={() => {
+              navegouPorRef.current = "proxima";
+              onProxima();
+            }}
+          >
+            Próxima
+          </button>
+        </div>
+      )}
 
       {/* o quadro rola inteiro, sem barra, e as ações ficam no pé: com uma justificativa longa, os dois lados
           sobem e o texto ganha a altura toda. A borda esfuma e o "Mais abaixo" dizem que há mais */}
