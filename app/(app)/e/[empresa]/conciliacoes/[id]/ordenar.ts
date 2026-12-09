@@ -68,6 +68,26 @@ export function ordenarLinhas(
  */
 export type Filtro = "todos" | "revisao" | "justificadas" | "aguardando" | Divergencia;
 
+export type Direcao = "todas" | "entradas" | "saidas";
+
+/**
+ * O sinal que decide a direção: o valor do banco, ou do sistema quando só ele existe. Num lote conciliado por soma
+ * (backend #131), o do lançamento único (`grupo.valorUnico`, com sinal), que todo membro traz: o lote entra ou sai
+ * inteiro, mesmo quando a busca deixou à vista só um membro.
+ */
+function valorDaDirecao(linha: LinhaComparacao): number | null {
+  return linha.grupo ? linha.grupo.valorUnico : (linha.valorBanco ?? linha.valorSistema);
+}
+
+/** Créditos ("entradas") ou débitos ("saidas"); o zero só aparece em "todas". */
+export function filtrarDirecao(linhas: LinhaComparacao[], direcao: Direcao): LinhaComparacao[] {
+  if (direcao === "todas") return linhas;
+  return linhas.filter((linha) => {
+    const valor = valorDaDirecao(linha);
+    return valor !== null && (direcao === "entradas" ? valor > 0 : valor < 0);
+  });
+}
+
 export function filtrarLinhas(linhas: LinhaComparacao[], filtro: Filtro, rodada = 1): LinhaComparacao[] {
   if (filtro === "todos") return linhas;
   return linhas.filter((linha) => {
