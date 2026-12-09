@@ -2430,7 +2430,7 @@ describe("ConciliacaoPage", () => {
         podeFechar.valor = true;
       });
 
-      it.each([1099, 1100])("a %ipx, mostra o saldo nas colunas e não no painel", async (largura) => {
+      it.each([1439, 1440])("a %ipx, mostra o saldo nas colunas e não no painel", async (largura) => {
         vi.stubGlobal("matchMedia", (consulta: string) => ({
           matches: consulta === "(hover: hover)" || largura >= Number(consulta.match(/min-width: (\d+)/)?.[1]),
         }));
@@ -2440,7 +2440,7 @@ describe("ConciliacaoPage", () => {
         const faixa = screen.queryByRole("region", { name: "Saldo do extrato do banco" });
         expect(within(screen.getByRole("columnheader", { name: /Extrato do banco/ })).getByText("Saldo inicial")).toBeInTheDocument();
         expect(within(screen.getByRole("table").querySelector("tfoot")!).getByText(/Saldo final em/)).toBeInTheDocument();
-        if (largura === 1100) {
+        if (largura === 1440) {
           expect(painel()).not.toHaveTextContent("Saldo final");
           expect(painel()).toHaveAttribute("data-tutorial", "painel");
           expect(faixa).toBeInTheDocument();
