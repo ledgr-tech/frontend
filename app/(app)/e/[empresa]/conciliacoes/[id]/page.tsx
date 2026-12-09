@@ -26,16 +26,7 @@ import { recarregarOhNavegador, useConciliacao } from "../usar-conciliacao";
 import { EsqueletoTela } from "../../esqueleto";
 import { FalhaAoCarregar } from "../../falha-ao-carregar";
 import { TelaDeAviso } from "@/app/tela-de-aviso";
-import {
-  buscarLinhas,
-  filtrarDirecao,
-  filtrarLinhas,
-  ordenarLinhas,
-  type Coluna,
-  type Direcao,
-  type Filtro,
-  type Ordem,
-} from "./ordenar";
+import { buscarLinhas, filtrarDirecao, filtrarLinhas, ordenarLinhas, type Coluna, type Direcao, type Filtro, type Ordem } from "./ordenar";
 import { continuaDivergindo, decisoesLigadas, rotuloComDecisao, seloDaLinha, situacaoDaLinha, tomDaLinha } from "./situacao";
 import { contarGrupos, juntarGrupos, montarLotes } from "./grupos";
 import { parDoOutroLado } from "./par";
@@ -49,7 +40,6 @@ import { LinhaDasRodadas } from "./linha-das-rodadas";
 import { CirculoDeConferir } from "./circulo-de-conferir";
 import { PainelDoExtrato } from "./painel-do-extrato";
 import { usePainelAtivo } from "./painel-ativo";
-import { semMovimento } from "../aviso-de-rolagem";
 import { competencia, proximoDaCompetencia, tituloDaCompetencia } from "../../fechamentos/fechamento";
 import { larguraDoValor } from "./largura";
 import { Reveal } from "@/app/reveal";
@@ -81,17 +71,17 @@ function textoDasMudancas(anterior: number, { passaramABater, continuamDivergind
   return `Desde a rodada ${anterior}: ${partes.join(" · ")}`;
 }
 
-/** Por que a tabela ficou vazia no filtro, na busca ou ao ocultar as conferidas. */
+/** Por que a tabela ficou vazia no filtro, na busca, na direção ou ao ocultar as conferidas. */
 function textoDoVazio(
   filtro: Filtro,
   justificadas: number,
   termo: string,
   ocultouTodas: boolean,
-  direcao: Direcao,
-  vazioPorDirecao: boolean,
+  vaziaPorDirecao: Direcao | null,
 ): string {
   if (ocultouTodas) return "Todas as linhas à vista já foram conferidas.";
-  if (vazioPorDirecao) return direcao === "saidas" ? "Nenhuma saída nesta visão." : "Nenhuma entrada nesta visão.";
+  if (vaziaPorDirecao === "entradas") return "Nenhuma entrada nesta visão.";
+  if (vaziaPorDirecao === "saidas") return "Nenhuma saída nesta visão.";
   if (termo) return `Nenhuma linha bate com “${termo}” nesta conciliação.`;
   if (ehDivergencia(filtro)) return `Nenhuma linha em “${seloDoStatus(filtro).rotulo}” nesta conciliação.`;
   if (filtro === "justificadas") return "Nenhuma linha justificada nesta conciliação.";
@@ -188,7 +178,6 @@ export default function ConciliacaoPage() {
   const [foco, setFoco] = useState<string | null>(null);
   const [fixada, setFixada] = useState(false);
   const [ocupada, setOcupada] = useState(false);
-  const chaveParaRolar = useRef<string | null>(null);
   // a categoria do relatório chega pela URL: quem volta do detalhe de uma linha
   // reencontra o mesmo recorte
   const [filtro, setFiltro] = useState<Filtro>(() => {
@@ -197,25 +186,13 @@ export default function ConciliacaoPage() {
   });
   const [termo, setTermo] = useState("");
   const [ocultarConferidas, setOcultarConferidas] = useState(false);
+  // o recorte por direção (entradas/saídas): começa em Todas, volta para Todas em outra rodada ou conciliação
   const [direcao, setDirecao] = useState<Direcao>("todas");
-  const pilulaTodas = useRef<HTMLButtonElement>(null);
+  const botaoTodasDirecao = useRef<HTMLButtonElement>(null);
   const campoBusca = useRef<HTMLInputElement>(null);
   const [ordem, setOrdem] = useState<Ordem>({ coluna: "data", crescente: true });
   // null enquanto não lemos a preferência: só existe no cliente
   const [densidade, setDensidade] = useState<Densidade | null>(null);
-  useEffect(() => {
-    const chave = chaveParaRolar.current;
-    if (chave === null) return;
-    chaveParaRolar.current = null;
-    const linha = Array.from(document.querySelectorAll<HTMLTableRowElement>("[data-chave-linha]")).find(
-      (elemento) => elemento.dataset.chaveLinha === chave,
-    );
-    if (!linha) return;
-    // a barra do topo e a faixa da seleção ficam presas por cima da tabela: a linha para antes delas
-    linha.style.scrollMarginTop = "calc(var(--app-topo-altura, 78px) + 8px)";
-    linha.style.scrollMarginBottom = "calc(var(--reserva-da-faixa, 0px) + 8px)";
-    linha.scrollIntoView({ block: "nearest", behavior: semMovimento() ? "auto" : "smooth" });
-  }, [foco, lotesFechados]);
   // a decisão que não gravou, dita acima da tabela
   const [erroDecisao, setErroDecisao] = useState<string | null>(null);
   // as linhas com uma decisão a caminho: o segundo clique não manda o contrário por cima
@@ -295,12 +272,6 @@ export default function ConciliacaoPage() {
       window.removeEventListener("resize", fechar);
     };
   }, [cartao]);
-  // abrir ou recolher o menu liga ou desliga o painel sem um resize (#560): o cartão também fecha
-  const [painelDoCartao, setPainelDoCartao] = useState(painel);
-  if (painelDoCartao !== painel) {
-    setPainelDoCartao(painel);
-    if (cartao) setCartao(null);
-  }
 
   if (estado.situacao === "carregando") {
     return <EsqueletoTela />;
@@ -368,11 +339,11 @@ export default function ConciliacaoPage() {
   // resposta chegar (useConciliacao não volta a "carregando"), então não apaga nada
   if (selecao.de !== rodadaAberta) {
     setSelecao({ de: rodadaAberta, chaves: new Set() });
-    if (direcao !== "todas") setDirecao("todas");
     // o resultado do lote é da rodada em que foi feito
     setAvisoDoLote(null);
     if (termo !== "") setTermo("");
     if (ocultarConferidas) setOcultarConferidas(false);
+    if (direcao !== "todas") setDirecao("todas");
   } else if (ocultarConferidas && conferidas === 0) {
     setOcultarConferidas(false);
   }
@@ -386,7 +357,9 @@ export default function ConciliacaoPage() {
     ? porDirecao.filter((linha) => situacaoDaLinha(linha, rodadaDasLinhas) !== "conferida")
     : porDirecao;
   const ocultouTodas = ocultarAtivo && porDirecao.length > 0 && visiveis.length === 0;
-  const vazioPorDirecao = direcaoAtiva !== "todas" && porBusca.length > 0 && porDirecao.length === 0;
+  // a direção esvaziou sozinha: o filtro e a busca deixaram linhas, e nenhuma é da direção escolhida
+  const vaziaPorDirecao: Direcao | null =
+    direcaoAtiva !== "todas" && porBusca.length > 0 && porDirecao.length === 0 ? direcaoAtiva : null;
   const termoLimpo = termoAtivo.trim();
   // os lançamentos de um lote conciliado por soma (backend #131) ficam juntos, sob o resumo dele
   const ordenadas = juntarGrupos(ordenarLinhas(visiveis, ordem));
@@ -574,24 +547,6 @@ export default function ConciliacaoPage() {
 
   const linhaEmFoco = foco === null ? null : (conciliacao.linhas.find((linha) => chaveDaLinha(linha) === foco) ?? null);
   const linhaAberta = chaveAberta === null ? null : (conciliacao.linhas.find((linha) => chaveDaLinha(linha) === chaveAberta) ?? null);
-  const indiceEmFoco =
-    fixada && linhaEmFoco ? ordenadas.findIndex((linha) => chaveDaLinha(linha) === chaveDaLinha(linhaEmFoco)) : -1;
-
-  function navegarPara(indice: number) {
-    if (!fixada || ocupada || indice < 0 || indice >= ordenadas.length) return;
-    const linha = ordenadas[indice];
-    const chave = chaveDaLinha(linha);
-    chaveParaRolar.current = chave;
-    const grupoId = linha.grupoId;
-    if (grupoId && lotesFechados.has(grupoId)) {
-      setLotesFechados((atuais) => {
-        const proximos = new Set(atuais);
-        proximos.delete(grupoId);
-        return proximos;
-      });
-    }
-    setFoco(chave);
-  }
 
   /** Troca uma linha na conciliação que estiver na tela quando a resposta chegar. */
   function trocarLinha(
@@ -822,19 +777,34 @@ export default function ConciliacaoPage() {
                 </button>
               )}
             </div>
+            {/* entradas e saídas: o mesmo trilho dos filtros, sem contar nada — as contagens continuam
+                sendo as da conciliação inteira */}
             <div className="pills segmentado" role="group" aria-label="Filtrar por direção">
-              {(["todas", "entradas", "saidas"] as const).map((opcao) => (
-                <button
-                  key={opcao}
-                  type="button"
-                  className="pill"
-                  aria-pressed={direcaoAtiva === opcao}
-                  ref={opcao === "todas" ? pilulaTodas : undefined}
-                  onClick={() => setDirecao(opcao)}
-                >
-                  {opcao === "todas" ? "Todas" : opcao === "entradas" ? "Entradas" : "Saídas"}
-                </button>
-              ))}
+              <button
+                ref={botaoTodasDirecao}
+                type="button"
+                className="pill"
+                aria-pressed={direcaoAtiva === "todas"}
+                onClick={() => setDirecao("todas")}
+              >
+                Todas
+              </button>
+              <button
+                type="button"
+                className="pill"
+                aria-pressed={direcaoAtiva === "entradas"}
+                onClick={() => setDirecao("entradas")}
+              >
+                Entradas
+              </button>
+              <button
+                type="button"
+                className="pill"
+                aria-pressed={direcaoAtiva === "saidas"}
+                onClick={() => setDirecao("saidas")}
+              >
+                Saídas
+              </button>
             </div>
             {/* sem nada a conferir, "0 de 0 conferidas" não diria nada */}
             {ligadas && emRevisao.length > 0 && (
@@ -987,13 +957,8 @@ export default function ConciliacaoPage() {
             <table
               className="table tabela-folhas folhas-com-eixo"
               role="table"
-              // a coluna de valor cresce para o maior valor da conciliação, na tabela larga e na estreita (#572)
-              style={
-                {
-                  "--valor-largura": larguraValor.larga ?? undefined,
-                  "--valor-largura-estreita": larguraValor.estreita ?? undefined,
-                } as CSSProperties
-              }
+              // a coluna de valor cresce para o maior valor da conciliação, quando passa dos milhões
+              style={larguraValor ? ({ "--valor-largura": larguraValor } as CSSProperties) : undefined}
             >
               {/* larguras fixas (globals.css): as folhas saem iguais dos dois lados do eixo,
                   e as colunas não mudam de largura ao trocar de página ou de filtro */}
@@ -1107,7 +1072,7 @@ export default function ConciliacaoPage() {
                     diverge(campo) ? <span className="marca-diverge">{texto}</span> : texto;
                   // a descrição fica numa linha só (globals.css); o texto inteiro vem na dica do
                   // navegador, menos onde o cartão abre, que já traz as duas inteiras
-                  const dica = (descricao: string) => (painel || !comCartao ? descricao : undefined);
+                  const dica = (descricao: string) => (comCartao ? undefined : descricao);
                   // o cartão sai do selo do status, centrado nele: é o veredito que ele explica
                   const abrirCartao = (tr: Element) => {
                     clearTimeout(fechandoCartao.current);
@@ -1142,7 +1107,6 @@ export default function ConciliacaoPage() {
                     <button
                       type="button"
                       className="celula-abrir"
-                      title={dica(descricao)}
                       aria-describedby={cartao?.linha.id === linha.id ? idCartao : undefined}
                       // com o painel, um clique na descrição só escolhe a linha (como na tabela: um clique
                       // escolhe, dois abrem); a janela da linha fica para as telas sem margem
@@ -1185,7 +1149,7 @@ export default function ConciliacaoPage() {
                     return (
                       <>
                         <td role="cell" data-rotulo={rotulo[0]} className={`dash-celula-fraca ${folha}`}>{dados.data}</td>
-                        <td role="cell" data-rotulo={rotulo[1]} data-destaque="true" className={`${folha} celula-descricao`} title={dica(dados.descricao)}>
+                        <td role="cell" data-rotulo={rotulo[1]} data-destaque="true" className={`${folha} celula-descricao`} title={dados.descricao}>
                           {abrir(dados.descricao, l)}
                         </td>
                         <td role="cell" data-rotulo={rotulo[2]} className={`dash-valor-celula ${folha}`}>
@@ -1226,7 +1190,7 @@ export default function ConciliacaoPage() {
                     <Fragment key={linha.id}>
                     {lote && !ehPonta ? (
                       loteAberto && (
-                        <tr role="row" data-tom={tom} data-situacao={situacao} data-lote-membro="" data-chave-linha={chaveDaLinha(linha)}>
+                        <tr role="row" data-tom={tom} data-situacao={situacao} data-lote-membro="">
                           <td role="cell" className="celula-selecao" />
                           {pontaNoBanco ? <td role="cell" colSpan={3} className="folha-banco" /> : celulasDe(linha, "banco")}
                           <td role="cell" data-rotulo="Status" className="celula-status" />
@@ -1240,7 +1204,6 @@ export default function ConciliacaoPage() {
                       role="row"
                       data-tom={tom}
                       data-situacao={situacao}
-                      data-chave-linha={chaveDaLinha(linha)}
                       data-foco={painel && foco === chaveDaLinha(linha) ? "" : undefined}
                       data-fixo={painel && fixada && foco === chaveDaLinha(linha) ? "" : undefined}
                       onMouseEnter={
@@ -1416,22 +1379,7 @@ export default function ConciliacaoPage() {
 
           {ordenadas.length === 0 && (
             <div className="tabela-vazia">
-              <p>
-                {textoDoVazio(filtro, justificadas.length, termoLimpo, ocultouTodas, direcaoAtiva, vazioPorDirecao)}
-              </p>
-              {vazioPorDirecao && (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => {
-                    setDirecao("todas");
-                    // o botão some com o vazio: o foco vai à pílula que ele ligou, como o "Limpar busca" volta ao campo
-                    pilulaTodas.current?.focus();
-                  }}
-                >
-                  Mostrar todas
-                </button>
-              )}
+              <p>{textoDoVazio(filtro, justificadas.length, termoLimpo, ocultouTodas, vaziaPorDirecao)}</p>
               {termoLimpo !== "" && (
                 <button
                   type="button"
@@ -1442,6 +1390,18 @@ export default function ConciliacaoPage() {
                   }}
                 >
                   Limpar busca
+                </button>
+              )}
+              {vaziaPorDirecao !== null && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setDirecao("todas");
+                    botaoTodasDirecao.current?.focus();
+                  }}
+                >
+                  Mostrar todas
                 </button>
               )}
             </div>
@@ -1488,11 +1448,6 @@ export default function ConciliacaoPage() {
           <PainelDoExtrato
             linha={linhaEmFoco}
             fixada={fixada}
-            posicao={indiceEmFoco >= 0 ? indiceEmFoco + 1 : undefined}
-            total={indiceEmFoco >= 0 ? ordenadas.length : undefined}
-            ocupada={ocupada}
-            onAnterior={indiceEmFoco >= 0 ? () => navegarPara(indiceEmFoco - 1) : undefined}
-            onProxima={indiceEmFoco >= 0 ? () => navegarPara(indiceEmFoco + 1) : undefined}
             rodada={rodadaDasLinhas}
             linhas={conciliacao.linhas}
             soma={soma}

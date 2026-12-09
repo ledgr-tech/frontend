@@ -171,63 +171,6 @@ describe("filtrarLinhas", () => {
   });
 });
 
-describe("filtrarDirecao", () => {
-  const movimentos: LinhaComparacao[] = [
-    linha("entrada", "01/10", "Recebimento", 120, 120),
-    linha("saida", "02/10", "Pagamento", -80, -80),
-    linha("zero", "03/10", "Saldo zerado", 0, 0),
-    linha("sistema", "04/10", "Crédito no sistema", null, 25),
-  ];
-
-  it("filtra entradas e saídas pelo valor do banco ou, se ausente, pelo do sistema", () => {
-    expect(filtrarDirecao(movimentos, "entradas").map((l) => l.id)).toEqual(["entrada", "sistema"]);
-    expect(filtrarDirecao(movimentos, "saidas").map((l) => l.id)).toEqual(["saida"]);
-  });
-
-  it("mantém o valor zero apenas em todas", () => {
-    expect(filtrarDirecao(movimentos, "todas")).toEqual(movimentos);
-    expect(filtrarDirecao(movimentos, "entradas").map((l) => l.id)).not.toContain("zero");
-    expect(filtrarDirecao(movimentos, "saidas").map((l) => l.id)).not.toContain("zero");
-  });
-
-  it("filtra o lote conciliado por soma pelo sinal da ponta única e mantém todos os membros", () => {
-    const lote: LinhaComparacao[] = [
-      {
-        ...linha("ponta", "05/10", "Recebimento agrupado", null, 1000, "match_agrupado"),
-        grupoId: "lote-1",
-        grupo: { quantidadeBanco: 3, quantidadeSistema: 1, valorUnico: 1000, maiorDesvioDias: 0 },
-      },
-      {
-        ...linha("membro-a", "05/10", "Crédito A", 500, null, "match_agrupado"),
-        grupoId: "lote-1",
-        grupo: { quantidadeBanco: 3, quantidadeSistema: 1, valorUnico: 1000, maiorDesvioDias: 0 },
-      },
-      {
-        ...linha("membro-b", "05/10", "Crédito B", 600, null, "match_agrupado"),
-        grupoId: "lote-1",
-        grupo: { quantidadeBanco: 3, quantidadeSistema: 1, valorUnico: 1000, maiorDesvioDias: 0 },
-      },
-      {
-        ...linha("membro-c", "05/10", "Crédito C", -100, null, "match_agrupado"),
-        grupoId: "lote-1",
-        grupo: { quantidadeBanco: 3, quantidadeSistema: 1, valorUnico: 1000, maiorDesvioDias: 0 },
-      },
-      linha("debito", "06/10", "Pagamento", -10, -10),
-    ];
-
-    expect(filtrarDirecao(lote, "entradas").map((l) => l.id)).toEqual([
-      "ponta",
-      "membro-a",
-      "membro-b",
-      "membro-c",
-    ]);
-    expect(filtrarDirecao(lote, "saidas").map((l) => l.id)).toEqual(["debito"]);
-    // a busca deixou à vista só o estorno do lote: ele segue a ponta única, não o próprio sinal
-    expect(filtrarDirecao([lote[3]], "entradas").map((l) => l.id)).toEqual(["membro-c"]);
-    expect(filtrarDirecao([lote[3]], "saidas")).toEqual([]);
-  });
-});
-
 describe("filtrarLinhas com justificativas aguardando aprovação (backend #132)", () => {
   const justificada = { tipo: "justificada" as const, texto: "Juros.", autor: "Bia", em: "2026-10-20T10:00:00Z", rodada: 1 };
   const comDecisao = (id: string, situacao?: "pendente" | "aprovada"): LinhaComparacao => ({
@@ -240,6 +183,65 @@ describe("filtrarLinhas com justificativas aguardando aprovação (backend #132)
     expect(filtrarLinhas(linhas, "revisao").map((l) => l.id)).toEqual(["espera"]);
     expect(filtrarLinhas(linhas, "justificadas").map((l) => l.id)).toEqual(["aprovada", "antiga"]);
     expect(filtrarLinhas(linhas, "divergente_valor").map((l) => l.id)).toEqual(["espera"]);
+  });
+});
+
+describe("filtrarDirecao", () => {
+  const linhasDirecao: LinhaComparacao[] = [
+    linha("entrada-banco", "01/10", "PIX recebido", 1183.9, 1183.9),
+    linha("saida-banco", "02/10", "Tarifa pacote", -86.44, null, "tarifa_bancaria"),
+    // só do sistema: sem valor no banco, o sinal é o do sistema
+    linha("entrada-sistema", "03/10", "Recebimento sem par", null, 500, "sem_correspondencia"),
+    linha("saida-sistema", "04/10", "Pagamento sem par", null, -250, "sem_correspondencia"),
+    linha("zero", "05/10", "Ajuste zerado", 0, 0),
+    linha("sem-valor", "06/10", "Linha sem valor", null, null, "sem_correspondencia"),
+  ];
+
+  it("em 'todas' devolve todas as linhas sem mutar", () => {
+    const antes = linhasDirecao.map((l) => l.id);
+    expect(filtrarDirecao(linhasDirecao, "todas")).toEqual(linhasDirecao);
+    expect(linhasDirecao.map((l) => l.id)).toEqual(antes);
+  });
+
+  it("entradas são os créditos, pelo banco ou só pelo sistema", () => {
+    expect(filtrarDirecao(linhasDirecao, "entradas").map((l) => l.id)).toEqual([
+      "entrada-banco",
+      "entrada-sistema",
+    ]);
+  });
+
+  it("saídas são os débitos, pelo banco ou só pelo sistema", () => {
+    expect(filtrarDirecao(linhasDirecao, "saidas").map((l) => l.id)).toEqual(["saida-banco", "saida-sistema"]);
+  });
+
+  it("valor zero e linha sem valor só aparecem em 'todas'", () => {
+    expect(filtrarDirecao(linhasDirecao, "entradas").map((l) => l.id)).not.toContain("zero");
+    expect(filtrarDirecao(linhasDirecao, "saidas").map((l) => l.id)).not.toContain("zero");
+    expect(filtrarDirecao(linhasDirecao, "entradas").map((l) => l.id)).not.toContain("sem-valor");
+    expect(filtrarDirecao(linhasDirecao, "saidas").map((l) => l.id)).not.toContain("sem-valor");
+    expect(filtrarDirecao(linhasDirecao, "todas")).toHaveLength(6);
+  });
+
+  it("o lote conciliado por soma inteiro segue o lançamento único", () => {
+    const grupo = { quantidadeBanco: 1, quantidadeSistema: 2, valorUnico: -300, maiorDesvioDias: 0 };
+    const lote: LinhaComparacao[] = [
+      { ...linha("p", "13/10", "PAGTO LOTE FORNECEDORES", -300, null, "match_agrupado"), grupoId: "g1", grupo },
+      { ...linha("m1", "13/10", "Fornecedor Alfa", null, -100, "match_agrupado"), grupoId: "g1", grupo },
+      // membro com valor próprio positivo: segue o lote, não o próprio valor
+      { ...linha("m2", "14/10", "Fornecedor Beta", null, 200, "match_agrupado"), grupoId: "g1", grupo },
+      linha("x", "13/10", "PIX recebido", 50, 50),
+    ];
+    expect(filtrarDirecao(lote, "saidas").map((l) => l.id)).toEqual(["p", "m1", "m2"]);
+    expect(filtrarDirecao(lote, "entradas").map((l) => l.id)).toEqual(["x"]);
+    expect(filtrarDirecao(lote, "todas")).toHaveLength(4);
+  });
+
+  it("combina com filtrarLinhas e buscarLinhas", () => {
+    const revisao = filtrarLinhas(linhasDirecao, "revisao");
+    expect(filtrarDirecao(revisao, "saidas").map((l) => l.id)).toEqual(["saida-banco", "saida-sistema"]);
+    expect(filtrarDirecao(buscarLinhas(linhasDirecao, "tarifa"), "saidas").map((l) => l.id)).toEqual([
+      "saida-banco",
+    ]);
   });
 });
 

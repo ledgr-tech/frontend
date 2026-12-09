@@ -2488,7 +2488,7 @@ describe("ConciliacaoPage", () => {
         podeFechar.valor = true;
       });
 
-      it.each([1439, 1440])("a %ipx, mostra o saldo nas colunas e não no painel", async (largura) => {
+      it.each([1099, 1100])("a %ipx, mostra o saldo nas colunas e não no painel", async (largura) => {
         vi.stubGlobal("matchMedia", (consulta: string) => ({
           matches: consulta === "(hover: hover)" || largura >= Number(consulta.match(/min-width: (\d+)/)?.[1]),
         }));
@@ -2498,7 +2498,7 @@ describe("ConciliacaoPage", () => {
         const faixa = screen.queryByRole("region", { name: "Saldo do extrato do banco" });
         expect(within(screen.getByRole("columnheader", { name: /Extrato do banco/ })).getByText("Saldo inicial")).toBeInTheDocument();
         expect(within(screen.getByRole("table").querySelector("tfoot")!).getByText(/Saldo final em/)).toBeInTheDocument();
-        if (largura === 1440) {
+        if (largura === 1100) {
           expect(painel()).not.toHaveTextContent("Saldo final");
           expect(painel()).toHaveAttribute("data-tutorial", "painel");
           expect(faixa).toBeInTheDocument();
@@ -2554,82 +2554,6 @@ describe("ConciliacaoPage", () => {
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
         expect(screen.queryByRole("link", { name: "Abrir detalhe" })).not.toBeInTheDocument();
         expect(within(painel()).getByText("Fixado")).toBeInTheDocument();
-      });
-
-      it("mostra a dica completa da descrição no painel, mas não quando o cartão está em uso", async () => {
-        const descricaoBanco = "Lançamento só no sistema número 1";
-        const descricaoSistema = "Recebimento referente ao lançamento número 1";
-        const comDescricaoLonga: Conciliacao = {
-          ...comSaldo,
-          linhas: comSaldo.linhas.map((linha) =>
-            linha.id === "lc-2" ? { ...linha, descricao: descricaoBanco, descricaoSistema } : linha,
-          ),
-        };
-        // qualquer largura mínima: o limite do painel depende do menu (#560)
-        vi.stubGlobal("matchMedia", (consulta: string) => ({
-          matches: consulta === "(hover: hover)" || consulta.startsWith("(min-width"),
-        }));
-        doBackend(comDescricaoLonga);
-        const desktop = render(<ConciliacaoPage />);
-        const banco = await screen.findByRole("button", { name: descricaoBanco });
-        expect(banco).toHaveAttribute("title", descricaoBanco);
-        expect(banco.closest("td")).toHaveAttribute("title", descricaoBanco);
-        const sistema = screen.getByText(descricaoSistema).closest("td")!;
-        expect(sistema).toHaveAttribute("title", descricaoSistema);
-        desktop.unmount();
-
-        vi.stubGlobal("matchMedia", (consulta: string) => ({
-          matches: consulta === "(hover: hover)",
-        }));
-        doBackend(comDescricaoLonga);
-        render(<ConciliacaoPage />);
-        const cartao = await screen.findByRole("button", { name: descricaoBanco });
-        expect(cartao).not.toHaveAttribute("title");
-        expect(cartao.closest("td")).not.toHaveAttribute("title");
-      });
-
-      it("navega na ordem filtrada, fixa a nova linha e rola a tabela até ela", async () => {
-        doBackend(comCampo);
-        const user = userEvent.setup();
-        render(<ConciliacaoPage />);
-
-        await user.click(await screen.findByRole("button", { name: "Só revisão (3)" }));
-        const primeira = screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" }).closest("tr")!;
-        await user.click(within(primeira).getAllByRole("cell")[0]);
-        expect(within(painel()).getByText("1 de 3")).toBeInTheDocument();
-
-        const proximaLinha = screen.getByRole("button", { name: "Tarifa pacote de serviços" }).closest("tr")!;
-        proximaLinha.scrollIntoView = vi.fn();
-        await user.click(within(painel()).getByRole("button", { name: "Próxima" }));
-
-        expect(within(painel()).getByRole("heading", { name: "Tarifa pacote de serviços" })).toBeInTheDocument();
-        expect(within(painel()).getByText("2 de 3")).toBeInTheDocument();
-        expect(proximaLinha.scrollIntoView).toHaveBeenCalledWith(
-          expect.objectContaining({ block: "nearest" }),
-        );
-        expect(proximaLinha).toHaveAttribute("data-fixo");
-      });
-
-      it("esconde a navegação sem pular para outra linha quando a fixada sai do filtro", async () => {
-        doBackend(comSaldo);
-        registrarDecisao.mockResolvedValue({
-          ok: true,
-          dados: { ...decisao("justificada"), situacao: "aprovada" },
-        });
-        const user = userEvent.setup();
-        render(<ConciliacaoPage />);
-
-        await user.click(await screen.findByRole("button", { name: "Só revisão (3)" }));
-        const linha = screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" }).closest("tr")!;
-        await user.click(within(linha).getAllByRole("cell")[0]);
-        await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
-        await user.type(within(painel()).getByLabelText("Justificativa"), "Motivo registrado.");
-        await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
-
-        await waitFor(() =>
-          expect(within(painel()).queryByRole("group", { name: "Navegação entre lançamentos" })).not.toBeInTheDocument(),
-        );
-        expect(within(painel()).getByRole("heading", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
       });
 
       it("o teclado também preenche o painel: o foco na descrição leva a linha a ele", async () => {
@@ -3132,56 +3056,6 @@ describe("ConciliacaoPage", () => {
       });
     }
 
-    it("combina direção, filtro e busca; seleção e soma seguem só os lançamentos à vista", async () => {
-      carregar(comBusca);
-      const user = userEvent.setup();
-      render(<ConciliacaoPage />);
-
-      expect(await screen.findByRole("button", { name: "Todas", pressed: true })).toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "Saídas" }));
-      await user.click(screen.getByRole("button", { name: "Só revisão (3)" }));
-      const campo = screen.getByRole("searchbox", { name: "Buscar nesta conciliação" });
-      await user.type(campo, "tarifa");
-
-      expect(screen.getByRole("button", { name: "Tarifa pacote de serviços" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Tarifa TED" })).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Boleto Aço Norte Bobinas" })).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Todos (4)" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Só revisão (3)" })).toBeInTheDocument();
-
-      await user.click(screen.getByRole("checkbox", { name: "Selecionar todas as divergências à vista" }));
-      const faixa = screen.getByRole("region", { name: "Linhas selecionadas" });
-      expect(faixa).toHaveTextContent("2 linhas selecionadas");
-      expect(within(faixa).getByRole("region", { name: "Soma das selecionadas" })).toHaveTextContent(/102,40/);
-
-      await user.click(screen.getByRole("button", { name: "Entradas" }));
-      expect(screen.getByText("Nenhuma entrada nesta visão.")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Mostrar todas" })).toBeInTheDocument();
-      expect(screen.getByRole("region", { name: "Linhas selecionadas" })).toHaveTextContent("2 linhas selecionadas");
-
-      await user.click(screen.getByRole("button", { name: "Mostrar todas" }));
-      // o botão sumiu com o vazio: o foco foi à pílula que ele ligou
-      expect(within(screen.getByRole("group", { name: "Filtrar por direção" })).getByRole("button", { name: "Todas" })).toHaveFocus();
-      expect(screen.getByRole("button", { name: "Tarifa pacote de serviços" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Tarifa TED" })).toBeInTheDocument();
-      expect(screen.getByRole("region", { name: "Linhas selecionadas" })).toHaveTextContent("2 linhas selecionadas");
-    });
-
-    it("volta para Todas ao trocar de rodada", async () => {
-      carregar({ ...comBusca, rodada: 2 });
-      const user = userEvent.setup();
-      const { rerender } = render(<ConciliacaoPage />);
-
-      await user.click(await screen.findByRole("button", { name: "Saídas" }));
-      expect(screen.getByRole("button", { name: "Saídas" })).toHaveAttribute("aria-pressed", "true");
-
-      carregar({ ...comBusca, rodada: 1 });
-      rota.busca = `sistema=${SISTEMA}`;
-      rerender(<ConciliacaoPage />);
-
-      await waitFor(() => expect(screen.getByRole("button", { name: "Todas", pressed: true })).toBeInTheDocument());
-    });
-
     it("busca por descrição, seleciona só as visíveis e mantém seleção e contagens", async () => {
       carregar(comBusca);
       const user = userEvent.setup();
@@ -3316,6 +3190,92 @@ describe("ConciliacaoPage", () => {
       await user.click(screen.getByRole("button", { name: "Só revisão (3)" }));
       expect(screen.getByText("Todas as linhas à vista já foram conferidas.")).toBeInTheDocument();
       expect(screen.queryByText(/Nada em revisão/)).not.toBeInTheDocument();
+    });
+
+    describe("filtrar entradas e saídas", () => {
+      it("Só revisão + Saídas mostra só os débitos em revisão, e selecionar todas e a soma valem só para eles", async () => {
+        carregar(comBusca);
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+
+        await user.click(await screen.findByRole("button", { name: "Só revisão (3)" }));
+        await user.click(screen.getByRole("button", { name: "Saídas" }));
+
+        expect(screen.getByRole("button", { name: "Tarifa pacote de serviços" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Tarifa TED" })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Boleto Aço Norte Bobinas" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "PIX RECEBIDO MADEIREIRA PINHEIRAL" })).not.toBeInTheDocument();
+        // as contagens das pílulas e "N de M conferidas" continuam sendo as da conciliação inteira
+        expect(screen.getByRole("button", { name: "Todos (4)" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Só revisão (3)" })).toBeInTheDocument();
+        expect(screen.getByText("0 de 3 conferidas")).toBeInTheDocument();
+
+        // selecionar todas à vista marca só as duas tarifas, e a soma é só delas (-89,90 + -12,50 = -102,40)
+        await user.click(screen.getByRole("checkbox", { name: "Selecionar todas as divergências à vista" }));
+        const faixa = screen.getByRole("region", { name: "Linhas selecionadas" });
+        expect(faixa).toHaveTextContent("2 linhas selecionadas");
+        expect(faixa).toHaveTextContent(/102,40/);
+      });
+
+      it("Entradas combina com a busca, e a seleção sobrevive à troca de direção", async () => {
+        carregar(comBusca);
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+
+        await user.click(await screen.findByRole("button", { name: "Entradas" }));
+        expect(screen.getByRole("button", { name: "PIX RECEBIDO MADEIREIRA PINHEIRAL" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Tarifa TED" })).not.toBeInTheDocument();
+
+        // com a busca, só as tarifas: nenhuma é entrada, e o texto é o da direção, não o da busca
+        const campo = screen.getByRole("searchbox", { name: "Buscar nesta conciliação" });
+        await user.type(campo, "tarifa");
+        expect(screen.getByText("Nenhuma entrada nesta visão.")).toBeInTheDocument();
+        expect(screen.queryByText(/Nenhuma linha bate com/)).not.toBeInTheDocument();
+
+        await user.clear(campo);
+        await user.click(screen.getByRole("button", { name: "Saídas" }));
+        await user.click(screen.getByRole("checkbox", { name: "Selecionar todas as divergências à vista" }));
+        expect(screen.getByRole("region", { name: "Linhas selecionadas" })).toHaveTextContent("2 linhas selecionadas");
+
+        // voltar para Todas mantém a seleção, como na busca
+        await user.click(screen.getByRole("button", { name: "Todas" }));
+        expect(screen.getByRole("region", { name: "Linhas selecionadas" })).toHaveTextContent("2 linhas selecionadas");
+        expect(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
+      });
+
+      it("com busca e Saídas sem resultado, mostra texto próprio e Mostrar todas volta para Todas", async () => {
+        carregar(comBusca);
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+
+        const campo = await screen.findByRole("searchbox", { name: "Buscar nesta conciliação" });
+        await user.type(campo, "pix");
+        await user.click(screen.getByRole("button", { name: "Saídas" }));
+
+        expect(screen.getByText("Nenhuma saída nesta visão.")).toBeInTheDocument();
+        expect(screen.queryByText(/Nenhuma linha bate com/)).not.toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: "Mostrar todas" }));
+
+        expect(screen.getByRole("button", { name: "PIX RECEBIDO MADEIREIRA PINHEIRAL" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Todas" })).toHaveFocus();
+      });
+
+      it("trocar de rodada volta para Todas", async () => {
+        carregar({ ...comBusca, rodada: 2 });
+        const user = userEvent.setup();
+        const { rerender } = render(<ConciliacaoPage />);
+
+        await user.click(await screen.findByRole("button", { name: "Saídas" }));
+        expect(screen.queryByRole("button", { name: "Boleto Aço Norte Bobinas" })).not.toBeInTheDocument();
+
+        carregar({ ...comBusca, rodada: 1 });
+        rota.busca = `sistema=${SISTEMA}`;
+        rerender(<ConciliacaoPage />);
+
+        await waitFor(() => expect(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument());
+        expect(screen.getByRole("button", { name: "Todas" })).toHaveAttribute("aria-pressed", "true");
+      });
     });
   });
 });
