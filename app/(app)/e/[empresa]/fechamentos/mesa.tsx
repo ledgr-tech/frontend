@@ -63,9 +63,9 @@ function taxa(mes: MesDeFechamento): number {
   return mes.lancamentos === 0 ? 0 : (mes.conciliados / mes.lancamentos) * 100;
 }
 
-/** As divergências que ainda pedem decisão: as justificadas já foram decididas. */
+/** As divergências que ainda pedem decisão: as justificadas e as com o valor do banco aceito já foram decididas. */
 function pendentes(mes: MesDeFechamento): number {
-  return Math.max(0, mes.divergentes - mes.justificadas);
+  return Math.max(0, mes.divergentes - mes.justificadas - mes.valoresAceitos);
 }
 
 /** Sem a lista de fechamentos, nenhum mês pode ser dito aberto, pronto ou fechado. */
@@ -472,6 +472,13 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
                     <span className="fech-pendencia-quantidade">{`−${formatarInteiro(mes.justificadas)}`}</span>
                   </li>
                 )}
+                {mes.valoresAceitos > 0 && (
+                  <li className="fech-pendencia">
+                    <span className="vg-ponto vg-ponto-ok" aria-hidden="true" />
+                    <span>Valor do banco aceito</span>
+                    <span className="fech-pendencia-quantidade">{`−${formatarInteiro(mes.valoresAceitos)}`}</span>
+                  </li>
+                )}
               </ul>
               <Link href={comPendencia.caminho} className="fech-link">
                 Revisar na conciliação
@@ -480,11 +487,11 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
           )}
         </Passo>
 
-        {/* justificadas que esperam aprovação (backend #132): seguram o mês, e a ressalva não as libera */}
+        {/* justificativas e valores do banco aceitos que esperam aprovação (backend #132 e #217): seguram o mês, e a ressalva não os libera */}
         {mes.aguardandoAprovacao > 0 && (
           <Passo
             feito={false}
-            titulo={plural(mes.aguardandoAprovacao, "justificativa aguardando aprovação", "justificativas aguardando aprovação")}
+            titulo={plural(mes.aguardandoAprovacao, "decisão aguardando aprovação", "decisões aguardando aprovação")}
           >
             <span className="fech-passo-texto">O mês só fecha depois que o admin ou o gestor aprovar ou rejeitar cada uma.</span>
             <AprovarPendentes mes={mes} />
@@ -600,7 +607,7 @@ function AprovarPendentes({ mes }: { mes: MesDeFechamento }) {
     return resposta.erro;
   }
 
-  return <DecisaoEmLote quantidade={mes.aguardandoAprovacao} objeto={{ um: "justificativa", varios: "justificativas" }} onDecidir={decidir} />;
+  return <DecisaoEmLote quantidade={mes.aguardandoAprovacao} objeto={{ um: "decisão", varios: "decisões" }} onDecidir={decidir} />;
 }
 
 /**

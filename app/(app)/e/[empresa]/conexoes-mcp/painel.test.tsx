@@ -3,7 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PAGINAS } from "../../../../(ajuda)/ajuda/paginas";
 import type { ConexaoMcp } from "./acoes";
-import { PainelDeConexoes } from "./painel";
+import { PainelDeConexoes, textoDasEmpresas } from "./painel";
 
 const revogarConexaoMcp = vi.fn();
 vi.mock("./acoes", () => ({ revogarConexaoMcp: (id: string) => revogarConexaoMcp(id) }));
@@ -11,7 +11,7 @@ vi.mock("./acoes", () => ({ revogarConexaoMcp: (id: string) => revogarConexaoMcp
 const conexao: ConexaoMcp = {
   id: "c1",
   cliente: "ChatGPT",
-  empresa: { id: "e1", razaoSocial: "Telha Certa Ltda" },
+  empresas: [{ id: "e1", nome: "Telha Certa Ltda" }],
   criadaPor: "Ana",
   criadoEm: "2026-10-22T12:00:00Z",
   ultimoUsoEm: null,
@@ -28,6 +28,29 @@ describe("PainelDeConexoes", () => {
     expect(lista).toHaveTextContent("Lê Telha Certa Ltda · só leitura");
     expect(lista).toHaveTextContent(/Autorizada por Ana em .* · ainda não usada/);
     expect(screen.getByRole("heading", { name: "Perguntas que você pode fazer" })).toBeInTheDocument();
+  });
+
+  it("mostra todas as empresas de cada conexão: o resumo e, com muitas, a lista inteira num recolhível", async () => {
+    const seis = ["Dell", "Natura", "Telha", "Obra", "Padaria", "Horizonte"].map((nome, i) => ({ id: `e${i}`, nome }));
+    const user = userEvent.setup();
+    render(<PainelDeConexoes itens={[{ ...conexao, empresas: seis }, { ...conexao, id: "c2", empresas: seis.slice(0, 2) }]} endereco={null} />);
+
+    expect(screen.getByText("Lê Dell, Natura e mais 4 · só leitura")).toBeInTheDocument();
+    expect(screen.getByText("Lê Dell e Natura · só leitura")).toBeInTheDocument();
+    // só a conexão de seis ganha o recolhível
+    const ver = screen.getByText("Ver as 6 empresas");
+    expect(screen.getAllByText(/^Ver as/)).toHaveLength(1);
+    await user.click(ver);
+    const todas = within(ver.closest("details")!).getByRole("list");
+    expect(within(todas).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Dell", "Natura", "Telha", "Obra", "Padaria", "Horizonte"]);
+  });
+
+  it("monta o texto das empresas para uma, duas, três e muitas, e não quebra sem nenhuma", () => {
+    expect(textoDasEmpresas(["Dell"])).toBe("Lê Dell · só leitura");
+    expect(textoDasEmpresas(["Dell", "Natura"])).toBe("Lê Dell e Natura · só leitura");
+    expect(textoDasEmpresas(["Dell", "Natura", "Obra"])).toBe("Lê Dell, Natura e Obra · só leitura");
+    expect(textoDasEmpresas(["Dell", "Natura", "Obra", "Telha"])).toBe("Lê Dell, Natura e mais 2 · só leitura");
+    expect(textoDasEmpresas([])).toBe("Só leitura");
   });
 
   it("revoga depois de confirmar", async () => {

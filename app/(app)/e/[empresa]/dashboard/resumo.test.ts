@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import type { Execucao } from "@/lib/adaptadores";
+import { agruparPorMes } from "../fechamentos/fechamento";
 import type { Conciliacao, LinhaComparacao, StatusLinha } from "@/lib/mock-data";
 import {
   resumir,
@@ -180,6 +182,37 @@ describe("resumir", () => {
       valorSemCorrespondente: 0,
     });
   });
+
+  it("soma o par com o valor do banco aceito às conciliadas uma vez só, e o aceito pendente segue em aberto (backend #217)", () => {
+    const aceita = (valorBanco: number | null, valorSistema: number | null, loteId: string, situacao: "pendente" | "aprovada"): LinhaComparacao => ({
+      ...linha("divergente_valor", valorBanco, valorSistema),
+      id: `${loteId}-${valorBanco === null ? "sistema" : "banco"}`,
+      decisao: { tipo: "valor_do_banco_aceito", texto: null, autor: "Ana", em: "2026-09-30T13:12:00Z", rodada: 1, situacao, loteId, loteTamanho: 2 },
+    });
+    const resumo = resumir([
+      conciliacao([
+        linha("match_exato", 100, 100),
+        aceita(-12640, null, "lote-aprovado", "aprovada"),
+        aceita(null, -12604, "lote-aprovado", "aprovada"),
+        aceita(-50, null, "lote-pendente", "pendente"),
+        aceita(null, -40, "lote-pendente", "pendente"),
+      ]),
+    ]);
+
+    // o "% conciliado" conta o par aceito; só a taxa do motor fica sem ele
+    expect(resumo).toMatchObject({ processados: 5, batidos: 2, casadosPeloMotor: 1, taxaMatch: 40, taxaDoMotor: 20, divergentes: 2 });
+  });
+
+  it("conta como par a linha com o valor do banco aceito sozinha, sem lote (backend #217)", () => {
+    const sozinha: LinhaComparacao = {
+      ...linha("divergente_valor", -500, null),
+      id: "sozinha",
+      decisao: { tipo: "valor_do_banco_aceito", texto: null, autor: "Ana", em: "2026-09-30T13:12:00Z", rodada: 1, situacao: "aprovada" },
+    };
+    const resumo = resumir([conciliacao([linha("match_exato", 100, 100), sozinha])]);
+
+    expect(resumo).toMatchObject({ processados: 2, batidos: 2, casadosPeloMotor: 1, divergentes: 0 });
+  });
 });
 
 describe("origemDaLinha", () => {
@@ -265,5 +298,29 @@ describe("plural", () => {
   it("separa o milhar como em pt-BR", () => {
     expect(plural(1234, "linha", "linhas")).toBe("1.234 linhas");
     expect(plural(1234, "linha", "linhas")).not.toBe("1234 linhas");
+  });
+});
+
+describe("o % conciliado da Visão geral e o de Fechamentos (backend #217)", () => {
+  it("dão o mesmo número com um par aceito: os dois contam o par", () => {
+    const aprovado = { tipo: "valor_do_banco_aceito" as const, texto: null, autor: "Ana", em: "2026-09-30T13:12:00Z", rodada: 1, situacao: "aprovada" as const, loteId: "l1", loteTamanho: 2 };
+    const linhas: LinhaComparacao[] = [
+      { ...linha("match_exato", 100, 100), id: "m1" },
+      { ...linha("match_exato", 200, 200), id: "m2" },
+      { ...linha("divergente_valor", -12640, null), id: "b1", decisao: aprovado },
+      { ...linha("divergente_valor", null, -12604), id: "s1", decisao: aprovado },
+      { ...linha("divergente_valor", -50, null), id: "x1" },
+    ];
+    const resumo = resumir([conciliacao(linhas)]);
+
+    const execucao = {
+      id: "e1", extratoBancoId: "b", extratoSistemaId: "s", arquivoBanco: "b.ofx", arquivoSistema: "s.csv",
+      executadaEm: "2026-10-02T14:00:00Z", lancamentos: 5, acerto: 40, divergencias: { divergente_valor: 3 },
+      toleranciaDias: 1, atual: true, justificadas: 0, periodoInicio: "2026-09-01", valoresAceitos: 2, valoresAceitosPares: 1,
+    } as Execucao;
+    const [mes] = agruparPorMes([{ execucao, naoLidas: [] }]);
+
+    expect(resumo.taxaMatch).toBe(60);
+    expect((mes.conciliados / mes.lancamentos) * 100).toBe(resumo.taxaMatch);
   });
 });

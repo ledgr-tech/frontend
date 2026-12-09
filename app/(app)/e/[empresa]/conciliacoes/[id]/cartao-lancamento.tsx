@@ -44,18 +44,25 @@ const VAO = 10;
 export type NotaDoCartao = { titulo: string; texto: string | null; lote?: string };
 
 /** "Justificada junto com outras 4 linhas" (backend #237): só quando o lote tinha mais de uma linha. */
-export function juntoComOutras(decisao: { loteTamanho?: number } | null | undefined): string | null {
+export function juntoComOutras(decisao: { loteTamanho?: number; tipo?: string } | null | undefined): string | null {
   const tamanho = decisao?.loteTamanho;
   if (tamanho === undefined || tamanho <= 1) return null;
+  // o valor do banco aceito no par (backend #217): as duas pontas do mesmo lançamento
+  if (decisao?.tipo === "valor_do_banco_aceito") return "Aceito junto com a outra ponta do lançamento";
   return tamanho === 2 ? "Justificada junto com outra linha" : `Justificada junto com outras ${(tamanho - 1).toLocaleString("pt-BR")} linhas`;
+}
+
+/** "Justificada por Ana" ou "Valor do banco aceito por Ana" (backend #217): o começo do registro da decisão. */
+export function quemDecidiu(decisao: { tipo: string; autor: string }): string {
+  return `${decisao.tipo === "valor_do_banco_aceito" ? "Valor do banco aceito" : "Justificada"} por ${decisao.autor}`;
 }
 
 export function notaDaLinha(linha: LinhaComparacao, rodada: number): NotaDoCartao | null {
   const decisao = linha.decisao;
   if (!decisao) return null;
   const situacao = situacaoDaLinha(linha, rodada);
-  if (situacao === "justificada" || situacao === "aguardando") {
-    const quando = `Justificada por ${decisao.autor} em ${formatarDataHora(decisao.em)}`;
+  if (situacao === "justificada" || situacao === "aguardando" || situacao === "aceita") {
+    const quando = `${quemDecidiu(decisao)} em ${formatarDataHora(decisao.em)}`;
     // a que espera aprovação ainda segura o fechamento do mês (backend #132)
     const lote = juntoComOutras(decisao);
     return {

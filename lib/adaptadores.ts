@@ -73,16 +73,19 @@ export type GrupoAPI = {
  * A decisão como o backend manda: igual a `Decisao`, menos os campos da aprovação (backend #132 e #174),
  * que vêm em snake_case. `situacao` é `pendente` ou `aprovada`; a rejeitada não existe aqui.
  */
-export type DecisaoAPI = Omit<Decisao, "aprovadaPor" | "aprovadaEm" | "podeDesfazerAprovacao" | "loteId" | "loteTamanho"> & {
+export type DecisaoAPI = Omit<Decisao, "aprovadaPor" | "aprovadaEm" | "podeDesfazerAprovacao" | "loteId" | "loteTamanho" | "valorAceito"> & {
   aprovada_por?: string | null;
   lote_id?: string | null;
   lote_tamanho?: number | null;
   aprovada_em?: string | null;
   pode_desfazer_aprovacao?: boolean;
+  /** Backend #217, só no valor do banco aceito: decimal (em texto) do banco da linha; null na ponta só do sistema. */
+  valor_aceito?: string | number | null;
 };
 
 export function adaptarDecisao(api: DecisaoAPI): Decisao {
-  const { aprovada_por, aprovada_em, pode_desfazer_aprovacao, lote_id, lote_tamanho, ...decisao } = api;
+  const { aprovada_por, aprovada_em, pode_desfazer_aprovacao, lote_id, lote_tamanho, valor_aceito, ...decisao } = api;
+  const valorAceito = valor_aceito === null || valor_aceito === undefined ? valor_aceito : Number(valor_aceito);
   return {
     ...decisao,
     ...(aprovada_por ? { aprovadaPor: aprovada_por } : {}),
@@ -90,6 +93,7 @@ export function adaptarDecisao(api: DecisaoAPI): Decisao {
     ...(typeof pode_desfazer_aprovacao === "boolean" ? { podeDesfazerAprovacao: pode_desfazer_aprovacao } : {}),
     ...(lote_id ? { loteId: lote_id } : {}),
     ...(typeof lote_tamanho === "number" ? { loteTamanho: lote_tamanho } : {}),
+    ...(valorAceito === null || (typeof valorAceito === "number" && Number.isFinite(valorAceito)) ? { valorAceito } : {}),
   };
 }
 
@@ -385,6 +389,9 @@ export type ExecucaoAPI = {
     justificadas?: number;
     /** Justificativas esperando aprovação (backend #132); `justificadas` passa a contar só as aprovadas. */
     aguardando_aprovacao?: number;
+    /** Backend #217: linhas com o valor do banco aceito e quantos pares elas formam. Ausentes antes dele. */
+    valores_aceitos?: number;
+    valores_aceitos_pares?: number;
   };
   /** Decimal (0 a 100, duas casas) — o Pydantic manda como string. Null sem lançamentos. */
   percentual_acerto: string | number | null;
@@ -428,6 +435,12 @@ export type Execucao = {
   aguardandoAprovacao?: number;
   /** Lotes conciliados por soma (backend #131): grupos, não linhas. 0 quando ausente. */
   agrupamentos?: number;
+  /**
+   * Backend #217: linhas com o valor do banco aceito e os pares que formam. Um boleto aceito nas duas pontas é
+   * 2 linhas e 1 par: "Conciliadas" soma os pares, nunca as linhas. Ausente = 0.
+   */
+  valoresAceitos?: number;
+  valoresAceitosPares?: number;
   /**
    * A primeira data do extrato do banco (AAAA-MM-DD), a mesma em todas as rodadas dele: o mês
    * dela é o mês da conciliação, no fechamento do backend e em todas as telas. Null sem período.
@@ -476,6 +489,8 @@ export function adaptarExecucao(item: ExecucaoAPI): Execucao {
     justificadas: item.contagens.justificadas ?? 0,
     aguardandoAprovacao: item.contagens.aguardando_aprovacao ?? 0,
     agrupamentos: item.contagens.agrupamentos ?? 0,
+    valoresAceitos: item.contagens.valores_aceitos ?? 0,
+    valoresAceitosPares: item.contagens.valores_aceitos_pares ?? 0,
     periodoInicio: item.periodo_inicio ?? null,
   };
 }
@@ -498,6 +513,9 @@ export type ResumoFechamentoAPI = {
   justificadas: number;
   /** Ausente no resumo gravado antes do backend #132. */
   aguardando_aprovacao?: number;
+  /** Backend #217; ausentes no resumo gravado antes dele. */
+  valores_aceitos?: number;
+  valores_aceitos_pares?: number;
   pendentes: number;
   linhas_nao_lidas: number;
   valor_em_aberto: string;
@@ -517,6 +535,9 @@ export type ResumoDoFechamento = {
   justificadas: number;
   /** Ausente = 0. */
   aguardandoAprovacao?: number;
+  /** Backend #217: linhas com o valor do banco aceito e os pares que formam. Ausente = 0. */
+  valoresAceitos?: number;
+  valoresAceitosPares?: number;
   pendentes: number;
   linhasNaoLidas: number;
   /** Em reais. */
@@ -537,6 +558,8 @@ export function adaptarResumoDoFechamento(resumo: ResumoFechamentoAPI): ResumoDo
     agrupamentos: resumo.contagens.agrupamentos ?? 0,
     justificadas: resumo.justificadas,
     aguardandoAprovacao: resumo.aguardando_aprovacao ?? 0,
+    valoresAceitos: resumo.valores_aceitos ?? 0,
+    valoresAceitosPares: resumo.valores_aceitos_pares ?? 0,
     pendentes: resumo.pendentes,
     linhasNaoLidas: resumo.linhas_nao_lidas,
     valorEmAberto: Number.isFinite(valor) ? valor : 0,

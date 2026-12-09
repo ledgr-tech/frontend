@@ -1,18 +1,20 @@
 import type { Conciliacao, EventoDecisao, EventoHistorico, LinhaComparacao, Tom, TipoEvento } from "@/lib/mock-data";
-import { aguardaAprovacao } from "@/lib/aprovacao";
+import { aguardaAprovacao, valorDoBancoAceito } from "@/lib/aprovacao";
 import { estaResolvida, formatarDataHora, rotuloCurto, statusDaLinha } from "../../dashboard/resumo";
 
 /**
  * Onde cada linha está, do ponto de vista de quem concilia (spec
  * 2026-10-02-conciliacao-em-rodadas, decisão 3): o que o motor casou bate; o que
  * diverge está a conferir, conferido nesta rodada ou justificado. A justificada que espera o admin ou
- * o gestor aprovar (backend #132) é "aguardando": ainda segura o fechamento do mês.
+ * o gestor aprovar (backend #132) é "aguardando": ainda segura o fechamento do mês. Com o valor do banco aceito
+ * (backend #217) é "aceita": resolvida por decisão, não pelo motor; pendente de aprovação, também "aguardando".
  */
-export type Situacao = "bate" | "a_conferir" | "conferida" | "aguardando" | "justificada";
+export type Situacao = "bate" | "a_conferir" | "conferida" | "aguardando" | "justificada" | "aceita";
 
 export function situacaoDaLinha(linha: LinhaComparacao, rodada: number): Situacao {
   if (estaResolvida(linha.status)) return "bate";
   if (aguardaAprovacao(linha.decisao)) return "aguardando";
+  if (valorDoBancoAceito(linha.decisao)) return "aceita";
   if (linha.decisao?.tipo === "justificada") return "justificada";
   // a conferência é a promessa de corrigir no sistema: se a rodada nova não resolveu,
   // a linha volta a chamar atenção
@@ -23,6 +25,7 @@ export function situacaoDaLinha(linha: LinhaComparacao, rodada: number): Situaca
 /** "Valor diverge · justificada": o status do motor não muda com a decisão, ela vem junto, não no lugar dele. */
 export function rotuloComDecisao(rotulo: string, situacao: Situacao): string {
   if (situacao === "justificada") return `${rotulo} · justificada`;
+  if (situacao === "aceita") return `${rotulo} · valor do banco aceito`;
   return situacao === "aguardando" ? `${rotulo} · aguardando aprovação` : rotulo;
 }
 
@@ -47,6 +50,8 @@ const ACAO: Record<TipoEvento | "aprovacao_desfeita", string> = {
   justificativa_aprovada: "Justificativa aprovada",
   justificativa_rejeitada: "Justificativa rejeitada",
   aprovacao_desfeita: "Aprovação desfeita",
+  valor_do_banco_aceito: "Valor do banco aceito",
+  valor_do_banco_desfeito: "Aceite do valor do banco desfeito",
 };
 
 /** "Justificada por Eduardo (rodada 2): juros de atraso." A rodada só aparece a partir da segunda. */
@@ -55,7 +60,9 @@ function textoDoEvento({ tipo, autor, texto, rodada }: EventoDecisao): string {
   const acao = ACAO[tipo as keyof typeof ACAO] ?? "Decisão registrada";
   const quem = `${acao} por ${autor}${rodada > 1 ? ` (rodada ${rodada})` : ""}`;
   // o texto da justificada é o motivo; o da rejeitada é o motivo de ter rejeitado
-  return (tipo === "justificada" || tipo === "justificativa_rejeitada") && texto ? `${quem}: ${texto}` : quem;
+  // e o do valor aceito, a observação de quem aceitou
+  const comTexto = tipo === "justificada" || tipo === "justificativa_rejeitada" || tipo === "valor_do_banco_aceito";
+  return comTexto && texto ? `${quem}: ${texto}` : quem;
 }
 
 function doLedgr(evento: EventoDecisao): EventoHistorico {
@@ -98,6 +105,8 @@ export function historicoDaLinha(linha: LinhaComparacao, rodada: number, executa
 export function tomDaLinha(linha: LinhaComparacao, rodada: number): Tom {
   const situacao = situacaoDaLinha(linha, rodada);
   if (situacao === "aguardando") return "atencao";
+  // o valor do banco aceito resolve a linha: verde, como a que o motor casou
+  if (situacao === "aceita") return "ok";
   if (situacao === "conferida" || situacao === "justificada") return "neutro";
   return statusDaLinha(linha).tom;
 }
@@ -105,6 +114,13 @@ export function tomDaLinha(linha: LinhaComparacao, rodada: number): Tom {
 /** O selo do status da linha: o tom acima e o rótulo curto, ou "Justificada" / "Aguardando" quando alguém decidiu. */
 export function seloDaLinha(linha: LinhaComparacao, rodada: number): { tom: Tom; rotulo: string } {
   const situacao = situacaoDaLinha(linha, rodada);
-  const rotulo = situacao === "justificada" ? "Justificada" : situacao === "aguardando" ? "Aguardando" : rotuloCurto(linha);
+  const rotulo =
+    situacao === "justificada"
+      ? "Justificada"
+      : situacao === "aguardando"
+        ? "Aguardando"
+        : situacao === "aceita"
+          ? "Aceito"
+          : rotuloCurto(linha);
   return { tom: tomDaLinha(linha, rodada), rotulo };
 }

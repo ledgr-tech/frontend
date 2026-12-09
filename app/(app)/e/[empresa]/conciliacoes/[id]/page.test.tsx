@@ -1817,6 +1817,20 @@ describe("ConciliacaoPage", () => {
         });
       });
 
+      it("o valor do banco aceito que espera aprovação é anunciado como aceite, não como justificativa (backend #217)", async () => {
+        doBackend({
+          ...comPendente,
+          linhas: comPendente.linhas.map((linha) =>
+            linha.decisao?.situacao === "pendente" ? { ...linha, decisao: { ...linha.decisao, tipo: "valor_do_banco_aceito" as const } } : linha,
+          ),
+        });
+        render(<ConciliacaoPage />);
+
+        const linha = (await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" })).closest("tr")!;
+        const status = within(linha).getAllByRole("cell")[4];
+        expect(within(status).getByText("Valor diverge na mesma data · valor do banco aceito, aguardando aprovação")).toHaveClass("sr-only");
+      });
+
       it("a justificada que espera aprovação continua em revisão, com o rótulo Aguardando", async () => {
         doBackend(comPendente);
         render(<ConciliacaoPage />);
@@ -2214,6 +2228,35 @@ describe("ConciliacaoPage", () => {
         await waitFor(() => expect(carregarConciliacao).toHaveBeenCalled());
         expect(screen.queryByRole("region", { name: "Linhas selecionadas" })).not.toBeInTheDocument();
         expect(screen.getByText("3 linhas justificadas.")).toHaveAttribute("role", "status");
+      });
+
+      it("não manda a linha com o valor do banco aceito à espera de aprovação: a justificativa gravaria por cima (backend #217)", async () => {
+        const aceitePendente = {
+          tipo: "valor_do_banco_aceito" as const, texto: null, autor: "Ana", em: "2026-09-30T13:12:00Z", rodada: 2, situacao: "pendente" as const,
+        };
+        const linhas = comCampo.linhas.filter((linha) => !linha.status.startsWith("match_"));
+        doBackend({
+          ...comCampo,
+          linhas: comCampo.linhas.map((linha) => (linha === linhas[0] ? { ...linha, decisao: aceitePendente } : linha)),
+        });
+        justificarLinhas.mockResolvedValue({
+          ok: true,
+          dados: { processadas: 2, ignoradas: 0, porMotivo: { naoEncontrada: 0, naoDiverge: 0, repetida: 0, aprovada: 0 }, loteId: "l1" },
+        });
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+
+        const [a, b, c] = await caixas();
+        await user.click(a);
+        await user.click(b);
+        await user.click(c);
+        expect(faixa()).toHaveTextContent("3 linhas selecionadas");
+        await user.click(within(faixa()).getByRole("button", { name: "Justificar as 2 linhas selecionadas" }));
+        await user.type(within(faixa()).getByRole("textbox", { name: "Motivo da justificativa" }), "Juros do mês.");
+        await user.click(within(faixa()).getByRole("button", { name: "Justificar" }));
+
+        expect(justificarLinhas.mock.calls[0][1]).toHaveLength(2);
+        expect(justificarLinhas.mock.calls[0][1]).not.toContain(linhas[0].chave);
       });
 
       it("diz quais ficaram de fora e por quê", async () => {

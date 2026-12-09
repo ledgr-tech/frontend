@@ -166,7 +166,7 @@ describe("VisaoGeralPage", () => {
     const conexao = (cliente: string, ultimoUsoEm: string | null, revogadaEm: string | null = null): ConexaoMcp => ({
       id: cliente,
       cliente,
-      empresa: { id: "e", razaoSocial: "Empresa" },
+      empresas: [{ id: "e", nome: "Empresa" }],
       criadaPor: null,
       criadoEm: "2026-10-01T12:00:00Z",
       ultimoUsoEm,
