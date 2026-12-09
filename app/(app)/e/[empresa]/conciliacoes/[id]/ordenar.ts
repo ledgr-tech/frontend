@@ -1,9 +1,10 @@
 import type { Divergencia } from "@/lib/adaptadores";
 import { formatarMoeda, type LinhaComparacao } from "@/lib/mock-data";
-import { statusDaLinha } from "../../dashboard/resumo";
+import { divergenciaEmCentavos, statusDaLinha } from "../../dashboard/resumo";
 import { situacaoDaLinha } from "./situacao";
 
-export type Coluna = "data" | "descricao" | "valorBanco" | "valorSistema" | "status";
+/** `valorEmAberto` não é coluna da tabela: é o quanto a linha pesa no fechamento, maior primeiro (#558). */
+export type Coluna = "data" | "descricao" | "valorBanco" | "valorSistema" | "status" | "valorEmAberto";
 
 export type Ordem = { coluna: Coluna; crescente: boolean };
 
@@ -26,6 +27,8 @@ function valorDe(linha: LinhaComparacao, coluna: Coluna): number | string | null
   if (coluna === "data") return dataComparavel(linha);
   if (coluna === "descricao") return linha.descricao.toLowerCase();
   if (coluna === "status") return statusDaLinha(linha).rotulo.toLowerCase();
+  // pelo tamanho, sem sinal; a resolvida e a que só diverge na data dão 0 e vão para o fim, como a sem valor
+  if (coluna === "valorEmAberto") return divergenciaEmCentavos(linha) || null;
   return coluna === "valorBanco" ? linha.valorBanco : linha.valorSistema;
 }
 
@@ -33,14 +36,15 @@ function valorDe(linha: LinhaComparacao, coluna: Coluna): number | string | null
  * Ordena por uma coluna sem mutar a lista recebida.
  *
  * Linha sem valor no lado escolhido vai para o fim nas duas direções: inverter a
- * ordem não deveria encher a primeira página de travessões.
+ * ordem não deveria encher a primeira página de travessões. No valor em aberto, o
+ * empate vai pela data, da mais antiga para a mais nova.
  */
 export function ordenarLinhas(
   linhas: LinhaComparacao[],
   { coluna, crescente }: Ordem,
 ): LinhaComparacao[] {
   const sinal = crescente ? 1 : -1;
-  return [...linhas].sort((a, b) => {
+  const comparar = (a: LinhaComparacao, b: LinhaComparacao): number => {
     const x = valorDe(a, coluna);
     const y = valorDe(b, coluna);
 
@@ -52,7 +56,10 @@ export function ordenarLinhas(
       return x.localeCompare(y, "pt-BR") * sinal;
     }
     return ((x as number) - (y as number)) * sinal;
-  });
+  };
+  return [...linhas].sort((a, b) =>
+    coluna === "valorEmAberto" ? comparar(a, b) || dataComparavel(a) - dataComparavel(b) : comparar(a, b),
+  );
 }
 
 /**
@@ -60,6 +67,26 @@ export function ordenarLinhas(
  * impede o fechamento; as justificadas; ou uma categoria do relatório.
  */
 export type Filtro = "todos" | "revisao" | "justificadas" | "aguardando" | Divergencia;
+
+export type Direcao = "todas" | "entradas" | "saidas";
+
+/**
+ * O sinal que decide a direção: o valor do banco, ou do sistema quando só ele existe. Num lote conciliado por soma
+ * (backend #131), o do lançamento único (`grupo.valorUnico`, com sinal), que todo membro traz: o lote entra ou sai
+ * inteiro, mesmo quando a busca deixou à vista só um membro.
+ */
+function valorDaDirecao(linha: LinhaComparacao): number | null {
+  return linha.grupo ? linha.grupo.valorUnico : (linha.valorBanco ?? linha.valorSistema);
+}
+
+/** Créditos ("entradas") ou débitos ("saidas"); o zero só aparece em "todas". */
+export function filtrarDirecao(linhas: LinhaComparacao[], direcao: Direcao): LinhaComparacao[] {
+  if (direcao === "todas") return linhas;
+  return linhas.filter((linha) => {
+    const valor = valorDaDirecao(linha);
+    return valor !== null && (direcao === "entradas" ? valor > 0 : valor < 0);
+  });
+}
 
 export function filtrarLinhas(linhas: LinhaComparacao[], filtro: Filtro, rodada = 1): LinhaComparacao[] {
   if (filtro === "todos") return linhas;

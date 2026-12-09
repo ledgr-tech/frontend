@@ -952,6 +952,64 @@ describe("ConciliacaoPage", () => {
     expect(screen.queryByRole("combobox", { name: "Ordenar lançamentos por" })).not.toBeInTheDocument();
   });
 
+  describe("maior valor em aberto (#558)", () => {
+    const pesos: Conciliacao = {
+      ...conciliacaoMista,
+      linhas: [
+        ...conciliacaoMista.linhas,
+        { id: "lc-3", descricao: "Tarifa TED", data: "05/09", valorBanco: -2.5, valorSistema: null, status: "tarifa_bancaria", explicacao: null, historico: [] },
+        { id: "lc-4", descricao: "Pagamento fornecedor", data: "10/09", valorBanco: -45000, valorSistema: null, status: "sem_correspondencia", explicacao: null, historico: [] },
+        { id: "lc-5", descricao: "Recebimento cliente", data: "12/09", valorBanco: null, valorSistema: 30000, status: "sem_correspondencia", explicacao: null, historico: [] },
+      ],
+    };
+    const descricoes = ["Pagamento batido", "Boleto Aço Norte Bobinas", "Tarifa TED", "Pagamento fornecedor", "Recebimento cliente"];
+    const ordemNaTela = () =>
+      screen
+        .getAllByRole("button", { name: new RegExp(`^(${descricoes.join("|")})$`) })
+        .map((botao) => botao.textContent);
+
+    it("põe as maiores divergências no topo pelo botão da tabela, e o cabeçalho volta à ordem dele", async () => {
+      buscarConciliacao.mockReturnValue(pesos);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      const botao = await screen.findByRole("button", { name: "Maior valor em aberto primeiro" });
+      expect(botao).toHaveAttribute("aria-pressed", "false");
+      await user.click(botao);
+
+      expect(botao).toHaveAttribute("aria-pressed", "true");
+      expect(ordemNaTela()).toEqual([
+        "Pagamento fornecedor",
+        "Recebimento cliente",
+        "Boleto Aço Norte Bobinas",
+        "Tarifa TED",
+        "Pagamento batido",
+      ]);
+
+      await user.click(screen.getAllByRole("button", { name: /^Descrição/ })[0]);
+      expect(botao).toHaveAttribute("aria-pressed", "false");
+      expect(ordemNaTela()[0]).toBe("Boleto Aço Norte Bobinas");
+    });
+
+    it("tem a opção nos controles dos cartões, que começa do maior", async () => {
+      buscarConciliacao.mockReturnValue(pesos);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      await user.selectOptions(await screen.findByRole("combobox", { name: "Ordenar lançamentos por" }), "valorEmAberto");
+
+      expect(screen.getByRole("option", { name: "Maior valor em aberto" })).toHaveProperty("selected", true);
+      expect(screen.getByRole("button", { name: "Ordem decrescente" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Maior valor em aberto primeiro" })).toHaveAttribute("aria-pressed", "true");
+      expect(ordemNaTela().slice(0, 2)).toEqual(["Pagamento fornecedor", "Recebimento cliente"]);
+
+      // invertida, começa do menor: o botão da tabela deixa de dizer "maior primeiro"
+      await user.click(screen.getByRole("button", { name: "Ordem decrescente" }));
+      expect(screen.getByRole("button", { name: "Maior valor em aberto primeiro" })).toHaveAttribute("aria-pressed", "false");
+      expect(ordemNaTela()[0]).toBe("Tarifa TED");
+    });
+  });
+
   it("shows the bank's initial balance in the bank column header", async () => {
     buscarConciliacao.mockReturnValue({
       ...conciliacaoMista,
@@ -3073,6 +3131,56 @@ describe("ConciliacaoPage", () => {
         dados: { conciliacao, truncada: false, rodada, rodadas: [rodada], ...extra },
       });
     }
+
+    it("combina direção, filtro e busca; seleção e soma seguem só os lançamentos à vista", async () => {
+      carregar(comBusca);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      expect(await screen.findByRole("button", { name: "Todas", pressed: true })).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Saídas" }));
+      await user.click(screen.getByRole("button", { name: "Só revisão (3)" }));
+      const campo = screen.getByRole("searchbox", { name: "Buscar nesta conciliação" });
+      await user.type(campo, "tarifa");
+
+      expect(screen.getByRole("button", { name: "Tarifa pacote de serviços" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Tarifa TED" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Boleto Aço Norte Bobinas" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Todos (4)" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Só revisão (3)" })).toBeInTheDocument();
+
+      await user.click(screen.getByRole("checkbox", { name: "Selecionar todas as divergências à vista" }));
+      const faixa = screen.getByRole("region", { name: "Linhas selecionadas" });
+      expect(faixa).toHaveTextContent("2 linhas selecionadas");
+      expect(within(faixa).getByRole("region", { name: "Soma das selecionadas" })).toHaveTextContent(/102,40/);
+
+      await user.click(screen.getByRole("button", { name: "Entradas" }));
+      expect(screen.getByText("Nenhuma entrada nesta visão.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Mostrar todas" })).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Linhas selecionadas" })).toHaveTextContent("2 linhas selecionadas");
+
+      await user.click(screen.getByRole("button", { name: "Mostrar todas" }));
+      // o botão sumiu com o vazio: o foco foi à pílula que ele ligou
+      expect(within(screen.getByRole("group", { name: "Filtrar por direção" })).getByRole("button", { name: "Todas" })).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Tarifa pacote de serviços" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Tarifa TED" })).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Linhas selecionadas" })).toHaveTextContent("2 linhas selecionadas");
+    });
+
+    it("volta para Todas ao trocar de rodada", async () => {
+      carregar({ ...comBusca, rodada: 2 });
+      const user = userEvent.setup();
+      const { rerender } = render(<ConciliacaoPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Saídas" }));
+      expect(screen.getByRole("button", { name: "Saídas" })).toHaveAttribute("aria-pressed", "true");
+
+      carregar({ ...comBusca, rodada: 1 });
+      rota.busca = `sistema=${SISTEMA}`;
+      rerender(<ConciliacaoPage />);
+
+      await waitFor(() => expect(screen.getByRole("button", { name: "Todas", pressed: true })).toBeInTheDocument());
+    });
 
     it("busca por descrição, seleciona só as visíveis e mantém seleção e contagens", async () => {
       carregar(comBusca);

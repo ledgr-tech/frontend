@@ -112,7 +112,7 @@ export function centavos(reais: number): number {
  * débito negativo, e somar com sinal fazia um débito órfão descontar da
  * divergência em vez de somar.
  */
-function divergenciaEmCentavos(linha: LinhaComparacao): number {
+export function divergenciaEmCentavos(linha: LinhaComparacao): number {
   if (estaResolvida(linha.status)) return 0;
   if (linha.valorBanco !== null && linha.valorSistema !== null) {
     return Math.abs(centavos(linha.valorBanco) - centavos(linha.valorSistema));

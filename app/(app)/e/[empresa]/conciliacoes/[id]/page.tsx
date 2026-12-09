@@ -26,7 +26,16 @@ import { recarregarOhNavegador, useConciliacao } from "../usar-conciliacao";
 import { EsqueletoTela } from "../../esqueleto";
 import { FalhaAoCarregar } from "../../falha-ao-carregar";
 import { TelaDeAviso } from "@/app/tela-de-aviso";
-import { buscarLinhas, filtrarLinhas, ordenarLinhas, type Coluna, type Filtro, type Ordem } from "./ordenar";
+import {
+  buscarLinhas,
+  filtrarDirecao,
+  filtrarLinhas,
+  ordenarLinhas,
+  type Coluna,
+  type Direcao,
+  type Filtro,
+  type Ordem,
+} from "./ordenar";
 import { continuaDivergindo, decisoesLigadas, rotuloComDecisao, seloDaLinha, situacaoDaLinha, tomDaLinha } from "./situacao";
 import { contarGrupos, juntarGrupos, montarLotes } from "./grupos";
 import { parDoOutroLado } from "./par";
@@ -73,8 +82,16 @@ function textoDasMudancas(anterior: number, { passaramABater, continuamDivergind
 }
 
 /** Por que a tabela ficou vazia no filtro, na busca ou ao ocultar as conferidas. */
-function textoDoVazio(filtro: Filtro, justificadas: number, termo: string, ocultouTodas: boolean): string {
+function textoDoVazio(
+  filtro: Filtro,
+  justificadas: number,
+  termo: string,
+  ocultouTodas: boolean,
+  direcao: Direcao,
+  vazioPorDirecao: boolean,
+): string {
   if (ocultouTodas) return "Todas as linhas à vista já foram conferidas.";
+  if (vazioPorDirecao) return direcao === "saidas" ? "Nenhuma saída nesta visão." : "Nenhuma entrada nesta visão.";
   if (termo) return `Nenhuma linha bate com “${termo}” nesta conciliação.`;
   if (ehDivergencia(filtro)) return `Nenhuma linha em “${seloDoStatus(filtro).rotulo}” nesta conciliação.`;
   if (filtro === "justificadas") return "Nenhuma linha justificada nesta conciliação.";
@@ -180,6 +197,8 @@ export default function ConciliacaoPage() {
   });
   const [termo, setTermo] = useState("");
   const [ocultarConferidas, setOcultarConferidas] = useState(false);
+  const [direcao, setDirecao] = useState<Direcao>("todas");
+  const pilulaTodas = useRef<HTMLButtonElement>(null);
   const campoBusca = useRef<HTMLInputElement>(null);
   const [ordem, setOrdem] = useState<Ordem>({ coluna: "data", crescente: true });
   // null enquanto não lemos a preferência: só existe no cliente
@@ -349,6 +368,7 @@ export default function ConciliacaoPage() {
   // resposta chegar (useConciliacao não volta a "carregando"), então não apaga nada
   if (selecao.de !== rodadaAberta) {
     setSelecao({ de: rodadaAberta, chaves: new Set() });
+    if (direcao !== "todas") setDirecao("todas");
     // o resultado do lote é da rodada em que foi feito
     setAvisoDoLote(null);
     if (termo !== "") setTermo("");
@@ -357,13 +377,16 @@ export default function ConciliacaoPage() {
     setOcultarConferidas(false);
   }
   const termoAtivo = selecao.de === rodadaAberta ? termo : "";
+  const direcaoAtiva = selecao.de === rodadaAberta ? direcao : "todas";
   const ocultarAtivo = selecao.de === rodadaAberta && ocultarConferidas && conferidas > 0;
   const porFiltro = filtrarLinhas(conciliacao.linhas, filtro, rodadaDasLinhas);
   const porBusca = buscarLinhas(porFiltro, termoAtivo);
+  const porDirecao = filtrarDirecao(porBusca, direcaoAtiva);
   const visiveis = ocultarAtivo
-    ? porBusca.filter((linha) => situacaoDaLinha(linha, rodadaDasLinhas) !== "conferida")
-    : porBusca;
-  const ocultouTodas = ocultarAtivo && porBusca.length > 0 && visiveis.length === 0;
+    ? porDirecao.filter((linha) => situacaoDaLinha(linha, rodadaDasLinhas) !== "conferida")
+    : porDirecao;
+  const ocultouTodas = ocultarAtivo && porDirecao.length > 0 && visiveis.length === 0;
+  const vazioPorDirecao = direcaoAtiva !== "todas" && porBusca.length > 0 && porDirecao.length === 0;
   const termoLimpo = termoAtivo.trim();
   // os lançamentos de um lote conciliado por soma (backend #131) ficam juntos, sob o resumo dele
   const ordenadas = juntarGrupos(ordenarLinhas(visiveis, ordem));
@@ -385,9 +408,13 @@ export default function ConciliacaoPage() {
     window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
   }
 
+  // invertida nos cartões ("Ordem crescente"), a lista começa do menor: o botão não fica pressionado
+  const maiorPrimeiro = ordem.coluna === "valorEmAberto" && !ordem.crescente;
+
   function alternarOrdem(coluna: Coluna) {
     setOrdem((atual) =>
-      atual.coluna === coluna ? { coluna, crescente: !atual.crescente } : { coluna, crescente: true },
+      // o maior valor em aberto começa do maior: é por onde quem fecha o mês começa
+      atual.coluna === coluna ? { coluna, crescente: !atual.crescente } : { coluna, crescente: coluna !== "valorEmAberto" },
     );
   }
 
@@ -795,6 +822,20 @@ export default function ConciliacaoPage() {
                 </button>
               )}
             </div>
+            <div className="pills segmentado" role="group" aria-label="Filtrar por direção">
+              {(["todas", "entradas", "saidas"] as const).map((opcao) => (
+                <button
+                  key={opcao}
+                  type="button"
+                  className="pill"
+                  aria-pressed={direcaoAtiva === opcao}
+                  ref={opcao === "todas" ? pilulaTodas : undefined}
+                  onClick={() => setDirecao(opcao)}
+                >
+                  {opcao === "todas" ? "Todas" : opcao === "entradas" ? "Entradas" : "Saídas"}
+                </button>
+              ))}
+            </div>
             {/* sem nada a conferir, "0 de 0 conferidas" não diria nada */}
             {ligadas && emRevisao.length > 0 && (
               <span className="tabela-progresso">
@@ -823,6 +864,21 @@ export default function ConciliacaoPage() {
             value={termoAtivo}
             onChange={(evento) => setTermo(evento.target.value)}
           />
+          {/* fora da tabela, sem coluna própria: clicar num cabeçalho volta à ordem dele */}
+          <button
+            type="button"
+            className="pill"
+            aria-pressed={maiorPrimeiro}
+            onClick={() =>
+              setOrdem(
+                maiorPrimeiro
+                  ? { coluna: "data", crescente: true }
+                  : { coluna: "valorEmAberto", crescente: false },
+              )
+            }
+          >
+            Maior valor em aberto primeiro
+          </button>
           {densidade !== null && (
             <div className="pills segmentado" role="group" aria-label="Densidade da tabela">
               <button
@@ -859,6 +915,7 @@ export default function ConciliacaoPage() {
                 <option value="valorBanco">Valor no banco</option>
                 <option value="valorSistema">Valor no sistema</option>
                 <option value="status">Status</option>
+                <option value="valorEmAberto">Maior valor em aberto</option>
               </select>
             </label>
             <button type="button" className="btn btn-secondary" onClick={() => alternarOrdem(ordem.coluna)}>
@@ -1359,7 +1416,22 @@ export default function ConciliacaoPage() {
 
           {ordenadas.length === 0 && (
             <div className="tabela-vazia">
-              <p>{textoDoVazio(filtro, justificadas.length, termoLimpo, ocultouTodas)}</p>
+              <p>
+                {textoDoVazio(filtro, justificadas.length, termoLimpo, ocultouTodas, direcaoAtiva, vazioPorDirecao)}
+              </p>
+              {vazioPorDirecao && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setDirecao("todas");
+                    // o botão some com o vazio: o foco vai à pílula que ele ligou, como o "Limpar busca" volta ao campo
+                    pilulaTodas.current?.focus();
+                  }}
+                >
+                  Mostrar todas
+                </button>
+              )}
               {termoLimpo !== "" && (
                 <button
                   type="button"
