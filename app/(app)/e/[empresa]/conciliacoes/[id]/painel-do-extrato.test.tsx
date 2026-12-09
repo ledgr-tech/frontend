@@ -227,8 +227,8 @@ describe("PainelDoExtrato", () => {
   });
 
   describe("a rolagem do detalhe", () => {
-    it("mostra o \"Mais abaixo\" enquanto há conteúdo fora da vista, e some no fim", () => {
-      montar();
+    it("mostra o \"Mais abaixo\" enquanto há conteúdo fora da vista, e some no fim", async () => {
+      const { user } = montar();
       const detalhe = document.querySelector<HTMLElement>(".comp-detalhe")!;
       const mais = document.querySelector(".comp-mais")!;
       Object.defineProperty(detalhe, "scrollHeight", { configurable: true, value: 600 });
@@ -238,6 +238,9 @@ describe("PainelDoExtrato", () => {
       expect(mais).toHaveAttribute("data-visivel");
       expect(detalhe).toHaveAttribute("data-abaixo");
       expect(detalhe).not.toHaveAttribute("data-acima");
+
+      await user.click(mais);
+      expect(mais).not.toHaveFocus();
 
       detalhe.scrollTop = 400;
       fireEvent.scroll(detalhe);

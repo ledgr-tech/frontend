@@ -639,16 +639,20 @@ describe("FechamentosPage", () => {
     expect(regiao.getAllByText(/Saldo/)).toHaveLength(2);
   });
 
-  it("diz que há mais no card com o \"Mais abaixo\", que some no fim da rolagem", async () => {
+  it("diz que há mais no card com o \"Mais abaixo\", que some no fim da rolagem e não fica focado no clique", async () => {
+    const user = userEvent.setup();
     await renderizar();
     const caixa = painel().querySelector<HTMLElement>(".fech-rolagem")!;
-    const mais = painel().querySelector(".comp-mais")!;
+    const mais = painel().querySelector<HTMLButtonElement>(".comp-mais")!;
     Object.defineProperty(caixa, "scrollHeight", { configurable: true, value: 1200 });
     Object.defineProperty(caixa, "clientHeight", { configurable: true, value: 700 });
 
     fireEvent.scroll(caixa);
     expect(mais).toHaveAttribute("data-visivel");
     expect(caixa).toHaveAttribute("data-abaixo");
+
+    await user.click(mais);
+    expect(mais).not.toHaveFocus();
 
     caixa.scrollTop = 500;
     fireEvent.scroll(caixa);
