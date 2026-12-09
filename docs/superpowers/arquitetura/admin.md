@@ -1,0 +1,5 @@
+# Telas de operador (/admin)
+
+Como o front fala com o backend nesta área, o que está atrás de flag e o que foi decidido. Movido do CLAUDE.md sem reescrever; mantenha aqui, não no CLAUDE.md.
+
+- **City and state in `/admin`** (backend #184): the account list shows "Local" and filters by `?uf=` (the 27 `UFS` or `nao_informada`; anything else does not reach the backend), `/admin/estados` is the count of `GET /admin/contas/por-uf`, each row opening the filtered list. A backend before #184 answers that route with a 422 (it falls into the detail route), and the screen says so; without the fields, every account reads "não informada". `/admin/[conta]/pagamentos` is the account's whole payment history (`GET /admin/contas/{id}/pagamentos`, 20 per page), linked from the detail, which keeps the 12 most recent.
