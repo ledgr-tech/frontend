@@ -321,18 +321,23 @@ export function ordenarPorData(edicoes: Edicao[]): Edicao[] {
   return [...edicoes].sort(desc).map((e) => ({ ...e, novidades: [...e.novidades].sort(desc) }));
 }
 
-/** A data mais nova de todas as notas: é o que "Marcar como visto" guarda. */
+/**
+ * A data da edição mais nova: é o que "Marcar como visto" guarda. Conta a publicação da edição, não a data da
+ * nota (o dia em que a mudança entrou em produção), porque uma nota sai na edição seguinte e pode ter data
+ * anterior à da última edição vista.
+ */
+// ponytail: uma nota acrescentada a uma edição já publicada não volta a contar como nova; publique-a na próxima edição
 export function dataMaisNova(edicoes: Edicao[]): string | null {
-  return edicoes.flatMap((e) => e.novidades.map((n) => n.data)).reduce<string | null>((max, d) => (max === null || d > max ? d : max), null);
+  return edicoes.reduce<string | null>((max, e) => (max === null || e.data > max ? e.data : max), null);
 }
 
-/** Notas depois da data vista; sem data vista, todas contam. Datas ISO comparam como texto. */
-export function ehNova(novidade: Novidade, vistaEm: string | null): boolean {
-  return vistaEm === null || novidade.data > vistaEm;
+/** As notas de uma edição publicada depois da data vista são novas; sem data vista, tudo é novo. Datas ISO comparam como texto. */
+export function ehNova(edicao: Pick<Edicao, "data">, vistaEm: string | null): boolean {
+  return vistaEm === null || edicao.data > vistaEm;
 }
 
 export function contarNaoVistas(edicoes: Edicao[], vistaEm: string | null): number {
-  return edicoes.reduce((total, e) => total + e.novidades.filter((n) => ehNova(n, vistaEm)).length, 0);
+  return edicoes.reduce((total, e) => total + (ehNova(e, vistaEm) ? e.novidades.length : 0), 0);
 }
 
 export function filtrarPorOrigem(novidades: Novidade[], origem: Origem | "tudo"): Novidade[] {

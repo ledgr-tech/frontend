@@ -59,7 +59,7 @@ export function Edicao({
               nota={nota}
               ordem={i + 1}
               total={notas.length}
-              nova={vistaEm !== undefined && ehNova(nota, vistaEm)}
+              nova={vistaEm !== undefined && ehNova(edicao, vistaEm)}
               posicao={inicio + i}
               giro={giro}
             />

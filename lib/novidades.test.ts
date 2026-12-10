@@ -93,13 +93,19 @@ describe("funções das Novidades", () => {
     expect(antiga.novidades.map((n) => n.id)).toEqual(["a", "b"]);
   });
 
-  it("conta as não vistas depois da data vista; sem data, todas", () => {
+  it("conta as notas das edições publicadas depois da data vista; sem data, todas", () => {
     expect(contarNaoVistas([antiga, nova], null)).toBe(4);
-    expect(contarNaoVistas([antiga, nova], "2026-10-29")).toBe(2);
+    expect(contarNaoVistas([antiga, nova], "2026-10-30")).toBe(2);
     expect(contarNaoVistas([antiga, nova], dataMaisNova([antiga, nova]))).toBe(0);
   });
 
-  it("a data mais nova é a da nota mais recente", () => {
+  it("uma nota com data de produção anterior à última vista ainda é nova se sair numa edição depois dela", () => {
+    const seguinte = edicao("dez", "2026-12-20", [nota("e", "2026-11-20")]);
+    const vista = dataMaisNova([antiga, nova]);
+    expect(contarNaoVistas([antiga, nova, seguinte], vista)).toBe(1);
+  });
+
+  it("a data mais nova é a da edição mais recente", () => {
     expect(dataMaisNova([antiga, nova])).toBe("2026-11-27");
     expect(dataMaisNova([])).toBeNull();
   });
