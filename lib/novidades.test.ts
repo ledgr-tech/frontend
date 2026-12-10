@@ -75,6 +75,8 @@ describe("as notas seguem o modelo de nota", () => {
       expect(e.data).toMatch(DATA_ISO);
       expect(e.abertura.trim()).not.toBe("");
       expect(e.novidades.length).toBeGreaterThan(0);
+      // as pílulas da edição são as telas das notas dela
+      expect([...e.telas].sort()).toEqual([...new Set(e.novidades.map((n) => n.tela.nome))].sort());
       expect(noPublic(e.capa.imagem), e.capa.imagem).toBe(true);
     }
   });

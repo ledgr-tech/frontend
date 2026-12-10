@@ -107,8 +107,9 @@ export const EDICOES: Edicao[] = [
           "Marque “Ocultar conferidas” para esconder o que você já conferiu.",
         ],
         tela: { nome: "Conciliações", caminho: "/conciliacoes" },
-        figura: { central: "comparacao#filtros" },
-        legenda: "A busca e os filtros no alto da comparação.",
+        // a figura da Central (comparacao#filtros) mostra só os filtros, sem a busca nem "Ocultar conferidas"
+        figura: { ilustracao: "busca" },
+        legenda: "A busca da conciliação e a opção de ocultar as conferidas.",
         ajuda: "/ajuda/comparacao#filtros",
       },
       {
@@ -198,8 +199,8 @@ export const EDICOES: Edicao[] = [
         texto:
           "Cada coluna da comparação mostra o saldo do seu extrato, quando o arquivo traz: o inicial no topo e o final no pé. Entre as duas, aparece a diferença dos saldos finais, ou “Saldos finais batem” quando ela é zero.",
         tela: { nome: "Conciliações", caminho: "/conciliacoes" },
-        figura: { central: "comparacao#saldo" },
-        legenda: "O pé da comparação, com os saldos finais e a diferença entre eles.",
+        figura: { ilustracao: "saldo" },
+        legenda: "Os saldos finais do banco e do sistema, lado a lado, com a diferença.",
         ajuda: "/ajuda/comparacao#saldo",
       },
       {
@@ -248,7 +249,7 @@ export const EDICOES: Edicao[] = [
     titulo: { inicio: "Várias empresas,", destaque: "o mês num relance" },
     abertura:
       "A primeira edição junta o que chegou em outubro: o saldo do banco à vista, várias empresas numa conta só e o mês inteiro num cartão.",
-    telas: ["Visão geral", "Empresas", "Nova conciliação", "Extratos"],
+    telas: ["Visão geral", "Empresas", "Nova conciliação", "Conciliações"],
     capa: {
       imagem: "/ajuda/visao-geral.webp",
       alt: "A Visão geral do Ledgr, com o mês aberto em blocos.",
@@ -304,10 +305,11 @@ export const EDICOES: Edicao[] = [
         titulo: "Veja o saldo do extrato do banco no Ledgr",
         texto:
           "Quando o arquivo do banco traz o saldo, o Ledgr mostra o inicial e o final na comparação, nos Extratos e nos Fechamentos. Assim você confere com o internet banking sem sair daqui.",
-        tela: { nome: "Extratos", caminho: "/extratos" },
-        figura: { central: "extratos#painel" },
-        legenda: "O painel do arquivo do banco, com o saldo final e a data do saldo.",
-        ajuda: "/ajuda/extratos#painel",
+        tela: { nome: "Conciliações", caminho: "/conciliacoes" },
+        // a figura do painel de Extratos foi gravada com um arquivo sem saldo: a da comparação mostra o saldo
+        figura: { central: "comparacao#saldo" },
+        legenda: "Na comparação, o saldo do extrato no pé de cada coluna.",
+        ajuda: "/ajuda/comparacao#saldo",
       },
     ],
   },

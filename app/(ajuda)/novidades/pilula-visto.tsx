@@ -1,3 +1,7 @@
+"use client";
+
+import { useRef } from "react";
+
 /** "2026-12-02" → "02/12" */
 const diaEMes = (data: string) => `${data.slice(8, 10)}/${data.slice(5, 7)}`;
 
@@ -6,6 +10,7 @@ const diaEMes = (data: string) => `${data.slice(8, 10)}/${data.slice(5, 7)}`;
  * Só aparece depois que o navegador disse o que ela já viu (`novas` null antes disso).
  */
 export function PilulaVisto({ novas, vistaEm, onMarcar }: { novas: number | null; vistaEm: string | null; onMarcar: () => void }) {
+  const situacao = useRef<HTMLSpanElement>(null);
   if (novas === null) return null;
   const texto =
     novas === 0
@@ -14,9 +19,18 @@ export function PilulaVisto({ novas, vistaEm, onMarcar }: { novas: number | null
   return (
     <div className="nov-visto">
       <div className="nov-visto-pilula">
-        <span role="status">{texto}</span>
+        {/* o botão some depois do clique: o foco do teclado fica no texto, em vez de cair no começo da página */}
+        <span role="status" tabIndex={-1} ref={situacao}>
+          {texto}
+        </span>
         {novas > 0 && (
-          <button type="button" onClick={onMarcar}>
+          <button
+            type="button"
+            onClick={() => {
+              onMarcar();
+              situacao.current?.focus();
+            }}
+          >
             Marcar como visto
           </button>
         )}
