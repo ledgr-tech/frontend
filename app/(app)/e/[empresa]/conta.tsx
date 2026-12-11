@@ -50,6 +50,14 @@ const ContextoDoOriginal = createContext(false);
 const ContextoIntegracaoHabilitada = createContext(false);
 /** Se a empresa ativa já configurou a integração (`integracao_sistema_configurada`, #253); falso quando falta. */
 const ContextoIntegracaoConfigurada = createContext(false);
+/** Se o operador do Ledgr inativou a conta (`conta_inativa` do `GET /me`, backend #214): as telas desligam as escritas. */
+const ContextoDaContaInativa = createContext(false);
+
+/**
+ * O texto curto de cada escrita desligada na conta inativa (backend #156): o resumo do `detail` do 403
+ * `conta_inativa`. Nunca um texto de papel: quem lê não perdeu permissão, a conta parou.
+ */
+export const CONTA_INATIVA_SO_LEITURA = "Conta inativa: você pode consultar e exportar, mas não fazer alterações.";
 
 /**
  * As preferências do primeiro uso (spec 2026-10-15-primeiro-uso): as da conta, do `GET /me`,
@@ -68,6 +76,7 @@ export function ProvedorDaConta({
   guardaArquivoOriginal = false,
   integracaoSistemaHabilitada = false,
   integracaoSistemaConfigurada = false,
+  contaInativa = false,
   children,
 }: {
   preferencias: Preferencias | null;
@@ -89,6 +98,8 @@ export function ProvedorDaConta({
   integracaoSistemaHabilitada?: boolean;
   /** Do `GET /me`: a empresa ativa já configurou a integração com o sistema (#253). */
   integracaoSistemaConfigurada?: boolean;
+  /** Do `GET /me`: o operador inativou a conta (backend #214). */
+  contaInativa?: boolean;
   children: ReactNode;
 }) {
   const dono = email.toLowerCase();
@@ -147,7 +158,7 @@ export function ProvedorDaConta({
                     <ContextoDoOriginal.Provider value={guardaArquivoOriginal}>
                       <ContextoIntegracaoHabilitada.Provider value={integracaoSistemaHabilitada}>
                         <ContextoIntegracaoConfigurada.Provider value={integracaoSistemaConfigurada}>
-                          {children}
+                          <ContextoDaContaInativa.Provider value={contaInativa}>{children}</ContextoDaContaInativa.Provider>
                         </ContextoIntegracaoConfigurada.Provider>
                       </ContextoIntegracaoHabilitada.Provider>
                     </ContextoDoOriginal.Provider>
@@ -222,4 +233,18 @@ export function usePapel(): Papel {
 /** Se quem está na tela fecha e reabre o mês: o admin e o gestor (#168). */
 export function usePodeFechar(): boolean {
   return podeFecharMes(useContext(ContextoDoPapel));
+}
+
+/**
+ * Se a conta está inativa (backend #156/#214): toda escrita que o backend recusa com 403 `conta_inativa`
+ * sai desligada desde a entrada. As liberadas (senha, e-mail, preferências, favoritas, desativar a conta,
+ * checkout, portal e as revogações) não leem isto.
+ */
+export function useContaInativa(): boolean {
+  return useContext(ContextoDaContaInativa);
+}
+
+/** A linha que explica a escrita desligada; nada com a conta ativa. */
+export function AvisoDeContaInativa({ className = "vg-nota" }: { className?: string }) {
+  return useContaInativa() ? <p className={className}>{CONTA_INATIVA_SO_LEITURA}</p> : null;
 }
