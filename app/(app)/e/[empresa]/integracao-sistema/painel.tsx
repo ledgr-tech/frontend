@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { IntegracaoSistema } from "@/lib/adaptadores";
 import { useRoteador } from "@/lib/roteador";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { AvisoDeContaInativa, useContaInativa } from "../conta";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
 import { formatarDataHora } from "../dashboard/resumo";
 import {
@@ -48,6 +49,7 @@ function prefixoFormatado(prefixo: string): string {
  */
 export function PainelDeIntegracao() {
   const roteador = useRoteador();
+  const inativa = useContaInativa();
   const [estado, setEstado] = useState<Estado>({ situacao: "carregando" });
   const [tentativa, setTentativa] = useState(0);
   const [url, setUrl] = useState("");
@@ -262,7 +264,7 @@ export function PainelDeIntegracao() {
             spellCheck={false}
             placeholder="https://sistema.suaempresa.com.br"
             value={url}
-            disabled={ocupado}
+            disabled={ocupado || inativa}
             aria-invalid={erroUrl ? true : undefined}
             aria-describedby={[idDicaUrl, erroUrl ? idErroUrl : null].filter(Boolean).join(" ")}
             onChange={(evento) => {
@@ -293,7 +295,7 @@ export function PainelDeIntegracao() {
             spellCheck={false}
             placeholder={dados.configurada ? "Cole uma chave nova para trocar" : "Cole a chave emitida pelo sistema"}
             value={chave}
-            disabled={ocupado}
+            disabled={ocupado || inativa}
             aria-invalid={erroChave ? true : undefined}
             aria-describedby={[dados.configurada ? idDicaChave : null, erroChave ? idErroChave : null].filter(Boolean).join(" ") || undefined}
             onChange={(evento) => {
@@ -319,9 +321,10 @@ export function PainelDeIntegracao() {
         )}
 
         <div className="cfg-form-botoes">
-          <button type="submit" className="btn btn-primary" disabled={ocupado}>
+          <button type="submit" className="btn btn-primary" disabled={ocupado || inativa}>
             {salvando ? "Salvando…" : "Salvar integração"}
           </button>
+          <AvisoDeContaInativa />
         </div>
       </form>
 

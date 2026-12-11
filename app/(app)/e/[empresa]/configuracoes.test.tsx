@@ -77,12 +77,12 @@ let TUTORIAL_JA_VISTO: { tutoriaisDispensados: "configuracoes"[]; roteiroDispens
   roteiroDispensado: false,
 };
 
-function abrir(props: Partial<Parameters<typeof Configuracoes>[0]> = {}) {
+function abrir(props: Partial<Parameters<typeof Configuracoes>[0]> = {}, contaInativa = false) {
   const onFechar = vi.fn();
   const onSair = vi.fn();
   const onTema = vi.fn();
   render(
-    <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO}>
+    <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO} contaInativa={contaInativa}>
       <Configuracoes aberta email={EMAIL} temSenha onFechar={onFechar} onSair={onSair} onTema={onTema} {...props} />
     </ProvedorDaConta>,
   );
@@ -161,6 +161,20 @@ describe("Configuracoes", () => {
     async function campo() {
       return screen.findByRole("spinbutton", { name: "Tolerância de data, em dias para mais ou para menos" });
     }
+
+    it("desliga a tolerância na conta inativa sem bloquear senha ou pedido por e-mail", async () => {
+      const user = userEvent.setup();
+      abrir({}, true);
+      await user.click(secao("Conciliação"));
+      expect(await campo()).toBeDisabled();
+      const tolerancia = linhaDe("Tolerância de data");
+      expect(within(tolerancia).getByRole("button", { name: "Um dia a mais" })).toBeDisabled();
+      expect(within(tolerancia).getByText(/Conta inativa: você pode consultar e exportar/)).toBeInTheDocument();
+
+      await user.click(secao("Conta"));
+      expect(screen.getByRole("button", { name: "Trocar senha" })).toBeEnabled();
+      expect(within(linhaDe("Excluir os dados da empresa")).getByRole("link", { name: "Pedir por e-mail" })).toBeEnabled();
+    });
 
     it("na primeira visita à seção, o mascote explica a tolerância e a destaca", async () => {
       TUTORIAL_JA_VISTO = null;
