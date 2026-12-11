@@ -57,7 +57,7 @@ import { MensagemErro } from "@/app/(auth)/_compartilhado/mensagem-erro";
 import { Cabecalho } from "../../cabecalho";
 import { DiferencaDosSaldos, FaixaDoSaldo, SaldoDaFolha, temTextoDaDiferenca } from "../../saldo";
 import { SeloIa } from "../../selo-ia";
-import { useNome, usePodeFechar } from "../../conta";
+import { AvisoDeContaInativa, useContaInativa, useNome, usePodeFechar } from "../../conta";
 import { aprovadaDepois, podeDesfazerAprovacao } from "@/lib/aprovacao";
 import { aprovarLote, decidirLinhas, justificarLinhas, rejeitarLote } from "../acoes";
 import { JustificarEmLote, textoDoLote } from "./justificar-em-lote";
@@ -171,6 +171,8 @@ function CabecalhoOrdenavel({
 export default function ConciliacaoPage() {
   // aprovar ou rejeitar a justificativa é do admin e do gestor, como fechar o mês (backend #132)
   const podeAprovar = usePodeFechar();
+  // a conta inativa (backend #156/#214) recusa toda decisão: a tela nem oferece, como no mês fechado
+  const contaInativa = useContaInativa();
   const params = useParams<{ id: string }>();
   const busca = useSearchParams();
   const sistema = busca.get("sistema") || undefined;
@@ -425,7 +427,8 @@ export default function ConciliacaoPage() {
     ligadas &&
     (rodada ? rodada.numero === rodada.total : !real) &&
     !fechamento &&
-    !fechamentoIndisponivel;
+    !fechamentoIndisponivel &&
+    !contaInativa;
   const parDaTela = { extratoBancoId: conciliacao.id, extratoSistemaId: conciliacao.extratoSistemaId };
   const selecionadas = selecao.de === rodadaAberta ? selecao.chaves : new Set<string>();
   // de todas as linhas, não só as do filtro (F3); a que sumiu num recarregar ou foi conciliada sai
@@ -687,6 +690,7 @@ export default function ConciliacaoPage() {
           real &&
           !fechamento &&
           !fechamentoIndisponivel &&
+          !contaInativa &&
           (!rodada || rodada.numero === rodada.total) && (
             <NovaVersao
               extratoBancoId={conciliacao.id}
@@ -717,6 +721,8 @@ export default function ConciliacaoPage() {
             <Link href="/conciliacoes/nova">{`Começar ${proximoDaCompetencia(fechamento.competencia)}`}</Link>
           </p>
         )}
+        {/* a conta inativa: conferir, justificar e enviar nova versão saem da tela; ler e exportar seguem */}
+        {real && <AvisoDeContaInativa className="mes-fechado-aviso" />}
         {/* decidida a conciliação, o próximo passo é o fechamento do mês (#505). Só então: com pendência,
             o trabalho é aqui. Fechar é do mês inteiro, que só Fechamentos enxerga, então vai um link. Com mais de
             uma rodada, a bandeira da linha das rodadas já diz "pronto para fechar" e leva ao mesmo lugar */}
