@@ -492,11 +492,11 @@ describe("quem cadastra", () => {
     expect(screen.getByRole("button", { name: "Remover empresa" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Abrir esta empresa" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Tirar Mercado Ltda das favoritas" })).toBeEnabled();
-    expect(screen.getAllByText(CONTA_INATIVA_SO_LEITURA).length).toBeGreaterThan(0);
+    expect(screen.getByText(CONTA_INATIVA_SO_LEITURA)).toBeInTheDocument();
 
     await user.click(await screen.findByRole("button", { name: /^Equipe/ }));
     expect(screen.getByRole("button", { name: "Convidar pessoa" })).toBeDisabled();
-    expect(screen.getAllByText(CONTA_INATIVA_SO_LEITURA).length).toBeGreaterThan(0);
+    expect(screen.getByText(CONTA_INATIVA_SO_LEITURA)).toBeInTheDocument();
 
     tela.unmount();
     render(

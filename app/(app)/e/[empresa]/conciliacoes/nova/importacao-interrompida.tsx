@@ -14,7 +14,6 @@ import {
   type Papel,
 } from "@/lib/csv-extrato";
 import { formatarInteiro } from "../../dashboard/resumo";
-import { AvisoDeContaInativa, useContaInativa } from "../../conta";
 
 /**
  * "Importação interrompida" e "De quais colunas o Ledgr precisa", do design.
@@ -90,7 +89,6 @@ export function ImportacaoInterrompida({
   onPronto: (arquivo: File) => void;
   onOutroArquivo: () => void;
 }) {
-  const inativa = useContaInativa();
   const [etapa, setEtapa] = useState<"diagnostico" | "mapa">("diagnostico");
   const [mapa, setMapa] = useState<Mapa>(analise.mapa);
   const [inverterDebito, setInverterDebito] = useState(true);
@@ -191,14 +189,13 @@ export function ImportacaoInterrompida({
         </div>
 
         <div className="importacao-acoes">
-          <button type="button" className="btn btn-primary" disabled={inativa} onClick={() => setEtapa("mapa")}>
+          <button type="button" className="btn btn-primary" onClick={() => setEtapa("mapa")}>
             Apontar as colunas
           </button>
           <button type="button" className="btn btn-secondary" onClick={onOutroArquivo}>
             Subir outro arquivo
           </button>
         </div>
-        <AvisoDeContaInativa />
       </div>
     );
   }
@@ -268,7 +265,6 @@ export function ImportacaoInterrompida({
                       type="button"
                       className="pill"
                       aria-pressed={papel === opcao.papel}
-                      disabled={inativa}
                       onClick={() => definirPapel(indice, opcao.papel)}
                     >
                       {opcao.rotulo}
@@ -284,7 +280,6 @@ export function ImportacaoInterrompida({
               <input
                 type="checkbox"
                 checked={inverterDebito}
-                disabled={inativa}
                 onChange={(evento) => setInverterDebito(evento.target.checked)}
               />
               <span>
@@ -357,14 +352,13 @@ export function ImportacaoInterrompida({
       </div>
 
       <div className="importacao-acoes">
-        <button type="button" className="btn btn-primary" disabled={!pronto || inativa} onClick={confirmar}>
+        <button type="button" className="btn btn-primary" disabled={!pronto} onClick={confirmar}>
           Confirmar mapeamento
         </button>
         <button type="button" className="btn btn-secondary" onClick={onOutroArquivo}>
           Subir outro arquivo
         </button>
       </div>
-      <AvisoDeContaInativa />
     </div>
   );
 }

@@ -466,14 +466,13 @@ function NovaConciliacao() {
           )}
           <div className="importacao-acoes">
             {/* o foco vai para a saída que não concilia: um Enter a mais não concilia sem a pessoa ler */}
-            <button type="button" className="btn btn-secondary" autoFocus disabled={inativa} onClick={voltarParaCorrigir}>
+            <button type="button" className="btn btn-secondary" autoFocus onClick={voltarParaCorrigir}>
               Voltar para corrigir
             </button>
-            <button type="button" className="btn btn-primary" disabled={inativa} onClick={() => void continuarComLinhasValidas()}>
+            <button type="button" className="btn btn-primary" onClick={() => void continuarComLinhasValidas()}>
               Continuar com linhas válidas
             </button>
           </div>
-          <AvisoDeContaInativa />
         </div>
       </div>
     );

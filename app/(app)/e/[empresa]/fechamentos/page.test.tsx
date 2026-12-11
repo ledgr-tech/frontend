@@ -149,13 +149,13 @@ describe("FechamentosPage", () => {
     ]);
     expect(within(painel()).queryByRole("button", { name: "Aprovar as 2 decisões" })).not.toBeInTheDocument();
     expect(within(painel()).getByText(/Conta inativa: você pode consultar e exportar/)).toBeInTheDocument();
-    expect(within(painel()).getByRole("link", { name: "Revisar pendências" })).toBeEnabled();
+    expect(within(painel()).getByRole("link", { name: "Revisar pendências" })).toBeInTheDocument();
     aguardando.unmount();
 
     const fechado = await renderizarInativa([AGOSTO_PRONTO], { mes: "2026-08" }, [fechamento("2026-08")]);
     expect(within(painel()).getByRole("button", { name: "Reabrir agosto" })).toBeDisabled();
-    expect(within(painel()).getByRole("link", { name: "Começar setembro" })).toBeEnabled();
-    expect(within(painel()).getByRole("link", { name: "Baixar PDF" })).toBeEnabled();
+    expect(within(painel()).getByRole("link", { name: "Começar setembro" })).toBeInTheDocument();
+    expect(within(painel()).getByRole("link", { name: "Baixar PDF" })).toBeInTheDocument();
     fechado.unmount();
   });
 

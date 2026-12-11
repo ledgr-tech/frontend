@@ -357,7 +357,8 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
               Aceitar valor do banco
             </button>
           )}
-          {real && linha.status === "divergente_valor" && <AvisoDeContaInativa className="espia-aviso" />}
+          {/* aberto por cima da comparação, o aviso dela já está à vista */}
+          {real && !painel && <AvisoDeContaInativa className="espia-aviso" />}
           {podeMexerNoValor && temDecisaoDoValor && presaPelaAprovacao && (
             <p className="espia-aviso">
               {`Aprovado por ${linha.decisao?.aprovadaPor}: para desfazer o aceite, quem aprovou desfaz a aprovação na comparação.`}

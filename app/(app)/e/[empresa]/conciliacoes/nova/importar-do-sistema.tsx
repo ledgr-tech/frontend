@@ -8,7 +8,7 @@ import { abrirConfiguracoes } from "@/lib/eventos";
 import { comEmpresa } from "@/lib/rotas";
 import { useRoteador } from "@/lib/roteador";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
-import { AvisoDeContaInativa, useContaInativa, useIntegracaoSistema, usePodeFechar } from "../../conta";
+import { useContaInativa, useIntegracaoSistema, usePodeFechar } from "../../conta";
 import { importarDoSistema, type FalhaDaImportacaoDoSistema } from "./ia/acoes";
 import { ErrosImportacaoIa } from "./ia/erros-importacao-ia";
 
@@ -453,7 +453,6 @@ export function ImportarDoSistema({
           )}
         </form>
       )}
-      <AvisoDeContaInativa />
     </section>
   );
 }

@@ -100,7 +100,7 @@ describe("Revisao da importação via IA", () => {
       </ProvedorDaConta>,
     );
     expect(screen.getByRole("button", { name: "Tentar conciliar novamente" })).toBeDisabled();
-    expect(screen.getByRole("link", { name: "Voltar à comparação" })).toBeEnabled();
+    expect(screen.getByRole("link", { name: "Voltar à comparação" })).toBeInTheDocument();
     expect(screen.getByText("Conta inativa: você pode consultar e exportar, mas não fazer alterações.")).toBeInTheDocument();
   });
 

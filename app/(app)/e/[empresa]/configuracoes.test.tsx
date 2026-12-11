@@ -173,7 +173,7 @@ describe("Configuracoes", () => {
 
       await user.click(secao("Conta"));
       expect(screen.getByRole("button", { name: "Trocar senha" })).toBeEnabled();
-      expect(within(linhaDe("Excluir os dados da empresa")).getByRole("link", { name: "Pedir por e-mail" })).toBeEnabled();
+      expect(within(linhaDe("Excluir os dados da empresa")).getByRole("link", { name: "Pedir por e-mail" })).toBeInTheDocument();
     });
 
     it("na primeira visita à seção, o mascote explica a tolerância e a destaca", async () => {

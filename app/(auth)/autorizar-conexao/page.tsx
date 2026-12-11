@@ -25,7 +25,7 @@ export default async function AutorizarConexaoPage({
   const login = id ? `/login?voltar=${encodeURIComponent(caminhoDoConsentimento(id))}` : "/login";
   if (!sessao?.user?.email) redirect(login);
   // a sessão que o backend já encerrou também vai ao login, e volta com o mesmo pedido
-  const { papel, indisponivel } = await contaDaSessao(login);
+  const { papel, indisponivel, contaInativa } = await contaDaSessao(login);
   // sem o /me o papel é o menor (D2): a tela diria a um admin que ele não autoriza, e um "Recusar" gastaria o
   // pedido. Melhor a tela de erro com "Tentar de novo", como em (sem-empresa)
   if (indisponivel) throw new Error("Conta indisponível: tente de novo.");
@@ -36,6 +36,7 @@ export default async function AutorizarConexaoPage({
       pedido={id}
       email={sessao.user.email}
       podeAutorizar={podeFecharMes(papel)}
+      contaInativa={contaInativa}
       empresaAtiva={recente && ehUuid(recente) ? recente : null}
     />
   );

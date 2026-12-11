@@ -43,7 +43,6 @@ describe("LinkPublico", () => {
     );
 
     expect(await screen.findByRole("button", { name: "Gerar link" })).toBeDisabled();
-    expect(screen.getByText(/Conta inativa: você pode consultar e exportar/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Revogar o link k3Fq9aZx" })).toBeEnabled();
   });
 

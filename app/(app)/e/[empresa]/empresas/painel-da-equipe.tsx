@@ -439,23 +439,20 @@ export function PainelDaEquipe({
             </dl>
             <div className="conc-previa-acoes">
               {(papel === "admin" || atual.papel === "analista") && (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    disabled={emCurso !== null || inativa}
-                    onClick={() =>
-                      void agir(
-                        atual.id,
-                        () => cancelarConvite(atual.id),
-                        (equipe) => ({ ...equipe, convites: (equipe.convites ?? []).filter((c) => c.id !== atual.id) }),
-                      )
-                    }
-                  >
-                    Cancelar convite
-                  </button>
-                  <AvisoDeContaInativa />
-                </>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={emCurso !== null || inativa}
+                  onClick={() =>
+                    void agir(
+                      atual.id,
+                      () => cancelarConvite(atual.id),
+                      (equipe) => ({ ...equipe, convites: (equipe.convites ?? []).filter((c) => c.id !== atual.id) }),
+                    )
+                  }
+                >
+                  Cancelar convite
+                </button>
               )}
             </div>
           </aside>
@@ -546,7 +543,6 @@ function PainelDaPessoa({
               aoEscolher={aoEscolherPapel}
               aoTransferir={aoTransferir}
             />
-            <AvisoDeContaInativa />
             <button type="button" className="btn btn-secondary" disabled={emCurso !== null} onClick={aoPedirRemocao}>
               Remover
             </button>

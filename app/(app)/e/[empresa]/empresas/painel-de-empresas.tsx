@@ -750,7 +750,6 @@ function AcoesDaPrevia({
             Remover empresa
           </button>
         )}
-        {(podeEditarNome || podeRemover) && <AvisoDeContaInativa />}
       </div>
     </>
   );

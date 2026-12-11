@@ -180,7 +180,7 @@ describe("Nova conciliação em modo reenvio", () => {
 
     expect(screen.getByRole("button", { name: "Conciliar de novo" })).toBeDisabled();
     expect(screen.getByText("Conta inativa: você pode consultar e exportar, mas não fazer alterações.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Voltar à comparação" })).toBeEnabled();
+    expect(screen.getByRole("link", { name: "Voltar à comparação" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Gerar JSON com IA" }));
     expect(await screen.findByRole("button", { name: "Copiar prompt" })).toBeEnabled();

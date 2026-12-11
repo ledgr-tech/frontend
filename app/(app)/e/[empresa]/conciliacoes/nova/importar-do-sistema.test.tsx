@@ -73,7 +73,6 @@ describe("ImportarDoSistema", () => {
     const { unmount } = montar({ contaInativa: true });
 
     expect(screen.getByRole("button", { name: "Importar de um sistema" })).toBeDisabled();
-    expect(screen.getByText("Conta inativa: você pode consultar e exportar, mas não fazer alterações.")).toBeInTheDocument();
     expect(importarDoSistema).not.toHaveBeenCalled();
 
     unmount();

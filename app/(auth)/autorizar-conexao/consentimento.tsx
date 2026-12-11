@@ -15,6 +15,7 @@ import {
 } from "../../(app)/e/[empresa]/conexoes-mcp/acoes";
 import { escolherEmpresa } from "@/lib/rotas";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { CONTA_INATIVA_SO_LEITURA } from "../../(app)/e/[empresa]/conta";
 
 const estiloTitulo: CSSProperties = {
   margin: "0 0 clamp(8px, 1.5vh, 14px)",
@@ -54,11 +55,14 @@ export function Consentimento({
   pedido,
   email,
   podeAutorizar,
+  contaInativa = false,
   empresaAtiva = null,
 }: {
   pedido: string | null;
   email: string;
   podeAutorizar: boolean;
+  /** `conta_inativa` do `GET /me` (backend #214): autorizar e recusar gravam, e a conta inativa recusa os dois. */
+  contaInativa?: boolean;
   /** A última empresa aberta no app (o cookie de empresa recente): vem marcada quando está no pedido. */
   empresaAtiva?: string | null;
 }) {
@@ -262,13 +266,18 @@ export function Consentimento({
           )}
 
           {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
+          {contaInativa && (
+            <p className="consent-alerta" role="note">
+              {CONTA_INATIVA_SO_LEITURA}
+            </p>
+          )}
 
           <div className="consent-botoes">
             {podeAutorizar && (
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={enviando !== null || semEmpresa}
+                disabled={enviando !== null || semEmpresa || contaInativa}
                 aria-describedby={semEmpresa ? idSemEmpresa : undefined}
                 aria-busy={enviando === "autorizar" || undefined}
                 onClick={() => void decidir("autorizar")}
@@ -285,7 +294,7 @@ export function Consentimento({
             <button
               type="button"
               className="btn btn-secondary"
-              disabled={enviando !== null}
+              disabled={enviando !== null || contaInativa}
               aria-busy={enviando === "recusar" || undefined}
               onClick={() => void decidir("recusar")}
             >

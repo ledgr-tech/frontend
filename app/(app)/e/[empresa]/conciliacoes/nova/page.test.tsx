@@ -43,7 +43,7 @@ function montarComAssinatura(assinatura: Assinatura | null, contaInativa = false
   return render(
     <ProvedorDaConta
       cobrancaHabilitada
-      preferencias={contaInativa ? null : { tutoriaisDispensados: [], roteiroDispensado: false }}
+      preferencias={{ tutoriaisDispensados: [], roteiroDispensado: false }}
       assinatura={assinatura}
       contaInativa={contaInativa}
     >
@@ -239,7 +239,7 @@ describe("NovaConciliacaoPage", () => {
 
     expect(screen.getByRole("button", { name: "Conciliar extratos" })).toBeDisabled();
     expect(screen.getByText("Conta inativa: você pode consultar e exportar, mas não fazer alterações.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Importar via IA" })).toBeEnabled();
+    expect(screen.getByRole("link", { name: "Importar via IA" })).toBeInTheDocument();
     expect(enviarExtrato).not.toHaveBeenCalled();
     expect(conciliar).not.toHaveBeenCalled();
   });

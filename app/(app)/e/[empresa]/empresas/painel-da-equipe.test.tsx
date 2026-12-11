@@ -73,7 +73,7 @@ describe("a equipe", () => {
     expect(await screen.findByText("Bia", { selector: ".equipe-nome" })).toBeInTheDocument();
     expect(screen.getByLabelText("E-mail da pessoa")).toBeDisabled();
     expect(await screen.findByRole("button", { name: "Enviar convite" })).toBeDisabled();
-    expect(screen.getAllByText(CONTA_INATIVA_SO_LEITURA).length).toBeGreaterThan(0);
+    expect(screen.getByText(CONTA_INATIVA_SO_LEITURA)).toBeInTheDocument();
 
     const cancelar = within(painelDe("caio@x.com")).getByRole("button", { name: "Cancelar convite" });
     expect(cancelar).toBeDisabled();
