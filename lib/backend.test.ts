@@ -5,9 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   baixarDoBackend,
   chamarBackend,
-  contaRecusouPorInativa,
   ehContaInativa,
-  esquecerContaInativa,
   emailDaSessao,
   ErroBackend,
   MUITAS_TENTATIVAS,
@@ -410,14 +408,14 @@ describe("a conta inativa (backend #156)", () => {
     expect(erro).toMatchObject({ status: 422, erros, totalErros: 200 });
   });
 
-  it("o 403 dela traz o código, e o aviso vai para o cookie que a barra de cima lê", async () => {
+  it("o 403 dela traz o código, sem cookie: a barra de cima lê a conta inativa do GET /me (#594)", async () => {
     fetch.mockResolvedValue(Response.json({ detail: INATIVA, codigo: "conta_inativa" }, { status: 403 }));
 
     const erro = await chamarBackend("/extratos/upload", { method: "POST", corpo: {} }).catch((e: unknown) => e);
 
     expect(erro).toMatchObject({ status: 403, detalhe: INATIVA, codigo: "conta_inativa" });
     expect(ehContaInativa(erro)).toBe(true);
-    expect(aviso.set).toHaveBeenCalledWith("ledgr-conta-inativa", "1", expect.objectContaining({ httpOnly: true, maxAge: 600 }));
+    expect(aviso.set).not.toHaveBeenCalled();
   });
 
   it("o 403 de papel não é conta inativa e não mexe no aviso", async () => {
@@ -429,17 +427,6 @@ describe("a conta inativa (backend #156)", () => {
     expect(aviso.set).not.toHaveBeenCalled();
   });
 
-  it("a escrita que passa apaga o aviso; a leitura, não", async () => {
-    aviso.presente = true;
-    fetch.mockImplementation(async () => Response.json({}));
-
-    await chamarBackend("/extratos");
-    expect(aviso.delete).not.toHaveBeenCalled();
-
-    await chamarBackend("/empresa/configuracoes", { method: "PUT", corpo: {} });
-    expect(aviso.delete).toHaveBeenCalledWith("ledgr-conta-inativa");
-  });
-
   it("renderizando uma página, onde cookie não se grava, o erro chega do mesmo jeito", async () => {
     aviso.travado = true;
     fetch.mockResolvedValue(Response.json({ detail: INATIVA, codigo: "conta_inativa" }, { status: 403 }));
@@ -447,17 +434,5 @@ describe("a conta inativa (backend #156)", () => {
     await expect(chamarBackend("/convites/aceitar", { method: "POST", corpo: {}, publica: true })).rejects.toMatchObject({
       codigo: "conta_inativa",
     });
-  });
-
-  it("entrar ou sair esquece o aviso: ele é do navegador, não da conta", async () => {
-    aviso.presente = true;
-    await esquecerContaInativa();
-    expect(aviso.delete).toHaveBeenCalledWith("ledgr-conta-inativa");
-  });
-
-  it("o layout lê o aviso do cookie", async () => {
-    expect(await contaRecusouPorInativa()).toBe(false);
-    aviso.presente = true;
-    expect(await contaRecusouPorInativa()).toBe(true);
   });
 });

@@ -884,6 +884,9 @@ const servidor = createServer(async (req, res) => {
       assinatura: conta.assinatura ?? null,
       cobranca_habilitada: COBRANCA,
       integracao_sistema_habilitada: INTEGRACAO_SISTEMA,
+      // backend #214: com CONTA_INATIVA=1 toda conta do fake está inativa
+      conta_inativa: process.env.CONTA_INATIVA === "1",
+      conta_inativada_em: process.env.CONTA_INATIVA === "1" ? "2026-12-01T12:00:00+00:00" : null,
       limites: {
         empresas: { usadas: conta.empresas.length, maximo: plano.empresas },
         usuarios: { usados: pessoasDaConta(conta.id).length, maximo: plano.usuarios },
