@@ -476,19 +476,16 @@ export type ResultadoAceite =
 /**
  * Cria a conta pelo convite (`POST /convites/aceitar`), na empresa de quem convidou e
  * com o e-mail do convite, e já entra com a senha nova, como o cadastro faz. O e-mail
- * vem da consulta: o backend não aceita outro. Token vazio é a volta do Google com recusa,
- * quando o token só existe no cookie do convite.
+ * vem da consulta: o backend não aceita outro. O token é só o do link do e-mail que a pessoa
+ * abriu, nunca o cookie de uma ida ao Google, que pode ser de outra pessoa do navegador (#592).
  */
 export async function aceitarConvite(token: string, email: string, nome: string, senha: string): Promise<ResultadoAceite> {
-  const pote = await cookies();
-  const doCookie = !token;
-  const tokenDoConvite = token || pote.get(COOKIE_CONVITE_GOOGLE)?.value;
-  if (!tokenDoConvite) return { ok: false, erro: "convite_invalido" };
+  if (!token) return { ok: false, erro: "convite_invalido" };
   let usuario: UsuarioAPI;
   try {
     usuario = await chamarBackend<UsuarioAPI>("/convites/aceitar", {
       method: "POST",
-      corpo: { token: tokenDoConvite, nome, senha },
+      corpo: { token, nome, senha },
       publica: true,
     });
   } catch (erro) {
@@ -501,46 +498,27 @@ export async function aceitarConvite(token: string, email: string, nome: string,
     if (erro.status === 429) return { ok: false, erro: "muitas_tentativas" };
     return { ok: false, erro: "falha" };
   }
-  if (doCookie) pote.delete(COOKIE_CONVITE_GOOGLE);
   // o e-mail da conta é o do convite, que o backend devolve; o do navegador só mostra na tela
   return { ok: true, entrou: (await entrar(usuario.email || email, senha, true)).ok };
 }
 
 /**
  * "Aceitar com Google": guarda o token do convite num cookie httpOnly e leva ao Google;
- * na volta, o `aoVoltarDoGoogle` aceita o convite. Token vazio é tentar de novo depois de
- * uma recusa: o cookie da primeira ida continua lá. Como o `entrarComGoogle`, só volta
- * daqui quando não há como ir.
+ * na volta, o `aoVoltarDoGoogle` aceita o convite. Só com o token do link: um convite que sobrou
+ * no cookie nunca vai ao Google de novo (#592). Como o `entrarComGoogle`, só volta daqui quando
+ * não há como ir.
  */
 export async function aceitarConviteComGoogle(token: string): Promise<false> {
-  if (!process.env.AUTH_GOOGLE_ID) return false;
-  const pote = await cookies();
-  if (token) {
-    pote.set(COOKIE_CONVITE_GOOGLE, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: VALIDADE_ID_TOKEN_SEGUNDOS,
-    });
-  } else if (!pote.get(COOKIE_CONVITE_GOOGLE)) {
-    return false;
-  }
+  if (!process.env.AUTH_GOOGLE_ID || !token) return false;
+  (await cookies()).set(COOKIE_CONVITE_GOOGLE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: VALIDADE_ID_TOKEN_SEGUNDOS,
+  });
   await signIn("google", { redirectTo: "/visao-geral" });
   return false;
-}
-
-/**
- * O convite do cookie, na volta do Google com recusa: o servidor consulta, para o token
- * nunca chegar ao navegador. Roda no render da página, onde o Next não deixa apagar cookie:
- * um convite que não vale mais fica no cookie até a 1 hora dele, ou até o próximo login que der
- * certo, por qualquer caminho (`esquecerGoogleIncompleto` no `events.signIn` do auth.ts).
- */
-export async function conviteDoCookie(): Promise<ConsultaConvite | null> {
-  const token = (await cookies()).get(COOKIE_CONVITE_GOOGLE)?.value;
-  if (!token) return null;
-  const resposta = await consultarConvite(token);
-  return resposta.ok ? resposta.convite : null;
 }
 
 /** "Sair e continuar" na página do convite: encerra a sessão de outra conta sem sair da página. */
