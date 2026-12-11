@@ -14,20 +14,15 @@ import { assinarToken } from "./token";
 
 // o cookie da sessão é o JWT; aqui ele é só uma string conhecida
 const cookie = vi.hoisted(() => ({ valor: "jwt-de-teste" as string | undefined }));
-// o aviso da conta inativa (backend #156); `set` lança como fora de uma Server Action quando `travado`
-const aviso = vi.hoisted(() => ({ presente: false, travado: false, set: vi.fn(), delete: vi.fn() }));
+// nenhuma chamada grava cookie: a conta inativa vem do GET /me (#594)
+const aviso = vi.hoisted(() => ({ set: vi.fn() }));
 // os cabeçalhos que a Vercel escreve na requisição do navegador; `null` = fora de uma requisição
 const requisicao = vi.hoisted(() => ({ cabecalhos: {} as Record<string, string> | null }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (nome: string) =>
       nome === "authjs.session-token" && cookie.valor ? { value: cookie.valor } : undefined,
-    has: (nome: string) => nome === "ledgr-conta-inativa" && aviso.presente,
-    set: (...args: unknown[]) => {
-      if (aviso.travado) throw new Error("Cookies can only be modified in a Server Action or Route Handler.");
-      aviso.set(...args);
-    },
-    delete: (...args: unknown[]) => aviso.delete(...args),
+    set: (...args: unknown[]) => aviso.set(...args),
   }),
   headers: async () => {
     if (!requisicao.cabecalhos) throw new Error("`headers` was called outside a request scope.");
@@ -388,9 +383,7 @@ describe("a conta inativa (backend #156)", () => {
   beforeEach(() => {
     cookie.valor = "jwt-de-teste";
     requisicao.cabecalhos = {};
-    Object.assign(aviso, { presente: false, travado: false });
     aviso.set.mockReset();
-    aviso.delete.mockReset();
     fetch.mockReset();
     vi.stubGlobal("fetch", fetch);
   });
@@ -425,14 +418,5 @@ describe("a conta inativa (backend #156)", () => {
 
     expect(ehContaInativa(erro)).toBe(false);
     expect(aviso.set).not.toHaveBeenCalled();
-  });
-
-  it("renderizando uma página, onde cookie não se grava, o erro chega do mesmo jeito", async () => {
-    aviso.travado = true;
-    fetch.mockResolvedValue(Response.json({ detail: INATIVA, codigo: "conta_inativa" }, { status: 403 }));
-
-    await expect(chamarBackend("/convites/aceitar", { method: "POST", corpo: {}, publica: true })).rejects.toMatchObject({
-      codigo: "conta_inativa",
-    });
   });
 });
