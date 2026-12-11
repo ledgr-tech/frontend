@@ -10,7 +10,7 @@ import { useRoteador } from "@/lib/roteador";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
 import { EMAIL_VALIDO, MENSAGEM_EMAIL_INCOMPLETO } from "../../../../(auth)/_compartilhado/validacao";
 import type { Resultado } from "../conciliacoes/acoes";
-import { useCobranca, useEmail, useLimites, usePapel } from "../conta";
+import { AvisoDeContaInativa, useContaInativa, useCobranca, useEmail, useLimites, usePapel } from "../conta";
 import { cancelarConvite, carregarEquipe, convidar, removerPessoa, trocarPapel, type Equipe } from "../equipe/acoes";
 import { FaixaDoPlano } from "./faixa-do-plano";
 import { DESCRICAO_DO_PAPEL, MenuDePapel } from "./menu-de-papel";
@@ -83,6 +83,7 @@ export function PainelDaEquipe({
 }) {
   const papel = usePapel();
   const email = useEmail();
+  const inativa = useContaInativa();
   const limites = useLimites();
   const cobranca = useCobranca();
   const router = useRoteador();
@@ -133,7 +134,7 @@ export function PainelDaEquipe({
   /** Escolher outro papel troca na hora; o mesmo papel só fecha o menu. O erro fica na linha da pessoa. */
   async function mudarPapel(pessoa: { id: string; papel: Papel }, novo: "gestor" | "analista") {
     setMenuAberto(null);
-    if (novo === pessoa.papel || emCurso) return;
+    if (novo === pessoa.papel || emCurso || inativa) return;
     setEmCurso(pessoa.id);
     setErroDaPessoa(null);
     const resposta = await trocarPapel(pessoa.id, novo).catch(
@@ -438,20 +439,23 @@ export function PainelDaEquipe({
             </dl>
             <div className="conc-previa-acoes">
               {(papel === "admin" || atual.papel === "analista") && (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={emCurso !== null}
-                  onClick={() =>
-                    void agir(
-                      atual.id,
-                      () => cancelarConvite(atual.id),
-                      (equipe) => ({ ...equipe, convites: (equipe.convites ?? []).filter((c) => c.id !== atual.id) }),
-                    )
-                  }
-                >
-                  Cancelar convite
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={emCurso !== null || inativa}
+                    onClick={() =>
+                      void agir(
+                        atual.id,
+                        () => cancelarConvite(atual.id),
+                        (equipe) => ({ ...equipe, convites: (equipe.convites ?? []).filter((c) => c.id !== atual.id) }),
+                      )
+                    }
+                  >
+                    Cancelar convite
+                  </button>
+                  <AvisoDeContaInativa />
+                </>
               )}
             </div>
           </aside>
@@ -495,6 +499,7 @@ function PainelDaPessoa({
   aoDesistir: () => void;
   aoRemover: () => void;
 }) {
+  const inativa = useContaInativa();
   // só o admin troca papel e remove, e nunca a si mesmo nem outro admin
   const gerenciavel = papelDeQuemVe === "admin" && !eu && pessoa.papel !== "admin";
   const descricao = DESCRICAO_DO_PAPEL[pessoa.papel];
@@ -537,10 +542,11 @@ function PainelDaPessoa({
               aberto={menuAberto}
               aoAlternar={aoAlternarMenu}
               salvando={emCurso === pessoa.id}
-              desabilitado={emCurso !== null}
+              desabilitado={emCurso !== null || inativa}
               aoEscolher={aoEscolherPapel}
               aoTransferir={aoTransferir}
             />
+            <AvisoDeContaInativa />
             <button type="button" className="btn btn-secondary" disabled={emCurso !== null} onClick={aoPedirRemocao}>
               Remover
             </button>
@@ -567,6 +573,7 @@ function ConvidarPessoa({
   aoSairDaSessao: () => void;
   aoRecusar: (texto: string) => void;
 }) {
+  const inativa = useContaInativa();
   const [email, setEmail] = useState("");
   // o padrão é o papel de menos poder: o último da lista (analista)
   const [escolhido, setEscolhido] = useState<Papel>(papeis[papeis.length - 1]);
@@ -577,7 +584,7 @@ function ConvidarPessoa({
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
-    if (enviando) return;
+    if (enviando || inativa) return;
     if (!EMAIL_VALIDO.test(email.trim())) {
       setRetorno({ ok: false, texto: MENSAGEM_EMAIL_INCOMPLETO });
       return;
@@ -615,6 +622,7 @@ function ConvidarPessoa({
           type="email"
           autoComplete="off"
           value={email}
+          disabled={inativa}
           aria-describedby={retorno ? retornoId : undefined}
           onChange={(evento) => setEmail(evento.target.value)}
         />
@@ -626,7 +634,7 @@ function ConvidarPessoa({
             type="button"
             className="equipe-papel-opcao"
             aria-pressed={escolhido === papel}
-            disabled={papeis.length === 1}
+            disabled={papeis.length === 1 || inativa}
             onClick={() => setEscolhido(papel)}
           >
             <b>{ROTULO_DO_PAPEL[papel]}</b>
@@ -644,7 +652,7 @@ function ConvidarPessoa({
           <MensagemErro id={retornoId}>{retorno.texto}</MensagemErro>
         ))}
       <div className="equipe-convite-botoes">
-        <button type="submit" className="btn btn-primary" disabled={enviando}>
+        <button type="submit" className="btn btn-primary" disabled={enviando || inativa}>
           {enviando ? "Enviando…" : "Enviar convite"}
         </button>
         <BotaoFecharJanela aoFechar={aoFechar} className="btn btn-secondary">
@@ -652,6 +660,7 @@ function ConvidarPessoa({
         </BotaoFecharJanela>
         <span className="equipe-nota">O link vale por 7 dias.</span>
       </div>
+      <AvisoDeContaInativa />
     </form>
   );
 }
