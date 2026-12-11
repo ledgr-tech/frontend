@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { Revisao } from "./revisao";
 import type { Rascunho } from "../acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { ProvedorDaConta } from "../../../../conta";
+import { RetomarNovaVersao } from "./retomar-nova-versao";
 
 const acoes = vi.hoisted(() => ({
   acrescentar: vi.fn(),
@@ -72,6 +74,34 @@ describe("Revisao da importação via IA", () => {
     acoes.remover.mockResolvedValue({ ok: true, dados: null });
     acoes.confirmar.mockResolvedValue({ ok: true, dados: { extratoId: "extrato-1" } });
     acoes.recuperar.mockResolvedValue({ ok: true, dados: { extratoId: "e1" } });
+  });
+
+  it("com a conta inativa, desliga a edição, remoção, inclusão, confirmação e descarte", () => {
+    const { unmount } = render(
+      <ProvedorDaConta preferencias={null} contaInativa>
+        <Revisao inicial={INICIAL} />
+      </ProvedorDaConta>,
+    );
+
+    expect(screen.getByRole("button", { name: "Corrigir linha 1" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remover linha 1" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Acrescentar linha" })).toBeDisabled();
+    expect(confirmar()).toBeDisabled();
+    expect(resumo().getByRole("button", { name: "Descartar importação" })).toBeDisabled();
+    expect(screen.getByText("Conta inativa: você pode consultar e exportar, mas não fazer alterações.")).toBeInTheDocument();
+
+    unmount();
+    render(
+      <ProvedorDaConta preferencias={null} contaInativa>
+        <RetomarNovaVersao
+          contexto={{ banco: "banco-original", sistemaAnterior: "sistema-antigo", arquivoBanco: "banco.ofx" }}
+          importacaoId={INICIAL.id}
+        />
+      </ProvedorDaConta>,
+    );
+    expect(screen.getByRole("button", { name: "Tentar conciliar novamente" })).toBeDisabled();
+    expect(screen.getByRole("link", { name: "Voltar à comparação" })).toBeEnabled();
+    expect(screen.getByText("Conta inativa: você pode consultar e exportar, mas não fazer alterações.")).toBeInTheDocument();
   });
 
   it.each([

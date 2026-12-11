@@ -35,12 +35,14 @@ function montar({
   configurada = true,
   papel = "admin" as Papel,
   temArquivoBanco = false,
+  contaInativa = false,
 } = {}) {
   return render(
     <ProvedorDaEmpresa ativa={EMPRESA} empresas={[EMPRESA]}>
       <ProvedorDaConta
         preferencias={null}
         papel={papel}
+        contaInativa={contaInativa}
         integracaoSistemaHabilitada={habilitada}
         integracaoSistemaConfigurada={configurada}
       >
@@ -65,6 +67,18 @@ describe("ImportarDoSistema", () => {
   it("com a flag desligada não aparece nada", () => {
     const { container } = montar({ habilitada: false, configurada: true });
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("com a conta inativa, mantém o atalho visível, desligado e explica a leitura", () => {
+    const { unmount } = montar({ contaInativa: true });
+
+    expect(screen.getByRole("button", { name: "Importar de um sistema" })).toBeDisabled();
+    expect(screen.getByText("Conta inativa: você pode consultar e exportar, mas não fazer alterações.")).toBeInTheDocument();
+    expect(importarDoSistema).not.toHaveBeenCalled();
+
+    unmount();
+    montar({ contaInativa: true, configurada: false });
+    expect(screen.getByRole("button", { name: "Configurar a integração" })).toBeEnabled();
   });
 
   it("habilitada e não configurada: admin e gestor abrem Configurações › Integração; analista vê aviso sem botão", async () => {

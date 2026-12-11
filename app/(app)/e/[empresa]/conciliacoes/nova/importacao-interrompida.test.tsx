@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { analisarCsv, type Analise } from "@/lib/csv-extrato";
+import { ProvedorDaConta } from "../../conta";
 import { ImportacaoInterrompida } from "./importacao-interrompida";
 import { lerBytes } from "./ler-arquivo";
 
@@ -25,17 +26,19 @@ function analise(csv: string): Parada {
   return resultado;
 }
 
-function montar(csv = CIGAM, origem: "banco" | "sistema" = "sistema") {
+function montar(csv = CIGAM, origem: "banco" | "sistema" = "sistema", contaInativa = false) {
   const onPronto = vi.fn<(arquivo: File) => void>();
   const onOutroArquivo = vi.fn();
   render(
-    <ImportacaoInterrompida
-      nome="razao-092026.csv"
-      origem={origem}
-      analise={analise(csv)}
-      onPronto={onPronto}
-      onOutroArquivo={onOutroArquivo}
-    />,
+    <ProvedorDaConta preferencias={null} contaInativa={contaInativa}>
+      <ImportacaoInterrompida
+        nome="razao-092026.csv"
+        origem={origem}
+        analise={analise(csv)}
+        onPronto={onPronto}
+        onOutroArquivo={onOutroArquivo}
+      />
+    </ProvedorDaConta>,
   );
   return { onPronto, onOutroArquivo, user: userEvent.setup() };
 }
@@ -86,6 +89,16 @@ describe("ImportacaoInterrompida", () => {
       const { onOutroArquivo, user } = montar();
       await user.click(screen.getByRole("button", { name: "Subir outro arquivo" }));
       expect(onOutroArquivo).toHaveBeenCalledTimes(1);
+    });
+
+    it("com a conta inativa, não abre o mapeamento para enviar e mantém a troca local do arquivo", async () => {
+      const { onOutroArquivo, user } = montar(CIGAM, "sistema", true);
+
+      expect(screen.getByRole("button", { name: "Apontar as colunas" })).toBeDisabled();
+      expect(screen.getByText("Conta inativa: você pode consultar e exportar, mas não fazer alterações.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Subir outro arquivo" })).toBeEnabled();
+      await user.click(screen.getByRole("button", { name: "Subir outro arquivo" }));
+      expect(onOutroArquivo).toHaveBeenCalledOnce();
     });
   });
 

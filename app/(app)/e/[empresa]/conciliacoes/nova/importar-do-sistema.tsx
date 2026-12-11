@@ -8,7 +8,7 @@ import { abrirConfiguracoes } from "@/lib/eventos";
 import { comEmpresa } from "@/lib/rotas";
 import { useRoteador } from "@/lib/roteador";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
-import { useIntegracaoSistema, usePodeFechar } from "../../conta";
+import { AvisoDeContaInativa, useContaInativa, useIntegracaoSistema, usePodeFechar } from "../../conta";
 import { importarDoSistema, type FalhaDaImportacaoDoSistema } from "./ia/acoes";
 import { ErrosImportacaoIa } from "./ia/erros-importacao-ia";
 
@@ -59,6 +59,7 @@ export function ImportarDoSistema({
 }) {
   const { habilitada, configurada } = useIntegracaoSistema();
   const gerencia = usePodeFechar();
+  const inativa = useContaInativa();
   const empresaAtiva = useEmpresaAtiva();
   const roteador = useRoteador();
 
@@ -106,7 +107,7 @@ export function ImportarDoSistema({
   }
 
   async function executarBusca() {
-    if (travado.current) return;
+    if (inativa || travado.current) return;
     if (!ehDataIso(de) || !ehDataIso(ate) || de > ate) {
       setFalha({
         ok: false,
@@ -203,6 +204,7 @@ export function ImportarDoSistema({
         <button
           type="button"
           className="btn btn-secondary"
+          disabled={inativa}
           onClick={() => {
             setAberto(true);
             setFalha(null);
@@ -220,7 +222,7 @@ export function ImportarDoSistema({
                   id={idMes}
                   className="input"
                   value={mes}
-                  disabled={buscando}
+                  disabled={buscando || inativa}
                   onChange={(evento) => mudarMesOuAno(ano, Number(evento.target.value))}
                 >
                   {MESES.map((nome, indice) => (
@@ -236,7 +238,7 @@ export function ImportarDoSistema({
                   id={idAno}
                   className="input"
                   value={ano}
-                  disabled={buscando}
+                  disabled={buscando || inativa}
                   onChange={(evento) => mudarMesOuAno(Number(evento.target.value), mes)}
                 >
                   {anos.map((valor) => (
@@ -251,7 +253,7 @@ export function ImportarDoSistema({
                 <button
                   type="button"
                   className="nova-link"
-                  disabled={buscando}
+                  disabled={buscando || inativa}
                   onClick={() => {
                     setDeManual(deMes);
                     setAteManual(ateMes);
@@ -272,7 +274,7 @@ export function ImportarDoSistema({
                   className="input"
                   type="date"
                   value={deManual}
-                  disabled={buscando}
+                  disabled={buscando || inativa}
                   onChange={(evento) => {
                     setDeManual(evento.target.value);
                     setFalha(null);
@@ -286,7 +288,7 @@ export function ImportarDoSistema({
                   className="input"
                   type="date"
                   value={ateManual}
-                  disabled={buscando}
+                  disabled={buscando || inativa}
                   onChange={(evento) => {
                     setAteManual(evento.target.value);
                     setFalha(null);
@@ -316,7 +318,7 @@ export function ImportarDoSistema({
           )}
 
           <div className="cfg-form-botoes">
-            <button type="submit" className="btn btn-primary" disabled={buscando}>
+            <button type="submit" className="btn btn-primary" disabled={buscando || inativa}>
               {buscando ? "Buscando no sistema…" : "Buscar no sistema"}
               {!buscando && <ArrowRight aria-hidden="true" />}
             </button>
@@ -365,7 +367,7 @@ export function ImportarDoSistema({
                     <button
                       type="button"
                       className="btn btn-secondary"
-                      disabled={buscando}
+                      disabled={buscando || inativa}
                       onClick={() => void executarBusca()}
                     >
                       Tentar de novo
@@ -451,6 +453,7 @@ export function ImportarDoSistema({
           )}
         </form>
       )}
+      <AvisoDeContaInativa />
     </section>
   );
 }
