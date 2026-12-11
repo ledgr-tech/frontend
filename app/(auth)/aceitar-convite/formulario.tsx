@@ -84,7 +84,7 @@ function textoDaVolta(erro: ErroConviteGoogle): string {
     return "Este Google já entra no Ledgr por outra conta. Abra de novo o link do e-mail e aceite com senha ou com outro Google.";
   // conta que já existe ou de quem convidou inativa: o link de novo não muda nada
   if (erro === "email_cadastrado" || erro === "conta_inativa") return ERROS_DO_ACEITE[erro].geral ?? INVALIDO;
-  return `${MENSAGEM_GOOGLE[erro]} ${DE_NOVO_PELO_LINK}`;
+  return `${MENSAGEM_GOOGLE[erro]} Para isso, abra de novo o link do e-mail.`;
 }
 
 export function AceitarConvite({ conectadoComo, google }: { conectadoComo: string | null; google: GoogleNoConvite }) {
@@ -115,8 +115,7 @@ export function AceitarConvite({ conectadoComo, google }: { conectadoComo: strin
     if (tokenLido.current) return;
     tokenLido.current = true;
     if (google.erro) {
-      // a volta do Google com recusa: o motivo vale para esta volta, recarregar não o mostra de novo
-      window.history.replaceState(null, "", window.location.pathname);
+      // a volta do Google com recusa: o ?google= fica no endereço, para recarregar mostrar o mesmo motivo e não "expirou"
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setErros({ geral: textoDaVolta(google.erro) });
       setEtapa("invalido");

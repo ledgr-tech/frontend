@@ -300,12 +300,12 @@ describe("aceite do convite pelo Google (backend #69/#73)", () => {
     [409, "E-mail já cadastrado.", "/aceitar-convite?google=email_cadastrado"],
     [409, "Já existe uma conta no Ledgr para esta conta Google.", "/aceitar-convite?google=google_de_outra_conta"],
     [400, "Convite inválido ou expirado. Peça um novo convite.", "/aceitar-convite?google=convite_invalido"],
-    [403, "Conta inativa.", "/aceitar-convite?google=falha"],
+    [403, { detail: "Conta inativa.", codigo: "conta_inativa" }, "/aceitar-convite?google=conta_inativa"],
     [429, "Rate limit exceeded", "/aceitar-convite?google=muitas_tentativas"],
     [500, "x", "/aceitar-convite?google=falha"],
-  ])("recusa %i (%s) volta para %s e apaga o cookie do convite (#592)", async (status, detail, destino) => {
+  ])("recusa %i (%o) volta para %s e apaga o cookie do convite (#592)", async (status, detail, destino) => {
     cookiesExistentes.set("ledgr-convite-google", "tok");
-    respostaDoBackend(status, { detail });
+    respostaDoBackend(status, typeof detail === "string" ? { detail } : detail);
 
     expect(await aoVoltarDoGoogle({ contaId: "" }, "id-tok")).toBe(destino);
     // tentar de novo exige o link do e-mail: o convite não fica no navegador para quem vier depois

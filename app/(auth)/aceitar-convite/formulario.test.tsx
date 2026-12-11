@@ -240,8 +240,6 @@ describe("AceitarConvite", () => {
     expect(screen.queryByLabelText("Senha")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Aceitar com Google" })).not.toBeInTheDocument();
     expect(consultarConvite).not.toHaveBeenCalled();
-    // o motivo não fica no endereço: recarregar não mostra a recusa de novo
-    expect(window.location.search).toBe("");
   });
 
   it("com convite_invalido, é o convite indisponível de sempre", async () => {
@@ -273,7 +271,7 @@ describe("AceitarConvite", () => {
 
     expect(
       await screen.findByText(
-        "Muitas tentativas seguidas agora. Espere um minuto e tente de novo. Abra de novo o link do e-mail para tentar outra vez.",
+        "Muitas tentativas seguidas agora. Espere um minuto e tente de novo. Para isso, abra de novo o link do e-mail.",
       ),
     ).toBeInTheDocument();
   });
