@@ -19,7 +19,7 @@ The detail of each area lives in `docs/superpowers/arquitetura/`. **Before chang
 | `empresas-e-equipe.md` | Company in the URL (`/e/<uuid>`), selector, Empresas screen, plan limits, display name, removal/restoration, team, invites, roles, admin transfer |
 | `ia-e-conexoes.md` | AI explanation and divergence details, API keys, ChatGPT/Claude connections (MCP) and suggested questions, help assistant |
 | `assinatura-e-cobranca.md` | Billing flag (`cobranca_habilitada`), Stripe checkout, plans (the 14-day trial and `/plano` are in `ajuda-e-primeiro-uso.md`, "First use") |
-| `ajuda-e-primeiro-uso.md` | Signup steps, mascot tutorials, Central de ajuda (`paginas.ts`, figures, recordings), `FalhaAoCarregar` |
+| `ajuda-e-primeiro-uso.md` | Signup steps, mascot tutorials, Central de ajuda (`paginas.ts`, figures, recordings), Novidades (`/novidades`), `FalhaAoCarregar` |
 | `admin.md` | `/admin` city/state and payments (inactivating an account: `sessao-e-conta.md`) |
 
 Rules that apply across areas (the area files have the detail and the exceptions):
@@ -38,6 +38,7 @@ Rules that apply across areas (the area files have the detail and the exceptions
 - **The upload → conciliation flow is real.** `lib/backend.ts` is the only place that talks to the FastAPI backend (`LEDGR_API_URL`), always server-side, always with a `Authorization: Bearer <jwt>` built from the session cookie. Screens reach it through Server Actions (`app/(app)/e/[empresa]/conciliacoes/acoes.ts`), never with `fetch` from the browser. The exceptions are file downloads: binary files can't come back through a Server Action, so `app/api/conciliacoes/[id]/exportar/route.ts` (CSV export; decoding as text drops the UTF-8 BOM, and Excel then breaks the accents) and `app/api/extratos/[id]/arquivo-original/route.ts` (original statement file) are Route Handlers that call `baixarDoBackend` and pass the bytes through untouched.
 - **Still mocked, because the backend has no endpoint for it:** the Avisos (`avisos.ts`: the backend has no notifications). Screens showing backend data hide mocked write actions instead of pretending to save.
 - `lib/mock-data.ts` still backs everything in the list above. When a real endpoint shows up, the swap point is named in a `ponytail:` comment next to the mock call.
+- **Novidades is front-only** (#590): the customer changelog at `/novidades`, with the data and the rules for writing a note in `lib/novidades.ts`; detail in `ajuda-e-primeiro-uso.md`.
 
 ## Decision history
 

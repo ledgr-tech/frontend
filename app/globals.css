@@ -6086,15 +6086,89 @@ html[data-tema="escuro"] .app-shell {
 /* a Central como sistema à parte (app/(ajuda)/): tela cheia, sem o menu e a barra do app; o
    app-shell só empresta os tokens e o tema. A barra tem a marca e a única saída, "Voltar ao Ledgr" */
 .app-shell.ajd-sistema { display: block; }
+/* o menu da Central e das Novidades (barra-da-ajuda.tsx): uma pílula de vidro flutuante. O contêiner sticky
+   tem altura 0 para o conteúdo passar por baixo; sem align-items: flex-start a pílula estica até a altura 0
+   e o vidro vira um risco fino */
 .ajd-barra {
-  position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  height: 64px; padding: 0 max(24px, env(safe-area-inset-right, 0px)) 0 max(24px, env(safe-area-inset-left, 0px));
-  border-bottom: 1px solid var(--color-divider);
-  background: color-mix(in srgb, var(--color-bg) 92%, transparent); backdrop-filter: blur(8px);
+  position: sticky; top: 18px; z-index: 40; height: 0;
+  display: flex; justify-content: center; align-items: flex-start; pointer-events: none;
 }
-.ajd-barra-marca { display: flex; align-items: center; gap: 9px; text-decoration: none; color: var(--color-text); font-weight: 600; font-size: var(--texto-grande); }
-.ajd-barra-marca .app-logo { width: 24px; }
-.ajd-barra-nome { padding-left: 10px; border-left: 1px solid var(--color-divider); font-weight: 400; color: var(--texto-apagado); }
+.ajd-barra-menu {
+  pointer-events: auto; display: flex; align-items: center; gap: 4px;
+  padding: 5px 5px 5px 18px; border-radius: 999px;
+  background: color-mix(in srgb, var(--folha-banco) 50%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 10px 30px rgba(45, 43, 43, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+.ajd-barra-marca { display: flex; align-items: center; gap: 9px; padding-right: 14px; font-weight: 600; font-size: 17px; color: var(--color-text); }
+.ajd-barra-marca .app-logo { width: 22px; height: auto; }
+.ajd-barra-link {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 10px 20px; border-radius: 999px;
+  font-size: 15px; font-weight: 600; line-height: 1.2; white-space: nowrap; text-decoration: none;
+  color: color-mix(in srgb, var(--color-text) 70%, transparent);
+  transition: background-color var(--dur-rapida) var(--ease-out), color var(--dur-rapida) var(--ease-out);
+}
+.ajd-barra-link:hover { background: var(--tinta-hover); color: var(--color-text); }
+/* a aberta: a pílula escura, como o filtro ativo */
+.ajd-barra-link[aria-current="page"] {
+  background: var(--color-text); color: var(--color-bg); box-shadow: 0 2px 6px rgba(45, 43, 43, 0.25);
+}
+.ajd-barra-voltar {
+  /* o link é inline-flex: o espaço antes de "ao Ledgr" some, e o gap o devolve */
+  gap: 0.28em;
+  margin-left: 6px; padding: 9px 18px; min-height: 42px;
+  color: var(--color-accent-700); border: 1px solid var(--color-accent);
+  background: color-mix(in srgb, var(--folha-banco) 70%, transparent);
+}
+.ajd-barra-voltar:hover { color: var(--color-accent-800); background: color-mix(in srgb, var(--color-accent) 12%, transparent); }
+.ajd-barra-curto { display: none; }
+/* sem a barra de 64px, a Central começa abaixo do vidro (18px + ~56px da pílula), na mesma altura de antes */
+.ajd-sistema .ajd-central { padding-top: 104px; }
+
+/* o selo "N novas" e a bolinha dourada do botão Ajuda (menu-de-ajuda.tsx) */
+.ajd-botao { position: relative; }
+.ajd-botao-ponto {
+  position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--color-accent); box-shadow: 0 0 0 2px var(--color-bg);
+}
+.ajd-menu-titulo { display: flex; align-items: center; gap: 8px; }
+.ajd-menu-selo { padding: 0 8px; font-size: var(--texto-legenda); font-weight: 500; }
+
+@media (max-width: 900px) {
+  .ajd-sistema .ajd-central { padding-top: 88px; }
+}
+
+/* celular: o logo sem a palavra, "Ajuda" e "Voltar" ("ao Ledgr" só para o leitor de tela) */
+@media (max-width: 720px) {
+  .ajd-barra { top: 12px; }
+  .ajd-barra-menu { gap: 2px; padding: 4px 4px 4px 12px; max-width: calc(100vw - 24px); }
+  .ajd-barra-marca { padding-right: 6px; }
+  .ajd-barra-palavra, .ajd-barra-longo { display: none; }
+  .ajd-barra-curto { display: inline; }
+  .ajd-barra-link { min-height: 40px; padding: 9px 13px; font-size: 14px; }
+  .ajd-barra-voltar { margin-left: 0; }
+  .ajd-barra-ao {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+}
+
+/* tema escuro: o vidro segue os tokens; só o contorno branco e o brilho de cima, que no escuro viram um aro claro */
+@media (prefers-color-scheme: dark) {
+  html:not([data-tema="claro"]) .ajd-barra-menu {
+    border-color: var(--color-divider);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+}
+html[data-tema="escuro"] .ajd-barra-menu {
+  border-color: var(--color-divider);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ajd-barra-link { transition: none; }
+}
 .ajd-sistema .ajd-central { padding-inline: 24px; }
 
 /* a Central: feita para ler. As telas à esquerda, discretas; o texto no centro (~68 caracteres);
@@ -7274,4 +7348,303 @@ html[data-tema="escuro"] .app-shell {
     65% { opacity: 1; transform: translateY(-8px); }
     100% { opacity: 1; transform: translateY(0); }
   }
+}
+
+/* ── Novidades (/novidades) ───────────────────────────────────────────────────
+   O changelog do cliente, em edições (app/(ajuda)/novidades/, dados em lib/novidades.ts). Feito para ler:
+   o texto primeiro, a imagem da tela depois. A capa e o card do pedido são iguais nos dois temas (cores
+   fixas); o resto segue os tokens do app-shell. O celular (até 720 px) e o movimento reduzido vêm no fim. */
+
+/* o grão de papel da capa e do card: ruído de feTurbulence como máscara, pintado na cor do grão.
+   --grao-cor, --grao-opacidade e --grao-mistura mudam por bloco; o conteúdo fica por cima */
+.nov-grao { position: relative; isolation: isolate; }
+.nov-grao::before {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: var(--grao-cor, #000); opacity: var(--grao-opacidade, 0.09); mix-blend-mode: var(--grao-mistura, multiply);
+  --grao-ruido: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.6 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  -webkit-mask-image: var(--grao-ruido); mask-image: var(--grao-ruido);
+  -webkit-mask-size: 220px 220px; mask-size: 220px 220px;
+}
+
+.nov-raiz { padding-bottom: 40px; color: var(--color-text); }
+
+/* capa (opção D): começa abaixo do menu flutuante */
+.nov-capa { padding: 96px 48px 0; }
+.nov-banner {
+  max-width: 1240px; height: 560px; margin: 0 auto; overflow: hidden; border-radius: 22px; text-align: center;
+  background: linear-gradient(180deg, #fdfcfa 0%, #efe6d6 100%); color: #201f1d;
+}
+.nov-banner-texto { position: relative; z-index: 1; padding: 48px 24px 0; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.nov-capa-linha {
+  margin: 0; font-family: var(--font-mono); font-size: 12.5px; letter-spacing: 0.08em; text-transform: uppercase; color: #7d5411;
+}
+.nov-capa-titulo { margin: 0; font-size: 72px; line-height: 1; color: #201f1d; }
+.nov-capa-titulo em { color: #7d5411; }
+.nov-capa-frase { margin: 0; max-width: 560px; font-size: 18px; line-height: 1.6; color: #2d2b2b; }
+.nov-janela {
+  position: absolute; z-index: 1; left: 50%; top: 268px; transform: translateX(-50%);
+  width: min(880px, calc(100% - 64px)); border-radius: 14px 14px 0 0; overflow: hidden;
+  background: #fdfcfa; box-shadow: 0 -10px 50px rgb(45 43 43 / 0.18);
+}
+.nov-janela-barra { display: flex; gap: 7px; padding: 12px 16px; border-bottom: 1px solid rgb(32 31 29 / 0.1); }
+.nov-janela-barra i { width: 11px; height: 11px; border-radius: 50%; background: #e2ddd5; }
+.nov-janela img { display: block; width: 100%; height: auto; }
+.nov-jornaleiro {
+  position: absolute; z-index: 2; left: 150px; bottom: -20px; width: 150px; height: auto;
+  transform: rotate(-6deg); filter: drop-shadow(0 8px 12px rgb(45 43 43 / 0.25));
+}
+
+/* corpo: a linha do tempo fixa à esquerda, a leitura numa coluna */
+.nov-corpo { max-width: 1160px; margin: 80px auto 0; padding: 0 48px; display: flex; gap: 64px; align-items: flex-start; }
+.nov-linha { position: sticky; top: 110px; flex: 0 0 150px; display: flex; flex-direction: column; gap: 24px; }
+.nov-linha-ano { display: flex; flex-direction: column; gap: 14px; }
+.nov-linha-rotulo { font-size: 17px; font-weight: 600; }
+.nov-linha-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; border-left: 2px solid var(--color-divider); }
+.nov-mes {
+  display: block; margin-left: -2px; padding: 2px 0 2px 14px; border-left: 2px solid transparent;
+  font-size: 15px; text-decoration: none; color: color-mix(in srgb, var(--color-text) 50%, transparent);
+  transition: color var(--dur-padrao) ease, border-color var(--dur-padrao) ease;
+}
+.nov-mes:hover { color: var(--color-text); }
+.nov-mes[aria-current] { border-left-color: var(--color-text); color: var(--color-text); font-weight: 600; }
+.nov-principal { flex: 1; min-width: 0; max-width: 720px; }
+
+/* filtros: o indicador escuro desliza até o escolhido (left e width vêm do filtros.tsx) */
+.nov-filtros {
+  position: relative; display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 56px; max-width: 100%;
+  border-radius: 999px; background: color-mix(in srgb, var(--color-text) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent);
+  scrollbar-width: none;
+}
+.nov-filtros::-webkit-scrollbar { display: none; }
+.nov-indicador {
+  position: absolute; top: 4px; bottom: 4px; left: 4px; width: 0; border-radius: 999px;
+  background: var(--color-text); box-shadow: 0 2px 6px rgb(45 43 43 / 0.25);
+  transition: left 380ms cubic-bezier(0.2, 0.8, 0.2, 1), width 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.nov-filtro {
+  position: relative; z-index: 1; flex: none; min-height: 40px; padding: 9px 16px; border: 0; border-radius: 999px;
+  background: transparent; font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  color: color-mix(in srgb, var(--color-text) 70%, transparent); transition: color 250ms ease;
+}
+.nov-filtro[aria-pressed="true"] { color: var(--color-bg); }
+.nov-filtro-qtd { opacity: 0.55; font-variant-numeric: tabular-nums; }
+
+/* edição */
+.nov-edicao { display: flex; flex-direction: column; }
+.nov-ed-cab { position: relative; display: flex; flex-direction: column; gap: 16px; padding-right: 130px; }
+.nov-ed-data { margin: 0; font-size: 14px; color: color-mix(in srgb, var(--color-text) 60%, transparent); }
+.nov-ed-tit { margin: 0; font-family: var(--font-titulo); font-size: 46px; font-weight: 500; line-height: 1.06; letter-spacing: -0.01em; }
+:is(.nov-ed-tit, .nov-pedido h2) em {
+  font-family: var(--font-destaque-family), var(--font-display), serif; font-style: italic; font-weight: 500; font-size: 1.08em;
+  color: var(--color-accent-700);
+}
+.nov-ed-pilulas { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.nov-ed-pilulas li { padding: 3px 11px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--color-text) 25%, transparent); font-size: 12.5px; }
+.nov-ed-pilulas li[data-numero] { border-color: var(--color-text); font-family: var(--font-mono); }
+.nov-ed-abertura { margin: 0; font-family: var(--font-titulo); font-style: italic; font-size: 21px; line-height: 1.55; color: color-mix(in srgb, var(--color-text) 88%, transparent); }
+.nov-ed-selo { position: absolute; right: 0; top: -6px; width: 116px; height: 116px; transform: rotate(7deg); }
+.nov-ed-selo img { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 8px 10px rgb(45 43 43 / 0.28)); }
+.nov-ed-selo span {
+  position: absolute; left: 50%; bottom: 4%; transform: translateX(-50%) rotate(-6deg); white-space: nowrap;
+  padding: 2px 8px; border-radius: 3px; background: #201f1d; color: #fbf8f2;
+  font-family: var(--font-mono); font-size: 10px; font-weight: 500; letter-spacing: 0.06em; box-shadow: 0 2px 4px rgb(45 43 43 / 0.3);
+}
+.nov-ed-notas { display: flex; flex-direction: column; gap: 72px; margin-top: 56px; }
+.nov-ed-vazia { margin: 24px 0 0; font-size: 15px; color: color-mix(in srgb, var(--color-text) 60%, transparent); }
+.nov-quebra { display: flex; align-items: center; gap: 18px; margin: 80px 0; }
+.nov-quebra i { flex: 1; height: 1px; background: var(--color-divider); }
+.nov-quebra-logo { width: 24px; height: auto; opacity: 0.85; }
+
+/* nota: o fio "01 / 04", a origem, o texto; a imagem depois; os links no fim */
+@keyframes nov-entra-a { from { opacity: 0; transform: translateY(10px); } }
+@keyframes nov-entra-b { from { opacity: 0; transform: translateY(10px); } }
+.nov-nota { max-width: 680px; animation: nov-entra-a 450ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.nov-nota[data-giro="1"] { animation-name: nov-entra-b; }
+.nov-nota-fio { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+.nov-nota-fio span { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.06em; color: var(--color-accent-700); }
+.nov-nota-fio i { flex: 1; height: 1px; background: var(--color-divider); }
+.nov-nota-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.nov-origem {
+  display: inline-flex; align-items: center; white-space: nowrap; padding: 3px 11px; border-radius: 999px;
+  font-size: 13px; font-weight: 600; line-height: 1.5; border: 1px solid;
+}
+.nov-origem-pedido { border-color: var(--color-accent); color: var(--color-accent-700); background: color-mix(in srgb, var(--color-accent-700) 8%, transparent); }
+.nov-origem-funcao { border-color: color-mix(in srgb, var(--color-text) 25%, transparent); color: var(--color-text); }
+.nov-origem-correcao { border-color: var(--color-ok-400); color: var(--color-ok-700); background: color-mix(in srgb, var(--color-ok-700) 8%, transparent); }
+.nov-nota-quando { font-size: 13px; color: color-mix(in srgb, var(--color-text) 55%, transparent); }
+.nov-nova { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--color-accent-700); }
+.nov-nova::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--color-accent); }
+.nov-nota-titulo { margin: 14px 0 0; font-family: var(--font-titulo); font-size: 30px; font-weight: 500; line-height: 1.2; letter-spacing: -0.005em; }
+.nov-nota-texto { margin: 14px 0 0; font-size: 17.5px; line-height: 1.7; color: color-mix(in srgb, var(--color-text) 90%, transparent); }
+.nov-passos { margin-top: 18px; }
+.nov-rotulo {
+  margin: 0; font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: color-mix(in srgb, var(--color-text) 55%, transparent);
+}
+.nov-passos ol { margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.nov-passos li { display: flex; gap: 12px; font-size: 16.5px; line-height: 1.6; color: color-mix(in srgb, var(--color-text) 90%, transparent); }
+.nov-passos li > span:first-child {
+  flex: none; width: 24px; height: 24px; margin-top: 1px; border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--color-text) 25%, transparent);
+  display: inline-flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 11.5px;
+}
+.nov-quem { margin: 14px 0 0; font-size: 14.5px; color: color-mix(in srgb, var(--color-text) 65%, transparent); }
+
+/* a imagem da tela, numa foto levemente inclinada */
+.nov-foto {
+  margin: 26px 0 0; padding: 12px 12px 10px; border-radius: 6px; background: var(--folha-banco);
+  transform: rotate(-0.5deg); box-shadow: 0 20px 40px -18px rgb(45 43 43 / 0.3), 0 1px 3px rgb(45 43 43 / 0.1);
+}
+.nov-foto[data-inclinada="direita"] { transform: rotate(0.5deg); }
+.nov-foto figcaption { padding: 10px 4px 0; font-size: 13px; color: color-mix(in srgb, var(--color-text) 60%, transparent); }
+.nov-foto-central { margin: 0 auto; border-radius: 8px; overflow: hidden; border: 1px solid var(--color-divider); }
+.nov-foto-captura { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--color-divider); }
+
+/* ilustração estática: só a cara do app (folhas, selos, botões) e linhas cinza no lugar dos dados */
+.nov-ilu {
+  height: 168px; overflow: hidden; border-radius: 8px; border: 1px solid var(--color-divider); background: var(--folha-sistema);
+  padding: 14px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--color-text);
+}
+.nov-ilu-conteudo { width: 100%; max-width: 310px; display: flex; justify-content: center; }
+.nov-ilu .selo { padding: 1px 8px; font-size: 9.5px; }
+.nov-ilu-pilha { width: 100%; display: flex; flex-direction: column; gap: 7px; }
+.nov-ilu-centro { align-items: center; }
+.nov-ilu-folha {
+  background: var(--folha-banco); border: 1px solid var(--color-divider); border-radius: 8px; box-shadow: var(--shadow-sm);
+  padding: 4px 10px; display: flex; flex-direction: column;
+}
+.nov-ilu-cartao { width: 100%; padding: 12px; gap: 8px; box-shadow: var(--shadow-md); }
+.nov-ilu-cartao[data-lado="sistema"] { background: var(--folha-sistema); }
+.nov-ilu-cartao[data-lado] { padding: 8px 10px; gap: 5px; box-shadow: var(--shadow-sm); }
+.nov-ilu-inicio { align-items: flex-start; }
+.nov-ilu-faixa { flex-direction: row; justify-content: flex-end; padding: 6px 8px; box-shadow: var(--shadow-md); }
+.nov-ilu-colunas { width: 100%; display: flex; gap: 10px; }
+.nov-ilu-colunas > div { flex: 1; display: flex; flex-direction: column; gap: 5px; }
+.nov-ilu-meio { align-items: center; }
+.nov-ilu-rotulo { color: var(--texto-apagado); }
+.nov-ilu-total { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--color-divider); padding-top: 8px; }
+.nov-ilu-linha { display: block; flex: none; height: 6px; border-radius: 3px; background: var(--color-neutral-300); }
+.nov-ilu-linha[data-forte] { height: 7px; background: var(--color-neutral-400); }
+.nov-ilu-linha-tabela { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.nov-ilu-linha-tabela + .nov-ilu-linha-tabela { border-top: 1px solid var(--color-divider); }
+.nov-ilu-linha-tabela .selo { margin-left: auto; }
+.nov-ilu-linha-tabela .nov-ilu-linha:last-child:not(:first-child) { margin-left: auto; }
+.nov-ilu-caixa {
+  flex: none; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--color-neutral-500);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.nov-ilu-caixa[data-marcada] { background: var(--color-text); border-color: var(--color-text); color: var(--color-bg); }
+.nov-ilu-busca {
+  flex: 1; display: flex; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 12px;
+  border: 1px solid var(--color-accent); background: var(--folha-banco); color: var(--texto-apagado);
+}
+.nov-ilu-opcao { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.nov-ilu-campo { flex: 1; display: flex; padding: 7px 8px; border: 1px solid var(--color-accent); border-radius: 8px; }
+.nov-ilu-botao {
+  flex: none; padding: 4px 10px; border-radius: 12px; border: 1px solid var(--color-accent);
+  color: var(--color-accent-700); font-weight: 600; white-space: nowrap;
+}
+.nov-ilu-botao[data-neutro] { border-color: var(--color-divider); color: var(--color-text); }
+
+/* links da nota */
+.nov-nota-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; margin-top: 20px; font-size: 15px; }
+.nov-link {
+  display: inline-flex; align-items: center; gap: 6px; padding-bottom: 1px; font-weight: 600; text-decoration: none;
+  color: var(--color-accent-700); border-bottom: 1px solid color-mix(in srgb, var(--color-accent-700) 35%, transparent);
+  transition: gap var(--dur-padrao) ease, border-color var(--dur-padrao) ease;
+}
+.nov-link:hover { gap: 10px; border-color: var(--color-accent-700); }
+.nov-link-ajuda { font-weight: 500; text-decoration: none; color: color-mix(in srgb, var(--color-text) 65%, transparent); }
+.nov-link-ajuda:hover { color: var(--color-text); text-decoration: underline; }
+
+/* card do pedido: preto com grão claro e um brilho dourado fraco, igual nos dois temas */
+.nov-pedido {
+  --grao-cor: #fff; --grao-opacidade: 0.22; --grao-mistura: screen;
+  overflow: hidden; display: grid; grid-template-columns: 1fr 200px; gap: 32px; align-items: center;
+  padding: 44px 44px 44px 48px; border-radius: 24px; color: #fdfcfa;
+  background: radial-gradient(circle 260px at calc(100% - 120px) calc(100% - 60px), rgb(182 130 53 / 0.26), transparent 65%), #121110;
+  box-shadow: 0 30px 60px -28px rgb(45 43 43 / 0.55);
+}
+.nov-pedido-texto { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 16px; }
+.nov-pedido-etiqueta {
+  align-self: flex-start; padding: 4px 12px; border-radius: 999px; border: 1px solid rgb(217 176 114 / 0.6);
+  color: #d9b072; font-size: 13px; font-weight: 600;
+}
+.nov-pedido h2 { margin: 0; font-family: var(--font-titulo); font-size: 40px; font-weight: 500; line-height: 1.08; color: #fdfcfa; }
+.nov-pedido h2 em { color: #d9b072; }
+.nov-pedido p { margin: 0; font-size: 17px; line-height: 1.65; color: rgb(253 252 250 / 0.78); }
+.nov-pedido p strong { color: #fdfcfa; font-weight: 600; }
+.nov-pedido-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 6px; }
+.nov-pedido-acoes > span { font-size: 14px; color: rgb(253 252 250 / 0.6); }
+.nov-cta {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 13px 22px; border-radius: 999px;
+  background: #fdfcfa; color: #201f1d; font-size: 15.5px; font-weight: 600; text-decoration: none;
+  transition: transform var(--dur-padrao) ease, gap var(--dur-padrao) ease;
+}
+.nov-cta:hover { gap: 12px; transform: translateY(-1px); color: #201f1d; }
+.nov-cta:focus-visible { outline: 2px solid #d9b072; outline-offset: 3px; }
+.nov-pedido-mascote {
+  position: relative; z-index: 1; width: 200px; height: 200px; object-fit: contain;
+  transform: rotate(6deg); filter: drop-shadow(0 12px 18px rgb(0 0 0 / 0.45));
+}
+
+/* pílula fixa "Marcar como visto": vidro, como o menu */
+.nov-visto { position: sticky; bottom: 20px; z-index: 10; display: flex; justify-content: center; margin-top: 40px; pointer-events: none; }
+.nov-visto-pilula {
+  pointer-events: auto; display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 999px;
+  background: color-mix(in srgb, var(--color-bg) 55%, transparent);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  border: 1px solid color-mix(in srgb, var(--folha-banco) 55%, transparent); box-shadow: 0 8px 24px rgb(45 43 43 / 0.14);
+}
+.nov-visto-pilula span { padding: 8px 14px; font-size: 14px; color: color-mix(in srgb, var(--color-text) 72%, transparent); }
+.nov-visto-pilula button {
+  min-height: 40px; padding: 8px 16px; border: 0; border-radius: 999px; cursor: pointer;
+  background: var(--color-text); color: var(--color-bg); font: inherit; font-size: 14px; font-weight: 600;
+}
+
+/* foco visível do teclado nos controles próprios da página */
+:is(.nov-filtro, .nov-mes, .nov-link, .nov-link-ajuda, .nov-visto-pilula button):focus-visible {
+  outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 999px;
+}
+
+/* celular: o Mobile.dc.html */
+@media (max-width: 720px) {
+  .nov-capa { padding: 76px 12px 0; }
+  .nov-banner { height: 460px; border-radius: 18px; }
+  .nov-banner-texto { padding: 30px 20px 0; gap: 10px; }
+  .nov-capa-linha { font-size: 11px; line-height: 1.6; }
+  .nov-capa-titulo { font-size: 42px; }
+  .nov-capa-frase { font-size: 16px; }
+  .nov-janela { top: 262px; width: calc(100% - 32px); border-radius: 10px 10px 0 0; }
+  .nov-jornaleiro { width: 76px; left: 2px; bottom: -8px; }
+  .nov-corpo { flex-direction: column; align-items: stretch; padding: 0 20px; margin-top: 36px; gap: 24px; }
+  .nov-linha { position: static; flex: none; }
+  .nov-linha-ano { flex-direction: row; align-items: center; gap: 18px; }
+  .nov-linha-lista { flex-direction: row; gap: 6px; border-left: 0; overflow-x: auto; scrollbar-width: none; }
+  .nov-mes { display: flex; align-items: center; min-height: 40px; margin-left: 0; padding: 0 10px; border-left: 0; border-bottom: 2px solid transparent; }
+  .nov-mes[aria-current] { border-bottom-color: var(--color-text); }
+  .nov-principal { max-width: 100%; width: 100%; }
+  .nov-filtros { display: flex; width: max-content; overflow-x: auto; margin-bottom: 40px; }
+  .nov-ed-cab { padding-right: 0; gap: 12px; }
+  .nov-ed-tit { font-size: 32px; padding-right: 76px; }
+  .nov-ed-abertura { font-size: 18px; }
+  .nov-ed-selo { width: 70px; height: 70px; top: 18px; }
+  .nov-ed-selo span { font-size: 7px; padding: 1px 5px; }
+  .nov-nota-titulo { font-size: 24px; }
+  .nov-nota-texto { font-size: 16.5px; line-height: 1.65; }
+  .nov-nota-links a { min-height: 40px; }
+  .nov-link-ajuda { display: inline-flex; align-items: center; }
+  .nov-quebra { margin: 56px 0; }
+  .nov-pedido { position: relative; grid-template-columns: 1fr; padding: 32px 24px 36px; gap: 8px; }
+  .nov-pedido h2 { font-size: 30px; padding-right: 64px; }
+  .nov-pedido-mascote { position: absolute; right: 12px; top: 14px; width: 84px; height: 84px; }
+}
+
+/* movimento reduzido: nada se move */
+@media (prefers-reduced-motion: reduce) {
+  .nov-nota { animation: none; }
+  :is(.nov-indicador, .nov-filtro, .nov-mes, .nov-link, .nov-cta) { transition: none; }
+  :is(.nov-link, .nov-cta):hover { gap: 6px; transform: none; }
+  .nov-cta:hover { gap: 8px; }
 }

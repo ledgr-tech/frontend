@@ -1,10 +1,14 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MenuDeAjuda } from "./menu-de-ajuda";
+import { contarNaoVistas, dataMaisNova, EDICOES } from "@/lib/novidades";
+import { marcarNovidadesComoVistas } from "@/lib/novidades-vistas";
 
 let caminho = "/conciliacoes/nova";
 vi.mock("next/navigation", () => ({ usePathname: () => caminho }));
+const EMAIL = "ana@exemplo.com";
+vi.mock("../conta", () => ({ useEmail: () => EMAIL }));
 
 function ouvir(evento: string) {
   const ouvinte = vi.fn();
@@ -15,6 +19,51 @@ function ouvir(evento: string) {
 describe("MenuDeAjuda", () => {
   afterEach(() => {
     caminho = "/conciliacoes/nova";
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  describe("Novidades", () => {
+    const TODAS = contarNaoVistas(EDICOES, null);
+
+    it("sem nada visto, mostra a bolinha no botão e o selo com todas as notas", async () => {
+      const user = userEvent.setup();
+      const { container } = render(<MenuDeAjuda />);
+      expect(container.querySelector(".ajd-botao-ponto")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Ajuda" }));
+      const link = screen.getByRole("link", { name: /Novidades/ });
+      expect(link).toHaveAttribute("href", "/novidades");
+      expect(link).toHaveTextContent(`${TODAS} novas`);
+    });
+
+    it("com tudo visto, nem bolinha nem selo", async () => {
+      marcarNovidadesComoVistas(EMAIL, dataMaisNova(EDICOES)!);
+      const user = userEvent.setup();
+      const { container } = render(<MenuDeAjuda />);
+      expect(container.querySelector(".ajd-botao-ponto")).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Ajuda" }));
+      expect(screen.getByRole("link", { name: /Novidades/ })).not.toHaveTextContent(/nova/);
+    });
+
+    it("apaga a bolinha quando outra aba marca como visto", () => {
+      const { container } = render(<MenuDeAjuda />);
+      expect(container.querySelector(".ajd-botao-ponto")).toBeInTheDocument();
+      marcarNovidadesComoVistas(EMAIL, dataMaisNova(EDICOES)!);
+      act(() => {
+        window.dispatchEvent(new StorageEvent("storage"));
+      });
+      expect(container.querySelector(".ajd-botao-ponto")).not.toBeInTheDocument();
+    });
+
+    it("o link guarda de onde a pessoa veio, para o Voltar ao Ledgr", async () => {
+      const user = userEvent.setup();
+      render(<MenuDeAjuda />);
+      await user.click(screen.getByRole("button", { name: "Ajuda" }));
+      const link = screen.getByRole("link", { name: /Novidades/ });
+      link.addEventListener("click", (evento) => evento.preventDefault());
+      await user.click(link);
+      expect(sessionStorage.getItem("ledgr:voltar-da-ajuda")).toBe(location.pathname + location.search);
+    });
   });
 
   it("numa tela com página, oferece a ajuda dela, o tutorial e a Central", async () => {
