@@ -10,7 +10,7 @@ import { useRoteador } from "@/lib/roteador";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
 import { formatarCnpj, validarCnpj } from "../../../../(auth)/cadastro/passos";
 import type { Resultado } from "../conciliacoes/acoes";
-import { useCobranca } from "../conta";
+import { AvisoDeContaInativa, useContaInativa, useCobranca } from "../conta";
 import { cadastrarEmpresa } from "./acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
@@ -31,6 +31,7 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
   const [erroDaRazao, setErroDaRazao] = useState("");
   const [aviso, setAviso] = useState<{ texto: string; planos: boolean } | null>(null);
   const cobranca = useCobranca();
+  const inativa = useContaInativa();
   const cnpjId = useId();
   const razaoId = useId();
   const erroCnpjId = useId();
@@ -39,7 +40,7 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
-    if (emCurso.current || noLimite) return;
+    if (emCurso.current || noLimite || inativa) return;
     const recusaDoCnpj = validarCnpj(cnpj) ?? "";
     const recusaDaRazao = razaoSocial.trim() ? "" : "Informe a razão social.";
     setErroDoCnpj(recusaDoCnpj);
@@ -86,6 +87,7 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
           autoComplete="off"
           maxLength={18}
           value={cnpj}
+          disabled={inativa}
           aria-invalid={erroDoCnpj ? true : undefined}
           aria-describedby={erroDoCnpj ? erroCnpjId : undefined}
           onChange={(evento) => setCnpj(formatarCnpj(evento.target.value))}
@@ -99,6 +101,7 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
           className="input"
           autoComplete="off"
           value={razaoSocial}
+          disabled={inativa}
           aria-invalid={erroDaRazao ? true : undefined}
           aria-describedby={erroDaRazao ? erroRazaoId : undefined}
           onChange={(evento) => setRazaoSocial(evento.target.value)}
@@ -107,7 +110,7 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
       </div>
       {aviso && <MensagemErro id={avisoId}>{aviso.texto}</MensagemErro>}
       <div className="empresas-form-botoes">
-        <button type="submit" className="btn btn-primary" disabled={enviando || noLimite}>
+        <button type="submit" className="btn btn-primary" disabled={enviando || noLimite || inativa}>
           {enviando ? "Cadastrando…" : "Cadastrar empresa"}
         </button>
         <BotaoFecharJanela aoFechar={aoFechar} className="btn btn-secondary">
@@ -119,6 +122,7 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
           </LinkDoApp>
         )}
       </div>
+      <AvisoDeContaInativa />
     </form>
   );
 }

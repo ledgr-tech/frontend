@@ -11,6 +11,7 @@ import { MensagemErro } from "../../../../../../../(auth)/_compartilhado/mensage
 import { formatarDataHora } from "../../../../dashboard/resumo";
 import { SEM_SALDO } from "../../../../saldo";
 import { IconeOrigem } from "../../../../icone-origem";
+import { AvisoDeContaInativa, useContaInativa } from "../../../../conta";
 import {
   acrescentarLinhaAoRascunho,
   carregarRascunho,
@@ -46,6 +47,7 @@ export function Revisao({
   contexto?: ContextoNovaVersaoIa & { arquivoBanco: string };
 }) {
   const roteador = useRoteador();
+  const inativa = useContaInativa();
   const [linhas, setLinhas] = useState<LinhaDoRascunho[]>(inicial.itens);
   const [resumo, setResumo] = useState<ResumoDoRascunho>(inicial.resumo);
   const [resumoDesatualizado, setResumoDesatualizado] = useState(false);
@@ -183,16 +185,16 @@ export function Revisao({
       <tr>
         <td />
         <td>
-          <input className="input" type="date" aria-label={`Data (${titulo})`} value={campos.data} onChange={(e) => setCampos({ ...campos, data: e.target.value })} />
+          <input className="input" type="date" aria-label={`Data (${titulo})`} value={campos.data} disabled={inativa} onChange={(e) => setCampos({ ...campos, data: e.target.value })} />
         </td>
         <td>
-          <input className="input" aria-label={`Descrição (${titulo})`} value={campos.descricao} maxLength={500} onChange={(e) => setCampos({ ...campos, descricao: e.target.value })} />
+          <input className="input" aria-label={`Descrição (${titulo})`} value={campos.descricao} maxLength={500} disabled={inativa} onChange={(e) => setCampos({ ...campos, descricao: e.target.value })} />
         </td>
         <td>
-          <input className="input" inputMode="decimal" aria-label={`Valor (${titulo})`} placeholder="-120.50" value={campos.valor} onChange={(e) => setCampos({ ...campos, valor: e.target.value })} />
+          <input className="input" inputMode="decimal" aria-label={`Valor (${titulo})`} placeholder="-120.50" value={campos.valor} disabled={inativa} onChange={(e) => setCampos({ ...campos, valor: e.target.value })} />
         </td>
         <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-          <button type="button" className="btn btn-primary" onClick={salvar} disabled={ocupado}>
+          <button type="button" className="btn btn-primary" onClick={salvar} disabled={ocupado || inativa}>
             Salvar
           </button>{" "}
           <button
@@ -262,7 +264,7 @@ export function Revisao({
                     <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                       {removendo === linha.id ? (
                         <>
-                          <button type="button" className="btn btn-perigo" aria-label={`Remover de vez a linha ${linha.numero}`} disabled={ocupado} onClick={() => remover(linha)}>
+                          <button type="button" className="btn btn-perigo" aria-label={`Remover de vez a linha ${linha.numero}`} disabled={ocupado || inativa} onClick={() => remover(linha)}>
                             Remover
                           </button>{" "}
                           {/* o ícone que trouxe até aqui sumiu: o foco vem para o que não apaga nada */}
@@ -276,7 +278,7 @@ export function Revisao({
                             type="button"
                             className="btn btn-ghost"
                             aria-label={`Corrigir linha ${linha.numero}`}
-                            disabled={ocupado || resumoDesatualizado}
+                            disabled={ocupado || resumoDesatualizado || inativa}
                             onClick={() => {
                               setEditando(linha.id);
                               setNova(false);
@@ -287,7 +289,7 @@ export function Revisao({
                           >
                             <Pencil size={16} aria-hidden="true" />
                           </button>
-                          <button type="button" className="btn btn-ghost" aria-label={`Remover linha ${linha.numero}`} disabled={ocupado || resumoDesatualizado} onClick={() => setRemovendo(linha.id)}>
+                          <button type="button" className="btn btn-ghost" aria-label={`Remover linha ${linha.numero}`} disabled={ocupado || resumoDesatualizado || inativa} onClick={() => setRemovendo(linha.id)}>
                             <Trash2 size={16} aria-hidden="true" />
                           </button>
                         </>
@@ -308,7 +310,7 @@ export function Revisao({
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  disabled={ocupado || resumoDesatualizado}
+                  disabled={ocupado || resumoDesatualizado || inativa}
                   onClick={() => {
                     setNova(true);
                     setRemovendo(null);
@@ -368,7 +370,7 @@ export function Revisao({
             type="button"
             className="btn nova-conciliar"
             onClick={confirmar}
-            disabled={ocupado || saindo || edicaoPendente || resumoDesatualizado || resumo.quantidade === 0}
+            disabled={ocupado || saindo || edicaoPendente || resumoDesatualizado || resumo.quantidade === 0 || inativa}
             aria-describedby={edicaoPendente ? "ia-edicao-pendente" : undefined}
           >
             {resumoDesatualizado ? "Confirmar importação" : `Confirmar ${resumo.quantidade} ${resumo.quantidade === 1 ? "lançamento" : "lançamentos"}`}
@@ -379,7 +381,7 @@ export function Revisao({
           )}
           {confirmandoDescarte ? (
             <>
-              <button type="button" className="btn btn-secondary" onClick={descartar} disabled={ocupado}>
+              <button type="button" className="btn btn-secondary" onClick={descartar} disabled={ocupado || inativa}>
                 Descartar de vez
               </button>
               <button type="button" className="btn btn-ghost" onClick={() => setConfirmandoDescarte(false)}>
@@ -387,11 +389,12 @@ export function Revisao({
               </button>
             </>
           ) : (
-            <button type="button" className="btn btn-secondary" onClick={() => setConfirmandoDescarte(true)} disabled={ocupado}>
+            <button type="button" className="btn btn-secondary" onClick={() => setConfirmandoDescarte(true)} disabled={ocupado || inativa}>
               Descartar importação
             </button>
           )}
         </div>
+        <AvisoDeContaInativa />
         <p className="nova-nota">
           <ShieldCheck aria-hidden="true" />
           <span>

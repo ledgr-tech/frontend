@@ -1384,6 +1384,24 @@ describe("ConciliacaoPage", () => {
       expect(screen.queryByRole("button", { name: "Enviar nova versão do extrato do sistema" })).not.toBeInTheDocument();
     });
 
+    it("com a conta inativa, esconde conferir, justificar e nova versão desde a entrada e diz por quê (#594)", async () => {
+      doBackend(comCampo);
+      // o provedor de verdade, com o conta_inativa do GET /me: o texto é o da conta, não o do papel
+      const { ProvedorDaConta, CONTA_INATIVA_SO_LEITURA } = await vi.importActual<typeof import("../../conta")>("../../conta");
+      render(
+        <ProvedorDaConta preferencias={null} contaInativa>
+          <ConciliacaoPage />
+        </ProvedorDaConta>,
+      );
+
+      expect(await screen.findByText(CONTA_INATIVA_SO_LEITURA)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Justificadas (0)" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /como conferida$/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Justificar" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Enviar nova versão do extrato do sistema" })).not.toBeInTheDocument();
+      expect(registrarDecisao).not.toHaveBeenCalled();
+    });
+
     // o pé do saldo (#474) segue a coluna Visto, que some no mês fechado: uma célula a mais ou a menos
     // empurraria a folha do sistema para fora do lugar
     it.each([

@@ -59,12 +59,12 @@ const CATALOGO = adaptarPrecos(
 
 async function montar(
   assinatura?: Assinatura,
-  { papel = "admin", limites = null }: { papel?: Papel; limites?: LimitesDaConta | null } = {},
+  { papel = "admin", limites = null, contaInativa = false }: { papel?: Papel; limites?: LimitesDaConta | null; contaInativa?: boolean } = {},
 ) {
   const pagina = await AssinaturaPage();
   if (!assinatura) return render(pagina);
   return render(
-    <ProvedorDaConta cobrancaHabilitada preferencias={null} assinatura={assinatura} papel={papel} limites={limites}>
+    <ProvedorDaConta cobrancaHabilitada preferencias={null} assinatura={assinatura} papel={papel} limites={limites} contaInativa={contaInativa}>
       {pagina}
     </ProvedorDaConta>,
   );
@@ -742,6 +742,14 @@ describe("AssinaturaPage", () => {
   describe("o código de ativação", () => {
     const campo = () => screen.queryByText("Tenho um código de ativação");
     const cobranca = { status: "active", plano: "padrao" as const, periodo: "mensal" as const, periodoAtualFim: "2026-12-14", cancelaNoFim: false };
+
+    it("desliga o código de ativação na conta inativa sem bloquear checkout", async () => {
+      await montar(conta({ situacao: "teste" }), { contaInativa: true });
+
+      expect(screen.queryByText("Tenho um código de ativação")).not.toBeInTheDocument();
+      expect(screen.getByText(/Conta inativa: você pode consultar e exportar/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Assinar o Padrão" })).toBeEnabled();
+    });
 
     it.each(["sem_plano", "teste", "teste_encerrado"] as const)("aparece para o admin em %s, sem assinatura na Stripe", async (situacao) => {
       await montar(conta({ situacao }));

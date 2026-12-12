@@ -850,7 +850,9 @@ const servidor = createServer(async (req, res) => {
     /^PATCH \/me\/preferencias$/,
     /^DELETE \/me$/,
     /^(PUT|DELETE) \/empresas\/[^/]+\/favorita$/,
-    /^POST \/assinatura\/checkout$/,
+    /^POST \/assinatura\/(checkout|portal)$/,
+    /^POST \/logout$/,
+    /^DELETE \/empresa\/integracao-sistema$/,
     /^DELETE \/(chaves-api|conexoes-mcp|empresa\/usuarios)\/[^/]+$/,
     /^DELETE \/fechamentos\/[^/]+\/links\/[^/]+$/,
   ];

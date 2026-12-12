@@ -56,7 +56,7 @@ export function Shell({
   integracaoSistemaHabilitada?: boolean;
   /** Se a empresa ativa já configurou a integração com sistema (`GET /me`, backend #253). */
   integracaoSistemaConfigurada?: boolean;
-  /** `conta_inativa` do `GET /me` (backend #214): o operador inativou a conta e a barra de cima avisa. */
+  /** `conta_inativa` do `GET /me` (backend #214): o operador inativou a conta: a barra de cima avisa e as telas desligam as escritas. */
   contaInativa?: boolean;
   children: ReactNode;
 }) {
@@ -74,6 +74,7 @@ export function Shell({
         guardaArquivoOriginal={guardaArquivoOriginal}
         integracaoSistemaHabilitada={integracaoSistemaHabilitada}
         integracaoSistemaConfigurada={integracaoSistemaConfigurada}
+        contaInativa={contaInativa}
       >
         <LucideProvider strokeWidth={TRACO_ICONE}>
           {/* o primeiro Tab da tela: quem usa só o teclado pula o menu e a barra de cima */}

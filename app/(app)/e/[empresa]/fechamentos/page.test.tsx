@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { Execucao, Fechamento } from "@/lib/adaptadores";
 import type { DadosDoFechamento, ParDoFechamento, Resultado } from "../conciliacoes/acoes";
 import { SO_O_GESTOR_APROVA } from "@/lib/gestor";
+import { ProvedorDaConta } from "../conta";
 import FechamentosPage from "./page";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import type { LinkDoRelatorio } from "./links";
@@ -109,6 +110,16 @@ async function renderizar(
   return render(await FechamentosPage({ searchParams: Promise.resolve(busca) }));
 }
 
+async function renderizarInativa(
+  pares: ParDoFechamento[] = [SETEMBRO_EM_ABERTO, AGOSTO_PRONTO],
+  busca: Record<string, string> = {},
+  fechamentos: Fechamento[] | null = [],
+) {
+  carregarFechamentos.mockResolvedValue({ ok: true, dados: { pares, fechamentos } });
+  const pagina = await FechamentosPage({ searchParams: Promise.resolve(busca) });
+  return render(<ProvedorDaConta preferencias={null} contaInativa>{pagina}</ProvedorDaConta>);
+}
+
 function painel() {
   return screen.getByRole("region", { name: "Mês selecionado" });
 }
@@ -124,6 +135,28 @@ describe("FechamentosPage", () => {
     aprovarPendentes.mockReset();
     rejeitarPendentes.mockReset();
     refresh.mockReset();
+  });
+
+  it("desliga as decisões de fechamento e mantém as leituras e navegação disponíveis na conta inativa", async () => {
+    const pronto = await renderizarInativa([AGOSTO_PRONTO], { mes: "2026-08" });
+    expect(within(painel()).getByRole("button", { name: "Fechar agosto" })).toBeDisabled();
+    expect(within(painel()).getByText(/Conta inativa: você pode consultar e exportar/)).toBeInTheDocument();
+    expect(within(painel()).getByRole("button", { name: "Exportar CSV" })).toBeEnabled();
+    pronto.unmount();
+
+    const aguardando = await renderizarInativa([
+      par("set", { acerto: 98.6, divergencias: { divergente_valor: 2 }, justificadas: 0, aguardandoAprovacao: 2 }),
+    ]);
+    expect(within(painel()).queryByRole("button", { name: "Aprovar as 2 decisões" })).not.toBeInTheDocument();
+    expect(within(painel()).getByText(/Conta inativa: você pode consultar e exportar/)).toBeInTheDocument();
+    expect(within(painel()).getByRole("link", { name: "Revisar pendências" })).toBeInTheDocument();
+    aguardando.unmount();
+
+    const fechado = await renderizarInativa([AGOSTO_PRONTO], { mes: "2026-08" }, [fechamento("2026-08")]);
+    expect(within(painel()).getByRole("button", { name: "Reabrir agosto" })).toBeDisabled();
+    expect(within(painel()).getByRole("link", { name: "Começar setembro" })).toBeInTheDocument();
+    expect(within(painel()).getByRole("link", { name: "Baixar PDF" })).toBeInTheDocument();
+    fechado.unmount();
   });
 
   it("avisa sobre o histórico incompleto e mostra os meses carregados", async () => {

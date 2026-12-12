@@ -5,8 +5,9 @@ import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import type { EmpresaCliente } from "@/lib/adaptadores";
 import type { LimitesDaConta } from "@/lib/limites";
 import type { Papel } from "@/lib/papel";
-import { ProvedorDaConta } from "../conta";
+import { CONTA_INATIVA_SO_LEITURA, ProvedorDaConta } from "../conta";
 import { PainelDeEmpresas } from "./painel-de-empresas";
+import { CadastrarEmpresa } from "./cadastrar-empresa";
 
 // a ação é a fronteira com o backend; aqui devolve o que ele responderia
 const cadastrarEmpresa = vi.fn();
@@ -63,11 +64,12 @@ function montar({
   aba,
   empresas = [A, B],
   cobranca = true,
-}: { papel?: Papel; limites?: LimitesDaConta | null; aba?: "equipe"; empresas?: EmpresaCliente[]; cobranca?: boolean } = {}) {
+  inativa = false,
+}: { papel?: Papel; limites?: LimitesDaConta | null; aba?: "equipe"; empresas?: EmpresaCliente[]; cobranca?: boolean; inativa?: boolean } = {}) {
   if (aba) window.history.replaceState(null, "", "/e/x/empresas?aba=equipe");
-  render(
+  return render(
     <ProvedorDaEmpresa ativa={{ id: A.id, razaoSocial: A.razaoSocial, nome: A.nome, cnpj: A.cnpj }} empresas={[A, B]}>
-      <ProvedorDaConta cobrancaHabilitada={cobranca} preferencias={null} limites={limites} papel={papel}>
+      <ProvedorDaConta cobrancaHabilitada={cobranca} preferencias={null} limites={limites} papel={papel} contaInativa={inativa}>
         <PainelDeEmpresas empresas={empresas} />
       </ProvedorDaConta>
     </ProvedorDaEmpresa>,
@@ -476,6 +478,36 @@ describe("quem cadastra", () => {
     montar({ limites: { empresas: { usadas, maximo }, usuarios: null } });
 
     expect(screen.getByRole("button", { name: "Adicionar empresa" })).toBeDisabled();
+  });
+
+  it("conta inativa desliga cadastro, edições e remoção, sem desligar favoritas, navegação ou leitura da equipe", async () => {
+    const user = userEvent.setup();
+    const empresas = [{ ...A, favorita: false }, { ...B, favorita: true, nomeExibicao: null }];
+    const tela = montar({ empresas, inativa: true });
+
+    expect(screen.getByRole("button", { name: "Adicionar empresa" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Empresas removidas" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Editar razão social" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Editar nome" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remover empresa" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Abrir esta empresa" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Tirar Mercado Ltda das favoritas" })).toBeEnabled();
+    expect(screen.getByText(CONTA_INATIVA_SO_LEITURA)).toBeInTheDocument();
+
+    await user.click(await screen.findByRole("button", { name: /^Equipe/ }));
+    expect(screen.getByRole("button", { name: "Convidar pessoa" })).toBeDisabled();
+    expect(screen.getByText(CONTA_INATIVA_SO_LEITURA)).toBeInTheDocument();
+
+    tela.unmount();
+    render(
+      <ProvedorDaConta preferencias={null} contaInativa>
+        <CadastrarEmpresa noLimite={false} aoCadastrar={vi.fn()} aoFechar={vi.fn()} />
+      </ProvedorDaConta>,
+    );
+    expect(screen.getByLabelText("CNPJ")).toBeDisabled();
+    expect(screen.getByLabelText("Razão social")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cadastrar empresa" })).toBeDisabled();
+    expect(screen.getByText(CONTA_INATIVA_SO_LEITURA)).toBeInTheDocument();
   });
 });
 

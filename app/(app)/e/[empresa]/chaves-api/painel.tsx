@@ -7,6 +7,7 @@ import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
 import { formatarDataHora } from "../dashboard/resumo";
 import { carregarChavesApi, criarChaveApi, revogarChaveApi, type ChaveApi, type ChavesDaApi } from "./acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { AvisoDeContaInativa, useContaInativa } from "../conta";
 
 type Estado =
   | { situacao: "carregando" }
@@ -156,6 +157,7 @@ function CriarChave({
   limiteAtingido: boolean;
   onCriada: (chave: ChaveApi, token: string) => void;
 }) {
+  const inativa = useContaInativa();
   const empresas = useEmpresasDaConta();
   const ativa = useEmpresaAtiva();
   const [aberto, setAberto] = useState(false);
@@ -200,9 +202,10 @@ function CriarChave({
     return (
       <div className="cfg-acao">
         {limiteAtingido && <span className="cfg-valor">A conta já tem 10 chaves ativas. Revogue uma para criar outra.</span>}
-        <button type="button" className="btn btn-secondary" disabled={limiteAtingido} onClick={() => setAberto(true)}>
+        <button type="button" className="btn btn-secondary" disabled={limiteAtingido || inativa} onClick={() => setAberto(true)}>
           Criar chave
         </button>
+        <AvisoDeContaInativa />
       </div>
     );
   }
@@ -218,7 +221,7 @@ function CriarChave({
           autoFocus
           placeholder="Ex.: Planilha do financeiro"
           value={nome}
-          disabled={enviando}
+          disabled={enviando || inativa}
           aria-describedby={erro ? idErro : undefined}
           onChange={(evento) => setNome(evento.target.value)}
         />
@@ -229,7 +232,7 @@ function CriarChave({
           id={idEscopo}
           className="input"
           value={escopo}
-          disabled={enviando}
+          disabled={enviando || inativa}
           onChange={(evento) => setEscopo(evento.target.value)}
         >
           {empresas.map((empresa) => (
@@ -243,13 +246,14 @@ function CriarChave({
       <p className="cfg-linha-descricao">Só leitura: a chave consulta conciliações, divergências e fechamentos, sem descrição de lançamento nem justificativas.</p>
       {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
       <div className="cfg-form-botoes">
-        <button type="submit" className="btn btn-primary" disabled={enviando}>
+        <button type="submit" className="btn btn-primary" disabled={enviando || inativa}>
           {enviando ? "Criando…" : "Criar chave"}
         </button>
         <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setAberto(false)}>
           Cancelar
         </button>
       </div>
+      <AvisoDeContaInativa />
     </form>
   );
 }

@@ -18,7 +18,7 @@ import { FaixaFiltros } from "../faixa-filtros";
 import { Grupo, alternarNoConjunto, mostrarPainelDoEscolhido } from "../grupo";
 import { fraseDoSaldoFinal } from "../saldo";
 import type { MesDeFechamento } from "./fechamento";
-import { usePodeFechar } from "../conta";
+import { AvisoDeContaInativa, useContaInativa, usePodeFechar } from "../conta";
 import { SO_O_GESTOR_APROVA, SO_O_GESTOR_FECHA } from "@/lib/gestor";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
@@ -595,7 +595,10 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
 function AprovarPendentes({ mes }: { mes: MesDeFechamento }) {
   const router = useRoteador();
   const podeAprovar = usePodeFechar();
+  const inativa = useContaInativa();
   if (!podeAprovar) return <span className="vg-nota">{SO_O_GESTOR_APROVA}</span>;
+  // aprovar e rejeitar gravam: na conta inativa, o passo fica com o aviso no lugar dos botões
+  if (inativa) return <AvisoDeContaInativa />;
 
   async function decidir(acao: "aprovar" | "rejeitar", motivo?: string): Promise<string | null> {
     const resposta = acao === "aprovar" ? await aprovarPendentes(mes.chave) : await rejeitarPendentes(mes.chave, motivo);
@@ -638,6 +641,7 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
   const mesSozinho = mes.nome.toLowerCase();
   // fechar e reabrir são do admin e do gestor (#168, #133); o analista vê o caminho de revisar
   const gestor = usePodeFechar();
+  const inativa = useContaInativa();
   const avisoDoGestor = !gestor && <p className="vg-nota">{SO_O_GESTOR_FECHA}</p>;
 
   async function executar(acao: () => Promise<Resultado<unknown>>) {
@@ -680,9 +684,12 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
           {`Começar ${mes.proximo}`}
         </Link>
         {gestor && (
-          <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => executar(() => reabrirMes(mes.chave))}>
-            {`Reabrir ${mesSozinho}`}
-          </button>
+          <>
+            <button type="button" className="btn btn-secondary" disabled={enviando || inativa} onClick={() => executar(() => reabrirMes(mes.chave))}>
+              {`Reabrir ${mesSozinho}`}
+            </button>
+            <AvisoDeContaInativa />
+          </>
         )}
         {avisoDoGestor}
         {erro && (
@@ -698,9 +705,12 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
     <div className="fech-acoes">
       {mes.pronto ? (
         gestor && (
-          <button type="button" className="btn btn-primary" disabled={enviando} onClick={() => executar(() => fecharMes(mes.chave))}>
-            {`Fechar ${mesSozinho}`}
-          </button>
+          <>
+            <button type="button" className="btn btn-primary" disabled={enviando || inativa} onClick={() => executar(() => fecharMes(mes.chave))}>
+              {`Fechar ${mesSozinho}`}
+            </button>
+            <AvisoDeContaInativa />
+          </>
         )
       ) : (
         <>
@@ -709,9 +719,12 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
           </Link>
           {/* com justificativa esperando aprovação, a ressalva não libera o mês: o backend recusa (409) */}
           {gestor && !pedeRessalva && mes.aguardandoAprovacao === 0 && (
-            <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => executar(() => fecharMes(mes.chave))}>
-              Fechar mesmo assim
-            </button>
+            <>
+              <button type="button" className="btn btn-secondary" disabled={enviando || inativa} onClick={() => executar(() => fecharMes(mes.chave))}>
+                Fechar mesmo assim
+              </button>
+              <AvisoDeContaInativa />
+            </>
           )}
         </>
       )}
@@ -743,14 +756,16 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
               rows={3}
               maxLength={1000}
               value={ressalva}
+              disabled={enviando || inativa}
               onChange={(evento) => setRessalva(evento.target.value)}
             />
           </label>
           <span className="vg-nota">Fica registrada no fechamento, com o seu nome e o horário.</span>
           <div className="fech-acoes">
-            <button type="submit" className="btn btn-primary" disabled={enviando || ressalva.trim() === ""}>
+            <button type="submit" className="btn btn-primary" disabled={enviando || ressalva.trim() === "" || inativa}>
               Fechar com ressalva
             </button>
+            <AvisoDeContaInativa />
             <button
               type="button"
               className="btn btn-ghost"

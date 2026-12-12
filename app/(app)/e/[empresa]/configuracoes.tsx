@@ -37,7 +37,7 @@ import { aplicarTema, escolhaDeTema, seguirSistema, temaDoSistema, type EscolhaD
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
 import { useTeclaDeAtalho } from "@/lib/plataforma";
 import { podeFecharMes, type Papel } from "@/lib/papel";
-import { useIntegracaoSistemaHabilitada } from "./conta";
+import { AvisoDeContaInativa, useContaInativa, useIntegracaoSistemaHabilitada } from "./conta";
 import { PainelDeChavesApi } from "./chaves-api/painel";
 import { carregarConexoesMcp, type ConexaoMcp } from "./conexoes-mcp/acoes";
 import { PainelDeConexoes } from "./conexoes-mcp/painel";
@@ -299,6 +299,7 @@ export function ToleranciaEditavel({
   const confirmarPadrao = !mudou && !salvas && regras.atualizadoEm === null;
   const limite = `Escolha de 0 a ${maximo} dias.`;
   const roteador = useRoteador();
+  const inativa = useContaInativa();
 
   function mudar(proximo: string) {
     setTexto(proximo);
@@ -337,7 +338,7 @@ export function ToleranciaEditavel({
           type="button"
           className="cfg-numero-botao"
           aria-label="Um dia a menos"
-          disabled={salvando || !valido || dias <= 0}
+          disabled={salvando || inativa || !valido || dias <= 0}
           onClick={() => mudar(String(dias - 1))}
         >
           −
@@ -354,7 +355,7 @@ export function ToleranciaEditavel({
           step={1}
           inputMode="numeric"
           value={texto}
-          disabled={salvando}
+          disabled={salvando || inativa}
           onChange={(evento) => mudar(evento.target.value)}
         />
         <span className="cfg-numero-unidade">{dias === 1 ? "dia" : "dias"}</span>
@@ -362,7 +363,7 @@ export function ToleranciaEditavel({
           type="button"
           className="cfg-numero-botao"
           aria-label="Um dia a mais"
-          disabled={salvando || !valido || dias >= maximo}
+          disabled={salvando || inativa || !valido || dias >= maximo}
           onClick={() => mudar(String(dias + 1))}
         >
           +
@@ -372,7 +373,7 @@ export function ToleranciaEditavel({
           e o segundo cairia fora do botão */}
       {mudou && (
         <div className="cfg-numero-botoes">
-          <button type="button" className="btn btn-primary" disabled={salvando || !valido} onClick={() => void salvar()}>
+          <button type="button" className="btn btn-primary" disabled={salvando || inativa || !valido} onClick={() => void salvar()}>
             Salvar
           </button>
           <button type="button" className="btn btn-ghost" disabled={salvando} onClick={() => mudar(String(regras.toleranciaDias))}>
@@ -382,11 +383,12 @@ export function ToleranciaEditavel({
       )}
       {confirmarPadrao && (
         <div className="cfg-numero-botoes">
-          <button type="button" className="btn btn-primary" disabled={salvando} onClick={() => void salvar()}>
+          <button type="button" className="btn btn-primary" disabled={salvando || inativa} onClick={() => void salvar()}>
             {`Usar ${dias} ${dias === 1 ? "dia" : "dias"}`}
           </button>
         </div>
       )}
+      <AvisoDeContaInativa />
       {!valido && texto.trim() !== "" && <p className="cfg-numero-aviso">{limite}</p>}
       {erro && (
         <p role="alert" className="cfg-numero-aviso">

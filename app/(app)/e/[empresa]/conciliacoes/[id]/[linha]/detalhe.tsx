@@ -28,6 +28,7 @@ import { aguardaAprovacao, aprovadaDepois, estaJustificada, valorDoBancoAceito }
 import { juntoComOutras } from "../cartao-lancamento";
 import { linhaDoOutroLado, parDoOutroLado } from "../par";
 import { registrarDecisao } from "../../acoes";
+import { AvisoDeContaInativa, useContaInativa } from "../../../conta";
 import { chaveDaLinha } from "@/lib/rodadas";
 import { MensagemErro } from "@/app/(auth)/_compartilhado/mensagem-erro";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
@@ -107,6 +108,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
   // com dado do backend (backend #217): o formulário de aceitar aberto, a observação, a gravação e o que ela disse
   const [aceitando, setAceitando] = useState(false);
   const roteador = useRoteador();
+  const contaInativa = useContaInativa();
   // o botão que abre o formulário some ao abri-lo: o foco vai para o campo, não cai no body
   const campoDaObservacao = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -232,9 +234,16 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
   const pontaDoBanco = linha.valorBanco !== null ? linha : linhaDoPar;
   const pontaDoSistema = linha.valorBanco !== null ? linhaDoPar : linha;
   const temDecisaoDoValor = linha.decisao?.tipo === "valor_do_banco_aceito";
-  // as travas da comparação (`podeDecidir`): só na rodada que vale e com o mês aberto; no fechado o backend recusa (409)
+  // as travas da comparação (`podeDecidir`): só na rodada que vale, com o mês aberto (no fechado o backend recusa,
+  // 409) e com a conta ativa (na inativa, 403 conta_inativa)
   const podeMexerNoValor =
-    real && decisoesLigadas(conciliacao, real) && !!rodada && rodada.numero === rodada.total && !fechamento && !fechamentoIndisponivel;
+    real &&
+    decisoesLigadas(conciliacao, real) &&
+    !!rodada &&
+    rodada.numero === rodada.total &&
+    !fechamento &&
+    !fechamentoIndisponivel &&
+    !contaInativa;
   // aprovada por alguém (a justificativa ou o próprio aceite): o backend recusa mudar antes de quem aprovou desfazer
   const presaPelaAprovacao = aprovadaDepois(linha.decisao);
   const podeAceitar = real
@@ -348,6 +357,8 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
               Aceitar valor do banco
             </button>
           )}
+          {/* aberto por cima da comparação, o aviso dela já está à vista */}
+          {real && !painel && <AvisoDeContaInativa className="espia-aviso" />}
           {podeMexerNoValor && temDecisaoDoValor && presaPelaAprovacao && (
             <p className="espia-aviso">
               {`Aprovado por ${linha.decisao?.aprovadaPor}: para desfazer o aceite, quem aprovou desfaz a aprovação na comparação.`}

@@ -72,6 +72,14 @@ describe("Consentimento", () => {
     expect(carregarPedidoDeConexao).toHaveBeenCalledWith("Xy_9");
   });
 
+  it("com a conta inativa, autorizar e recusar ficam desligados e o texto é o da conta (#594)", async () => {
+    abrir({ contaInativa: true });
+
+    expect(await screen.findByRole("button", { name: /Autorizar a leitura/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Recusar" })).toBeDisabled();
+    expect(screen.getByText("Conta inativa: você pode consultar e exportar, mas não fazer alterações.")).toBeInTheDocument();
+  });
+
   it("diz que o lido vai para a conta da IA e abre a Política em outra aba, sem perder o pedido (#361)", async () => {
     abrir();
 

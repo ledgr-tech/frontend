@@ -62,9 +62,18 @@ function csv(tamanho?: number) {
 
 const CAMPO = "Extrato corrigido do sistema";
 
-async function abrir() {
+async function abrir(contaInativa = false) {
   const user = userEvent.setup();
-  render(<NovaConciliacaoPage />);
+  const pagina = <NovaConciliacaoPage />;
+  render(
+    contaInativa ? (
+      <ProvedorDaConta preferencias={null} contaInativa>
+        {pagina}
+      </ProvedorDaConta>
+    ) : (
+      pagina
+    ),
+  );
   await screen.findByText("Mantido");
   return user;
 }
@@ -159,6 +168,24 @@ describe("Nova conciliação em modo reenvio", () => {
     );
     // sem tutorial para marcar: os alvos dele não existem aqui
     expect(document.querySelector("[data-tutorial]")).toBeNull();
+  });
+
+  it("com a conta inativa, desliga a nova versão e mantém o prompt e a navegação", async () => {
+    carregarPromptIa.mockResolvedValue({
+      ok: true,
+      dados: { prompt: "Leia o relatório.", versaoSchema: "1", versaoPrompt: "1" },
+    });
+    const user = await abrir(true);
+    await user.upload(screen.getByLabelText(CAMPO), csv());
+
+    expect(screen.getByRole("button", { name: "Conciliar de novo" })).toBeDisabled();
+    expect(screen.getByText("Conta inativa: você pode consultar e exportar, mas não fazer alterações.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Voltar à comparação" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Gerar JSON com IA" }));
+    expect(await screen.findByRole("button", { name: "Copiar prompt" })).toBeEnabled();
+    expect(enviarExtrato).not.toHaveBeenCalled();
+    expect(conciliar).not.toHaveBeenCalled();
   });
 
   it.each([
