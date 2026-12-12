@@ -92,12 +92,20 @@ export function detectarDelimitador(texto: string): string | null {
   return melhor?.delimitador ?? null;
 }
 
-/** CSV com aspas: separador, aspas dobradas e quebra de linha dentro do campo. */
-export function lerTabela(texto: string, delimitador: string): Tabela {
-  const registros: string[][] = [];
+/** Um registro como está no arquivo, e a linha do editor onde ele começa (a 1 é a primeira). */
+type Registro = { celulas: string[]; linha: number };
+
+/**
+ * CSV com aspas: separador, aspas dobradas e quebra de linha dentro do campo.
+ * Registro em branco (vazio ou só espaços) não conta; o curto fica curto.
+ */
+function lerRegistros(texto: string, delimitador: string): Registro[] {
+  const registros: Registro[] = [];
   let registro: string[] = [];
   let campo = "";
   let aspas = false;
+  let linha = 1;
+  let inicio = 1;
 
   for (let i = 0; i < texto.length; i++) {
     const caractere = texto[i];
@@ -117,20 +125,31 @@ export function lerTabela(texto: string, delimitador: string): Tabela {
       campo = "";
     } else if (caractere === "\n") {
       registro.push(campo);
-      registros.push(registro);
+      registros.push({ celulas: registro, linha: inicio });
       registro = [];
       campo = "";
+      inicio = linha + 1;
     } else if (caractere !== "\r") {
       campo += caractere;
     }
+    if (caractere === "\n") linha += 1;
   }
   if (campo !== "" || registro.length > 0) {
     registro.push(campo);
-    registros.push(registro);
+    registros.push({ celulas: registro, linha: inicio });
   }
 
-  const preenchidos = registros.filter((cells) => cells.some((cell) => cell.trim() !== ""));
-  const [cabecalho = [], ...linhas] = preenchidos;
+  return registros.filter(({ celulas }) => celulas.some((cell) => cell.trim() !== ""));
+}
+
+/** CSV com aspas: separador, aspas dobradas e quebra de linha dentro do campo. */
+export function lerTabela(texto: string, delimitador: string): Tabela {
+  return tabelaDe(lerRegistros(texto, delimitador));
+}
+
+/** A primeira linha é o cabeçalho; linha curta ganha células vazias no fim. */
+function tabelaDe(registros: Registro[]): Tabela {
+  const [cabecalho = [], ...linhas] = registros.map(({ celulas }) => celulas);
   const colunas = cabecalho.map((nome) => nome.trim());
   return {
     colunas,
@@ -142,9 +161,15 @@ export function lerTabela(texto: string, delimitador: string): Tabela {
   };
 }
 
-/** O que o `Decimal(bruto.strip())` do backend aceita: ponto decimal, sem milhar. */
+/**
+ * O formato da coluna `valor` no contrato do backend (#255): ponto decimal, sem
+ * milhar, sem `+`, sem ponto solto no começo ou no fim, sem notação científica,
+ * até 12 dígitos antes do ponto e 2 casas.
+ */
+const VALOR_DO_CONTRATO = /^-?\d{1,12}(\.\d{1,2})?$/;
+
 function valorQueOBackendLe(bruto: string): boolean {
-  return /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(bruto.trim());
+  return VALOR_DO_CONTRATO.test(bruto.trim());
 }
 
 /**
@@ -324,15 +349,22 @@ export function valorDaLinha(
   if (ilegivel !== undefined) return { motivo: `Valor que não dá para ler: "${ilegivel}".` };
 
   const valores = brutos.map((bruto) => (bruto === "" ? "0" : (normalizarValor(bruto) as string)));
-  if (valores.length !== 2) return { valor: valores[0] };
-
-  const iDebito = indiceDoDebito(tabela, iValores);
-  const casas = Math.max(...valores.map(casasDecimais));
-  const soma = iValores.reduce((total, indice, i) => {
-    const parcela = paraInteiro(valores[i], casas);
-    return total + (inverterDebito && indice === iDebito ? -parcela : parcela);
-  }, BigInt(0));
-  return { valor: deInteiro(soma, casas) };
+  let valor = valores[0];
+  if (valores.length === 2) {
+    const iDebito = indiceDoDebito(tabela, iValores);
+    const casas = Math.max(...valores.map(casasDecimais));
+    const soma = iValores.reduce((total, indice, i) => {
+      const parcela = paraInteiro(valores[i], casas);
+      return total + (inverterDebito && indice === iDebito ? -parcela : parcela);
+    }, BigInt(0));
+    valor = deInteiro(soma, casas);
+  }
+  // "1.234" é 1,234 para o normalizarValor, e o backend recusa a terceira casa
+  if (!VALOR_DO_CONTRATO.test(valor)) {
+    const lidos = brutos.filter((bruto) => bruto !== "").join(" e ");
+    return { motivo: `Valor com mais de 2 casas decimais ou mais de 12 dígitos: "${lidos}".` };
+  }
+  return { valor };
 }
 
 /**
@@ -361,7 +393,12 @@ export function montarLancamentos(
       problemas.push({ linha, motivo: valor.motivo });
       return;
     }
-    lancamentos.push({ linha, data, valor: valor.valor, descricao: (celulas[iHistorico] ?? "").trim() });
+    const descricao = (celulas[iHistorico] ?? "").trim();
+    if (!descricao) {
+      problemas.push({ linha, motivo: "Linha sem histórico." });
+      return;
+    }
+    lancamentos.push({ linha, data, valor: valor.valor, descricao });
   });
   return { lancamentos, problemas };
 }
@@ -397,7 +434,8 @@ export function analisarCsv(bytes: Uint8Array): Analise {
     );
   }
 
-  const tabela = lerTabela(texto, delimitador);
+  const registros = lerRegistros(texto, delimitador);
+  const tabela = tabelaDe(registros);
   if (tabela.linhas.length === 0) {
     return ilegivel("O arquivo tem só o cabeçalho, sem nenhum lançamento.");
   }
@@ -405,13 +443,25 @@ export function analisarCsv(bytes: Uint8Array): Analise {
   const nomes = tabela.colunas.map((nome) => nome.toLowerCase());
   const [iData, iValor, iDescricao] = ["data", "valor", "descricao"].map((nome) => nomes.indexOf(nome));
   const colunasCertas = iData >= 0 && iValor >= 0 && iDescricao >= 0;
-  if (
-    colunasCertas &&
-    tabela.linhas.every(
-      (linha) => normalizarData(linha[iData]) !== null && valorQueOBackendLe(linha[iValor]),
-    )
-  ) {
-    return { pronto: true };
+  if (colunasCertas) {
+    // O backend recusa o registro com menos campos que o cabeçalho ("linha incompleta"). No fim do
+    // arquivo é o download cortado: o que vinha depois se perdeu, e apontar colunas não traz de volta.
+    const curto = registros.slice(1).find(({ celulas }) => celulas.length < tabela.colunas.length);
+    if (curto) {
+      return ilegivel(
+        `A linha ${curto.linha} tem menos colunas que o cabeçalho (${curto.celulas.length} de ${tabela.colunas.length}). O arquivo pode ter sido cortado no download: baixe de novo e envie outra vez.`,
+      );
+    }
+    if (
+      tabela.linhas.every(
+        (linha) =>
+          normalizarData(linha[iData]) !== null &&
+          valorQueOBackendLe(linha[iValor]) &&
+          linha[iDescricao].trim() !== "",
+      )
+    ) {
+      return { pronto: true };
+    }
   }
 
   const mapa = sugerirMapa(tabela);
