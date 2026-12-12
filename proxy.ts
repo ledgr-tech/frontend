@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { novoNonce, politicaDeConteudo } from "@/lib/csp";
+import { COOKIE_CONVITE_GOOGLE } from "@/lib/google";
 import { empresaDoCaminho } from "@/lib/rotas";
 
 /**
@@ -33,6 +34,15 @@ export function proxy(request: NextRequest) {
 
   const resposta = NextResponse.next({ request: { headers: cabecalhos } });
   resposta.headers.set("Content-Security-Policy", politica);
+  // quem desiste no Google (ou volta com erro do NextAuth) cai no login com ?error=, sem passar pelo callback
+  // que apaga o convite: o cookie sai aqui, para não ficar no navegador da próxima pessoa (#592)
+  if (
+    request.nextUrl.pathname === "/login" &&
+    request.nextUrl.searchParams.has("error") &&
+    request.cookies.has(COOKIE_CONVITE_GOOGLE)
+  ) {
+    resposta.cookies.delete(COOKIE_CONVITE_GOOGLE);
+  }
   return resposta;
 }
 

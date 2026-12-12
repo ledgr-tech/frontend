@@ -32,8 +32,6 @@ export type GoogleNoConvite = {
   ligado: boolean;
   /** O motivo de o Google não ter aceitado o convite, que volta em `?google=`. */
   erro: ErroConviteGoogle | null;
-  /** O convite do cookie, consultado pelo servidor nessa volta (o fragmento se perdeu na ida ao Google). */
-  convite: ConsultaConvite | null;
 };
 
 type Etapa = "lendo" | "invalido" | "conectado" | "formulario" | "enviando";
@@ -73,12 +71,20 @@ const estiloTexto: CSSProperties = {
 
 const estiloBotao: CSSProperties = { fontSize: 15.5, padding: "clamp(10px, 1.6vh, 13px) 22px" };
 
-/** O que a página diz na volta do Google com recusa, com o convite já na tela. */
-function errosDaVolta(erro: Exclude<ErroConviteGoogle, "convite_invalido">, convite: ConsultaConvite): Erros {
-  if (erro === "email_diferente") return { geral: `Entre no Google com ${convite.email} para aceitar.` };
-  if (erro === "google_de_outra_conta") return { geral: "Este Google já entra no Ledgr por outra conta. Aceite com senha ou com outro Google." };
-  if (erro === "email_cadastrado" || erro === "conta_inativa") return ERROS_DO_ACEITE[erro];
-  return { geral: MENSAGEM_GOOGLE[erro] };
+const DE_NOVO_PELO_LINK = "Abra de novo o link do e-mail para tentar outra vez.";
+
+/**
+ * O que a página diz na volta do Google com recusa. O convite não está mais no navegador (#592): o
+ * fragmento se perdeu na ida ao Google e o cookie sai na volta, então tentar de novo é pelo link do e-mail.
+ */
+function textoDaVolta(erro: ErroConviteGoogle): string {
+  if (erro === "convite_invalido") return INVALIDO;
+  if (erro === "email_diferente") return `Entre no Google com o e-mail que recebeu o convite. ${DE_NOVO_PELO_LINK}`;
+  if (erro === "google_de_outra_conta")
+    return "Este Google já entra no Ledgr por outra conta. Abra de novo o link do e-mail e aceite com senha ou com outro Google.";
+  // conta que já existe ou de quem convidou inativa: o link de novo não muda nada
+  if (erro === "email_cadastrado" || erro === "conta_inativa") return ERROS_DO_ACEITE[erro].geral ?? INVALIDO;
+  return `${MENSAGEM_GOOGLE[erro]} Para isso, abra de novo o link do e-mail.`;
 }
 
 export function AceitarConvite({ conectadoComo, google }: { conectadoComo: string | null; google: GoogleNoConvite }) {
@@ -109,28 +115,15 @@ export function AceitarConvite({ conectadoComo, google }: { conectadoComo: strin
     if (tokenLido.current) return;
     tokenLido.current = true;
     if (google.erro) {
-      // a volta do Google com recusa: o token ficou no cookie e o convite veio consultado pelo servidor.
-      // O motivo vale para esta volta: recarregar a página não mostra de novo, mas o "volta" mantém o convite
-      window.history.replaceState(null, "", `${window.location.pathname}?google=volta`);
-      if (google.convite && google.erro !== "convite_invalido") {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setConvite(google.convite);
-        setErros(errosDaVolta(google.erro, google.convite));
-        setEtapa("formulario");
-      } else {
-        setEtapa("invalido");
-      }
+      // a volta do Google com recusa: o ?google= fica no endereço, para recarregar mostrar o mesmo motivo e não "expirou"
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setErros({ geral: textoDaVolta(google.erro) });
+      setEtapa("invalido");
       return;
     }
     token.current = new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "";
     if (window.location.hash) {
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    }
-    if (!token.current && google.convite && !conectadoComo) {
-      // recarregar a volta do Google: o fragmento se perdeu, mas o cookie mantém o convite
-      setConvite(google.convite);
-      setEtapa("formulario");
-      return;
     }
     if (token.current && !conectadoComo) {
       void consultar();
@@ -199,7 +192,9 @@ export function AceitarConvite({ conectadoComo, google }: { conectadoComo: strin
         <div style={{ width: "100%", maxWidth: 424 }}>
           {/* outras recusas (conta inativa, servidor fora) também caem aqui: o relógio é só do convite vencido */}
           {(erros.geral ?? INVALIDO) === INVALIDO && <MascoteDoRelogio />}
-          <h1 style={estiloTitulo}>Convite indisponível.</h1>
+          <h1 style={estiloTitulo}>
+            {google.erro && google.erro !== "convite_invalido" ? "O convite não foi aceito." : "Convite indisponível."}
+          </h1>
           <p style={estiloTexto}>{erros.geral ?? INVALIDO}</p>
           <Link href="/login" className="btn btn-primary btn-block" style={estiloBotao}>
             Ir para o login
