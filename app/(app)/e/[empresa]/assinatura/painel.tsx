@@ -10,6 +10,7 @@ import {
   formatarDiaCurto,
   fraseDoTeste,
   NOME_DO_PLANO,
+  PERIODOS,
   planosDoTeste,
   textoDaFranquia,
   type Assinatura,
@@ -21,6 +22,7 @@ import type { Limite } from "@/lib/limites";
 import { useAssinatura, useLimites, usePapel } from "../conta";
 import { Cabecalho } from "../cabecalho";
 import { FaixaFiltros } from "../faixa-filtros";
+import { CodigoDeAtivacao } from "./codigo-de-ativacao";
 import { AssinaturaDeDemonstracao } from "./demonstracao";
 import { PainelDoPlano, POR_EXTENSO, TextoDaFranquia } from "./painel-do-plano";
 import { SeletorDePeriodo } from "./seletor-de-periodo";
@@ -70,15 +72,37 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
   // nada anima ao abrir a tela, só o que a pessoa mudou
   const [mudou, setMudou] = useState(false);
   const painel = useRef<HTMLElement>(null);
+  // o "Plano X liberado até…" do código de ativação mora aqui, no mesmo lugar nas duas telas: se o /me relido
+  // trouxer a conta `ativo` sem Stripe (um piloto), a tela vira a de demonstração e o aviso continua; sempre
+  // montado, porque uma região que já nasce com o texto não é lida
+  const [liberado, setLiberado] = useState<string | null>(null);
+  const aviso = (
+    <p aria-live="polite" className="ass-codigo-ok">
+      {liberado}
+    </p>
+  );
 
   // a tela de bloqueio manda para /assinatura#plano-padrao: abre direto o plano que a pessoa escolheu lá
   const planoDoLink = usePlanoDoLink();
 
-  if (!assinatura || (assinatura.situacao === "ativo" && !assinatura.cobranca)) return <AssinaturaDeDemonstracao />;
+  if (!assinatura || (assinatura.situacao === "ativo" && !assinatura.cobranca)) {
+    return (
+      <>
+        {aviso}
+        <AssinaturaDeDemonstracao />
+      </>
+    );
+  }
 
   const { situacao, cobranca, plano: planoDaConta, testeTerminaEm } = assinatura;
-  const periodo = escolhido ?? cobranca?.periodo ?? "mensal";
+  const periodos = [...new Set((precos ?? []).map((p) => p.periodo))];
+  // o padrão é o mensal; sem ele no catálogo, o primeiro período que vier, para nenhuma folha ficar indisponível
+  const primeiro = periodos.includes("mensal") || periodos.length === 0 ? "mensal" : PERIODOS.find((p) => periodos.includes(p))!;
+  // o da assinatura só se o catálogo ainda o vende
+  const periodo = escolhido ?? (cobranca && periodos.includes(cobranca.periodo) ? cobranca.periodo : primeiro);
   const assinando = situacao === "ativo" || situacao === "pagamento_pendente";
+  // o código de ativação só vale sem assinatura na Stripe, nem encerrada (backend #284; nas outras, a rota dá 409)
+  const usaCodigo = !cobranca && (situacao === "sem_plano" || situacao === "teste" || situacao === "teste_encerrado");
   const planoAtual = assinando ? (cobranca?.plano ?? planoDaConta) : null;
   const planoAberto = aberto ?? planoDoLink ?? planoAtual ?? planoDaConta ?? "padrao";
   const motivo = !precos ? "A assinatura pelo cartão ainda não está no ar." : papel !== "admin" ? "Só o administrador do escritório assina." : null;
@@ -100,6 +124,8 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
   }
 
   return (
+    <>
+    {aviso}
     <div>
       <Cabecalho titulo="Assinatura" contexto={contexto(assinatura)} />
 
@@ -118,9 +144,10 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
           </p>
         )}
 
-        {precos && (
+        {/* só os períodos do catálogo; com um só (o mensal, hoje), o seletor some */}
+        {periodos.length > 1 && (
           <FaixaFiltros>
-            <SeletorDePeriodo periodo={periodo} onMudar={mudarPeriodo} />
+            <SeletorDePeriodo periodo={periodo} disponiveis={periodos} onMudar={mudarPeriodo} />
           </FaixaFiltros>
         )}
 
@@ -171,6 +198,9 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
                 Fale com a gente <ArrowRight aria-hidden="true" />
               </a>
             </section>
+
+            {/* só o admin, e só na conta sem plano, em teste ou com o teste encerrado, sem assinatura na Stripe */}
+            {papel === "admin" && usaCodigo && <CodigoDeAtivacao aoLiberar={setLiberado} />}
           </div>
 
           <PainelDoPlano
@@ -187,6 +217,7 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
         </div>
       </div>
     </div>
+    </>
   );
 }
 

@@ -16,7 +16,6 @@ import {
   pedirRecuperacaoSenha,
   consultarConvite,
   contaDaSessao,
-  conviteDoCookie,
   redefinirSenha,
   sair,
   sairParaAceitarConvite,
@@ -777,7 +776,7 @@ describe("contaDaSessao", () => {
   it("lê a razão social de GET /me, e que a conta tem senha para trocar", async () => {
     fetch.mockResolvedValue(Response.json(EU));
 
-    expect(await contaDaSessao()).toEqual({ empresa: "Telha Certa Ltda", nome: "Ana", temSenha: true, papel: "admin", empresas: [], preferencias: null, assinatura: null, cobrancaHabilitada: false, limites: null, guardaArquivoOriginal: false, integracaoSistemaHabilitada: false });
+    expect(await contaDaSessao()).toEqual({ empresa: "Telha Certa Ltda", nome: "Ana", temSenha: true, papel: "admin", empresas: [], preferencias: null, assinatura: null, cobrancaHabilitada: false, limites: null, guardaArquivoOriginal: false, integracaoSistemaHabilitada: false, contaInativa: false });
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0][0]).toBe("http://localhost:8000/me");
   });
@@ -807,6 +806,15 @@ describe("contaDaSessao", () => {
     expect((await contaDaSessao()).guardaArquivoOriginal).toBe(true);
   });
 
+  it("lê conta_inativa do /me (backend #214, #594); ausente ou não-true é falso", async () => {
+    fetch.mockResolvedValue(Response.json({ ...EU, conta_inativa: true, conta_inativada_em: "2026-12-01T12:00:00Z" }));
+    expect((await contaDaSessao()).contaInativa).toBe(true);
+    fetch.mockResolvedValue(Response.json({ ...EU, conta_inativa: "true" }));
+    expect((await contaDaSessao()).contaInativa).toBe(false);
+    fetch.mockResolvedValue(Response.json(EU));
+    expect((await contaDaSessao()).contaInativa).toBe(false);
+  });
+
   it("lê os limites do plano (backend #133); sem o campo, limites é null", async () => {
     fetch.mockResolvedValue(
       Response.json({ ...EU, limites: { empresas: { usadas: 2, maximo: 3 }, usuarios: { usados: 1, maximo: null } } }),
@@ -822,7 +830,7 @@ describe("contaDaSessao", () => {
     // para ela, POST /me/senha responde 409
     fetch.mockResolvedValue(Response.json({ ...EU, metodos_login: ["google"] }));
 
-    expect(await contaDaSessao()).toEqual({ empresa: "Telha Certa Ltda", nome: "Ana", temSenha: false, papel: "admin", empresas: [], preferencias: null, assinatura: null, cobrancaHabilitada: false, limites: null, guardaArquivoOriginal: false, integracaoSistemaHabilitada: false });
+    expect(await contaDaSessao()).toEqual({ empresa: "Telha Certa Ltda", nome: "Ana", temSenha: false, papel: "admin", empresas: [], preferencias: null, assinatura: null, cobrancaHabilitada: false, limites: null, guardaArquivoOriginal: false, integracaoSistemaHabilitada: false, contaInativa: false });
   });
 
   it("sem resposta, esconde a empresa, deixa a troca de senha à mostra e dá o papel menor (D2)", async () => {
@@ -967,6 +975,13 @@ describe("salvarPreferencias", () => {
     expect(url).toBe("http://localhost:8000/me/preferencias");
     expect(init.method).toBe("PATCH");
     expect(JSON.parse(init.body)).toEqual({ tutoriais_dispensados: ["historico"], roteiro_dispensado: false });
+  });
+
+  it("não manda ao backend a tela que ele ainda não aceita (ledgr-tech/backend#273): o PATCH inteiro voltaria 422", async () => {
+    fetch.mockResolvedValue(Response.json({}));
+
+    await expect(salvarPreferencias({ tutoriaisDispensados: ["historico", "empresas", "configuracoes"], roteiroDispensado: true })).resolves.toBe(true);
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ tutoriais_dispensados: ["historico", "configuracoes"], roteiro_dispensado: true });
   });
 
   it("na conta de demonstração, não grava na conta: um visitante não esconde o tutorial dos outros", async () => {
@@ -1271,18 +1286,9 @@ describe("aceitarConviteComGoogle", () => {
     expect(signIn).toHaveBeenCalledWith("google", { redirectTo: "/visao-geral" });
   });
 
-  it("sem token, tenta de novo com o cookie que já existe", async () => {
+  it("sem o token do link não vai ao Google, nem com um convite que sobrou no cookie (#592)", async () => {
     vi.stubEnv("AUTH_GOOGLE_ID", "client-id");
-    cookiesExistentes.set("ledgr-convite-google", "tok");
-
-    await aceitarConviteComGoogle("");
-
-    expect(cookiesGravados).not.toHaveBeenCalled();
-    expect(signIn).toHaveBeenCalledWith("google", { redirectTo: "/visao-geral" });
-  });
-
-  it("sem token e sem cookie, ou sem o provider, não vai ao Google", async () => {
-    vi.stubEnv("AUTH_GOOGLE_ID", "client-id");
+    cookiesExistentes.set("ledgr-convite-google", "tok-de-outra-pessoa");
     expect(await aceitarConviteComGoogle("")).toBe(false);
 
     vi.stubEnv("AUTH_GOOGLE_ID", "");
@@ -1292,46 +1298,10 @@ describe("aceitarConviteComGoogle", () => {
   });
 });
 
-describe("conviteDoCookie", () => {
-  it("sem cookie não chama o backend", async () => {
-    expect(await conviteDoCookie()).toBeNull();
-    expect(fetch).not.toHaveBeenCalled();
-  });
+describe("aceitarConvite sem o link do e-mail (#592)", () => {
+  it("não usa o convite que sobrou no cookie de uma ida ao Google", async () => {
+    cookiesExistentes.set("ledgr-convite-google", "tok-de-outra-pessoa");
 
-  it("consulta o convite do cookie", async () => {
-    cookiesExistentes.set("ledgr-convite-google", "tok");
-    fetch.mockResolvedValue(
-      Response.json({ email: "ana@x.com", razao_social: "Padaria Ltda", expira_em: "2026-10-23T12:00:00Z" }),
-    );
-
-    expect(await conviteDoCookie()).toEqual({ email: "ana@x.com", razaoSocial: "Padaria Ltda", valeAte: "23/10/2026" });
-    expect(JSON.parse(String((fetch.mock.calls[0] as [string, RequestInit])[1].body))).toEqual({ token: "tok" });
-  });
-
-  it("convite inválido devolve null sem apagar o cookie, porque roda no render da página", async () => {
-    cookiesExistentes.set("ledgr-convite-google", "tok");
-    fetch.mockResolvedValue(Response.json({ detail: "x" }, { status: 400 }));
-
-    expect(await conviteDoCookie()).toBeNull();
-    expect(cookiesApagados).not.toHaveBeenCalled();
-  });
-});
-
-describe("aceitarConvite depois de uma recusa do Google", () => {
-  it("sem token na página, usa o do cookie do convite", async () => {
-    cookiesExistentes.set("ledgr-convite-google", "tok-do-cookie");
-    fetch.mockResolvedValue(Response.json({ id: "u", empresa_id: "e", nome: "Ana", email: "ana@x.com" }, { status: 201 }));
-
-    expect(await aceitarConvite("", "ana@x.com", "Ana", "senha-boa-1")).toEqual({ ok: true, entrou: true });
-    expect(JSON.parse(String((fetch.mock.calls[0] as [string, RequestInit])[1].body))).toEqual({
-      token: "tok-do-cookie",
-      nome: "Ana",
-      senha: "senha-boa-1",
-    });
-    expect(cookiesApagados).toHaveBeenCalledWith("ledgr-convite-google");
-  });
-
-  it("sem token e sem cookie, é convite inválido sem chamar o backend", async () => {
     expect(await aceitarConvite("", "ana@x.com", "Ana", "senha-boa-1")).toEqual({ ok: false, erro: "convite_invalido" });
     expect(fetch).not.toHaveBeenCalled();
   });

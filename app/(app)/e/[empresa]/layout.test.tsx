@@ -35,9 +35,6 @@ vi.mock("next/navigation", () => ({
 const contaDaSessao = vi.fn();
 vi.mock("../../../(auth)/acoes", () => ({ contaDaSessao: () => contaDaSessao() }));
 
-const recusouPorInativa = vi.fn();
-vi.mock("@/lib/backend", () => ({ contaRecusouPorInativa: () => recusouPorInativa() }));
-
 vi.mock("./shell", () => ({
   Shell: ({ email, children }: { email: string; children: React.ReactNode }) => (
     <div data-email={email}>{children}</div>
@@ -51,14 +48,13 @@ describe("AppLayout", () => {
     notFound.mockClear();
     contaDaSessao.mockReset();
     contaDaSessao.mockResolvedValue({ empresa: "", temSenha: true, empresas: [], preferencias: null, assinatura: null });
-    recusouPorInativa.mockResolvedValue(false);
   });
 
-  it("depois de uma escrita recusada por conta inativa (backend #156), o shell avisa", async () => {
+  it("a conta inativa vem do GET /me (backend #214): o shell avisa desde a entrada (#594)", async () => {
     auth.mockResolvedValue({ user: { email: "financeiro@telhacerta.com.br" } });
     expect(shell(await AppLayout({ children: "conteúdo", params })).contaInativa).toBe(false);
 
-    recusouPorInativa.mockResolvedValue(true);
+    contaDaSessao.mockResolvedValue({ empresa: "", temSenha: true, empresas: [], preferencias: null, assinatura: null, contaInativa: true });
     expect(shell(await AppLayout({ children: "conteúdo", params })).contaInativa).toBe(true);
   });
 

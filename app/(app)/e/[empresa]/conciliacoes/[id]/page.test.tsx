@@ -40,12 +40,14 @@ vi.mock("../acoes", () => ({
   decidirLinhas: (...args: unknown[]) => decidirLinhas(...args),
   justificarLinhas: (...args: unknown[]) => justificarLinhas(...args),
   aprovarLote: (...args: unknown[]) => aprovarLote(...args),
+  rejeitarLote: (...args: unknown[]) => rejeitarLote(...args),
   explicarDivergencia: (...args: unknown[]) => explicarDivergencia(...args),
 }));
 const explicarDivergencia = vi.fn();
 const decidirLinhas = vi.fn();
 const justificarLinhas = vi.fn();
 const aprovarLote = vi.fn();
+const rejeitarLote = vi.fn();
 
 const BANCO = "3f1c0d5e-8a42-4b77-9c31-0d9e4a6f1b20";
 const SISTEMA = "7a2b9c4d-1e3f-4a5b-8c6d-9e0f1a2b3c4d";
@@ -950,6 +952,64 @@ describe("ConciliacaoPage", () => {
     expect(screen.queryByRole("combobox", { name: "Ordenar lançamentos por" })).not.toBeInTheDocument();
   });
 
+  describe("maior valor em aberto (#558)", () => {
+    const pesos: Conciliacao = {
+      ...conciliacaoMista,
+      linhas: [
+        ...conciliacaoMista.linhas,
+        { id: "lc-3", descricao: "Tarifa TED", data: "05/09", valorBanco: -2.5, valorSistema: null, status: "tarifa_bancaria", explicacao: null, historico: [] },
+        { id: "lc-4", descricao: "Pagamento fornecedor", data: "10/09", valorBanco: -45000, valorSistema: null, status: "sem_correspondencia", explicacao: null, historico: [] },
+        { id: "lc-5", descricao: "Recebimento cliente", data: "12/09", valorBanco: null, valorSistema: 30000, status: "sem_correspondencia", explicacao: null, historico: [] },
+      ],
+    };
+    const descricoes = ["Pagamento batido", "Boleto Aço Norte Bobinas", "Tarifa TED", "Pagamento fornecedor", "Recebimento cliente"];
+    const ordemNaTela = () =>
+      screen
+        .getAllByRole("button", { name: new RegExp(`^(${descricoes.join("|")})$`) })
+        .map((botao) => botao.textContent);
+
+    it("põe as maiores divergências no topo pelo botão da tabela, e o cabeçalho volta à ordem dele", async () => {
+      buscarConciliacao.mockReturnValue(pesos);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      const botao = await screen.findByRole("button", { name: "Maior valor em aberto primeiro" });
+      expect(botao).toHaveAttribute("aria-pressed", "false");
+      await user.click(botao);
+
+      expect(botao).toHaveAttribute("aria-pressed", "true");
+      expect(ordemNaTela()).toEqual([
+        "Pagamento fornecedor",
+        "Recebimento cliente",
+        "Boleto Aço Norte Bobinas",
+        "Tarifa TED",
+        "Pagamento batido",
+      ]);
+
+      await user.click(screen.getAllByRole("button", { name: /^Descrição/ })[0]);
+      expect(botao).toHaveAttribute("aria-pressed", "false");
+      expect(ordemNaTela()[0]).toBe("Boleto Aço Norte Bobinas");
+    });
+
+    it("tem a opção nos controles dos cartões, que começa do maior", async () => {
+      buscarConciliacao.mockReturnValue(pesos);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      await user.selectOptions(await screen.findByRole("combobox", { name: "Ordenar lançamentos por" }), "valorEmAberto");
+
+      expect(screen.getByRole("option", { name: "Maior valor em aberto" })).toHaveProperty("selected", true);
+      expect(screen.getByRole("button", { name: "Ordem decrescente" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Maior valor em aberto primeiro" })).toHaveAttribute("aria-pressed", "true");
+      expect(ordemNaTela().slice(0, 2)).toEqual(["Pagamento fornecedor", "Recebimento cliente"]);
+
+      // invertida, começa do menor: o botão da tabela deixa de dizer "maior primeiro"
+      await user.click(screen.getByRole("button", { name: "Ordem decrescente" }));
+      expect(screen.getByRole("button", { name: "Maior valor em aberto primeiro" })).toHaveAttribute("aria-pressed", "false");
+      expect(ordemNaTela()[0]).toBe("Tarifa TED");
+    });
+  });
+
   it("shows the bank's initial balance in the bank column header", async () => {
     buscarConciliacao.mockReturnValue({
       ...conciliacaoMista,
@@ -1322,6 +1382,24 @@ describe("ConciliacaoPage", () => {
       expect(screen.getByRole("button", { name: "Justificadas (0)" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /como conferida$/ })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Enviar nova versão do extrato do sistema" })).not.toBeInTheDocument();
+    });
+
+    it("com a conta inativa, esconde conferir, justificar e nova versão desde a entrada e diz por quê (#594)", async () => {
+      doBackend(comCampo);
+      // o provedor de verdade, com o conta_inativa do GET /me: o texto é o da conta, não o do papel
+      const { ProvedorDaConta, CONTA_INATIVA_SO_LEITURA } = await vi.importActual<typeof import("../../conta")>("../../conta");
+      render(
+        <ProvedorDaConta preferencias={null} contaInativa>
+          <ConciliacaoPage />
+        </ProvedorDaConta>,
+      );
+
+      expect(await screen.findByText(CONTA_INATIVA_SO_LEITURA)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Justificadas (0)" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /como conferida$/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Justificar" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Enviar nova versão do extrato do sistema" })).not.toBeInTheDocument();
+      expect(registrarDecisao).not.toHaveBeenCalled();
     });
 
     // o pé do saldo (#474) segue a coluna Visto, que some no mês fechado: uma célula a mais ou a menos
@@ -1757,6 +1835,20 @@ describe("ConciliacaoPage", () => {
         });
       });
 
+      it("o valor do banco aceito que espera aprovação é anunciado como aceite, não como justificativa (backend #217)", async () => {
+        doBackend({
+          ...comPendente,
+          linhas: comPendente.linhas.map((linha) =>
+            linha.decisao?.situacao === "pendente" ? { ...linha, decisao: { ...linha.decisao, tipo: "valor_do_banco_aceito" as const } } : linha,
+          ),
+        });
+        render(<ConciliacaoPage />);
+
+        const linha = (await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" })).closest("tr")!;
+        const status = within(linha).getAllByRole("cell")[4];
+        expect(within(status).getByText("Valor diverge na mesma data · valor do banco aceito, aguardando aprovação")).toHaveClass("sr-only");
+      });
+
       it("a justificada que espera aprovação continua em revisão, com o rótulo Aguardando", async () => {
         doBackend(comPendente);
         render(<ConciliacaoPage />);
@@ -1802,6 +1894,7 @@ describe("ConciliacaoPage", () => {
 
         beforeEach(() => {
           aprovarLote.mockReset();
+          rejeitarLote.mockReset();
         });
 
         it("diz com quantas outras veio e o admin aprova o lote todo, com o aviso", async () => {
@@ -1844,6 +1937,43 @@ describe("ConciliacaoPage", () => {
           const janela = screen.getByRole("dialog", { name: "Boleto Aço Norte Bobinas" });
           expect(janela).not.toHaveTextContent("junto com");
           expect(within(janela).queryByRole("button", { name: /do lote/ })).not.toBeInTheDocument();
+          await user.click(within(janela).getByRole("button", { name: "Rejeitar" }));
+          expect(within(janela).getByRole("button", { name: "Rejeitar justificativa" })).toBeInTheDocument();
+          expect(within(janela).queryByRole("button", { name: /do lote/ })).not.toBeInTheDocument();
+        });
+
+        it("rejeita o lote todo pela janela com o motivo, relê e anuncia no status", async () => {
+          doBackend(doLote(5));
+          rejeitarLote.mockResolvedValue({ ok: true, dados: { processadas: 5, ignoradas: 0 } });
+          const user = userEvent.setup();
+          render(<ConciliacaoPage />);
+
+          await user.click(await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+          const janela = screen.getByRole("dialog", { name: "Boleto Aço Norte Bobinas" });
+          await user.click(within(janela).getByRole("button", { name: "Rejeitar" }));
+          await user.type(within(janela).getByLabelText("Motivo da rejeição (opcional)"), "Falta o comprovante.");
+          carregarConciliacao.mockClear();
+          await user.click(within(janela).getByRole("button", { name: "Rejeitar as 5 do lote" }));
+
+          expect(rejeitarLote).toHaveBeenCalledWith(BANCO, LOTE, "Falta o comprovante.");
+          await waitFor(() => expect(carregarConciliacao).toHaveBeenCalled());
+          expect(await screen.findByText("5 justificativas rejeitadas.")).toBeInTheDocument();
+          expect(screen.queryByRole("dialog", { name: "Boleto Aço Norte Bobinas" })).not.toBeInTheDocument();
+        });
+
+        it("erro do backend ao rejeitar o lote fica na janela, no mesmo lugar do aprovar", async () => {
+          doBackend(doLote(5));
+          rejeitarLote.mockResolvedValue({ ok: false, status: 409, erro: "Este mês está fechado." });
+          const user = userEvent.setup();
+          render(<ConciliacaoPage />);
+
+          await user.click(await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+          const janela = screen.getByRole("dialog", { name: "Boleto Aço Norte Bobinas" });
+          await user.click(within(janela).getByRole("button", { name: "Rejeitar" }));
+          await user.click(within(janela).getByRole("button", { name: "Rejeitar as 5 do lote" }));
+
+          expect(rejeitarLote).toHaveBeenCalledWith(BANCO, LOTE, undefined);
+          expect(await within(janela).findByRole("alert")).toHaveTextContent("Este mês está fechado.");
         });
       });
 
@@ -2118,6 +2248,35 @@ describe("ConciliacaoPage", () => {
         expect(screen.getByText("3 linhas justificadas.")).toHaveAttribute("role", "status");
       });
 
+      it("não manda a linha com o valor do banco aceito à espera de aprovação: a justificativa gravaria por cima (backend #217)", async () => {
+        const aceitePendente = {
+          tipo: "valor_do_banco_aceito" as const, texto: null, autor: "Ana", em: "2026-09-30T13:12:00Z", rodada: 2, situacao: "pendente" as const,
+        };
+        const linhas = comCampo.linhas.filter((linha) => !linha.status.startsWith("match_"));
+        doBackend({
+          ...comCampo,
+          linhas: comCampo.linhas.map((linha) => (linha === linhas[0] ? { ...linha, decisao: aceitePendente } : linha)),
+        });
+        justificarLinhas.mockResolvedValue({
+          ok: true,
+          dados: { processadas: 2, ignoradas: 0, porMotivo: { naoEncontrada: 0, naoDiverge: 0, repetida: 0, aprovada: 0 }, loteId: "l1" },
+        });
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+
+        const [a, b, c] = await caixas();
+        await user.click(a);
+        await user.click(b);
+        await user.click(c);
+        expect(faixa()).toHaveTextContent("3 linhas selecionadas");
+        await user.click(within(faixa()).getByRole("button", { name: "Justificar as 2 linhas selecionadas" }));
+        await user.type(within(faixa()).getByRole("textbox", { name: "Motivo da justificativa" }), "Juros do mês.");
+        await user.click(within(faixa()).getByRole("button", { name: "Justificar" }));
+
+        expect(justificarLinhas.mock.calls[0][1]).toHaveLength(2);
+        expect(justificarLinhas.mock.calls[0][1]).not.toContain(linhas[0].chave);
+      });
+
       it("diz quais ficaram de fora e por quê", async () => {
         doBackend(comCampo);
         justificarLinhas.mockResolvedValue({
@@ -2347,7 +2506,7 @@ describe("ConciliacaoPage", () => {
         podeFechar.valor = true;
       });
 
-      it.each([1099, 1100])("a %ipx, mostra o saldo nas colunas e não no painel", async (largura) => {
+      it.each([1439, 1440])("a %ipx, mostra o saldo nas colunas e não no painel", async (largura) => {
         vi.stubGlobal("matchMedia", (consulta: string) => ({
           matches: consulta === "(hover: hover)" || largura >= Number(consulta.match(/min-width: (\d+)/)?.[1]),
         }));
@@ -2357,7 +2516,7 @@ describe("ConciliacaoPage", () => {
         const faixa = screen.queryByRole("region", { name: "Saldo do extrato do banco" });
         expect(within(screen.getByRole("columnheader", { name: /Extrato do banco/ })).getByText("Saldo inicial")).toBeInTheDocument();
         expect(within(screen.getByRole("table").querySelector("tfoot")!).getByText(/Saldo final em/)).toBeInTheDocument();
-        if (largura === 1100) {
+        if (largura === 1440) {
           expect(painel()).not.toHaveTextContent("Saldo final");
           expect(painel()).toHaveAttribute("data-tutorial", "painel");
           expect(faixa).toBeInTheDocument();
@@ -2413,6 +2572,82 @@ describe("ConciliacaoPage", () => {
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
         expect(screen.queryByRole("link", { name: "Abrir detalhe" })).not.toBeInTheDocument();
         expect(within(painel()).getByText("Fixado")).toBeInTheDocument();
+      });
+
+      it("mostra a dica completa da descrição no painel, mas não quando o cartão está em uso", async () => {
+        const descricaoBanco = "Lançamento só no sistema número 1";
+        const descricaoSistema = "Recebimento referente ao lançamento número 1";
+        const comDescricaoLonga: Conciliacao = {
+          ...comSaldo,
+          linhas: comSaldo.linhas.map((linha) =>
+            linha.id === "lc-2" ? { ...linha, descricao: descricaoBanco, descricaoSistema } : linha,
+          ),
+        };
+        // qualquer largura mínima: o limite do painel depende do menu (#560)
+        vi.stubGlobal("matchMedia", (consulta: string) => ({
+          matches: consulta === "(hover: hover)" || consulta.startsWith("(min-width"),
+        }));
+        doBackend(comDescricaoLonga);
+        const desktop = render(<ConciliacaoPage />);
+        const banco = await screen.findByRole("button", { name: descricaoBanco });
+        expect(banco).toHaveAttribute("title", descricaoBanco);
+        expect(banco.closest("td")).toHaveAttribute("title", descricaoBanco);
+        const sistema = screen.getByText(descricaoSistema).closest("td")!;
+        expect(sistema).toHaveAttribute("title", descricaoSistema);
+        desktop.unmount();
+
+        vi.stubGlobal("matchMedia", (consulta: string) => ({
+          matches: consulta === "(hover: hover)",
+        }));
+        doBackend(comDescricaoLonga);
+        render(<ConciliacaoPage />);
+        const cartao = await screen.findByRole("button", { name: descricaoBanco });
+        expect(cartao).not.toHaveAttribute("title");
+        expect(cartao.closest("td")).not.toHaveAttribute("title");
+      });
+
+      it("navega na ordem filtrada, fixa a nova linha e rola a tabela até ela", async () => {
+        doBackend(comCampo);
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+
+        await user.click(await screen.findByRole("button", { name: "Só revisão (3)" }));
+        const primeira = screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" }).closest("tr")!;
+        await user.click(within(primeira).getAllByRole("cell")[0]);
+        expect(within(painel()).getByText("1 de 3")).toBeInTheDocument();
+
+        const proximaLinha = screen.getByRole("button", { name: "Tarifa pacote de serviços" }).closest("tr")!;
+        proximaLinha.scrollIntoView = vi.fn();
+        await user.click(within(painel()).getByRole("button", { name: "Próxima" }));
+
+        expect(within(painel()).getByRole("heading", { name: "Tarifa pacote de serviços" })).toBeInTheDocument();
+        expect(within(painel()).getByText("2 de 3")).toBeInTheDocument();
+        expect(proximaLinha.scrollIntoView).toHaveBeenCalledWith(
+          expect.objectContaining({ block: "nearest" }),
+        );
+        expect(proximaLinha).toHaveAttribute("data-fixo");
+      });
+
+      it("esconde a navegação sem pular para outra linha quando a fixada sai do filtro", async () => {
+        doBackend(comSaldo);
+        registrarDecisao.mockResolvedValue({
+          ok: true,
+          dados: { ...decisao("justificada"), situacao: "aprovada" },
+        });
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+
+        await user.click(await screen.findByRole("button", { name: "Só revisão (3)" }));
+        const linha = screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" }).closest("tr")!;
+        await user.click(within(linha).getAllByRole("cell")[0]);
+        await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+        await user.type(within(painel()).getByLabelText("Justificativa"), "Motivo registrado.");
+        await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+
+        await waitFor(() =>
+          expect(within(painel()).queryByRole("group", { name: "Navegação entre lançamentos" })).not.toBeInTheDocument(),
+        );
+        expect(within(painel()).getByRole("heading", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
       });
 
       it("o teclado também preenche o painel: o foco na descrição leva a linha a ele", async () => {
@@ -2842,6 +3077,263 @@ describe("ConciliacaoPage", () => {
       await act(() => new Promise((pronto) => setTimeout(pronto, 50)));
       expect(caixa("04/09 Boleto Aço Norte Bobinas")).not.toBeChecked();
       expect(screen.queryByRole("region", { name: "Linhas selecionadas" })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("busca nesta conciliação e ocultar conferidas", () => {
+    const comBusca: Conciliacao = {
+      ...conciliacaoDoRelatorio,
+      linhas: [
+        {
+          id: "lc-1",
+          chave: "b:lc-1",
+          descricao: "PIX RECEBIDO MADEIREIRA PINHEIRAL",
+          data: "01/10",
+          valorBanco: 1183.9,
+          valorSistema: 1183.9,
+          status: "match_exato",
+          explicacao: null,
+          historico: [],
+          decisao: null,
+        },
+        {
+          id: "lc-2",
+          chave: "b:lc-2",
+          descricao: "Boleto Aço Norte Bobinas",
+          data: "13/10",
+          valorBanco: 12640,
+          valorSistema: 12604,
+          status: "divergente_valor",
+          explicacao: "Juros de dois dias de atraso.",
+          historico: [],
+          decisao: null,
+        },
+        {
+          id: "lc-3",
+          chave: "b:lc-3",
+          descricao: "Tarifa pacote de serviços",
+          data: "05/10",
+          valorBanco: -89.9,
+          valorSistema: null,
+          status: "tarifa_bancaria",
+          explicacao: null,
+          historico: [],
+          decisao: null,
+        },
+        {
+          id: "lc-4",
+          chave: "b:lc-4",
+          descricao: "Tarifa TED",
+          data: "06/10",
+          valorBanco: -12.5,
+          valorSistema: null,
+          status: "tarifa_bancaria",
+          explicacao: null,
+          historico: [],
+          decisao: null,
+        },
+      ],
+    };
+
+    function carregar(conciliacao: Conciliacao, extra: Record<string, unknown> = {}) {
+      rota.id = BANCO;
+      const rodada = {
+        numero: conciliacao.rodada ?? 1,
+        total: conciliacao.rodada ?? 1,
+        extratoSistemaId: conciliacao.extratoSistemaId,
+        arquivoSistema: "erp-outubro.csv",
+        executadaEm: "2026-10-24T17:02:00Z",
+      };
+      carregarConciliacao.mockResolvedValue({
+        ok: true,
+        dados: { conciliacao, truncada: false, rodada, rodadas: [rodada], ...extra },
+      });
+    }
+
+    it("combina direção, filtro e busca; seleção e soma seguem só os lançamentos à vista", async () => {
+      carregar(comBusca);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      expect(await screen.findByRole("button", { name: "Todas", pressed: true })).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Saídas" }));
+      await user.click(screen.getByRole("button", { name: "Só revisão (3)" }));
+      const campo = screen.getByRole("searchbox", { name: "Buscar nesta conciliação" });
+      await user.type(campo, "tarifa");
+
+      expect(screen.getByRole("button", { name: "Tarifa pacote de serviços" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Tarifa TED" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Boleto Aço Norte Bobinas" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Todos (4)" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Só revisão (3)" })).toBeInTheDocument();
+
+      await user.click(screen.getByRole("checkbox", { name: "Selecionar todas as divergências à vista" }));
+      const faixa = screen.getByRole("region", { name: "Linhas selecionadas" });
+      expect(faixa).toHaveTextContent("2 linhas selecionadas");
+      expect(within(faixa).getByRole("region", { name: "Soma das selecionadas" })).toHaveTextContent(/102,40/);
+
+      await user.click(screen.getByRole("button", { name: "Entradas" }));
+      expect(screen.getByText("Nenhuma entrada nesta visão.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Mostrar todas" })).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Linhas selecionadas" })).toHaveTextContent("2 linhas selecionadas");
+
+      await user.click(screen.getByRole("button", { name: "Mostrar todas" }));
+      // o botão sumiu com o vazio: o foco foi à pílula que ele ligou
+      expect(within(screen.getByRole("group", { name: "Filtrar por direção" })).getByRole("button", { name: "Todas" })).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Tarifa pacote de serviços" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Tarifa TED" })).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Linhas selecionadas" })).toHaveTextContent("2 linhas selecionadas");
+    });
+
+    it("volta para Todas ao trocar de rodada", async () => {
+      carregar({ ...comBusca, rodada: 2 });
+      const user = userEvent.setup();
+      const { rerender } = render(<ConciliacaoPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Saídas" }));
+      expect(screen.getByRole("button", { name: "Saídas" })).toHaveAttribute("aria-pressed", "true");
+
+      carregar({ ...comBusca, rodada: 1 });
+      rota.busca = `sistema=${SISTEMA}`;
+      rerender(<ConciliacaoPage />);
+
+      await waitFor(() => expect(screen.getByRole("button", { name: "Todas", pressed: true })).toBeInTheDocument());
+    });
+
+    it("busca por descrição, seleciona só as visíveis e mantém seleção e contagens", async () => {
+      carregar(comBusca);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      const campo = await screen.findByRole("searchbox", { name: "Buscar nesta conciliação" });
+      await user.type(campo, "tarifa");
+
+      expect(screen.getByRole("button", { name: "Tarifa pacote de serviços" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Tarifa TED" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Boleto Aço Norte Bobinas" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "PIX RECEBIDO MADEIREIRA PINHEIRAL" })).not.toBeInTheDocument();
+      // contagens das pílulas continuam sendo as da conciliação inteira, e o termo não vai para a URL
+      expect(screen.getByRole("button", { name: "Todos (4)" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Só revisão (3)" })).toBeInTheDocument();
+      expect(window.location.search).toBe("");
+
+      // selecionar todas à vista marca só as duas tarifas, e a soma é só delas (-89,90 + -12,50 = -102,40)
+      await user.click(screen.getByRole("checkbox", { name: "Selecionar todas as divergências à vista" }));
+      const faixa = screen.getByRole("region", { name: "Linhas selecionadas" });
+      expect(faixa).toHaveTextContent("2 linhas selecionadas");
+      expect(faixa).toHaveTextContent(/102,40/);
+
+      // trocar o termo da busca mantém a seleção (mesmo fora da vista) e acha por valor e data
+      await user.clear(campo);
+      await user.type(campo, "1.183,90");
+      expect(screen.getByRole("button", { name: "PIX RECEBIDO MADEIREIRA PINHEIRAL" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Tarifa TED" })).not.toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Linhas selecionadas" })).toHaveTextContent("2 linhas selecionadas");
+
+      await user.clear(campo);
+      await user.type(campo, "13/10");
+      expect(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "PIX RECEBIDO MADEIREIRA PINHEIRAL" })).not.toBeInTheDocument();
+    });
+
+    it("mantém o termo ao trocar de filtro e limpa ao trocar de rodada", async () => {
+      carregar({ ...comBusca, rodada: 2 });
+      const user = userEvent.setup();
+      const { rerender } = render(<ConciliacaoPage />);
+
+      const campo = await screen.findByRole("searchbox", { name: "Buscar nesta conciliação" });
+      await user.type(campo, "tarifa");
+      await user.click(screen.getByRole("button", { name: "Só revisão (3)" }));
+      expect(campo).toHaveValue("tarifa");
+      expect(screen.getByRole("button", { name: "Tarifa TED" })).toBeInTheDocument();
+
+      carregar({ ...comBusca, rodada: 1 });
+      rota.busca = `sistema=${SISTEMA}`;
+      rerender(<ConciliacaoPage />);
+
+      await waitFor(() => expect(screen.getByRole("searchbox", { name: "Buscar nesta conciliação" })).toHaveValue(""));
+      expect(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
+    });
+
+    it("com busca sem resultado, mostra texto próprio e botão Limpar busca", async () => {
+      carregar(comBusca);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      const campo = await screen.findByRole("searchbox", { name: "Buscar nesta conciliação" });
+      await user.type(campo, "inexistente");
+
+      expect(screen.getByText("Nenhuma linha bate com “inexistente” nesta conciliação.")).toBeInTheDocument();
+      expect(screen.queryByText(/Nada em revisão/)).not.toBeInTheDocument();
+      const limpar = screen.getByRole("button", { name: "Limpar busca" });
+      await user.click(limpar);
+
+      expect(campo).toHaveValue("");
+      expect(campo).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Tarifa TED" })).toBeInTheDocument();
+    });
+
+    it("com Ocultar conferidas, marcar Visto pelo teclado leva o foco ao círculo da linha seguinte, e na última ao filtro", async () => {
+      const umaConferida: Conciliacao = {
+        ...comBusca,
+        linhas: comBusca.linhas.map((l) => (l.id === "lc-2" ? { ...l, decisao: decisao("conferida") } : l)),
+      };
+      carregar(umaConferida);
+      registrarDecisao.mockResolvedValue({ ok: true, dados: decisao("conferida") });
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      await user.click(await screen.findByRole("checkbox", { name: "Ocultar conferidas" }));
+      const tarifaPacote = screen.getByRole("button", { name: "Marcar Tarifa pacote de serviços como conferida" });
+      tarifaPacote.focus();
+      await user.keyboard(" ");
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Marcar Tarifa pacote de serviços como conferida" })).not.toBeInTheDocument(),
+      );
+      expect(screen.getByRole("button", { name: "Marcar Tarifa TED como conferida" })).toHaveFocus();
+
+      await user.keyboard(" ");
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Marcar Tarifa TED como conferida" })).not.toBeInTheDocument());
+      expect(screen.getByRole("button", { name: "Todos (4)" })).toHaveFocus();
+    });
+
+    it("Ocultar conferidas só aparece com conferidas, tira da vista sem mudar contagens e tem estado vazio próprio", async () => {
+      const semConferidas = comBusca;
+      carregar(semConferidas);
+      const user = userEvent.setup();
+      const { unmount } = render(<ConciliacaoPage />);
+
+      await screen.findByText("0 de 3 conferidas");
+      expect(screen.queryByRole("checkbox", { name: "Ocultar conferidas" })).not.toBeInTheDocument();
+      unmount();
+
+      // todas as divergências conferidas (3 de 3): em "Todos" sobra a batida; em "Só revisão" zera com texto próprio
+      const todasConferidas: Conciliacao = {
+        ...comBusca,
+        linhas: comBusca.linhas.map((l) =>
+          l.status === "match_exato" ? l : { ...l, decisao: decisao("conferida") },
+        ),
+      };
+      carregar(todasConferidas);
+      render(<ConciliacaoPage />);
+
+      const caixaOcultar = await screen.findByRole("checkbox", { name: "Ocultar conferidas" });
+      expect(caixaOcultar).not.toBeChecked();
+      expect(screen.getByText("3 de 3 conferidas")).toBeInTheDocument();
+
+      await user.click(caixaOcultar);
+      expect(caixaOcultar).toBeChecked();
+      // em "Todos", as 3 conferidas saem da vista, mas as contagens e "3 de 3 conferidas" não mudam
+      expect(screen.getByRole("button", { name: "PIX RECEBIDO MADEIREIRA PINHEIRAL" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Tarifa TED" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Todos (4)" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Só revisão (3)" })).toBeInTheDocument();
+      expect(screen.getByText("3 de 3 conferidas")).toBeInTheDocument();
+
+      // em "Só revisão", ocultar todas mostra texto próprio, nunca "Nada em revisão"
+      await user.click(screen.getByRole("button", { name: "Só revisão (3)" }));
+      expect(screen.getByText("Todas as linhas à vista já foram conferidas.")).toBeInTheDocument();
+      expect(screen.queryByText(/Nada em revisão/)).not.toBeInTheDocument();
     });
   });
 });

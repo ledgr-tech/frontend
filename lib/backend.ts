@@ -58,48 +58,6 @@ export function ehContaInativa(erro: unknown): erro is ErroBackend & { codigo: "
   return erro instanceof ErroBackend && erro.codigo === "conta_inativa";
 }
 
-const COOKIE_CONTA_INATIVA = "ledgr-conta-inativa";
-
-/**
- * O `GET /me` não diz que a conta está inativa: só a escrita recusada diz. O cookie leva o aviso à
- * barra de cima, porque gravar cookie numa Server Action já renderiza o layout de novo. A primeira
- * escrita que passar apaga o cookie (passam também as da própria pessoa, como as preferências; a
- * recusa seguinte grava de novo).
- * ponytail: dura 10 min depois da última recusa, porque nada avisa a reativação. Com um campo no
- * `GET /me`, ler dele e apagar isto.
- */
-async function lembrarContaInativa(inativa: boolean): Promise<void> {
-  try {
-    const pote = await cookies();
-    if (inativa) {
-      pote.set(COOKIE_CONTA_INATIVA, "1", {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-        path: "/",
-        maxAge: 600,
-      });
-    } else if (pote.has(COOKIE_CONTA_INATIVA)) {
-      pote.delete(COOKIE_CONTA_INATIVA);
-    }
-  } catch {
-    // renderizando uma página não se grava cookie: fica só o texto do erro
-  }
-}
-
-/**
- * O cookie é do navegador, não da conta: quem entra ou sai começa sem o aviso (o `events` do `auth.ts`),
- * ou a recusa de um convite, ou a conta de quem usou o navegador antes, apareceria em outra conta.
- */
-export async function esquecerContaInativa(): Promise<void> {
-  await lembrarContaInativa(false);
-}
-
-/** Para o layout: houve uma escrita recusada por conta inativa há pouco. */
-export async function contaRecusouPorInativa(): Promise<boolean> {
-  return (await cookies()).has(COOKIE_CONTA_INATIVA);
-}
-
 /**
  * O valor do cookie já **é** o JWT que o backend espera: `auth.ts` troca o
  * encode do NextAuth pra HS256. Sem essa troca precisaria decodificar o JWE e
@@ -201,11 +159,18 @@ type Opcoes = RequestInit & {
    * Handler em `/api`) a informa aqui; as demais a recebem do `x-ledgr-empresa` que o proxy deixou no pedido.
    */
   empresa?: string;
+  /**
+   * Uma rota com token que também limita por IP (o resgate do código de ativação, backend #284): repassa o
+   * IP do navegador como nas públicas. Sem isso, o backend vê o IP da Vercel e todos dividem o mesmo limite.
+   */
+  ipDoCliente?: boolean;
 };
 
 /** A requisição com o Bearer da sessão; erro do backend vira `ErroBackend`. */
 async function requisitar(caminho: string, init: Opcoes = {}): Promise<Response> {
-  const { corpo, publica, empresa, ...resto } = init;
+  const { corpo, publica, empresa, next, ipDoCliente, ...resto } = init;
+  // cache só em rota pública e com revalidação por tempo (a landing): o que tem token nunca vai para o cache
+  const emCache = !!publica && typeof next?.revalidate === "number" && next.revalidate > 0;
   const cabecalhos = new Headers(resto.headers);
   if (!publica) {
     const token = await tokenDaSessao();
@@ -214,8 +179,10 @@ async function requisitar(caminho: string, init: Opcoes = {}): Promise<Response>
     // a empresa da aba, conferida no backend a cada chamada (ADR-019); as rotas da conta a ignoram
     const ativa = empresa ?? (await empresaDaRequisicao());
     if (ativa && ehUuid(ativa)) cabecalhos.set("X-Ledgr-Empresa", ativa);
-  } else {
-    // as rotas logadas limitam pelo token; o IP só importa onde ainda não há sessão
+    if (ipDoCliente) await ipDoNavegador(cabecalhos);
+  } else if (!emCache) {
+    // as rotas logadas limitam pelo token; o IP só importa onde ainda não há sessão. Na resposta em
+    // cache ele não vai: os cabeçalhos entram na chave do cache, e cada visitante teria a sua entrada
     await ipDoNavegador(cabecalhos);
   }
 
@@ -232,16 +199,13 @@ async function requisitar(caminho: string, init: Opcoes = {}): Promise<Response>
     ...resto,
     headers: cabecalhos,
     body,
-    cache: "no-store",
+    ...(emCache ? { next } : { cache: "no-store" as const }),
     signal: resto.signal ?? AbortSignal.timeout(PRAZO_PADRAO_MS),
   });
 
   if (!resposta.ok) {
-    const erro = await erroDaResposta(resposta);
-    if (ehContaInativa(erro)) await lembrarContaInativa(true);
-    throw erro;
+    throw await erroDaResposta(resposta);
   }
-  if ((resto.method ?? "GET").toUpperCase() !== "GET") await lembrarContaInativa(false);
   return resposta;
 }
 

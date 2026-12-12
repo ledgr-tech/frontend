@@ -1,5 +1,6 @@
 import type { LinhaComparacao } from "@/lib/mock-data";
 import { chaveDaLinha } from "@/lib/rodadas";
+import { valorDoBancoAceito } from "@/lib/aprovacao";
 import { centavos, estaResolvida } from "../../dashboard/resumo";
 
 export type SomaDasLinhas = {
@@ -9,8 +10,9 @@ export type SomaDasLinhas = {
   diferenca: number;
 };
 
+/** As divergências, justificadas ou não; o valor do banco aceito e valendo (backend #217) já está resolvido. */
 export function podeSelecionar(linha: LinhaComparacao): boolean {
-  return !estaResolvida(linha.status);
+  return !estaResolvida(linha.status) && !valorDoBancoAceito(linha.decisao);
 }
 
 export function somarLinhas(linhas: readonly LinhaComparacao[]): SomaDasLinhas {

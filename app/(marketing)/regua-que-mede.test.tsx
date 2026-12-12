@@ -24,45 +24,45 @@ describe("ReguaQueMede: a corrida até o plano de um perfil", () => {
   const passar = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 
   it("passa pelos valores do meio e chega ao teto do plano", () => {
-    render(<ReguaQueMede />);
+    render(<ReguaQueMede precos={null} />);
     expect(passo()).toBe(PASSO_INICIAL);
-    expect(numero()).toBe(180);
+    expect(numero()).toBe(30);
 
     escolher("avancado");
     passar(300);
     // no meio do caminho: nem no começo, nem no fim, o traço e o número juntos
     expect(passo()).toBeGreaterThan(PASSO_INICIAL);
     expect(passo()).toBeLessThan(passoDoPlano("avancado"));
-    expect(numero()).toBeGreaterThan(180);
-    expect(numero()).toBeLessThan(350);
+    expect(numero()).toBeGreaterThan(30);
+    expect(numero()).toBeLessThan(125);
 
     passar(1000);
     expect(passo()).toBe(passoDoPlano("avancado"));
-    expect(numero()).toBe(350);
+    expect(numero()).toBe(125);
     expect(screen.getByRole("heading", { name: /Avançado/ })).toBeTruthy();
   });
 
   it("também corre para baixo, até o Essencial", () => {
-    render(<ReguaQueMede />);
+    render(<ReguaQueMede precos={null} />);
     escolher("essencial");
     passar(300);
-    expect(numero()).toBeLessThan(180);
-    expect(numero()).toBeGreaterThan(100);
+    expect(numero()).toBeLessThan(30);
+    expect(numero()).toBeGreaterThan(10);
     passar(1000);
-    expect(numero()).toBe(100);
+    expect(numero()).toBe(10);
     expect(screen.getByRole("heading", { name: /Essencial/ })).toBeTruthy();
   });
 
   it("com menos movimento pedido, vai direto ao valor", () => {
     vi.stubGlobal("matchMedia", (consulta: string) => ({ matches: consulta.includes("reduce"), media: consulta }));
-    render(<ReguaQueMede />);
+    render(<ReguaQueMede precos={null} />);
     escolher("avancado");
     expect(passo()).toBe(passoDoPlano("avancado"));
-    expect(numero()).toBe(350);
+    expect(numero()).toBe(125);
   });
 
   it("quem mexe na régua no meio da corrida assume o controle", () => {
-    render(<ReguaQueMede />);
+    render(<ReguaQueMede precos={null} />);
     escolher("avancado");
     passar(300);
     fireEvent.change(traco(), { target: { value: "2" } });
@@ -73,7 +73,7 @@ describe("ReguaQueMede: a corrida até o plano de um perfil", () => {
   });
 
   it("um perfil que já está no plano não anima nada", () => {
-    render(<ReguaQueMede />);
+    render(<ReguaQueMede precos={null} />);
     escolher("avancado");
     passar(1200);
     escolher("avancado");

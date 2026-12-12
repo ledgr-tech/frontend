@@ -6,11 +6,11 @@ import type { PedidoDeConexao } from "../../(app)/e/[empresa]/conexoes-mcp/acoes
 import { Consentimento } from "./consentimento";
 
 const carregarPedidoDeConexao = vi.fn<(pedido: string) => Promise<Resultado<PedidoDeConexao>>>();
-const autorizarConexao = vi.fn<(pedido: string, empresa: string) => Promise<Resultado<{ destino: string }>>>();
+const autorizarConexao = vi.fn<(pedido: string, empresas: string[]) => Promise<Resultado<{ destino: string }>>>();
 const recusarConexao = vi.fn<(pedido: string) => Promise<Resultado<{ destino: string }>>>();
 vi.mock("../../(app)/e/[empresa]/conexoes-mcp/acoes", () => ({
   carregarPedidoDeConexao: (pedido: string) => carregarPedidoDeConexao(pedido),
-  autorizarConexao: (pedido: string, empresa: string) => autorizarConexao(pedido, empresa),
+  autorizarConexao: (pedido: string, empresas: string[]) => autorizarConexao(pedido, empresas),
   recusarConexao: (pedido: string) => recusarConexao(pedido),
 }));
 
@@ -61,7 +61,7 @@ describe("Consentimento", () => {
     // as duas listas resumem a Política (#361): o que a IA lê e o que nunca recebe
     const le = screen.getByRole("list", { name: "Claude lê" });
     expect(within(le).getAllByRole("listitem")).toHaveLength(4);
-    expect(within(le).getByText(/A razão social e o CNPJ da empresa escolhida/)).toBeInTheDocument();
+    expect(within(le).getByText(/A razão social e o CNPJ das empresas escolhidas/)).toBeInTheDocument();
     const nunca = screen.getByRole("list", { name: "Claude nunca recebe" });
     expect(within(nunca).getAllByRole("listitem")).toHaveLength(5);
     expect(within(nunca).getByText("O nome de quem usa o Ledgr")).toBeInTheDocument();
@@ -70,6 +70,14 @@ describe("Consentimento", () => {
     expect(within(decisao).getByText(/vale até/i)).toBeInTheDocument();
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
     expect(carregarPedidoDeConexao).toHaveBeenCalledWith("Xy_9");
+  });
+
+  it("com a conta inativa, autorizar e recusar ficam desligados e o texto é o da conta (#594)", async () => {
+    abrir({ contaInativa: true });
+
+    expect(await screen.findByRole("button", { name: /Autorizar a leitura/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Recusar" })).toBeDisabled();
+    expect(screen.getByText("Conta inativa: você pode consultar e exportar, mas não fazer alterações.")).toBeInTheDocument();
   });
 
   it("diz que o lido vai para a conta da IA e abre a Política em outra aba, sem perder o pedido (#361)", async () => {
@@ -104,27 +112,59 @@ describe("Consentimento", () => {
     expect(screen.getByRole("list", { name: "O programa nunca recebe" })).toBeInTheDocument();
   });
 
-  it("com várias empresas, pede a escolha antes de autorizar e manda a escolhida", async () => {
+  it("com várias empresas, a ativa vem marcada, dá para marcar mais e manda todas as marcadas", async () => {
     autorizarConexao.mockResolvedValue({ ok: true, dados: { destino: "https://claude.ai/api/mcp/auth_callback?code=c" } });
     const user = userEvent.setup();
-    abrir();
+    abrir({ empresaAtiva: OBRA.id });
 
-    await user.click(await screen.findByRole("button", { name: "Autorizar a leitura" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Escolha a empresa");
-    expect(autorizarConexao).not.toHaveBeenCalled();
+    expect(await screen.findByRole("checkbox", { name: /Obra Firme Ltda/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Telha Certa Ltda/ })).not.toBeChecked();
+    expect(screen.getByText("Para perguntar sobre uma empresa, é só citá-la na conversa.")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("radio", { name: /Obra Firme Ltda/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Telha Certa Ltda/ }));
     await user.click(screen.getByRole("button", { name: "Autorizar a leitura" }));
 
-    expect(autorizarConexao).toHaveBeenCalledWith("Xy_9", OBRA.id);
+    expect(autorizarConexao).toHaveBeenCalledWith("Xy_9", [OBRA.id, TELHA.id]);
     expect(assign).toHaveBeenCalledWith("https://claude.ai/api/mcp/auth_callback?code=c");
   });
 
-  it("com uma empresa só, ela já vem marcada", async () => {
-    carregarPedidoDeConexao.mockResolvedValue({ ok: true, dados: pedido({ empresas: [TELHA] }) });
+  it("sem a empresa ativa no pedido, marca a primeira, como o app ao entrar", async () => {
+    abrir({ empresaAtiva: "de-outra-conta" });
+
+    expect(await screen.findByRole("checkbox", { name: /Telha Certa Ltda/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Obra Firme Ltda/ })).not.toBeChecked();
+  });
+
+  it("sem nenhuma marcada, não deixa autorizar e diz por quê", async () => {
+    const user = userEvent.setup();
     abrir();
 
-    expect(await screen.findByRole("radio", { name: /Telha Certa Ltda/ })).toBeChecked();
+    await user.click(await screen.findByRole("checkbox", { name: /Telha Certa Ltda/ }));
+
+    const autorizar = screen.getByRole("button", { name: "Autorizar a leitura" });
+    expect(autorizar).toBeDisabled();
+    expect(autorizar).toHaveAccessibleDescription("Marque pelo menos uma empresa para autorizar.");
+    // o botão desligado sai do Tab: o motivo também é anunciado e descreve o grupo das caixas
+    expect(screen.getByRole("status")).toHaveTextContent("Marque pelo menos uma empresa para autorizar.");
+    expect(screen.getByRole("group", { name: "Quais empresas?" })).toHaveAccessibleDescription("Marque pelo menos uma empresa para autorizar.");
+    await user.click(autorizar);
+    expect(autorizarConexao).not.toHaveBeenCalled();
+    // recusar continua livre
+    expect(screen.getByRole("button", { name: "Recusar" })).toBeEnabled();
+  });
+
+  it("com uma empresa só, não há o que marcar: mostra o nome dela e autoriza com ela", async () => {
+    autorizarConexao.mockResolvedValue({ ok: true, dados: { destino: "https://claude.ai/cb?code=c" } });
+    carregarPedidoDeConexao.mockResolvedValue({ ok: true, dados: pedido({ empresas: [TELHA] }) });
+    const user = userEvent.setup();
+    abrir();
+
+    expect(await screen.findByText("Telha Certa Ltda")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByText(/é só citá-la na conversa/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Autorizar a leitura" }));
+    expect(autorizarConexao).toHaveBeenCalledWith("Xy_9", [TELHA.id]);
   });
 
   it("recusar volta ao cliente com a recusa", async () => {
@@ -143,7 +183,7 @@ describe("Consentimento", () => {
 
     expect(await screen.findByRole("button", { name: "Recusar" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Autorizar a leitura" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.getByRole("note")).toHaveTextContent("Só o admin ou o gestor do escritório autorizam");
   });
 

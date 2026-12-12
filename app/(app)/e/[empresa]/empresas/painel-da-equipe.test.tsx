@@ -4,8 +4,9 @@ import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import type { Papel } from "@/lib/papel";
 import type { LimitesDaConta } from "@/lib/limites";
-import { ProvedorDaConta } from "../conta";
+import { CONTA_INATIVA_SO_LEITURA, ProvedorDaConta } from "../conta";
 import { PainelDaEquipe, useEquipe } from "./painel-da-equipe";
+import { TransferirAdmin } from "./transferir-admin";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 // as ações são a fronteira com o backend; aqui devolvem o que ele responderia
@@ -41,9 +42,9 @@ function Equipe({ aberto = true }: { aberto?: boolean }) {
   return <PainelDaEquipe {...equipe} conviteAberto={conviteAberto} aoFecharConvite={() => setConviteAberto(false)} />;
 }
 
-function montar(papel: Papel = "admin", email = ADMIN.email, limites: LimitesDaConta | null = null, aberto = true, temSenha = true) {
+function montar(papel: Papel = "admin", email = ADMIN.email, limites: LimitesDaConta | null = null, aberto = true, temSenha = true, inativa = false) {
   return render(
-    <ProvedorDaConta cobrancaHabilitada preferencias={null} limites={limites} papel={papel} email={email} temSenha={temSenha}>
+    <ProvedorDaConta cobrancaHabilitada preferencias={null} limites={limites} papel={papel} email={email} temSenha={temSenha} contaInativa={inativa}>
       <Equipe aberto={aberto} />
     </ProvedorDaConta>,
   );
@@ -66,6 +67,40 @@ beforeEach(() => {
 });
 
 describe("a equipe", () => {
+  it("conta inativa desliga convite, cancelamento e troca de papel; remoção de pessoa segue liberada", async () => {
+    const tela = montar("admin", ADMIN.email, null, true, true, true);
+
+    expect(await screen.findByText("Bia", { selector: ".equipe-nome" })).toBeInTheDocument();
+    expect(screen.getByLabelText("E-mail da pessoa")).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Enviar convite" })).toBeDisabled();
+    expect(screen.getByText(CONTA_INATIVA_SO_LEITURA)).toBeInTheDocument();
+
+    const cancelar = within(painelDe("caio@x.com")).getByRole("button", { name: "Cancelar convite" });
+    expect(cancelar).toBeDisabled();
+    const papel = within(painelDe("Bia")).getByRole("button", { name: "Papel de Bia" });
+    expect(papel).toHaveAttribute("aria-disabled", "true");
+    await userEvent.setup().click(papel);
+    expect(screen.queryByRole("menu", { name: "Papel de Bia" })).not.toBeInTheDocument();
+    expect(within(painelDe("Bia")).getByRole("button", { name: "Remover" })).toBeEnabled();
+
+    tela.unmount();
+    render(
+      <ProvedorDaConta preferencias={null} contaInativa>
+        <TransferirAdmin
+          pessoa={{ id: BIA.id, nome: BIA.nome }}
+          aoConcluir={vi.fn()}
+          aoFechar={vi.fn()}
+          aoRecusar={vi.fn()}
+          aoSairDaSessao={vi.fn()}
+          aoDivergir={vi.fn()}
+        />
+      </ProvedorDaConta>,
+    );
+    expect(screen.getByLabelText("Senha atual")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Transferir administração" })).toBeDisabled();
+    expect(screen.getByText(CONTA_INATIVA_SO_LEITURA)).toBeInTheDocument();
+  });
+
   it("enquanto carrega, diz que está carregando", () => {
     carregarEquipe.mockReturnValue(new Promise(() => {}));
     montar();

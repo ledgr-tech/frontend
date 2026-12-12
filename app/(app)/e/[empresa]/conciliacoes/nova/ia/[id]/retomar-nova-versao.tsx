@@ -6,7 +6,7 @@ import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
 import { MensagemErro } from "../../../../../../../(auth)/_compartilhado/mensagem-erro";
 import type { Falha } from "../../../acoes";
-import { useCobranca } from "../../../../conta";
+import { AvisoDeContaInativa, useCobranca, useContaInativa } from "../../../../conta";
 import { concluirNovaVersaoIa, type ContextoNovaVersaoIa } from "../acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
@@ -22,13 +22,14 @@ export function RetomarNovaVersao({
   const { banco, sistemaAnterior, arquivoBanco } = contexto;
   const roteador = useRoteador();
   const cobranca = useCobranca();
+  const inativa = useContaInativa();
   const idErro = useId();
   const [falha, setFalha] = useState(falhaInicial);
   const [ocupado, setOcupado] = useState(false);
   const trava = useRef(false);
 
   async function tentar() {
-    if (trava.current) return;
+    if (inativa || trava.current) return;
     trava.current = true;
     setOcupado(true);
     setFalha(undefined);
@@ -65,10 +66,11 @@ export function RetomarNovaVersao({
             Voltar à comparação
           </Link>
           {falha?.status === 402 && cobranca && <Link href="/assinatura" className="btn btn-secondary">Ver os planos</Link>}
-          <button type="button" className="btn btn-primary" onClick={tentar} disabled={ocupado} aria-busy={ocupado}>
+          <button type="button" className="btn btn-primary" onClick={tentar} disabled={ocupado || inativa} aria-busy={ocupado}>
             {ocupado ? "Conciliando…" : "Tentar conciliar novamente"}
           </button>
         </div>
+        <AvisoDeContaInativa />
       </section>
     </div>
   );

@@ -17,9 +17,13 @@ vi.mock("next/navigation", () => ({
 
 const precos = vi.hoisted(() => ({ atuais: null as PrecoDoPlano[] | null }));
 const iniciarCheckout = vi.fn();
+const abrirPortal = vi.fn();
+const resgatarCodigo = vi.fn();
 vi.mock("./acoes", () => ({
   carregarPrecos: async () => precos.atuais,
   iniciarCheckout: (...args: unknown[]) => iniciarCheckout(...args),
+  abrirPortal: () => abrirPortal(),
+  resgatarCodigo: (codigo: string) => resgatarCodigo(codigo),
 }));
 
 // a tela só existe com a cobrança ligada (`cobranca_habilitada` do /me); os testes de baixo a ligam
@@ -55,12 +59,12 @@ const CATALOGO = adaptarPrecos(
 
 async function montar(
   assinatura?: Assinatura,
-  { papel = "admin", limites = null }: { papel?: Papel; limites?: LimitesDaConta | null } = {},
+  { papel = "admin", limites = null, contaInativa = false }: { papel?: Papel; limites?: LimitesDaConta | null; contaInativa?: boolean } = {},
 ) {
   const pagina = await AssinaturaPage();
   if (!assinatura) return render(pagina);
   return render(
-    <ProvedorDaConta cobrancaHabilitada preferencias={null} assinatura={assinatura} papel={papel} limites={limites}>
+    <ProvedorDaConta cobrancaHabilitada preferencias={null} assinatura={assinatura} papel={papel} limites={limites} contaInativa={contaInativa}>
       {pagina}
     </ProvedorDaConta>,
   );
@@ -92,6 +96,8 @@ function naUrl(busca = "") {
 beforeEach(() => {
   precos.atuais = CATALOGO;
   iniciarCheckout.mockReset();
+  abrirPortal.mockReset();
+  resgatarCodigo.mockReset();
   assign.mockReset();
   replaceState.mockReset();
   Object.values(router).forEach((fn) => fn.mockReset());
@@ -285,7 +291,7 @@ describe("AssinaturaPage", () => {
       const cobranca = { status: "active", plano: "padrao" as const, periodo: "mensal" as const, periodoAtualFim: "2026-12-14", cancelaNoFim: false };
       const assinante = conta({ situacao: "ativo", plano: "padrao", cobranca });
 
-      it("o seu plano abre com o pagamento, o uso e os caminhos pela equipe", async () => {
+      it("o seu plano abre com o pagamento, o uso e o portal da Stripe", async () => {
         await montar(assinante, { limites: { empresas: { usadas: 2, maximo: 5 }, usuarios: { usadas: 2, maximo: 3 }, conciliacoes: { usadas: 8, maximo: null } } });
         expect(within(painel()).getByRole("heading", { name: "Padrão" })).toBeInTheDocument();
         expect(painel()).toHaveTextContent("R$ 299,00 por mês, no cartão");
@@ -293,14 +299,16 @@ describe("AssinaturaPage", () => {
         expect(painel()).toHaveTextContent("2 de 5");
         expect(within(cartao("Padrão")).getByText("Seu plano")).toBeInTheDocument();
         expect(cartao("Padrão")).toHaveTextContent("8 conciliações este mês");
-        expect(within(painel()).getByRole("link", { name: "Trocar o cartão" }).getAttribute("href")).toMatch(/^mailto:ledgrtech@gmail\.com/);
-        expect(within(painel()).getByRole("link", { name: "Cancelar a assinatura" })).toBeInTheDocument();
+        // cartão, faturas e cancelamento ficam no portal da Stripe, não em e-mails para a equipe
+        expect(within(painel()).getByRole("button", { name: "Gerenciar assinatura" })).toBeInTheDocument();
+        expect(painel()).toHaveTextContent("Trocar de plano ou de cartão, ver faturas e cancelar.");
+        expect(within(painel()).queryAllByRole("link")).toHaveLength(0);
       });
 
-      it("com o cancelamento agendado, diz quando termina e não oferece cancelar de novo", async () => {
+      it("com o cancelamento agendado, diz quando termina e segue pelo portal", async () => {
         await montar(conta({ situacao: "ativo", plano: "padrao", cobranca: { ...cobranca, cancelaNoFim: true } }));
         expect(painel()).toHaveTextContent(/Termina em 14\/12/);
-        expect(within(painel()).queryByRole("link", { name: "Cancelar a assinatura" })).not.toBeInTheDocument();
+        expect(within(painel()).getByRole("button", { name: "Gerenciar assinatura" })).toBeInTheDocument();
       });
 
       it("outra folha compara com o seu plano, com a diferença de um mês, e volta", async () => {
@@ -354,7 +362,7 @@ describe("AssinaturaPage", () => {
       await montar(conta({ situacao: "pagamento_pendente", plano: "padrao", cobranca }));
       expect(screen.getByRole("alert")).toHaveTextContent("Não passou. A Stripe vai tentar de novo nos próximos dias.");
       expect(within(cartao("Padrão")).getByText("Pagamento pendente")).toBeInTheDocument();
-      expect(within(painel()).getByRole("link", { name: "Trocar o cartão" })).toHaveClass("btn-primary");
+      expect(within(painel()).getByRole("button", { name: "Gerenciar assinatura" })).toHaveClass("btn-primary");
     });
 
     it("assinando: o plano, o período e a renovação no cabeçalho, e só o plano atual marcado", async () => {
@@ -692,6 +700,174 @@ describe("AssinaturaPage", () => {
       await voltar("?checkout=cancelado", conta({ situacao: "teste" }));
       expect(screen.getByRole("status")).toHaveTextContent("Você voltou sem assinar. Nada foi cobrado.");
       await waitFor(() => expect(replaceState).toHaveBeenCalledWith(window.history.state, "", "/e/x/assinatura"));
+    });
+  });
+
+  describe("o portal da Stripe", () => {
+    const cobranca = { status: "active", plano: "padrao" as const, periodo: "mensal" as const, periodoAtualFim: "2026-12-14", cancelaNoFim: false };
+    const assinante = conta({ situacao: "ativo", plano: "padrao", cobranca });
+    const painel = () => screen.getByRole("region", { name: "Plano escolhido" });
+
+    it("o admin abre o portal na mesma aba, e um segundo clique não pede outro", async () => {
+      const user = userEvent.setup();
+      let abrir!: (valor: unknown) => void;
+      abrirPortal.mockReturnValue(new Promise((r) => (abrir = r)));
+      await montar(assinante);
+      await user.click(within(painel()).getByRole("button", { name: "Gerenciar assinatura" }));
+      const abrindo = within(painel()).getByRole("button", { name: "Abrindo a Stripe…" });
+      expect(abrindo).toBeDisabled();
+      await act(async () => abrir({ ok: true, dados: { url: "https://billing.stripe.com/p/session/test_1" } }));
+      expect(abrirPortal).toHaveBeenCalledTimes(1);
+      expect(assign).toHaveBeenCalledWith("https://billing.stripe.com/p/session/test_1");
+    });
+
+    it("quem não é admin lê que só o administrador gerencia, sem o botão", async () => {
+      await montar(assinante, { papel: "gestor" });
+      expect(painel()).toHaveTextContent("Só o administrador do escritório gerencia a assinatura.");
+      expect(within(painel()).queryByRole("button", { name: "Gerenciar assinatura" })).not.toBeInTheDocument();
+    });
+
+    it("sem assinatura para gerenciar (409), mostra o texto do backend e relê o /me", async () => {
+      const user = userEvent.setup();
+      abrirPortal.mockResolvedValue({ ok: false, status: 409, erro: "Sua conta ainda não tem assinatura para gerenciar." });
+      await montar(assinante);
+      await user.click(within(painel()).getByRole("button", { name: "Gerenciar assinatura" }));
+      expect(within(painel()).getByRole("alert")).toHaveTextContent("Sua conta ainda não tem assinatura para gerenciar.");
+      expect(router.refresh).toHaveBeenCalled();
+      expect(assign).not.toHaveBeenCalled();
+      expect(within(painel()).getByRole("button", { name: "Gerenciar assinatura" })).toBeEnabled();
+    });
+  });
+
+  describe("o código de ativação", () => {
+    const campo = () => screen.queryByText("Tenho um código de ativação");
+    const cobranca = { status: "active", plano: "padrao" as const, periodo: "mensal" as const, periodoAtualFim: "2026-12-14", cancelaNoFim: false };
+
+    it("desliga o código de ativação na conta inativa sem bloquear checkout", async () => {
+      await montar(conta({ situacao: "teste" }), { contaInativa: true });
+
+      expect(screen.queryByText("Tenho um código de ativação")).not.toBeInTheDocument();
+      expect(screen.getByText(/Conta inativa: você pode consultar e exportar/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Assinar o Padrão" })).toBeEnabled();
+    });
+
+    it.each(["sem_plano", "teste", "teste_encerrado"] as const)("aparece para o admin em %s, sem assinatura na Stripe", async (situacao) => {
+      await montar(conta({ situacao }));
+      expect(campo()).toBeInTheDocument();
+    });
+
+    // nas outras, a rota responde 409 (nota do backend #284)
+    it("some com assinatura na Stripe, mesmo encerrada ou no teste, e para quem não é admin", async () => {
+      const casos = [
+        conta({ situacao: "ativo", plano: "padrao", cobranca }),
+        conta({ situacao: "pagamento_pendente", plano: "padrao", cobranca: { ...cobranca, status: "past_due" } }),
+        conta({ situacao: "assinatura_encerrada", plano: "padrao", cobranca: { ...cobranca, status: "canceled" } }),
+        conta({ situacao: "assinatura_encerrada", plano: "padrao" }),
+        conta({ situacao: "teste", plano: "padrao", cobranca: { ...cobranca, status: "trialing" } }),
+      ];
+      for (const assinatura of casos) {
+        const tela = await montar(assinatura);
+        expect(campo()).not.toBeInTheDocument();
+        tela.unmount();
+      }
+      await montar(conta({ situacao: "teste" }), { papel: "gestor" });
+      expect(campo()).not.toBeInTheDocument();
+    });
+
+    it("ativa o código, avisa o plano e o prazo, limpa o campo e relê o /me", async () => {
+      const user = userEvent.setup();
+      resgatarCodigo.mockResolvedValue({ ok: true, dados: { plano: "avancado", ate: "2030-03-01" } });
+      await montar(conta({ situacao: "teste_encerrado" }));
+      await user.click(screen.getByText("Tenho um código de ativação"));
+      const entrada = screen.getByLabelText("Código de ativação");
+      await user.type(entrada, " PILOTO-2026 ");
+      await user.click(screen.getByRole("button", { name: "Ativar" }));
+      expect(resgatarCodigo).toHaveBeenCalledWith(" PILOTO-2026 ");
+      expect(await screen.findByText("Plano Avançado liberado até 01/03/2030.")).toBeInTheDocument();
+      expect(entrada).toHaveValue("");
+      expect(router.refresh).toHaveBeenCalled();
+      // o código não vai para a URL
+      expect(replaceState).not.toHaveBeenCalled();
+    });
+
+    it("um código recusado mostra o motivo no campo; o 409 não relê o /me, para a mensagem ficar", async () => {
+      const user = userEvent.setup();
+      resgatarCodigo.mockResolvedValueOnce({ ok: false, status: 422, erro: "Código inválido, expirado ou já usado." });
+      await montar(conta({ situacao: "teste" }));
+      await user.click(screen.getByText("Tenho um código de ativação"));
+      await user.type(screen.getByLabelText("Código de ativação"), "ERRADO");
+      await user.click(screen.getByRole("button", { name: "Ativar" }));
+      expect(screen.getByRole("alert")).toHaveTextContent("Código inválido, expirado ou já usado.");
+      expect(screen.getByLabelText("Código de ativação")).toHaveAttribute("aria-invalid", "true");
+      const erro = screen.getByRole("alert");
+      expect(erro).toHaveClass("campo-erro");
+      expect(screen.getByLabelText("Código de ativação")).toHaveAttribute("aria-describedby", erro.id);
+      expect(router.refresh).not.toHaveBeenCalled();
+      resgatarCodigo.mockResolvedValueOnce({ ok: false, status: 409, erro: "Sua conta já está ativa." });
+      await user.click(screen.getByRole("button", { name: "Ativar" }));
+      expect(screen.getByRole("alert")).toHaveTextContent("Sua conta já está ativa.");
+      expect(router.refresh).not.toHaveBeenCalled();
+      expect(screen.getByText("Tenho um código de ativação")).toBeInTheDocument();
+    });
+    it("se o /me relido trouxer o piloto ativo sem Stripe, a tela vira a demonstração e o aviso fica", async () => {
+      const user = userEvent.setup();
+      resgatarCodigo.mockResolvedValue({ ok: true, dados: { plano: "avancado", ate: "2030-03-01" } });
+      const pagina = await AssinaturaPage();
+      const tela = (assinatura: Assinatura) => (
+        <ProvedorDaConta cobrancaHabilitada preferencias={null} assinatura={assinatura} papel="admin" limites={null}>
+          {pagina}
+        </ProvedorDaConta>
+      );
+      const { rerender } = render(tela(conta({ situacao: "teste" })));
+      await user.click(screen.getByText("Tenho um código de ativação"));
+      await user.type(screen.getByLabelText("Código de ativação"), "PILOTO-2026");
+      await user.click(screen.getByRole("button", { name: "Ativar" }));
+      const aviso = await screen.findByText("Plano Avançado liberado até 01/03/2030.");
+      // o refresh() trouxe a conta ativa, sem cobrança na Stripe: a tela de demonstração
+      rerender(tela(conta({ situacao: "ativo", plano: "avancado" })));
+      expect(screen.getByRole("note")).toHaveTextContent(AVISO);
+      // o mesmo nó, não um novo: a região viva não é remontada
+      expect(screen.getByText("Plano Avançado liberado até 01/03/2030.")).toBe(aviso);
+    });
+  });
+
+  describe("o seletor de período segue o catálogo", () => {
+    it("sem o mensal no catálogo, abre no primeiro período que veio, sem folha indisponível", async () => {
+      precos.atuais = CATALOGO.filter((p) => p.periodo === "anual");
+      await montar(conta({ situacao: "teste" }));
+      expect(screen.queryByText("Indisponível neste período")).not.toBeInTheDocument();
+      expect(screen.getAllByText("R$ 3.050,00").length).toBeGreaterThan(0);
+    });
+
+    const grupo = () => screen.queryByRole("group", { name: "Período da cobrança" });
+    const so = (...periodos: string[]) => CATALOGO.filter((p) => periodos.includes(p.periodo));
+
+    it("com só o mensal, o seletor some e as folhas mostram o mensal", async () => {
+      precos.atuais = so("mensal");
+      await montar(conta({ situacao: "teste" }));
+      expect(grupo()).not.toBeInTheDocument();
+      expect(screen.getAllByText("R$ 299,00").length).toBeGreaterThan(0);
+    });
+
+    it("com mensal e anual, só os dois, sem 'Ver outros períodos'", async () => {
+      precos.atuais = so("mensal", "anual");
+      await montar(conta({ situacao: "teste" }));
+      expect(within(grupo()!).getAllByRole("button").map((b) => b.textContent)).toEqual(["Mensal", "Anual"]);
+      expect(screen.queryByRole("button", { name: "Ver outros períodos" })).not.toBeInTheDocument();
+    });
+
+    it("com os quatro, 'Ver outros períodos' mostra o trimestral e o semestral", async () => {
+      const user = userEvent.setup();
+      await montar(conta({ situacao: "teste" }));
+      await user.click(screen.getByRole("button", { name: "Ver outros períodos" }));
+      expect(within(grupo()!).getAllByRole("button").map((b) => b.textContent)).toEqual(["Mensal", "Trimestral", "Semestral", "Anual"]);
+    });
+
+    it("quem assina num período que o catálogo não vende mais vê o mensal", async () => {
+      precos.atuais = so("mensal");
+      const cobranca = { status: "active", plano: "padrao" as const, periodo: "anual" as const, periodoAtualFim: "2026-12-14", cancelaNoFim: false };
+      await montar(conta({ situacao: "ativo", plano: "padrao", cobranca }));
+      expect(screen.queryByText("Indisponível neste período")).not.toBeInTheDocument();
     });
   });
 });

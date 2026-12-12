@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from "react";
 import { ArrowRight, ChevronDown } from "lucide-react";
 import type { LinhaComparacao } from "@/lib/mock-data";
 import { useRoteador } from "@/lib/roteador";
@@ -23,7 +23,7 @@ import type { SomaDasLinhas } from "./selecao";
 /**
  * O painel da direita da comparação (issue #338): o lançamento em que o mouse está, grande, e embaixo o caminho
  * de volta ao topo (o saldo do extrato fica nas colunas da tabela, #474). Substitui o balão do hover onde há margem para ele
- * (a partir de 1100px, ver `.comparacao-grade` em globals.css). A altura do quadro acompanha a
+ * (a partir de 1440px com o menu aberto e 1200px com ele recolhido, `LARGURA_DO_PAINEL` em painel-ativo.ts). A altura do quadro acompanha a
  * janela; dentro da mesma janela só o conteúdo muda quando o ponteiro troca de linha.
  */
 
@@ -42,6 +42,11 @@ export type PropsDoPainel = {
   /** A linha em foco (o ponteiro, ou a que foi fixada com um clique); null enquanto não houve nenhuma. */
   linha: LinhaComparacao | null;
   fixada: boolean;
+  posicao?: number;
+  total?: number;
+  ocupada?: boolean;
+  onAnterior?: () => void;
+  onProxima?: () => void;
   /** A rodada das linhas na tela: diz se uma conferência ainda vale. */
   rodada: number;
   /** Todas as linhas: o lado que falta numa divergência está numa delas. */
@@ -61,6 +66,8 @@ export type PropsDoPainel = {
   onAprovarLote?: () => Promise<string | null>;
   /** O motivo é opcional: vazio vai sem texto. */
   onRejeitar: (motivo: string) => Promise<string | null>;
+  /** Rejeita todas as do lote da linha que ainda aguardam, com o mesmo motivo; sem ela (a vitrine da landing), sem o botão. */
+  onRejeitarLote?: (motivo: string) => Promise<string | null>;
   onDesfazer: () => Promise<string | null>;
   /** Volta a justificativa aprovada para aguardando; só quem aprovou (backend #164). */
   onDesfazerAprovacao: () => Promise<string | null>;
@@ -73,11 +80,14 @@ export type PropsDoPainel = {
 
 export function PainelDoExtrato(props: PropsDoPainel) {
   const { linha, fixada, soma } = props;
+  // o quadro remonta a cada linha (key): o botão de navegação com o foco some junto, então o quadro novo devolve o
+  // foco ao mesmo botão (ou ao outro, na ponta); sem isso, o teclado caía no body a cada Anterior ou Próxima
+  const navegouPorRef = useRef<"anterior" | "proxima" | null>(null);
   return (
     <aside className="comp-painel conc-previa" aria-label="Detalhe da linha" data-tutorial="painel">
       {/* só avisa leitor de tela quando a linha está fixada: o ponteiro passando mudaria o texto a cada linha */}
       <div aria-live={fixada ? "polite" : "off"}>
-        <QuadroDoLancamento key={linha?.id ?? "vazio"} {...props} />
+        <QuadroDoLancamento key={linha?.id ?? "vazio"} {...props} navegouPorRef={navegouPorRef} />
       </div>
       {soma && <SomaDasSelecionadas soma={soma} />}
       <VoltarAoTopo />
@@ -86,8 +96,14 @@ export function PainelDoExtrato(props: PropsDoPainel) {
 }
 
 function QuadroDoLancamento({
+  navegouPorRef,
   linha,
   fixada,
+  posicao,
+  total,
+  ocupada = false,
+  onAnterior,
+  onProxima,
   rodada,
   linhas,
   real,
@@ -97,12 +113,13 @@ function QuadroDoLancamento({
   onAprovar,
   onAprovarLote,
   onRejeitar,
+  onRejeitarLote,
   onDesfazer,
   onDesfazerAprovacao,
   onExplicada,
   onAbrirDetalhe,
   onOcupar,
-}: PropsDoPainel) {
+}: PropsDoPainel & { navegouPorRef: RefObject<"anterior" | "proxima" | null> }) {
   const router = useRoteador();
   const nome = useNome();
   const idCampo = useId();
@@ -125,6 +142,23 @@ function QuadroDoLancamento({
 
   const dados = linha ? dadosDoLancamento(linha, rodada, linhas) : null;
   const explicacaoNaTela = dados?.explicacao;
+  const botaoAnterior = useRef<HTMLButtonElement>(null);
+  const botaoProxima = useRef<HTMLButtonElement>(null);
+  // montado por uma navegação: o foco volta ao botão usado; na ponta, desligado, vai ao outro
+  useEffect(() => {
+    const usado = navegouPorRef.current;
+    if (!usado) return;
+    navegouPorRef.current = null;
+    const [mesmo, outro] = usado === "proxima" ? [botaoProxima, botaoAnterior] : [botaoAnterior, botaoProxima];
+    (mesmo.current && !mesmo.current.disabled ? mesmo.current : outro.current)?.focus();
+  }, [navegouPorRef]);
+  const podeNavegar =
+    fixada &&
+    linha !== null &&
+    posicao !== undefined &&
+    total !== undefined &&
+    onAnterior !== undefined &&
+    onProxima !== undefined;
   useEffect(() => {
     const caixa = caixaDoDetalhe.current;
     if (!recemExplicada || !explicacaoNaTela || !cartao.current || !caixa) return;
@@ -132,8 +166,12 @@ function QuadroDoLancamento({
   }, [recemExplicada, explicacaoNaTela, caixaDoDetalhe]);
   const selo = linha ? seloDaLinha(linha, rodada) : null;
   const acoes = linha ? acoesDoPainel({ linha, rodada, podeDecidir, podeAprovar, nome }) : null;
-  // a linha mudou por baixo (o mês fechou, outra pessoa desfez): a confirmação sai, e fica o motivo do backend
-  const modo = modoEscolhido === "desfazerAprovacao" && !acoes?.desfazerAprovacao ? null : modoEscolhido;
+  // a linha mudou por baixo (o mês fechou, outra pessoa desfez): a confirmação ou o campo sai, e fica o motivo do backend
+  const modo =
+    (modoEscolhido === "desfazerAprovacao" && !acoes?.desfazerAprovacao) ||
+    (modoEscolhido === "rejeitar" && !acoes?.aprovar)
+      ? null
+      : modoEscolhido;
 
   const ocupado = modo !== null || enviando || explicando;
   useEffect(() => {
@@ -172,6 +210,14 @@ function QuadroDoLancamento({
     evento.preventDefault();
     if (enviando) return;
     if ((await enviar(() => onRejeitar(texto.trim()))) === null) {
+      setTexto("");
+      setModo(null);
+    }
+  }
+
+  async function rejeitarOLote() {
+    if (enviando || !onRejeitarLote) return;
+    if ((await enviar(() => onRejeitarLote(texto.trim()))) === null) {
       setTexto("");
       setModo(null);
     }
@@ -236,6 +282,35 @@ function QuadroDoLancamento({
         <span className="rotulo comp-ao-vivo">{!linha ? "Lançamento em foco" : fixada ? "Fixado" : "Em foco"}</span>
         {selo && <span className={`selo selo-${selo.tom}`} title={dados?.rotulo}>{selo.rotulo}</span>}
       </div>
+      {podeNavegar && (
+        <div className="comp-foco-topo" role="group" aria-label="Navegação entre lançamentos">
+          <button
+            ref={botaoAnterior}
+            type="button"
+            className="btn btn-ghost"
+            disabled={ocupada || posicao === 1}
+            onClick={() => {
+              navegouPorRef.current = "anterior";
+              onAnterior();
+            }}
+          >
+            Anterior
+          </button>
+          <span className="tabela-progresso">{`${posicao} de ${total}`}</span>
+          <button
+            ref={botaoProxima}
+            type="button"
+            className="btn btn-ghost"
+            disabled={ocupada || posicao === total}
+            onClick={() => {
+              navegouPorRef.current = "proxima";
+              onProxima();
+            }}
+          >
+            Próxima
+          </button>
+        </div>
+      )}
 
       {/* o quadro rola inteiro, sem barra, e as ações ficam no pé: com uma justificativa longa, os dois lados
           sobem e o texto ganha a altura toda. A borda esfuma e o "Mais abaixo" dizem que há mais */}
@@ -278,7 +353,7 @@ function QuadroDoLancamento({
         {linha && modo === "desfazerAprovacao" ? (
           <div className="comp-form" role="group" aria-label="Desfazer a aprovação">
             <p className="espia-aviso">
-              A justificativa volta a aguardar aprovação, e o mês só fecha depois que ela for aprovada de novo.
+              {`${linha.decisao?.tipo === "valor_do_banco_aceito" ? "O valor do banco aceito volta" : "A justificativa volta"} a aguardar aprovação, e o mês só fecha depois que for aprovado de novo.`}
             </p>
             {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
           </div>
@@ -379,6 +454,7 @@ function QuadroDoLancamento({
           aria-hidden="true"
           tabIndex={-1}
           data-visivel={abaixo || undefined}
+          onMouseDown={(evento) => evento.preventDefault()}
           onClick={descer}
         >
           Mais abaixo <ChevronDown size={14} aria-hidden="true" />
@@ -402,6 +478,17 @@ function QuadroDoLancamento({
             <button type="submit" form={idForm} className="btn btn-secondary" disabled={enviando} aria-busy={enviando || undefined}>
               Rejeitar justificativa
             </button>
+            {acoes?.rejeitarLote && onRejeitarLote && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={enviando}
+                aria-busy={enviando || undefined}
+                onClick={() => void rejeitarOLote()}
+              >
+                {`Rejeitar as ${(linha?.decisao?.loteTamanho ?? 0).toLocaleString("pt-BR")} do lote`}
+              </button>
+            )}
             <button type="button" className="btn btn-secondary" disabled={enviando} onClick={voltar}>
               Voltar
             </button>

@@ -11,6 +11,8 @@ export type AcoesDoPainel = {
   aprovar: boolean;
   /** "Aprovar as N do lote": a que espera e veio num lote de mais de uma linha (backend #237). */
   aprovarLote: boolean;
+  /** "Rejeitar as N do lote": a mesma regra de "Aprovar as N do lote", com o campo de rejeição aberto. */
+  rejeitarLote: boolean;
   /** O analista vê que a justificativa espera, e não ganha botão. */
   avisoDeAprovacao: boolean;
   /** "Desfazer justificativa": a que espera aprovação, ou a que vale sem ter sido aprovada por alguém. */
@@ -39,14 +41,19 @@ export function acoesDoPainel({
   const situacao = situacaoDaLinha(linha, rodada);
   const aguardando = situacao === "aguardando";
   // aprovada por alguém: não se retira (o backend responde 409) antes de quem aprovou desfazer a aprovação
-  const aprovada = podeDecidir && situacao === "justificada" && aprovadaDepois(linha.decisao);
+  const aprovada = podeDecidir && (situacao === "justificada" || situacao === "aceita") && aprovadaDepois(linha.decisao);
   const souQuemAprovou = podeAprovar && podeDesfazerAprovacao(linha.decisao, nome);
+  // o valor do banco aceito (backend #217) se desfaz no detalhe da linha, ponta a ponta: aqui não vira "Desfazer justificativa"
+  const aceito = linha.decisao?.tipo === "valor_do_banco_aceito";
+  const podeLote =
+    podeDecidir && podeAprovar && aguardando && Boolean(linha.decisao?.loteId) && (linha.decisao?.loteTamanho ?? 0) > 1;
   return {
     justificar: podeDecidir && (situacao === "a_conferir" || situacao === "conferida"),
     aprovar: podeDecidir && podeAprovar && aguardando,
-    aprovarLote: podeDecidir && podeAprovar && aguardando && Boolean(linha.decisao?.loteId) && (linha.decisao?.loteTamanho ?? 0) > 1,
+    aprovarLote: podeLote,
+    rejeitarLote: podeLote,
     avisoDeAprovacao: aguardando && !podeAprovar,
-    desfazer: podeDecidir && (aguardando || (situacao === "justificada" && !aprovada)),
+    desfazer: podeDecidir && !aceito && (aguardando || (situacao === "justificada" && !aprovada)),
     desfazerAprovacao: aprovada && souQuemAprovou,
     avisoDeQuemAprovou: aprovada && !souQuemAprovou,
   };

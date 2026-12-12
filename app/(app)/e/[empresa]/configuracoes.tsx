@@ -19,6 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { desativarConta, trocarEmail, trocarSenha, type ResultadoConta } from "../../../(auth)/acoes";
+import { ehRedirectDoNext } from "@/lib/redirect-do-next";
 import { MensagemErro } from "../../../(auth)/_compartilhado/mensagem-erro";
 import { EMAIL_VALIDO, MENSAGEM_EMAIL_INCOMPLETO } from "../../../(auth)/_compartilhado/validacao";
 import { SENHA_MINIMA } from "../../../(auth)/cadastro/passos";
@@ -36,7 +37,7 @@ import { aplicarTema, escolhaDeTema, seguirSistema, temaDoSistema, type EscolhaD
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
 import { useTeclaDeAtalho } from "@/lib/plataforma";
 import { podeFecharMes, type Papel } from "@/lib/papel";
-import { useIntegracaoSistemaHabilitada } from "./conta";
+import { AvisoDeContaInativa, useContaInativa, useIntegracaoSistemaHabilitada } from "./conta";
 import { PainelDeChavesApi } from "./chaves-api/painel";
 import { carregarConexoesMcp, type ConexaoMcp } from "./conexoes-mcp/acoes";
 import { PainelDeConexoes } from "./conexoes-mcp/painel";
@@ -170,10 +171,15 @@ function AcaoDaConta({
     }
     setEnviando(true);
     setErro("");
-    const resultado = await enviar(valores).catch(
-      // a action nem chegou ao servidor (rede caiu, deploy novo no meio)
-      (): ResultadoConta => ({ ok: false, erro: "Não foi possível salvar agora. Tente de novo em instantes ou recarregue a página." }),
+    const resultado = await enviar(valores).catch((erro: unknown): ResultadoConta | null =>
+      // o redirect (desativou a conta, sessão vencida) já está saindo do app: fica em "enviando" até sair. Vale
+      // porque estas actions só redirecionam para fora do layout (app) ("/", "/login"); um destino dentro dele deixaria o diálogo preso
+      ehRedirectDoNext(erro)
+        ? null
+        : // a action nem chegou ao servidor (rede caiu, deploy novo no meio)
+          { ok: false, erro: "Não foi possível salvar agora. Tente de novo em instantes ou recarregue a página." },
     );
+    if (resultado === null) return;
     setEnviando(false);
     if (!resultado.ok) {
       setErro(resultado.erro);
@@ -293,6 +299,7 @@ export function ToleranciaEditavel({
   const confirmarPadrao = !mudou && !salvas && regras.atualizadoEm === null;
   const limite = `Escolha de 0 a ${maximo} dias.`;
   const roteador = useRoteador();
+  const inativa = useContaInativa();
 
   function mudar(proximo: string) {
     setTexto(proximo);
@@ -331,7 +338,7 @@ export function ToleranciaEditavel({
           type="button"
           className="cfg-numero-botao"
           aria-label="Um dia a menos"
-          disabled={salvando || !valido || dias <= 0}
+          disabled={salvando || inativa || !valido || dias <= 0}
           onClick={() => mudar(String(dias - 1))}
         >
           −
@@ -348,7 +355,7 @@ export function ToleranciaEditavel({
           step={1}
           inputMode="numeric"
           value={texto}
-          disabled={salvando}
+          disabled={salvando || inativa}
           onChange={(evento) => mudar(evento.target.value)}
         />
         <span className="cfg-numero-unidade">{dias === 1 ? "dia" : "dias"}</span>
@@ -356,7 +363,7 @@ export function ToleranciaEditavel({
           type="button"
           className="cfg-numero-botao"
           aria-label="Um dia a mais"
-          disabled={salvando || !valido || dias >= maximo}
+          disabled={salvando || inativa || !valido || dias >= maximo}
           onClick={() => mudar(String(dias + 1))}
         >
           +
@@ -366,7 +373,7 @@ export function ToleranciaEditavel({
           e o segundo cairia fora do botão */}
       {mudou && (
         <div className="cfg-numero-botoes">
-          <button type="button" className="btn btn-primary" disabled={salvando || !valido} onClick={() => void salvar()}>
+          <button type="button" className="btn btn-primary" disabled={salvando || inativa || !valido} onClick={() => void salvar()}>
             Salvar
           </button>
           <button type="button" className="btn btn-ghost" disabled={salvando} onClick={() => mudar(String(regras.toleranciaDias))}>
@@ -376,11 +383,12 @@ export function ToleranciaEditavel({
       )}
       {confirmarPadrao && (
         <div className="cfg-numero-botoes">
-          <button type="button" className="btn btn-primary" disabled={salvando} onClick={() => void salvar()}>
+          <button type="button" className="btn btn-primary" disabled={salvando || inativa} onClick={() => void salvar()}>
             {`Usar ${dias} ${dias === 1 ? "dia" : "dias"}`}
           </button>
         </div>
       )}
+      <AvisoDeContaInativa />
       {!valido && texto.trim() !== "" && <p className="cfg-numero-aviso">{limite}</p>}
       {erro && (
         <p role="alert" className="cfg-numero-aviso">

@@ -26,20 +26,30 @@ import { recarregarOhNavegador, useConciliacao } from "../usar-conciliacao";
 import { EsqueletoTela } from "../../esqueleto";
 import { FalhaAoCarregar } from "../../falha-ao-carregar";
 import { TelaDeAviso } from "@/app/tela-de-aviso";
-import { filtrarLinhas, ordenarLinhas, type Coluna, type Filtro, type Ordem } from "./ordenar";
-import { continuaDivergindo, decisoesLigadas, seloDaLinha, situacaoDaLinha, tomDaLinha } from "./situacao";
+import {
+  buscarLinhas,
+  filtrarDirecao,
+  filtrarLinhas,
+  ordenarLinhas,
+  type Coluna,
+  type Direcao,
+  type Filtro,
+  type Ordem,
+} from "./ordenar";
+import { continuaDivergindo, decisoesLigadas, rotuloComDecisao, seloDaLinha, situacaoDaLinha, tomDaLinha } from "./situacao";
 import { contarGrupos, juntarGrupos, montarLotes } from "./grupos";
 import { parDoOutroLado } from "./par";
 import { decidir, type ResultadoDaDecisao } from "./decidir";
 import { aplicarDensidade, densidadeAtual, type Densidade } from "../../densidade";
 import { IconeOrigem, type Origem } from "../../icone-origem";
-import { CartaoLancamento, juntoComOutras, ladosDaLinha, type CartaoAberto } from "./cartao-lancamento";
+import { CartaoLancamento, juntoComOutras, ladosDaLinha, quemDecidiu, type CartaoAberto } from "./cartao-lancamento";
 import { Relatorio } from "./relatorio";
 import { NovaVersao } from "./nova-versao";
 import { LinhaDasRodadas } from "./linha-das-rodadas";
 import { CirculoDeConferir } from "./circulo-de-conferir";
 import { PainelDoExtrato } from "./painel-do-extrato";
 import { usePainelAtivo } from "./painel-ativo";
+import { semMovimento } from "../aviso-de-rolagem";
 import { competencia, proximoDaCompetencia, tituloDaCompetencia } from "../../fechamentos/fechamento";
 import { larguraDoValor } from "./largura";
 import { Reveal } from "@/app/reveal";
@@ -47,9 +57,9 @@ import { MensagemErro } from "@/app/(auth)/_compartilhado/mensagem-erro";
 import { Cabecalho } from "../../cabecalho";
 import { DiferencaDosSaldos, FaixaDoSaldo, SaldoDaFolha, temTextoDaDiferenca } from "../../saldo";
 import { SeloIa } from "../../selo-ia";
-import { useNome, usePodeFechar } from "../../conta";
+import { AvisoDeContaInativa, useContaInativa, useNome, usePodeFechar } from "../../conta";
 import { aprovadaDepois, podeDesfazerAprovacao } from "@/lib/aprovacao";
-import { aprovarLote, decidirLinhas, justificarLinhas } from "../acoes";
+import { aprovarLote, decidirLinhas, justificarLinhas, rejeitarLote } from "../acoes";
 import { JustificarEmLote, textoDoLote } from "./justificar-em-lote";
 import { DecisaoEmLote } from "../decisao-em-lote";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
@@ -71,8 +81,18 @@ function textoDasMudancas(anterior: number, { passaramABater, continuamDivergind
   return `Desde a rodada ${anterior}: ${partes.join(" · ")}`;
 }
 
-/** Por que a tabela ficou vazia no filtro escolhido. */
-function textoDoVazio(filtro: Filtro, justificadas: number): string {
+/** Por que a tabela ficou vazia no filtro, na busca ou ao ocultar as conferidas. */
+function textoDoVazio(
+  filtro: Filtro,
+  justificadas: number,
+  termo: string,
+  ocultouTodas: boolean,
+  direcao: Direcao,
+  vazioPorDirecao: boolean,
+): string {
+  if (ocultouTodas) return "Todas as linhas à vista já foram conferidas.";
+  if (vazioPorDirecao) return direcao === "saidas" ? "Nenhuma saída nesta visão." : "Nenhuma entrada nesta visão.";
+  if (termo) return `Nenhuma linha bate com “${termo}” nesta conciliação.`;
   if (ehDivergencia(filtro)) return `Nenhuma linha em “${seloDoStatus(filtro).rotulo}” nesta conciliação.`;
   if (filtro === "justificadas") return "Nenhuma linha justificada nesta conciliação.";
   if (filtro === "aguardando") return "Nenhuma justificativa aguardando aprovação nesta conciliação.";
@@ -151,6 +171,8 @@ function CabecalhoOrdenavel({
 export default function ConciliacaoPage() {
   // aprovar ou rejeitar a justificativa é do admin e do gestor, como fechar o mês (backend #132)
   const podeAprovar = usePodeFechar();
+  // a conta inativa (backend #156/#214) recusa toda decisão: a tela nem oferece, como no mês fechado
+  const contaInativa = useContaInativa();
   const params = useParams<{ id: string }>();
   const busca = useSearchParams();
   const sistema = busca.get("sistema") || undefined;
@@ -168,22 +190,41 @@ export default function ConciliacaoPage() {
   const [foco, setFoco] = useState<string | null>(null);
   const [fixada, setFixada] = useState(false);
   const [ocupada, setOcupada] = useState(false);
+  const chaveParaRolar = useRef<string | null>(null);
   // a categoria do relatório chega pela URL: quem volta do detalhe de uma linha
   // reencontra o mesmo recorte
   const [filtro, setFiltro] = useState<Filtro>(() => {
     const status = busca.get("status");
     return ehDivergencia(status) ? status : "todos";
   });
+  const [termo, setTermo] = useState("");
+  const [ocultarConferidas, setOcultarConferidas] = useState(false);
+  const [direcao, setDirecao] = useState<Direcao>("todas");
+  const pilulaTodas = useRef<HTMLButtonElement>(null);
+  const campoBusca = useRef<HTMLInputElement>(null);
   const [ordem, setOrdem] = useState<Ordem>({ coluna: "data", crescente: true });
   // null enquanto não lemos a preferência: só existe no cliente
   const [densidade, setDensidade] = useState<Densidade | null>(null);
+  useEffect(() => {
+    const chave = chaveParaRolar.current;
+    if (chave === null) return;
+    chaveParaRolar.current = null;
+    const linha = Array.from(document.querySelectorAll<HTMLTableRowElement>("[data-chave-linha]")).find(
+      (elemento) => elemento.dataset.chaveLinha === chave,
+    );
+    if (!linha) return;
+    // a barra do topo e a faixa da seleção ficam presas por cima da tabela: a linha para antes delas
+    linha.style.scrollMarginTop = "calc(var(--app-topo-altura, 78px) + 8px)";
+    linha.style.scrollMarginBottom = "calc(var(--reserva-da-faixa, 0px) + 8px)";
+    linha.scrollIntoView({ block: "nearest", behavior: semMovimento() ? "auto" : "smooth" });
+  }, [foco, lotesFechados]);
   // a decisão que não gravou, dita acima da tabela
   const [erroDecisao, setErroDecisao] = useState<string | null>(null);
   // as linhas com uma decisão a caminho: o segundo clique não manda o contrário por cima
   const gravando = useRef(new Set<string>());
   // as linhas selecionadas para somar (#475) e aprovar de uma vez (#208), com a rodada em que foram marcadas:
   // não grava nada, sobrevive ao filtro e começa vazia em outra rodada ou conciliação
-  // o resultado do último lote (justificar ou aprovar o lote), num role="status" sempre montado
+  // o resultado do último lote (justificar, aprovar ou rejeitar o lote), num role="status" sempre montado
   const [avisoDoLote, setAvisoDoLote] = useState<string | null>(null);
   const botaoLimpar = useRef<HTMLButtonElement>(null);
   // a rota do lote respondeu o 404 genérico (backend antes do #237): o botão some até recarregar a página
@@ -256,6 +297,12 @@ export default function ConciliacaoPage() {
       window.removeEventListener("resize", fechar);
     };
   }, [cartao]);
+  // abrir ou recolher o menu liga ou desliga o painel sem um resize (#560): o cartão também fecha
+  const [painelDoCartao, setPainelDoCartao] = useState(painel);
+  if (painelDoCartao !== painel) {
+    setPainelDoCartao(painel);
+    if (cartao) setCartao(null);
+  }
 
   if (estado.situacao === "carregando") {
     return <EsqueletoTela />;
@@ -317,8 +364,34 @@ export default function ConciliacaoPage() {
   const aguardando = emRevisao.filter((linha) => situacaoDaLinha(linha, rodadaDasLinhas) === "aguardando").length;
   const larguraValor = larguraDoValor(conciliacao.linhas);
   const categoria = ehDivergencia(filtro) ? filtro : null;
+  const rodadaAberta = `${conciliacao.id}:${rodadaDasLinhas}`;
+  // trocar de rodada ou de conciliação apaga a seleção, a busca e o ocultar (ajuste no render, o
+  // padrão do React para estado que segue outro valor). Uma releitura mantém a rodada na tela até a
+  // resposta chegar (useConciliacao não volta a "carregando"), então não apaga nada
+  if (selecao.de !== rodadaAberta) {
+    setSelecao({ de: rodadaAberta, chaves: new Set() });
+    if (direcao !== "todas") setDirecao("todas");
+    // o resultado do lote é da rodada em que foi feito
+    setAvisoDoLote(null);
+    if (termo !== "") setTermo("");
+    if (ocultarConferidas) setOcultarConferidas(false);
+  } else if (ocultarConferidas && conferidas === 0) {
+    setOcultarConferidas(false);
+  }
+  const termoAtivo = selecao.de === rodadaAberta ? termo : "";
+  const direcaoAtiva = selecao.de === rodadaAberta ? direcao : "todas";
+  const ocultarAtivo = selecao.de === rodadaAberta && ocultarConferidas && conferidas > 0;
+  const porFiltro = filtrarLinhas(conciliacao.linhas, filtro, rodadaDasLinhas);
+  const porBusca = buscarLinhas(porFiltro, termoAtivo);
+  const porDirecao = filtrarDirecao(porBusca, direcaoAtiva);
+  const visiveis = ocultarAtivo
+    ? porDirecao.filter((linha) => situacaoDaLinha(linha, rodadaDasLinhas) !== "conferida")
+    : porDirecao;
+  const ocultouTodas = ocultarAtivo && porDirecao.length > 0 && visiveis.length === 0;
+  const vazioPorDirecao = direcaoAtiva !== "todas" && porBusca.length > 0 && porDirecao.length === 0;
+  const termoLimpo = termoAtivo.trim();
   // os lançamentos de um lote conciliado por soma (backend #131) ficam juntos, sob o resumo dele
-  const ordenadas = juntarGrupos(ordenarLinhas(filtrarLinhas(conciliacao.linhas, filtro, rodadaDasLinhas), ordem));
+  const ordenadas = juntarGrupos(ordenarLinhas(visiveis, ordem));
   const lotes = montarLotes(ordenadas);
 
   function escolherDensidade(proxima: Densidade) {
@@ -337,9 +410,13 @@ export default function ConciliacaoPage() {
     window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
   }
 
+  // invertida nos cartões ("Ordem crescente"), a lista começa do menor: o botão não fica pressionado
+  const maiorPrimeiro = ordem.coluna === "valorEmAberto" && !ordem.crescente;
+
   function alternarOrdem(coluna: Coluna) {
     setOrdem((atual) =>
-      atual.coluna === coluna ? { coluna, crescente: !atual.crescente } : { coluna, crescente: true },
+      // o maior valor em aberto começa do maior: é por onde quem fecha o mês começa
+      atual.coluna === coluna ? { coluna, crescente: !atual.crescente } : { coluna, crescente: coluna !== "valorEmAberto" },
     );
   }
 
@@ -350,17 +427,9 @@ export default function ConciliacaoPage() {
     ligadas &&
     (rodada ? rodada.numero === rodada.total : !real) &&
     !fechamento &&
-    !fechamentoIndisponivel;
+    !fechamentoIndisponivel &&
+    !contaInativa;
   const parDaTela = { extratoBancoId: conciliacao.id, extratoSistemaId: conciliacao.extratoSistemaId };
-  const rodadaAberta = `${conciliacao.id}:${rodadaDasLinhas}`;
-  // trocar de rodada ou de conciliação apaga a seleção, e voltar começa vazio (ajuste no render, o
-  // padrão do React para estado que segue outro valor). Uma releitura mantém a rodada na tela até a
-  // resposta chegar (useConciliacao não volta a "carregando"), então não apaga nada
-  if (selecao.de !== rodadaAberta) {
-    setSelecao({ de: rodadaAberta, chaves: new Set() });
-    // o resultado do lote é da rodada em que foi feito
-    setAvisoDoLote(null);
-  }
   const selecionadas = selecao.de === rodadaAberta ? selecao.chaves : new Set<string>();
   // de todas as linhas, não só as do filtro (F3); a que sumiu num recarregar ou foi conciliada sai
   const chavesSelecionadas = limparSelecao(selecionadas, conciliacao.linhas);
@@ -440,20 +509,20 @@ export default function ConciliacaoPage() {
   }
 
   // justificar em lote (#473): todos os papéis, só com o backend (a demo não tem lote) e nos mesmos portões do
-  // "Justificar" da linha (rodada que vale, mês aberto e conhecido). Vão todas as selecionadas: a seleção só
-  // aceita linhas que pedem revisão, e o que não serve o backend conta em ignoradas
+  // "Justificar" da linha (rodada que vale, mês aberto e conhecido). Vão as selecionadas menos as com o valor do
+  // banco aceito à espera de aprovação (backend #217): o backend gravaria a justificativa por cima do aceite. O que
+  // mais não serve o backend conta em ignoradas
   const podeJustificarEmLote = podeDecidir && real && !loteIndisponivel;
+  const paraJustificar = conciliacao.linhas.filter(
+    (linha) => valendo.has(chaveDaLinha(linha)) && linha.decisao?.tipo !== "valor_do_banco_aceito",
+  );
   const jaJustificadas = podeJustificarEmLote
-    ? conciliacao.linhas.filter((linha) => {
-        if (!valendo.has(chaveDaLinha(linha))) return false;
-        const situacao = situacaoDaLinha(linha, rodadaDasLinhas);
-        return situacao === "justificada" || situacao === "aguardando";
-      }).length
+    ? paraJustificar.filter((linha) => linha.decisao?.tipo === "justificada").length
     : 0;
 
   async function justificarSelecionadas(texto: string): Promise<string | null> {
     setAvisoDoLote(null);
-    const resposta = await justificarLinhas(conciliacao.id, chavesSelecionadas, texto);
+    const resposta = await justificarLinhas(conciliacao.id, paraJustificar.map(chaveDaLinha), texto);
     if (resposta.ok) {
       esvaziarSelecao(true);
       recarregar();
@@ -476,21 +545,29 @@ export default function ConciliacaoPage() {
     return resposta.erro;
   }
 
-  /** "Aprovar as N do lote" (#473): todas as do lote que ainda aguardam, mesmo fora da tela; depois relê. */
-  async function aprovarOLote(linha: LinhaComparacao | null): Promise<string | null> {
+  /** "Aprovar/Rejeitar as N do lote": todas as do lote que ainda aguardam, mesmo fora da tela; depois relê. */
+  async function decidirOLote(
+    linha: LinhaComparacao | null,
+    acao: "aprovar" | "rejeitar",
+    motivo?: string,
+  ): Promise<string | null> {
     const loteId = linha?.decisao?.loteId;
     if (!loteId) return null;
     setAvisoDoLote(null);
     let resposta: Awaited<ReturnType<typeof aprovarLote>>;
     try {
-      resposta = await aprovarLote(conciliacao.id, loteId);
+      resposta =
+        acao === "aprovar"
+          ? await aprovarLote(conciliacao.id, loteId)
+          : await rejeitarLote(conciliacao.id, loteId, motivo || undefined);
     } catch {
       return SEM_SERVIDOR;
     }
     if (resposta.ok) {
       recarregar();
       const n = resposta.dados.processadas;
-      setAvisoDoLote(`${n.toLocaleString("pt-BR")} ${n === 1 ? "justificativa aprovada" : "justificativas aprovadas"}.`);
+      const verbo = acao === "aprovar" ? ["aprovada", "aprovadas"] : ["rejeitada", "rejeitadas"];
+      setAvisoDoLote(`${n.toLocaleString("pt-BR")} ${n === 1 ? `justificativa ${verbo[0]}` : `justificativas ${verbo[1]}`}.`);
       return null;
     }
     if (resposta.status === 401) router.push("/login");
@@ -500,6 +577,24 @@ export default function ConciliacaoPage() {
 
   const linhaEmFoco = foco === null ? null : (conciliacao.linhas.find((linha) => chaveDaLinha(linha) === foco) ?? null);
   const linhaAberta = chaveAberta === null ? null : (conciliacao.linhas.find((linha) => chaveDaLinha(linha) === chaveAberta) ?? null);
+  const indiceEmFoco =
+    fixada && linhaEmFoco ? ordenadas.findIndex((linha) => chaveDaLinha(linha) === chaveDaLinha(linhaEmFoco)) : -1;
+
+  function navegarPara(indice: number) {
+    if (!fixada || ocupada || indice < 0 || indice >= ordenadas.length) return;
+    const linha = ordenadas[indice];
+    const chave = chaveDaLinha(linha);
+    chaveParaRolar.current = chave;
+    const grupoId = linha.grupoId;
+    if (grupoId && lotesFechados.has(grupoId)) {
+      setLotesFechados((atuais) => {
+        const proximos = new Set(atuais);
+        proximos.delete(grupoId);
+        return proximos;
+      });
+    }
+    setFoco(chave);
+  }
 
   /** Troca uma linha na conciliação que estiver na tela quando a resposta chegar. */
   function trocarLinha(
@@ -552,7 +647,23 @@ export default function ConciliacaoPage() {
       ? null
       : { tipo: "conferida", texto: null, autor: "Você", em: new Date().toISOString(), rodada: rodadaDasLinhas };
     setErroDecisao(null);
-    trocarLinha(parDaTela, chave, (atual) => ({ ...atual, decisao: otimista }));
+    // com "Ocultar conferidas", marcar tira a linha da vista e desmonta o círculo com o foco: quem vem pelo teclado
+    // segue para o círculo da linha seguinte (ou da anterior, na última), e sem nenhum para o filtro aberto
+    const ativo = document.activeElement;
+    const sairDaVista =
+      ocultarAtivo && !marcada && tecladoEm.current >= ponteiroEm.current &&
+      ativo instanceof HTMLElement && ativo.classList.contains("conferir-circulo");
+    let proximo: HTMLElement | null | undefined = null;
+    if (sairDaVista) {
+      const circulos = Array.from(document.querySelectorAll<HTMLElement>(".conferir-circulo"));
+      const aqui = circulos.indexOf(ativo);
+      proximo = circulos[aqui + 1] ?? circulos[aqui - 1];
+    }
+    flushSync(() => trocarLinha(parDaTela, chave, (atual) => ({ ...atual, decisao: otimista })));
+    if (sairDaVista) {
+      const destino = proximo?.isConnected ? proximo : grupoDosFiltros.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+      destino?.focus();
+    }
 
     const erro = await gravarDecisao(linha, marcada ? "conferencia_desfeita" : "conferida");
     gravando.current.delete(chave);
@@ -579,6 +690,7 @@ export default function ConciliacaoPage() {
           real &&
           !fechamento &&
           !fechamentoIndisponivel &&
+          !contaInativa &&
           (!rodada || rodada.numero === rodada.total) && (
             <NovaVersao
               extratoBancoId={conciliacao.id}
@@ -609,6 +721,8 @@ export default function ConciliacaoPage() {
             <Link href="/conciliacoes/nova">{`Começar ${proximoDaCompetencia(fechamento.competencia)}`}</Link>
           </p>
         )}
+        {/* a conta inativa: conferir, justificar e enviar nova versão saem da tela; ler e exportar seguem */}
+        {real && <AvisoDeContaInativa className="mes-fechado-aviso" />}
         {/* decidida a conciliação, o próximo passo é o fechamento do mês (#505). Só então: com pendência,
             o trabalho é aqui. Fechar é do mês inteiro, que só Fechamentos enxerga, então vai um link. Com mais de
             uma rodada, a bandeira da linha das rodadas já diz "pronto para fechar" e leva ao mesmo lugar */}
@@ -714,6 +828,20 @@ export default function ConciliacaoPage() {
                 </button>
               )}
             </div>
+            <div className="pills segmentado" role="group" aria-label="Filtrar por direção">
+              {(["todas", "entradas", "saidas"] as const).map((opcao) => (
+                <button
+                  key={opcao}
+                  type="button"
+                  className="pill"
+                  aria-pressed={direcaoAtiva === opcao}
+                  ref={opcao === "todas" ? pilulaTodas : undefined}
+                  onClick={() => setDirecao(opcao)}
+                >
+                  {opcao === "todas" ? "Todas" : opcao === "entradas" ? "Entradas" : "Saídas"}
+                </button>
+              ))}
+            </div>
             {/* sem nada a conferir, "0 de 0 conferidas" não diria nada */}
             {ligadas && emRevisao.length > 0 && (
               <span className="tabela-progresso">
@@ -721,7 +849,42 @@ export default function ConciliacaoPage() {
                 {aguardando > 0 && ` · ${formatarInteiro(aguardando)} aguardando aprovação`}
               </span>
             )}
+            {ligadas && conferidas > 0 && (
+              <label className="selecionar-todas">
+                <input
+                  type="checkbox"
+                  checked={ocultarAtivo}
+                  onChange={(evento) => setOcultarConferidas(evento.target.checked)}
+                />
+                Ocultar conferidas
+              </label>
+            )}
           </div>
+          <input
+            ref={campoBusca}
+            type="search"
+            className="input tabela-busca"
+            autoComplete="off"
+            aria-label="Buscar nesta conciliação"
+            placeholder="Descrição, valor ou data"
+            value={termoAtivo}
+            onChange={(evento) => setTermo(evento.target.value)}
+          />
+          {/* fora da tabela, sem coluna própria: clicar num cabeçalho volta à ordem dele */}
+          <button
+            type="button"
+            className="pill"
+            aria-pressed={maiorPrimeiro}
+            onClick={() =>
+              setOrdem(
+                maiorPrimeiro
+                  ? { coluna: "data", crescente: true }
+                  : { coluna: "valorEmAberto", crescente: false },
+              )
+            }
+          >
+            Maior valor em aberto primeiro
+          </button>
           {densidade !== null && (
             <div className="pills segmentado" role="group" aria-label="Densidade da tabela">
               <button
@@ -758,6 +921,7 @@ export default function ConciliacaoPage() {
                 <option value="valorBanco">Valor no banco</option>
                 <option value="valorSistema">Valor no sistema</option>
                 <option value="status">Status</option>
+                <option value="valorEmAberto">Maior valor em aberto</option>
               </select>
             </label>
             <button type="button" className="btn btn-secondary" onClick={() => alternarOrdem(ordem.coluna)}>
@@ -790,8 +954,8 @@ export default function ConciliacaoPage() {
             ) : (
               <SomaDasSelecionadas soma={soma} />
             )}
-            {podeJustificarEmLote && (
-              <JustificarEmLote quantidade={chavesSelecionadas.length} jaJustificadas={jaJustificadas} onJustificar={justificarSelecionadas} />
+            {podeJustificarEmLote && paraJustificar.length > 0 && (
+              <JustificarEmLote quantidade={paraJustificar.length} jaJustificadas={jaJustificadas} onJustificar={justificarSelecionadas} />
             )}
             {/* quando nem todas aguardam, diz quantas vão no lote; o botão já diz o resto */}
             {aguardandoSelecionadas.length > 0 && aguardandoSelecionadas.length < chavesSelecionadas.length && (
@@ -829,8 +993,13 @@ export default function ConciliacaoPage() {
             <table
               className="table tabela-folhas folhas-com-eixo"
               role="table"
-              // a coluna de valor cresce para o maior valor da conciliação, quando passa dos milhões
-              style={larguraValor ? ({ "--valor-largura": larguraValor } as CSSProperties) : undefined}
+              // a coluna de valor cresce para o maior valor da conciliação, na tabela larga e na estreita (#572)
+              style={
+                {
+                  "--valor-largura": larguraValor.larga ?? undefined,
+                  "--valor-largura-estreita": larguraValor.estreita ?? undefined,
+                } as CSSProperties
+              }
             >
               {/* larguras fixas (globals.css): as folhas saem iguais dos dois lados do eixo,
                   e as colunas não mudam de largura ao trocar de página ou de filtro */}
@@ -944,7 +1113,7 @@ export default function ConciliacaoPage() {
                     diverge(campo) ? <span className="marca-diverge">{texto}</span> : texto;
                   // a descrição fica numa linha só (globals.css); o texto inteiro vem na dica do
                   // navegador, menos onde o cartão abre, que já traz as duas inteiras
-                  const dica = (descricao: string) => (comCartao ? undefined : descricao);
+                  const dica = (descricao: string) => (painel || !comCartao ? descricao : undefined);
                   // o cartão sai do selo do status, centrado nele: é o veredito que ele explica
                   const abrirCartao = (tr: Element) => {
                     clearTimeout(fechandoCartao.current);
@@ -979,6 +1148,7 @@ export default function ConciliacaoPage() {
                     <button
                       type="button"
                       className="celula-abrir"
+                      title={dica(descricao)}
                       aria-describedby={cartao?.linha.id === linha.id ? idCartao : undefined}
                       // com o painel, um clique na descrição só escolhe a linha (como na tabela: um clique
                       // escolhe, dois abrem); a janela da linha fica para as telas sem margem
@@ -1021,7 +1191,7 @@ export default function ConciliacaoPage() {
                     return (
                       <>
                         <td role="cell" data-rotulo={rotulo[0]} className={`dash-celula-fraca ${folha}`}>{dados.data}</td>
-                        <td role="cell" data-rotulo={rotulo[1]} data-destaque="true" className={`${folha} celula-descricao`} title={dados.descricao}>
+                        <td role="cell" data-rotulo={rotulo[1]} data-destaque="true" className={`${folha} celula-descricao`} title={dica(dados.descricao)}>
                           {abrir(dados.descricao, l)}
                         </td>
                         <td role="cell" data-rotulo={rotulo[2]} className={`dash-valor-celula ${folha}`}>
@@ -1062,7 +1232,7 @@ export default function ConciliacaoPage() {
                     <Fragment key={linha.id}>
                     {lote && !ehPonta ? (
                       loteAberto && (
-                        <tr role="row" data-tom={tom} data-situacao={situacao} data-lote-membro="">
+                        <tr role="row" data-tom={tom} data-situacao={situacao} data-lote-membro="" data-chave-linha={chaveDaLinha(linha)}>
                           <td role="cell" className="celula-selecao" />
                           {pontaNoBanco ? <td role="cell" colSpan={3} className="folha-banco" /> : celulasDe(linha, "banco")}
                           <td role="cell" data-rotulo="Status" className="celula-status" />
@@ -1076,6 +1246,7 @@ export default function ConciliacaoPage() {
                       role="row"
                       data-tom={tom}
                       data-situacao={situacao}
+                      data-chave-linha={chaveDaLinha(linha)}
                       data-foco={painel && foco === chaveDaLinha(linha) ? "" : undefined}
                       data-fixo={painel && fixada && foco === chaveDaLinha(linha) ? "" : undefined}
                       onMouseEnter={
@@ -1158,11 +1329,9 @@ export default function ConciliacaoPage() {
                           {seloDaLinha(linha, rodadaDasLinhas).rotulo}
                         </span>
                         <span className="sr-only">
-                          {situacao === "justificada"
-                            ? `${status.rotulo} · justificada`
-                            : situacao === "aguardando"
-                              ? `${status.rotulo} · justificada, aguardando aprovação`
-                              : status.rotulo}
+                          {situacao === "aguardando"
+                            ? `${status.rotulo} · ${linha.decisao?.tipo === "valor_do_banco_aceito" ? "valor do banco aceito" : "justificada"}, aguardando aprovação`
+                            : rotuloComDecisao(status.rotulo, situacao)}
                         </span>
                       </td>
                       {sistema ? (
@@ -1252,7 +1421,36 @@ export default function ConciliacaoPage() {
           )}
 
           {ordenadas.length === 0 && (
-            <p className="tabela-vazia">{textoDoVazio(filtro, justificadas.length)}</p>
+            <div className="tabela-vazia">
+              <p>
+                {textoDoVazio(filtro, justificadas.length, termoLimpo, ocultouTodas, direcaoAtiva, vazioPorDirecao)}
+              </p>
+              {vazioPorDirecao && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setDirecao("todas");
+                    // o botão some com o vazio: o foco vai à pílula que ele ligou, como o "Limpar busca" volta ao campo
+                    pilulaTodas.current?.focus();
+                  }}
+                >
+                  Mostrar todas
+                </button>
+              )}
+              {termoLimpo !== "" && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setTermo("");
+                    campoBusca.current?.focus();
+                  }}
+                >
+                  Limpar busca
+                </button>
+              )}
+            </div>
           )}
 
         </Reveal>
@@ -1272,11 +1470,16 @@ export default function ConciliacaoPage() {
             onAprovar={() => gravarDecisao(linhaAberta, "justificativa_aprovada")}
             onAprovarLote={async () => {
               // fecha a janela: com ela aberta (showModal) o resto da página é inerte, e o aviso do lote não seria lido
-              const erro = await aprovarOLote(linhaAberta);
+              const erro = await decidirOLote(linhaAberta, "aprovar");
               if (erro === null) setChaveAberta(null);
               return erro;
             }}
             onRejeitar={(motivo) => gravarDecisao(linhaAberta, "justificativa_rejeitada", motivo || undefined)}
+            onRejeitarLote={async (motivo) => {
+              const erro = await decidirOLote(linhaAberta, "rejeitar", motivo);
+              if (erro === null) setChaveAberta(null);
+              return erro;
+            }}
             onDesfazerAprovacao={() => gravarDecisao(linhaAberta, "aprovacao_desfeita")}
             onFechar={() => setChaveAberta(null)}
             onAbrirDetalhe={() => {
@@ -1291,6 +1494,11 @@ export default function ConciliacaoPage() {
           <PainelDoExtrato
             linha={linhaEmFoco}
             fixada={fixada}
+            posicao={indiceEmFoco >= 0 ? indiceEmFoco + 1 : undefined}
+            total={indiceEmFoco >= 0 ? ordenadas.length : undefined}
+            ocupada={ocupada}
+            onAnterior={indiceEmFoco >= 0 ? () => navegarPara(indiceEmFoco - 1) : undefined}
+            onProxima={indiceEmFoco >= 0 ? () => navegarPara(indiceEmFoco + 1) : undefined}
             rodada={rodadaDasLinhas}
             linhas={conciliacao.linhas}
             soma={soma}
@@ -1299,10 +1507,11 @@ export default function ConciliacaoPage() {
             podeAprovar={podeAprovar}
             onJustificar={(texto) => (linhaEmFoco ? gravarDecisao(linhaEmFoco, "justificada", texto) : Promise.resolve(null))}
             onAprovar={() => (linhaEmFoco ? gravarDecisao(linhaEmFoco, "justificativa_aprovada") : Promise.resolve(null))}
-            onAprovarLote={() => aprovarOLote(linhaEmFoco)}
+            onAprovarLote={() => decidirOLote(linhaEmFoco, "aprovar")}
             onRejeitar={(motivo) =>
               linhaEmFoco ? gravarDecisao(linhaEmFoco, "justificativa_rejeitada", motivo || undefined) : Promise.resolve(null)
             }
+            onRejeitarLote={(motivo) => decidirOLote(linhaEmFoco, "rejeitar", motivo)}
             onDesfazer={() => (linhaEmFoco ? gravarDecisao(linhaEmFoco, "justificativa_desfeita") : Promise.resolve(null))}
             onDesfazerAprovacao={() => (linhaEmFoco ? gravarDecisao(linhaEmFoco, "aprovacao_desfeita") : Promise.resolve(null))}
             onExplicada={(linha, explicacao) =>
@@ -1347,6 +1556,7 @@ function EspiaDaLinha({
   onAprovar,
   onAprovarLote,
   onRejeitar,
+  onRejeitarLote,
   onDesfazerAprovacao,
   onFechar,
   onAbrirDetalhe,
@@ -1368,6 +1578,8 @@ function EspiaDaLinha({
   onAprovarLote: () => Promise<string | null>;
   /** O motivo é opcional: vazio vai sem texto. */
   onRejeitar: (motivo: string) => Promise<string | null>;
+  /** Rejeita todas as do lote desta linha que ainda aguardam, com o mesmo motivo (backend #237). */
+  onRejeitarLote: (motivo: string) => Promise<string | null>;
   /** Volta a justificativa aprovada para aguardando; só quem aprovou (backend #164). */
   onDesfazerAprovacao: () => Promise<string | null>;
   onFechar: () => void;
@@ -1401,6 +1613,9 @@ function EspiaDaLinha({
   const aprovada = aprovadaDepois(linha.decisao);
   const nome = useNome();
   const souQuemAprovou = podeAprovar && podeDesfazerAprovacao(linha.decisao, nome);
+  // a mesma regra de acoesDoPainel (painel-da-comparacao.ts): mude as duas
+  const podeLote = Boolean(linha.decisao?.loteId) && (linha.decisao?.loteTamanho ?? 0) > 1;
+  const aceito = linha.decisao?.tipo === "valor_do_banco_aceito";
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const mensagem = emBranco ? "Escreva o motivo da justificativa." : erro;
@@ -1504,7 +1719,7 @@ function EspiaDaLinha({
             o analista vê que aguarda, e quem pode decidir ainda pode desfazer */}
         {situacao === "aguardando" && linha.decisao && (
           <div className="espia-decisao">
-            <strong>{`Justificada por ${linha.decisao.autor} em ${formatarDataHora(linha.decisao.em)} · aguardando aprovação`}</strong>
+            <strong>{`${quemDecidiu(linha.decisao)} em ${formatarDataHora(linha.decisao.em)} · aguardando aprovação`}</strong>
             {juntoComOutras(linha.decisao) && <p className="espia-aviso">{juntoComOutras(linha.decisao)}</p>}
             {linha.decisao.texto && <p className="dialog-body">{linha.decisao.texto}</p>}
             {podeDecidir && podeAprovar && !rejeitando && (
@@ -1518,8 +1733,7 @@ function EspiaDaLinha({
                 >
                   Aprovar
                 </button>
-                {/* a mesma regra de acoesDoPainel (painel-da-comparacao.ts): mude as duas */}
-                {linha.decisao.loteId && (linha.decisao.loteTamanho ?? 0) > 1 && (
+                {podeLote && (
                   <button
                     type="button"
                     className="btn btn-secondary"
@@ -1559,6 +1773,19 @@ function EspiaDaLinha({
                   <button type="submit" className="btn btn-secondary" disabled={enviando} aria-busy={enviando || undefined}>
                     Rejeitar justificativa
                   </button>
+                  {podeLote && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={enviando}
+                      aria-busy={enviando || undefined}
+                      onClick={() => {
+                        if (!enviando) void enviar(() => onRejeitarLote(motivoDaRejeicao.trim()));
+                      }}
+                    >
+                      {`Rejeitar as ${(linha.decisao.loteTamanho ?? 0).toLocaleString("pt-BR")} do lote`}
+                    </button>
+                  )}
                   <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setRejeitando(false)}>
                     Voltar
                   </button>
@@ -1566,7 +1793,8 @@ function EspiaDaLinha({
               </form>
             )}
             {!podeAprovar && <p className="espia-aviso">Aguarda a aprovação do admin ou do gestor do escritório.</p>}
-            {podeDecidir && !rejeitando && (
+            {/* o valor do banco aceito (backend #217) se desfaz ponta a ponta, no detalhe da linha */}
+            {podeDecidir && !rejeitando && !aceito && (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -1632,6 +1860,50 @@ function EspiaDaLinha({
             )}
             {podeDecidir && aprovada && !souQuemAprovou && (
               <p className="espia-aviso">{`Para alterar ou retirar, ${linha.decisao.aprovadaPor} precisa desfazer a aprovação.`}</p>
+            )}
+            {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
+          </div>
+        )}
+        {/* o valor do banco aceito e valendo (backend #217): desfazer o aceite é no detalhe da linha; o aprovado
+            por alguém antes sai pelo desfazer da aprovação, como a justificativa */}
+        {situacao === "aceita" && linha.decisao && (
+          <div className="espia-decisao">
+            <strong>{`${quemDecidiu(linha.decisao)} em ${formatarDataHora(linha.decisao.em)}`}</strong>
+            {juntoComOutras(linha.decisao) && <p className="espia-aviso">{juntoComOutras(linha.decisao)}</p>}
+            {aprovada && linha.decisao.aprovadaPor && (
+              <p className="espia-aviso">
+                {`Aprovado por ${linha.decisao.aprovadaPor}${linha.decisao.aprovadaEm ? ` em ${formatarDataHora(linha.decisao.aprovadaEm)}` : ""}`}
+              </p>
+            )}
+            {linha.decisao.texto && <p className="dialog-body">{linha.decisao.texto}</p>}
+            {podeDecidir && aprovada && souQuemAprovou && !desfazendoAprovacao && (
+              <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setDesfazendoAprovacao(true)}>
+                Desfazer aprovação…
+              </button>
+            )}
+            {podeDecidir && aprovada && souQuemAprovou && desfazendoAprovacao && (
+              <div className="espia-decisao" role="group" aria-label="Desfazer a aprovação">
+                <p className="espia-aviso">
+                  O valor do banco aceito volta a aguardar aprovação, e o mês só fecha depois que for aprovado de novo.
+                </p>
+                <div className="cfg-form-botoes">
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={enviando}
+                    aria-busy={enviando || undefined}
+                    onClick={() => void enviar(onDesfazerAprovacao)}
+                  >
+                    Desfazer aprovação
+                  </button>
+                  <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setDesfazendoAprovacao(false)}>
+                    Voltar
+                  </button>
+                </div>
+              </div>
+            )}
+            {podeDecidir && aprovada && !souQuemAprovou && (
+              <p className="espia-aviso">{`Para desfazer o aceite, ${linha.decisao.aprovadaPor} precisa desfazer a aprovação.`}</p>
             )}
             {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
           </div>

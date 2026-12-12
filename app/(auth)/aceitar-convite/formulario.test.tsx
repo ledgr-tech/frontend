@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AceitarConvite } from "./formulario";
 
@@ -19,7 +19,7 @@ const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 const CONVITE = { email: "ana@x.com", razaoSocial: "Padaria Ltda", valeAte: "23/10/2026" };
-const SEM_GOOGLE = { ligado: false, erro: null, convite: null };
+const SEM_GOOGLE = { ligado: false, erro: null };
 const INVALIDO = "Este convite expirou ou já foi usado. Peça um novo a quem convidou.";
 
 function abrirLink(caminho: string) {
@@ -68,16 +68,6 @@ describe("AceitarConvite", () => {
     expect(await screen.findByText(INVALIDO)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ir para o login" })).toHaveAttribute("href", "/login");
     expect(screen.queryByLabelText("Senha")).not.toBeInTheDocument();
-    expect(consultarConvite).not.toHaveBeenCalled();
-  });
-
-  it("sem fragmento e com o convite do cookie, abre o formulário", async () => {
-    abrirLink("/aceitar-convite");
-    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: null, convite: CONVITE }} />);
-
-    expect(await screen.findByRole("heading", { name: "Entrar na Padaria Ltda" })).toBeInTheDocument();
-    expect(screen.getByText("ana@x.com")).toBeInTheDocument();
-    expect(screen.getByLabelText("Senha")).toBeInTheDocument();
     expect(consultarConvite).not.toHaveBeenCalled();
   });
 
@@ -168,7 +158,7 @@ describe("AceitarConvite", () => {
     unmount();
 
     abrirLink("/aceitar-convite?google=conta_inativa");
-    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: "conta_inativa", convite: CONVITE }} />);
+    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: "conta_inativa" }} />);
     expect(await screen.findByText(INATIVA)).toBeInTheDocument();
     // a conta inativa não é convite vencido: sem o relógio
     expect(document.querySelector('img[src*="mascote-relogio"]')).toBeNull();
@@ -197,13 +187,27 @@ describe("AceitarConvite", () => {
   it("sem resposta da action do Google, não diz que o Google está desligado", async () => {
     aceitarConviteComGoogle.mockRejectedValue(new Error("Failed to fetch"));
     const user = userEvent.setup();
-    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: null, convite: null }} />);
+    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: null }} />);
 
     await user.click(await screen.findByRole("button", { name: "Aceitar com Google" }));
 
     expect(
       await screen.findByText("Não foi possível agora. Tente de novo em instantes. Se não der, abra de novo o link do e-mail."),
     ).toBeInTheDocument();
+  });
+
+  it("indo ao Google (a action rejeita com o redirect do Next), não mostra erro", async () => {
+    aceitarConviteComGoogle.mockRejectedValue(
+      Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;push;https://accounts.google.com/o;307;" }),
+    );
+    const user = userEvent.setup();
+    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: null }} />);
+
+    await user.click(await screen.findByRole("button", { name: "Aceitar com Google" }));
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+
+    expect(screen.queryByText(/Tente de novo em instantes/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/indisponível/)).not.toBeInTheDocument();
   });
 
   it("o falha do backend não manda abrir o link de novo", async () => {
@@ -224,43 +228,52 @@ describe("AceitarConvite", () => {
     expect(await screen.findByText("Muitas tentativas seguidas. Espere um minuto e tente de novo.")).toBeInTheDocument();
   });
 
-  it("com email_diferente, pede o e-mail certo do convite e oferece o Google de novo", async () => {
-    const user = userEvent.setup();
+  // #592: a volta do Google com recusa não traz o convite (o cookie sai na volta); tentar de novo é pelo link do e-mail
+  it("com email_diferente, diz o motivo e manda abrir o link do e-mail, sem formulário nem Google", async () => {
     abrirLink("/aceitar-convite?google=email_diferente");
-    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: "email_diferente", convite: CONVITE }} />);
+    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: "email_diferente" }} />);
 
-    expect(await screen.findByText("Entre no Google com ana@x.com para aceitar.")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "O convite não foi aceito." })).toBeInTheDocument();
+    expect(
+      screen.getByText("Entre no Google com o e-mail que recebeu o convite. Abra de novo o link do e-mail para tentar outra vez."),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Senha")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aceitar com Google" })).not.toBeInTheDocument();
     expect(consultarConvite).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Aceitar com Google" }));
-    // depois da volta do Google, o token está no cookie, não na memória
-    expect(aceitarConviteComGoogle).toHaveBeenCalledWith("");
   });
 
-  it("com erro do Google e sem convite no cookie, mostra convite inválido", async () => {
-    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: "email_diferente", convite: null }} />);
+  it("com convite_invalido, é o convite indisponível de sempre", async () => {
+    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: "convite_invalido" }} />);
 
     expect(await screen.findByText(INVALIDO)).toBeInTheDocument();
-    expect(screen.queryByLabelText("Senha")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Convite indisponível." })).toBeInTheDocument();
   });
 
   it("com email_cadastrado, manda entrar pelo login", async () => {
-    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: "email_cadastrado", convite: CONVITE }} />);
+    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: "email_cadastrado" }} />);
 
     expect(await screen.findByText("Este e-mail já tem conta no Ledgr. Entre com ela.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/login");
+    expect(screen.getByRole("link", { name: "Ir para o login" })).toHaveAttribute("href", "/login");
   });
 
-  it("com google_de_outra_conta, mostra o texto próprio e mantém o formulário de senha", async () => {
-    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: "google_de_outra_conta", convite: CONVITE }} />);
+  it("com google_de_outra_conta, oferece senha ou outro Google pelo link do e-mail", async () => {
+    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: "google_de_outra_conta" }} />);
 
-    expect(await screen.findByText("Este Google já entra no Ledgr por outra conta. Aceite com senha ou com outro Google.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Senha")).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "Este Google já entra no Ledgr por outra conta. Abra de novo o link do e-mail e aceite com senha ou com outro Google.",
+      ),
+    ).toBeInTheDocument();
   });
 
-  it("muitas tentativas no Google usa o texto do login pelo Google", async () => {
-    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: "muitas_tentativas", convite: CONVITE }} />);
+  it("muitas tentativas no Google usa o texto do login pelo Google e manda abrir o link de novo", async () => {
+    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: "muitas_tentativas" }} />);
 
-    expect(await screen.findByText("Muitas tentativas seguidas agora. Espere um minuto e tente de novo.")).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "Muitas tentativas seguidas agora. Espere um minuto e tente de novo. Para isso, abra de novo o link do e-mail.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("o botão do Google só aparece ligado", async () => {
@@ -271,14 +284,14 @@ describe("AceitarConvite", () => {
     unmount();
 
     abrirLink("/aceitar-convite#token=tok");
-    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: null, convite: null }} />);
+    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: null }} />);
     expect(await screen.findByRole("button", { name: "Aceitar com Google" })).toBeInTheDocument();
     expect(screen.getByText("ou")).toBeInTheDocument();
   });
 
   it("Aceitar com Google manda o token guardado", async () => {
     const user = userEvent.setup();
-    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: null, convite: null }} />);
+    render(<AceitarConvite conectadoComo={null} google={{ ligado: true, erro: null }} />);
 
     await user.click(await screen.findByRole("button", { name: "Aceitar com Google" }));
 

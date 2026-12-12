@@ -79,6 +79,86 @@ describe("PainelDoExtrato", () => {
     expect(screen.queryByRole("region", { name: "Soma das selecionadas" })).not.toBeInTheDocument();
   });
 
+  describe("navegação entre lançamentos", () => {
+    it("mostra a posição e chama os caminhos anterior e próximo", async () => {
+      const onAnterior = vi.fn();
+      const onProxima = vi.fn();
+      const { user } = montar({ fixada: true, posicao: 2, total: 4, onAnterior, onProxima });
+
+      expect(screen.getByText("2 de 4")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Anterior" }));
+      await user.click(screen.getByRole("button", { name: "Próxima" }));
+      expect(onAnterior).toHaveBeenCalledOnce();
+      expect(onProxima).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ["na primeira linha", 1, false, true, false],
+      ["na última linha", 4, false, false, true],
+      ["enquanto está ocupada", 2, true, true, true],
+    ])("%s, desabilita o que não pode navegar", (_estado, posicao, ocupada, anteriorDesabilitado, proximaDesabilitada) => {
+      montar({
+        fixada: true,
+        posicao,
+        total: 4,
+        ocupada,
+        onAnterior: vi.fn(),
+        onProxima: vi.fn(),
+      });
+
+      expect(screen.getByRole("button", { name: "Anterior" })).toHaveProperty("disabled", anteriorDesabilitado);
+      expect(screen.getByRole("button", { name: "Próxima" })).toHaveProperty("disabled", proximaDesabilitada);
+    });
+
+    it("com o teclado, o foco fica no botão usado quando a linha troca; na ponta, vai ao outro", async () => {
+      const user = userEvent.setup();
+      const outra: LinhaComparacao = { ...DIVERGENTE, id: "lc-9", descricao: "Tarifa de cobrança" };
+      const onProxima = vi.fn();
+      const base = {
+        fixada: true,
+        total: 3,
+        rodada: 1,
+        linhas: [DIVERGENTE, outra],
+        real: true,
+        podeDecidir: true,
+        podeAprovar: true,
+        onAnterior: vi.fn(),
+        onProxima,
+        onJustificar: vi.fn(async () => null),
+        onAprovar: vi.fn(async () => null),
+        onRejeitar: vi.fn(async () => null),
+        onDesfazer: vi.fn(async () => null),
+        onDesfazerAprovacao: vi.fn(async () => null),
+        onExplicada: vi.fn(),
+        onAbrirDetalhe: vi.fn(),
+        onOcupar: vi.fn(),
+      };
+      const { rerender } = render(<PainelDoExtrato {...base} linha={DIVERGENTE} posicao={1} />);
+
+      screen.getByRole("button", { name: "Próxima" }).focus();
+      await user.keyboard("{Enter}");
+      expect(onProxima).toHaveBeenCalledOnce();
+      rerender(<PainelDoExtrato {...base} linha={outra} posicao={2} />);
+      expect(screen.getByRole("button", { name: "Próxima" })).toHaveFocus();
+
+      await user.keyboard("{Enter}");
+      rerender(<PainelDoExtrato {...base} linha={DIVERGENTE} posicao={3} />);
+      expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Anterior" })).toHaveFocus();
+    });
+
+    it("não aparece na prévia por hover nem sem os caminhos de navegação", () => {
+      montar({
+        fixada: false,
+        posicao: 2,
+        total: 4,
+        onAnterior: vi.fn(),
+        onProxima: vi.fn(),
+      });
+      expect(screen.queryByRole("group", { name: "Navegação entre lançamentos" })).not.toBeInTheDocument();
+    });
+  });
+
   describe("sem linha em foco", () => {
     it("é um molde na tela: os campos vazios, a dica e o Abrir detalhe desligado", () => {
       montar({ linha: null });
@@ -147,8 +227,8 @@ describe("PainelDoExtrato", () => {
   });
 
   describe("a rolagem do detalhe", () => {
-    it("mostra o \"Mais abaixo\" enquanto há conteúdo fora da vista, e some no fim", () => {
-      montar();
+    it("mostra o \"Mais abaixo\" enquanto há conteúdo fora da vista, e some no fim", async () => {
+      const { user } = montar();
       const detalhe = document.querySelector<HTMLElement>(".comp-detalhe")!;
       const mais = document.querySelector(".comp-mais")!;
       Object.defineProperty(detalhe, "scrollHeight", { configurable: true, value: 600 });
@@ -158,6 +238,9 @@ describe("PainelDoExtrato", () => {
       expect(mais).toHaveAttribute("data-visivel");
       expect(detalhe).toHaveAttribute("data-abaixo");
       expect(detalhe).not.toHaveAttribute("data-acima");
+
+      await user.click(mais);
+      expect(mais).not.toHaveFocus();
 
       detalhe.scrollTop = 400;
       fireEvent.scroll(detalhe);
@@ -331,7 +414,7 @@ describe("PainelDoExtrato", () => {
     });
   });
 
-  // as mesmas ações de desfazer da janela da linha, que não abre a partir de 1100px (#368)
+  // as mesmas ações de desfazer da janela da linha, que não abre onde o painel aparece (#368)
   describe("desfazer", () => {
     const APROVADA: LinhaComparacao = {
       ...DIVERGENTE,
@@ -418,8 +501,48 @@ describe("PainelDoExtrato: o lote (#473)", () => {
   });
 
   it("o analista lê o texto, sem o botão", () => {
-    montar({ linha: DO_LOTE, podeAprovar: false, onAprovarLote: vi.fn() });
+    montar({ linha: DO_LOTE, podeAprovar: false, onAprovarLote: vi.fn(), onRejeitarLote: vi.fn() });
     expect(screen.getByText("Justificada junto com outras 2 linhas")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /do lote/ })).not.toBeInTheDocument();
+  });
+
+  it("com o campo de rejeição aberto, quem aprova rejeita o lote todo com o motivo digitado", async () => {
+    const onRejeitarLote = vi.fn(async () => null as string | null);
+    const { user } = montar({ linha: DO_LOTE, onRejeitarLote });
+
+    await user.click(screen.getByRole("button", { name: "Rejeitar" }));
+    await user.type(screen.getByLabelText("Motivo da rejeição (opcional)"), "  Falta o comprovante.  ");
+    await user.click(screen.getByRole("button", { name: "Rejeitar as 3 do lote" }));
+
+    expect(onRejeitarLote).toHaveBeenCalledWith("Falta o comprovante.");
+    expect(screen.queryByLabelText("Motivo da rejeição (opcional)")).not.toBeInTheDocument();
+  });
+
+  it("erro ao rejeitar o lote aparece no painel e mantém o motivo digitado", async () => {
+    const onRejeitarLote = vi.fn(async () => "Este mês está fechado.");
+    const { user } = montar({ linha: DO_LOTE, onRejeitarLote });
+
+    await user.click(screen.getByRole("button", { name: "Rejeitar" }));
+    await user.type(screen.getByLabelText("Motivo da rejeição (opcional)"), "Divergente");
+    await user.click(screen.getByRole("button", { name: "Rejeitar as 3 do lote" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Este mês está fechado.");
+    expect(screen.getByLabelText("Motivo da rejeição (opcional)")).toHaveValue("Divergente");
+  });
+
+  it("sem lote, o campo de rejeição não mostra o botão do lote", async () => {
+    const semLote = { ...DIVERGENTE, decisao: justificada("pendente") };
+    const { user } = montar({ linha: semLote, onRejeitarLote: vi.fn() });
+    await user.click(screen.getByRole("button", { name: "Rejeitar" }));
+    expect(screen.getByRole("button", { name: "Rejeitar justificativa" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /do lote/ })).not.toBeInTheDocument();
+  });
+
+  it("com lote de 1, o campo de rejeição não mostra o botão do lote", async () => {
+    const sozinha = { ...DIVERGENTE, decisao: { ...justificada("pendente"), loteId: "l1", loteTamanho: 1 } };
+    const { user } = montar({ linha: sozinha, onRejeitarLote: vi.fn() });
+    await user.click(screen.getByRole("button", { name: "Rejeitar" }));
+    expect(screen.getByRole("button", { name: "Rejeitar justificativa" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /do lote/ })).not.toBeInTheDocument();
   });
 });

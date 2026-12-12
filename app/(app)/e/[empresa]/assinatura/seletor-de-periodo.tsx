@@ -1,16 +1,30 @@
 "use client";
 
 import { useState } from "react";
-import type { Periodo } from "@/lib/assinatura";
+import { PERIODOS, type Periodo } from "@/lib/assinatura";
 
 const NOMES: Record<Periodo, string> = { mensal: "Mensal", trimestral: "Trimestral", semestral: "Semestral", anual: "Anual" };
-const OUTROS: Periodo[] = ["trimestral", "semestral"];
+const DESTAQUE: Periodo[] = ["mensal", "anual"];
 
-/** Mensal e Anual em destaque; "Ver outros períodos" acrescenta Trimestral e Semestral. */
-export function SeletorDePeriodo({ periodo, onMudar }: { periodo: Periodo; onMudar: (periodo: Periodo) => void }) {
+/**
+ * Só os períodos que vieram em GET /assinatura/precos (`disponiveis`): Mensal e Anual em destaque, e "Ver
+ * outros períodos" acrescenta os demais. Quem chama esconde o seletor quando só há um período.
+ */
+export function SeletorDePeriodo({
+  periodo,
+  disponiveis,
+  onMudar,
+}: {
+  periodo: Periodo;
+  disponiveis: Periodo[];
+  onMudar: (periodo: Periodo) => void;
+}) {
   const [abrir, setAbertos] = useState(false);
-  const abertos = abrir || OUTROS.includes(periodo);
-  const opcoes: Periodo[] = abertos ? ["mensal", "trimestral", "semestral", "anual"] : ["mensal", "anual"];
+  const todos = PERIODOS.filter((p) => disponiveis.includes(p));
+  const destaque = todos.filter((p) => DESTAQUE.includes(p));
+  // sem nenhum dos dois em destaque, ou com o escolhido fora deles, já abre tudo
+  const abertos = abrir || destaque.length === 0 || !destaque.includes(periodo);
+  const opcoes = abertos ? todos : destaque;
   return (
     <div className="ass-periodos">
       <div className="pills segmentado" role="group" aria-label="Período da cobrança">
@@ -20,7 +34,7 @@ export function SeletorDePeriodo({ periodo, onMudar }: { periodo: Periodo; onMud
           </button>
         ))}
       </div>
-      {!abertos && (
+      {!abertos && todos.length > destaque.length && (
         <button type="button" className="btn btn-ghost" onClick={() => setAbertos(true)}>
           Ver outros períodos
         </button>

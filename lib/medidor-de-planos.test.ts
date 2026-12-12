@@ -1,11 +1,11 @@
 import { afterEach, describe, it, expect } from "vitest";
-import { PASSOS, lembrarPlano, marcaDoPlano, passoDoPlano, planoDoVolume, planoLembrado, rotuloDoVolume, ULTIMO_PASSO, volumeDoPasso } from "./medidor-de-planos";
+import { PASSOS, lembrarPlano, passoDoPlano, planoDoVolume, planoLembrado, rotuloDoVolume, ULTIMO_PASSO, unidade, volumeDoPasso } from "./medidor-de-planos";
 
 afterEach(() => sessionStorage.clear());
 
 describe("o medidor de planos", () => {
-  it("indica o plano pelo teto de cada um, e acima de 350 o combinado com a equipe", () => {
-    expect([1, 100, 101, 200, 201, 350, 351, 6000].map(planoDoVolume)).toEqual([
+  it("indica o plano pelo teto de conciliações de cada um, e acima de 125 o combinado com a equipe", () => {
+    expect([1, 10, 11, 50, 51, 125, 126, 200].map(planoDoVolume)).toEqual([
       "essencial",
       "essencial",
       "padrao",
@@ -17,19 +17,23 @@ describe("o medidor de planos", () => {
     ]);
   });
 
-  it("leva o medidor ao teto do plano, e a marca do Volume é a do 5.000+", () => {
-    expect(PASSOS[passoDoPlano("padrao")]).toBe(200);
+  it("leva o medidor ao teto do plano, e o último passo quer dizer 'ou mais'", () => {
+    expect(PASSOS[passoDoPlano("padrao")]).toBe(50);
     expect(planoDoVolume(PASSOS[passoDoPlano("avancado")])).toBe("avancado");
-    expect(PASSOS[marcaDoPlano("volume")]).toBe(5000);
-    expect(rotuloDoVolume(ULTIMO_PASSO)).toBe("6.000+");
+    expect(passoDoPlano("volume")).toBe(ULTIMO_PASSO);
+    expect(rotuloDoVolume(ULTIMO_PASSO)).toBe("200+");
   });
 
-  it("entre dois passos, o volume desliza de 10 em 10", () => {
-    const de100 = PASSOS.indexOf(100);
-    expect(volumeDoPasso(de100)).toBe(100);
-    expect(volumeDoPasso(de100 + 0.5)).toBe(130);
-    expect(volumeDoPasso(de100 + 0.03)).toBe(100);
-    expect(volumeDoPasso(ULTIMO_PASSO)).toBe(6000);
+  it("entre dois passos, o volume desliza de 1 em 1, sem perder a escala pequena", () => {
+    expect(volumeDoPasso(0)).toBe(1);
+    expect(volumeDoPasso(0.5)).toBe(2);
+    expect(volumeDoPasso(PASSOS.indexOf(10) + 0.5)).toBe(13);
+    expect(volumeDoPasso(ULTIMO_PASSO)).toBe(200);
+  });
+
+  it("fala 'conciliação' só quando é uma", () => {
+    expect(unidade(1)).toBe("conciliação");
+    expect(unidade(2)).toBe("conciliações");
   });
 
   it("lembra só um plano do teste: o que vier de outro jeito no navegador é ignorado", () => {

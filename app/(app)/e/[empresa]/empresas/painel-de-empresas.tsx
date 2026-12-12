@@ -15,12 +15,12 @@ import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
 import { formatarCnpj } from "../../../../(auth)/cadastro/passos";
 import { Cabecalho } from "../cabecalho";
 import type { Resultado } from "../conciliacoes/acoes";
-import { useCobranca, useLimites, usePapel, usePodeFechar } from "../conta";
+import { AvisoDeContaInativa, useContaInativa, useCobranca, useLimites, usePapel, usePodeFechar } from "../conta";
 import { formatarDataHora } from "../dashboard/resumo";
 import { FaixaFiltros } from "../faixa-filtros";
 import { mostrarPreviaDoEscolhido } from "../grupo";
 import { SITUACAO, combina, useFavoritaOtimista } from "../seletor-de-empresa";
-import { carregarEmpresas, editarNomeDeExibicao } from "./acoes";
+import { carregarEmpresas, editarNomeDeExibicao, editarRazaoSocial } from "./acoes";
 import { ConfirmarRemocao, EmpresasRemovidas } from "./empresas-removidas";
 import type { EmpresaRemovida } from "./remocao-acoes";
 import { CadastrarEmpresa } from "./cadastrar-empresa";
@@ -75,6 +75,7 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
   const router = useRoteador();
   const ativa = useEmpresaAtiva();
   const papel = usePapel();
+  const inativa = useContaInativa();
   const limites = useLimites();
   const cobranca = useCobranca();
   const equipe = useEquipe();
@@ -190,7 +191,7 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
           type="button"
           className="btn btn-primary"
           aria-haspopup="dialog"
-          disabled={noLimite}
+          disabled={noLimite || inativa}
           onClick={() => setCadastroAberto(true)}
         >
           Adicionar empresa
@@ -198,12 +199,16 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
         <button type="button" className="btn btn-secondary" aria-haspopup="dialog" onClick={() => setRemovidasAbertas(true)}>
           Empresas removidas
         </button>
+        <AvisoDeContaInativa />
         </>
       ) : undefined
     ) : gerencia ? (
-      <button type="button" className="btn btn-primary" aria-haspopup="dialog" onClick={() => setConviteAberto(true)}>
-        Convidar pessoa
-      </button>
+      <>
+        <button type="button" className="btn btn-primary" aria-haspopup="dialog" disabled={inativa} onClick={() => setConviteAberto(true)}>
+          Convidar pessoa
+        </button>
+        <AvisoDeContaInativa />
+      </>
     ) : undefined;
 
   const contexto =
@@ -415,9 +420,49 @@ function PreviaDaEmpresa({
     <aside ref={ref} className="conc-previa" aria-label="Empresa escolhida" aria-live="polite" data-tutorial="previa">
       <span className="rotulo">{ativa ? "Empresa cliente · aberta agora" : "Empresa cliente"}</span>
       <h2 className="conc-previa-titulo" tabIndex={-1}>{empresa.nome}</h2>
+      <DetalhesDaPrevia
+        key={empresa.id}
+        empresa={empresa}
+        ativa={ativa}
+        aoAbrir={aoAbrir}
+        aoAlternarFavorita={aoAlternarFavorita}
+        aoAtualizar={aoAtualizar}
+        aoRemover={aoRemover}
+      />
+    </aside>
+  );
+}
+
+type EdicaoDaPrevia = "nome" | "razao" | null;
+
+function DetalhesDaPrevia({
+  empresa,
+  ativa,
+  aoAbrir,
+  aoAlternarFavorita,
+  aoAtualizar,
+  aoRemover,
+}: {
+  empresa: EmpresaCliente;
+  ativa: boolean;
+  aoAbrir: () => void;
+  aoAlternarFavorita: () => void;
+  aoAtualizar: (empresa: EmpresaCliente) => void;
+  aoRemover: () => void;
+}) {
+  const [edicao, setEdicao] = useState<EdicaoDaPrevia>(null);
+  return (
+    <>
       <dl className="conc-previa-dados">
         <dt>Razão social</dt>
-        <dd>{empresa.razaoSocial}</dd>
+        <RazaoSocialDaPrevia
+          empresa={empresa}
+          editando={edicao === "razao"}
+          outraAberta={edicao === "nome"}
+          aoAbrirEdicao={() => setEdicao("razao")}
+          aoFecharEdicao={() => setEdicao((atual) => (atual === "razao" ? null : atual))}
+          aoAtualizar={aoAtualizar}
+        />
         <dt>CNPJ</dt>
         <dd>{formatarCnpj(empresa.cnpj)}</dd>
         <dt>Na Receita</dt>
@@ -435,43 +480,38 @@ function PreviaDaEmpresa({
         )}
       </dl>
       <AcoesDaPrevia
-        key={empresa.id}
         empresa={empresa}
         ativa={ativa}
+        editando={edicao === "nome"}
+        outraAberta={edicao === "razao"}
+        aoAbrirEdicao={() => setEdicao("nome")}
+        aoFecharEdicao={() => setEdicao((atual) => (atual === "nome" ? null : atual))}
         aoAbrir={aoAbrir}
         aoAlternarFavorita={aoAlternarFavorita}
         aoAtualizar={aoAtualizar}
         aoRemover={aoRemover}
       />
-    </aside>
+    </>
   );
 }
 
-function AcoesDaPrevia({
-  empresa,
-  ativa,
-  aoAbrir,
-  aoAlternarFavorita,
+function useEdicaoDaPrevia({
+  editando,
+  aoAbrirEdicao,
+  aoFecharEdicao,
   aoAtualizar,
-  aoRemover,
 }: {
-  empresa: EmpresaCliente;
-  ativa: boolean;
-  aoAbrir: () => void;
-  aoAlternarFavorita: () => void;
+  editando: boolean;
+  aoAbrirEdicao: () => void;
+  aoFecharEdicao: () => void;
   aoAtualizar: (empresa: EmpresaCliente) => void;
-  aoRemover: () => void;
 }) {
   const router = useRoteador();
-  // só com o backend #236 (`nomeExibicao` presente) e só para admin e gestor
-  const podeEditarNome = usePodeFechar() && empresa.nomeExibicao !== undefined;
-  const podeRemover = usePodeFechar();
-  const [editando, setEditando] = useState(false);
-  const [valor, setValor] = useState(empresa.nome);
+  const [valor, setValor] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const emCurso = useRef(false);
-  // o formulário some ao salvar ou cancelar, com o foco dentro: ele volta ao "Editar nome"
+  // o formulário some ao salvar ou cancelar, com o foco dentro: ele volta ao botão que o abriu
   const botaoEditar = useRef<HTMLButtonElement>(null);
   const devolverFoco = useRef(false);
   useEffect(() => {
@@ -483,28 +523,25 @@ function AcoesDaPrevia({
   const campoId = useId();
   const erroId = useId();
 
-  function abrirEdicao() {
-    setValor(empresa.nome);
+  function abrir(valorInicial: string) {
+    devolverFoco.current = false;
+    setValor(valorInicial);
     setErro(null);
-    setEditando(true);
+    aoAbrirEdicao();
   }
 
   function cancelar() {
     devolverFoco.current = true;
-    setEditando(false);
+    aoFecharEdicao();
     setErro(null);
   }
 
-  async function gravar(novoNome: string | null) {
+  async function salvar(executar: () => Promise<Resultado<EmpresaCliente>>) {
     if (emCurso.current) return;
-    if (novoNome !== null && novoNome.trim().length > 120) {
-      setErro("O nome pode ter até 120 caracteres.");
-      return;
-    }
     emCurso.current = true;
     setEnviando(true);
     setErro(null);
-    const resposta = await editarNomeDeExibicao(empresa.id, novoNome).catch(
+    const resposta = await executar().catch(
       (): Resultado<EmpresaCliente> => ({ ok: false, status: 0, erro: SEM_SERVIDOR }),
     );
     emCurso.current = false;
@@ -512,7 +549,7 @@ function AcoesDaPrevia({
     if (resposta.ok) {
       aoAtualizar(resposta.dados);
       devolverFoco.current = true;
-      setEditando(false);
+      aoFecharEdicao();
       router.refresh();
       return;
     }
@@ -524,9 +561,139 @@ function AcoesDaPrevia({
     if (resposta.status === 403) router.refresh();
   }
 
+  return { valor, setValor, enviando, erro, setErro, botaoEditar, campoId, erroId, abrir, cancelar, salvar };
+}
+
+function RazaoSocialDaPrevia({
+  empresa,
+  editando,
+  outraAberta,
+  aoAbrirEdicao,
+  aoFecharEdicao,
+  aoAtualizar,
+}: {
+  empresa: EmpresaCliente;
+  editando: boolean;
+  /** o formulário do nome está aberto (ou salvando): trocar de formulário apagaria o erro dele sem ninguém ver */
+  outraAberta: boolean;
+  aoAbrirEdicao: () => void;
+  aoFecharEdicao: () => void;
+  aoAtualizar: (empresa: EmpresaCliente) => void;
+}) {
+  // só com o backend #236 (`nomeExibicao` presente) e só para admin e gestor
+  const podeEditar = usePodeFechar() && empresa.nomeExibicao !== undefined;
+  const inativa = useContaInativa();
+  const { valor, setValor, enviando, erro, setErro, botaoEditar, campoId, erroId, abrir, cancelar, salvar } =
+    useEdicaoDaPrevia({ editando, aoAbrirEdicao, aoFecharEdicao, aoAtualizar });
+
   function enviar(evento: FormEvent) {
     evento.preventDefault();
-    void gravar(valor);
+    if (inativa) return;
+    if (!valor.trim()) {
+      setErro("Informe a razão social.");
+      return;
+    }
+    void salvar(() => editarRazaoSocial(empresa.id, valor));
+  }
+
+  if (editando && podeEditar) {
+    return (
+      <dd>
+        <form className="empresas-form" onSubmit={enviar} noValidate aria-label="Editar razão social">
+          <div className="field">
+            <label htmlFor={campoId} className="sr-only">Razão social</label>
+            <input
+              id={campoId}
+              className="input"
+              autoComplete="off"
+              autoFocus
+              value={valor}
+              disabled={enviando || inativa}
+              aria-invalid={erro ? true : undefined}
+              aria-describedby={erro ? erroId : undefined}
+              onChange={(evento) => setValor(evento.target.value)}
+            />
+            {erro && <MensagemErro id={erroId}>{erro}</MensagemErro>}
+          </div>
+          <div className="empresas-form-botoes">
+            <button type="submit" className="btn btn-primary" disabled={enviando || inativa}>
+              {enviando ? "Salvando…" : "Salvar"}
+            </button>
+            <button type="button" className="btn btn-secondary" disabled={enviando} onClick={cancelar}>
+              Cancelar
+            </button>
+          </div>
+        </form>
+      </dd>
+    );
+  }
+
+  return (
+    <dd>
+      {podeEditar ? (
+        <span className="empresas-celula">
+          <span>{empresa.razaoSocial}</span>
+          {!outraAberta && (
+            <button ref={botaoEditar} type="button" className="btn btn-ghost" disabled={inativa} onClick={() => abrir(empresa.razaoSocial)}>
+              Editar razão social
+            </button>
+          )}
+        </span>
+      ) : (
+        empresa.razaoSocial
+      )}
+    </dd>
+  );
+}
+
+function AcoesDaPrevia({
+  empresa,
+  ativa,
+  editando,
+  outraAberta,
+  aoAbrirEdicao,
+  aoFecharEdicao,
+  aoAbrir,
+  aoAlternarFavorita,
+  aoAtualizar,
+  aoRemover,
+}: {
+  empresa: EmpresaCliente;
+  ativa: boolean;
+  editando: boolean;
+  /** o formulário da razão social está aberto (ou salvando): sem editar o nome nem remover no meio dele */
+  outraAberta: boolean;
+  aoAbrirEdicao: () => void;
+  aoFecharEdicao: () => void;
+  aoAbrir: () => void;
+  aoAlternarFavorita: () => void;
+  aoAtualizar: (empresa: EmpresaCliente) => void;
+  aoRemover: () => void;
+}) {
+  // só com o backend #236 (`nomeExibicao` presente) e só para admin e gestor
+  const podeEditarNome = usePodeFechar() && empresa.nomeExibicao !== undefined;
+  const podeRemover = usePodeFechar();
+  const inativa = useContaInativa();
+  const { valor, setValor, enviando, erro, setErro, botaoEditar, campoId, erroId, abrir, cancelar, salvar } =
+    useEdicaoDaPrevia({ editando, aoAbrirEdicao, aoFecharEdicao, aoAtualizar });
+
+  function abrirEdicao() {
+    abrir(empresa.nome);
+  }
+
+  function gravar(novoNome: string | null) {
+    if (inativa) return;
+    if (novoNome !== null && novoNome.trim().length > 120) {
+      setErro("O nome pode ter até 120 caracteres.");
+      return;
+    }
+    void salvar(() => editarNomeDeExibicao(empresa.id, novoNome));
+  }
+
+  function enviar(evento: FormEvent) {
+    evento.preventDefault();
+    if (inativa) return;
+    gravar(valor);
   }
 
   return (
@@ -542,7 +709,7 @@ function AcoesDaPrevia({
               maxLength={120}
               autoFocus
               value={valor}
-              disabled={enviando}
+              disabled={enviando || inativa}
               aria-invalid={erro ? true : undefined}
               aria-describedby={erro ? erroId : undefined}
               onChange={(evento) => setValor(evento.target.value)}
@@ -550,14 +717,14 @@ function AcoesDaPrevia({
             {erro && <MensagemErro id={erroId}>{erro}</MensagemErro>}
           </div>
           <div className="empresas-form-botoes">
-            <button type="submit" className="btn btn-primary" disabled={enviando}>
+            <button type="submit" className="btn btn-primary" disabled={enviando || inativa}>
               {enviando ? "Salvando…" : "Salvar"}
             </button>
             <button type="button" className="btn btn-secondary" disabled={enviando} onClick={cancelar}>
               Cancelar
             </button>
             {empresa.nomeExibicao !== null && (
-              <button type="button" className="btn btn-ghost" disabled={enviando} onClick={() => void gravar(null)}>
+              <button type="button" className="btn btn-ghost" disabled={enviando || inativa} onClick={() => void gravar(null)}>
                 Voltar à razão social
               </button>
             )}
@@ -568,8 +735,8 @@ function AcoesDaPrevia({
         <button type="button" className="btn btn-primary" onClick={aoAbrir}>
           {ativa ? "Ir para a Visão geral" : "Abrir esta empresa"}
         </button>
-        {podeEditarNome && !editando && (
-          <button ref={botaoEditar} type="button" className="btn btn-secondary" onClick={abrirEdicao}>
+        {podeEditarNome && !editando && !outraAberta && (
+          <button ref={botaoEditar} type="button" className="btn btn-secondary" disabled={inativa} onClick={abrirEdicao}>
             Editar nome
           </button>
         )}
@@ -578,8 +745,8 @@ function AcoesDaPrevia({
             {empresa.favorita ? "Tirar das favoritas" : "Marcar como favorita"}
           </button>
         )}
-        {podeRemover && !editando && (
-          <button type="button" className="btn btn-ghost" aria-haspopup="dialog" onClick={aoRemover}>
+        {podeRemover && !editando && !outraAberta && (
+          <button type="button" className="btn btn-ghost" aria-haspopup="dialog" disabled={inativa} onClick={aoRemover}>
             Remover empresa
           </button>
         )}

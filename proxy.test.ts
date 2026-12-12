@@ -150,3 +150,19 @@ describe("proxy: onde ele roda (S1-09)", async () => {
     }
   });
 });
+
+describe("proxy: o convite pelo Google que ficou pela metade (#592)", () => {
+  const comConvite = (url: string) => new NextRequest(url, { headers: { cookie: "ledgr-convite-google=tok" } });
+  const apagaConvite = (resposta: Response) => /ledgr-convite-google=;.*Max-Age=0|ledgr-convite-google=;.*Expires=Thu, 01 Jan 1970/i.test(resposta.headers.get("set-cookie") ?? "");
+
+  it("quem desiste no Google cai no login com ?error=: o cookie do convite sai ali", () => {
+    expect(apagaConvite(proxy(comConvite("http://localhost/login?error=AccessDenied")))).toBe(true);
+    expect(apagaConvite(proxy(comConvite("http://localhost/login?error=OAuthCallbackError")))).toBe(true);
+  });
+
+  it("fora da volta com erro, o cookie fica: a ida ao Google ainda pode estar em curso", () => {
+    expect(apagaConvite(proxy(comConvite("http://localhost/login")))).toBe(false);
+    expect(apagaConvite(proxy(comConvite("http://localhost/aceitar-convite")))).toBe(false);
+    expect(proxy(new NextRequest("http://localhost/login?error=AccessDenied")).headers.get("set-cookie")).toBeNull();
+  });
+});

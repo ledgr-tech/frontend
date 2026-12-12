@@ -39,9 +39,14 @@ vi.mock("../../../../../(auth)/acoes", () => ({ salvarPreferencias: async () => 
 const carregarPrecos = vi.fn(async (): Promise<PrecoDoPlano[] | null> => null);
 vi.mock("../../assinatura/acoes", () => ({ carregarPrecos: () => carregarPrecos() }));
 
-function montarComAssinatura(assinatura: Assinatura | null) {
+function montarComAssinatura(assinatura: Assinatura | null, contaInativa = false) {
   return render(
-    <ProvedorDaConta cobrancaHabilitada preferencias={{ tutoriaisDispensados: [], roteiroDispensado: false }} assinatura={assinatura}>
+    <ProvedorDaConta
+      cobrancaHabilitada
+      preferencias={{ tutoriaisDispensados: [], roteiroDispensado: false }}
+      assinatura={assinatura}
+      contaInativa={contaInativa}
+    >
       <NovaConciliacaoPage />
     </ProvedorDaConta>,
   );
@@ -223,6 +228,20 @@ describe("NovaConciliacaoPage", () => {
     await user.upload(screen.getByLabelText("Extrato do sistema"), arquivo("sistema.csv"));
     expect(botao).toBeEnabled();
     expect(botao).not.toHaveAccessibleDescription();
+  });
+
+  it("com a conta inativa, desliga a conciliação e mantém a navegação de leitura", async () => {
+    const user = userEvent.setup();
+    montarComAssinatura(null, true);
+
+    await user.upload(screen.getByLabelText("Extrato do banco"), arquivo("banco.ofx"));
+    await user.upload(screen.getByLabelText("Extrato do sistema"), arquivo("sistema.csv"));
+
+    expect(screen.getByRole("button", { name: "Conciliar extratos" })).toBeDisabled();
+    expect(screen.getByText("Conta inativa: você pode consultar e exportar, mas não fazer alterações.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Importar via IA" })).toBeInTheDocument();
+    expect(enviarExtrato).not.toHaveBeenCalled();
+    expect(conciliar).not.toHaveBeenCalled();
   });
 
   it("sobe os dois extratos marcando a origem de cada um", async () => {
@@ -758,7 +777,7 @@ describe("NovaConciliacaoPage", () => {
   });
 
   it("com os preços da Stripe, o mensal de cada plano; sem eles, nenhum valor (#296)", async () => {
-    const mensal = (plano: PrecoDoPlano["plano"], valor: string, conciliacoesPorMes: number | null): PrecoDoPlano => ({ plano, periodo: "mensal", centavos: 0, valor, porMes: null, desconto: null, conciliacoesPorMes });
+    const mensal = (plano: PrecoDoPlano["plano"], valor: string, conciliacoesPorMes: number | null): PrecoDoPlano => ({ plano, periodo: "mensal", centavos: 0, valor, porMes: null, desconto: null, conciliacoesPorMes, empresas: null, usuarios: null });
     carregarPrecos.mockResolvedValueOnce([mensal("essencial", "R$ 149,00", null), mensal("padrao", "R$ 299,00", 60), mensal("avancado", "R$ 599,00", null)]);
     const { unmount } = montarComAssinatura({ situacao: "teste_encerrado", plano: "padrao", testeTerminaEm: "2026-10-01", fimDoTeste: null, cobranca: null });
     expect(await screen.findByText("R$ 299,00 /mês · até 60 conciliações por mês")).toBeInTheDocument();

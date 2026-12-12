@@ -23,6 +23,7 @@ const NADA = {
   justificar: false,
   aprovar: false,
   aprovarLote: false,
+  rejeitarLote: false,
   avisoDeAprovacao: false,
   desfazer: false,
   desfazerAprovacao: false,
@@ -90,14 +91,47 @@ describe("ofereceExplicacao", () => {
   });
 });
 
-describe("aprovar o lote pelo painel (#473)", () => {
+describe("aprovar e rejeitar o lote pelo painel (#473)", () => {
   it("só para quem aprova, só aguardando e só com lote de mais de uma linha", () => {
     const doLote = { ...DIVERGENTE, decisao: { ...decisao("justificada", "pendente"), loteId: "l1", loteTamanho: 3 } };
-    expect(acoesDoPainel({ linha: doLote, rodada: 1, ...ADMIN }).aprovarLote).toBe(true);
-    expect(acoesDoPainel({ linha: doLote, rodada: 1, ...ANALISTA }).aprovarLote).toBe(false);
+    expect(acoesDoPainel({ linha: doLote, rodada: 1, ...ADMIN })).toMatchObject({ aprovarLote: true, rejeitarLote: true });
+    expect(acoesDoPainel({ linha: doLote, rodada: 1, ...ANALISTA })).toMatchObject({ aprovarLote: false, rejeitarLote: false });
+
+    const semLote = { ...DIVERGENTE, decisao: decisao("justificada", "pendente") };
+    expect(acoesDoPainel({ linha: semLote, rodada: 1, ...ADMIN })).toMatchObject({ aprovarLote: false, rejeitarLote: false });
+
     const sozinha = { ...DIVERGENTE, decisao: { ...decisao("justificada", "pendente"), loteId: "l1", loteTamanho: 1 } };
-    expect(acoesDoPainel({ linha: sozinha, rodada: 1, ...ADMIN }).aprovarLote).toBe(false);
+    expect(acoesDoPainel({ linha: sozinha, rodada: 1, ...ADMIN })).toMatchObject({ aprovarLote: false, rejeitarLote: false });
+
     const aprovada = { ...DIVERGENTE, decisao: { ...decisao("justificada", "aprovada"), loteId: "l1", loteTamanho: 3 } };
-    expect(acoesDoPainel({ linha: aprovada, rodada: 1, ...ADMIN }).aprovarLote).toBe(false);
+    expect(acoesDoPainel({ linha: aprovada, rodada: 1, ...ADMIN })).toMatchObject({ aprovarLote: false, rejeitarLote: false });
+
+    expect(acoesDoPainel({ linha: doLote, rodada: 1, podeDecidir: false, podeAprovar: true })).toMatchObject({
+      aprovarLote: false,
+      rejeitarLote: false,
+    });
+  });
+});
+
+describe("o valor do banco aceito no painel (backend #217)", () => {
+  it("pendente: o admin aprova ou rejeita, mas o painel não oferece \"Desfazer justificativa\"", () => {
+    const linha = { ...DIVERGENTE, decisao: decisao("valor_do_banco_aceito", "pendente") };
+    const acoes = acoesDoPainel({ linha, rodada: 1, ...ADMIN });
+    expect(acoes).toMatchObject({ aprovar: true, desfazer: false, justificar: false });
+    expect(acoesDoPainel({ linha, rodada: 1, ...ANALISTA })).toMatchObject({ avisoDeAprovacao: true, desfazer: false });
+  });
+
+  it("aprovado ao nascer (aprovação desligada): nada a decidir no painel", () => {
+    const linha = { ...DIVERGENTE, decisao: decisao("valor_do_banco_aceito", "aprovada") };
+    expect(acoesDoPainel({ linha, rodada: 1, ...ADMIN })).toEqual(NADA);
+  });
+
+  it("aprovado por alguém depois: só sai pelo desfazer da aprovação, e só por quem aprovou", () => {
+    const linha = {
+      ...DIVERGENTE,
+      decisao: { ...decisao("valor_do_banco_aceito", "aprovada"), aprovadaPor: "Gil Gestor", aprovadaEm: "2026-10-01T09:00:00Z" },
+    };
+    expect(acoesDoPainel({ linha, rodada: 1, ...ADMIN, nome: "Gil Gestor" })).toEqual({ ...NADA, desfazerAprovacao: true });
+    expect(acoesDoPainel({ linha, rodada: 1, ...ADMIN, nome: "Bia" })).toEqual({ ...NADA, avisoDeQuemAprovou: true });
   });
 });

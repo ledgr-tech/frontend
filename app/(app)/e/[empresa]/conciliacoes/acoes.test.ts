@@ -6,6 +6,7 @@ import { ErroBackend } from "@/lib/backend";
 import {
   aprovarLote,
   aprovarPendentes,
+  rejeitarLote,
   decidirLinhas,
   justificarLinhas,
   rejeitarPendentes,
@@ -449,7 +450,7 @@ describe("listarExtratos", () => {
 
     if (!resultado.ok) throw new Error(resultado.erro);
     const [sistema, banco, anterior, solto] = resultado.dados.arquivos;
-    const rodada = { acerto: 50, divergencias: 1, justificadas: 0, toleranciaDias: 2 };
+    const rodada = { acerto: 50, divergencias: 1, justificadas: 0, valoresAceitos: 0, toleranciaDias: 2 };
     expect(sistema.ultimaRodada).toEqual({ com: "e-2-banco.ofx", ...rodada });
     expect(banco.ultimaRodada).toEqual({ com: "e-2-sistema.csv", ...rodada });
     expect(anterior).not.toHaveProperty("ultimaRodada");
@@ -1124,6 +1125,79 @@ describe("registrarDecisao", () => {
     expect(resultado).toEqual({ ok: true, dados: emVigor });
   });
 
+  it("aceita o valor do banco nas duas pontas: a do banco em chave e a do sistema em outra_chave (backend #217)", async () => {
+    chamarBackend.mockResolvedValue({
+      tipo: "valor_do_banco_aceito",
+      texto: "Juros do boleto.",
+      autor: "Ana",
+      em: "2026-09-30T13:12:00Z",
+      rodada: 1,
+      situacao: "pendente",
+      valor_aceito: "12640.00",
+      lote_id: "l1",
+      lote_tamanho: 2,
+    });
+
+    const resultado = await registrarDecisao(BANCO_RECENTE, "lb-1", "valor_do_banco_aceito", "  Juros do boleto.  ", "ls-9");
+
+    expect(chamarBackend).toHaveBeenCalledWith(`/conciliacoes/${BANCO_RECENTE}/decisoes`, {
+      method: "POST",
+      corpo: { chave: "lb-1", tipo: "valor_do_banco_aceito", texto: "Juros do boleto.", outra_chave: "ls-9" },
+    });
+    expect(resultado).toEqual({
+      ok: true,
+      dados: expect.objectContaining({ tipo: "valor_do_banco_aceito", situacao: "pendente", valorAceito: 12640, loteId: "l1", loteTamanho: 2 }),
+    });
+  });
+
+  it("sem par à vista manda só a ponta, sem observação vazia", async () => {
+    chamarBackend.mockResolvedValue(null);
+    await registrarDecisao(BANCO_RECENTE, "lb-1", "valor_do_banco_aceito", "   ");
+    expect(chamarBackend).toHaveBeenCalledWith(`/conciliacoes/${BANCO_RECENTE}/decisoes`, {
+      method: "POST",
+      corpo: { chave: "lb-1", tipo: "valor_do_banco_aceito", texto: undefined },
+    });
+  });
+
+  it("recusa a outra ponta fora do aceite, igual à primeira ou fora do formato, sem chamar o backend", async () => {
+    for (const [tipo, outra] of [
+      ["justificada", "ls-9"],
+      ["valor_do_banco_aceito", "lb-1"],
+      ["valor_do_banco_aceito", ""],
+      ["valor_do_banco_aceito", "x".repeat(65)],
+      ["valor_do_banco_aceito", ["ls-9"]],
+    ] as const) {
+      expect(await registrarDecisao(BANCO_RECENTE, "lb-1", tipo, undefined, outra as unknown as string)).toEqual({
+        ok: false,
+        status: 422,
+        erro: "Ação inválida.",
+      });
+    }
+    expect(await registrarDecisao(BANCO_RECENTE, "lb-1", "valor_do_banco_aceito", "x".repeat(1001))).toMatchObject({ ok: false, status: 422 });
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
+  it("dá texto nosso ao 422 de validação do aceite e mantém o texto do backend quando ele explica", async () => {
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(422, "O servidor respondeu 422.", ["outra_chave"]));
+    const generico = await registrarDecisao(BANCO_RECENTE, "lb-1", "valor_do_banco_aceito", undefined, "ls-9");
+    expect(generico).toMatchObject({ ok: false, status: 422 });
+    expect(generico.ok ? "" : generico.erro).toMatch(/^Só dá para aceitar o valor do banco/);
+
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(409, "Este mês está fechado. Reabra o mês para mudar as decisões."));
+    expect(await registrarDecisao(BANCO_RECENTE, "lb-1", "valor_do_banco_aceito")).toEqual({
+      ok: false,
+      status: 409,
+      erro: "Este mês está fechado. Reabra o mês para mudar as decisões.",
+    });
+
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(403, "O servidor respondeu 403."));
+    expect(await registrarDecisao(BANCO_RECENTE, "lb-1", "valor_do_banco_desfeito")).toEqual({
+      ok: false,
+      status: 403,
+      erro: "Seu papel não permite mudar esta decisão.",
+    });
+  });
+
   it("desfazer deixa a linha sem decisão", async () => {
     chamarBackend.mockResolvedValue(null);
 
@@ -1593,6 +1667,19 @@ describe("fecharMes", () => {
       method: "POST",
       corpo: { competencia: "2026-09", ressalva: "Tarifa em análise." },
     });
+  });
+
+  it("mostra o 409 do valor do banco aceito aguardando aprovação com o texto do backend (backend #217)", async () => {
+    const texto = "Há 2 valores do banco aceitos aguardando aprovação nesta competência. Aprove ou rejeite antes de fechar.";
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(409, texto));
+    expect(await fecharMes("2026-09")).toEqual({ ok: false, status: 409, erro: texto });
+  });
+
+  it("um 409 sem texto não diz 'aguardando aprovação': a mesa ainda oferece a ressalva", async () => {
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(409, "O servidor respondeu 409."));
+    const resultado = await fecharMes("2026-09");
+    expect(resultado).toMatchObject({ ok: false, status: 409 });
+    expect(resultado.ok ? "" : resultado.erro).not.toMatch(/aguardando aprovação/);
   });
 
   it("devolve o que falta, no texto do backend, quando há pendência sem ressalva", async () => {
@@ -2317,6 +2404,32 @@ describe("justificar em lote (#473)", () => {
     expect(await aprovarLote(BANCO_RECENTE, "lote-x")).toMatchObject({ status: 404 });
     conta.papel = "analista";
     expect(await aprovarLote(BANCO_RECENTE, LOTE)).toEqual({ ok: false, status: 403, erro: SO_O_GESTOR_APROVA });
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
+  it("rejeitar o lote manda lote_id, extrato_banco_id e o motivo aparado; vazio não vai", async () => {
+    chamarBackend.mockResolvedValue({ processadas: 3, ignoradas: 0 });
+    expect(await rejeitarLote(BANCO_RECENTE, LOTE, "  Falta comprovante.  ")).toEqual({
+      ok: true,
+      dados: { processadas: 3, ignoradas: 0 },
+    });
+    expect(chamarBackend).toHaveBeenLastCalledWith("/justificativas/lote", {
+      method: "POST",
+      corpo: { acao: "rejeitar", lote_id: LOTE, extrato_banco_id: BANCO_RECENTE, motivo: "Falta comprovante." },
+    });
+
+    await rejeitarLote(BANCO_RECENTE, LOTE, "   ");
+    expect(chamarBackend).toHaveBeenLastCalledWith("/justificativas/lote", {
+      method: "POST",
+      corpo: { acao: "rejeitar", lote_id: LOTE, extrato_banco_id: BANCO_RECENTE, motivo: undefined },
+    });
+
+    chamarBackend.mockReset();
+    expect(await rejeitarLote("nao-uuid", LOTE)).toMatchObject({ status: 404 });
+    expect(await rejeitarLote(BANCO_RECENTE, "lote-x")).toMatchObject({ status: 404 });
+    expect(await rejeitarLote(BANCO_RECENTE, LOTE, "x".repeat(1001))).toMatchObject({ status: 422 });
+    conta.papel = "analista";
+    expect(await rejeitarLote(BANCO_RECENTE, LOTE, "Motivo")).toEqual({ ok: false, status: 403, erro: SO_O_GESTOR_APROVA });
     expect(chamarBackend).not.toHaveBeenCalled();
   });
 });

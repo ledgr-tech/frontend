@@ -5,9 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   baixarDoBackend,
   chamarBackend,
-  contaRecusouPorInativa,
   ehContaInativa,
-  esquecerContaInativa,
   emailDaSessao,
   ErroBackend,
   MUITAS_TENTATIVAS,
@@ -16,20 +14,15 @@ import { assinarToken } from "./token";
 
 // o cookie da sessão é o JWT; aqui ele é só uma string conhecida
 const cookie = vi.hoisted(() => ({ valor: "jwt-de-teste" as string | undefined }));
-// o aviso da conta inativa (backend #156); `set` lança como fora de uma Server Action quando `travado`
-const aviso = vi.hoisted(() => ({ presente: false, travado: false, set: vi.fn(), delete: vi.fn() }));
+// nenhuma chamada grava cookie: a conta inativa vem do GET /me (#594)
+const aviso = vi.hoisted(() => ({ set: vi.fn() }));
 // os cabeçalhos que a Vercel escreve na requisição do navegador; `null` = fora de uma requisição
 const requisicao = vi.hoisted(() => ({ cabecalhos: {} as Record<string, string> | null }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (nome: string) =>
       nome === "authjs.session-token" && cookie.valor ? { value: cookie.valor } : undefined,
-    has: (nome: string) => nome === "ledgr-conta-inativa" && aviso.presente,
-    set: (...args: unknown[]) => {
-      if (aviso.travado) throw new Error("Cookies can only be modified in a Server Action or Route Handler.");
-      aviso.set(...args);
-    },
-    delete: (...args: unknown[]) => aviso.delete(...args),
+    set: (...args: unknown[]) => aviso.set(...args),
   }),
   headers: async () => {
     if (!requisicao.cabecalhos) throw new Error("`headers` was called outside a request scope.");
@@ -239,6 +232,38 @@ describe("IP do navegador nas chamadas públicas", () => {
     expect(cabecalhos.has("X-Ledgr-Segredo-Proxy")).toBe(false);
   });
 
+  it("uma rota com token só leva o IP quando pede (ipDoCliente, o resgate do código), junto com o Bearer", async () => {
+    fetch.mockImplementation(async () => Response.json({}));
+    await chamarBackend("/assinatura/codigo", { method: "POST", corpo: {}, ipDoCliente: true });
+    await chamarBackend("/me");
+    const [comIp, semIp] = (fetch.mock.calls as [string, RequestInit][]).map(([, init]) => new Headers(init.headers));
+    expect(comIp.get("Authorization")).toBe("Bearer jwt-de-teste");
+    expect(comIp.get("X-Ledgr-IP-Cliente")).toBe("203.0.113.7");
+    expect(comIp.get("X-Ledgr-Segredo-Proxy")).toBe(SEGREDO);
+    expect(semIp.has("X-Ledgr-IP-Cliente")).toBe(false);
+  });
+
+  it("uma leitura em cache (a landing) sai sem o IP de quem visita e sem o no-store; as outras, sempre no-store", async () => {
+    fetch.mockImplementation(async () => Response.json([]));
+    await chamarBackend("/assinatura/precos", { publica: true, next: { revalidate: 600 } });
+    const [, emCache] = fetch.mock.calls[0] as [string, RequestInit & { next?: { revalidate: number } }];
+    expect(new Headers(emCache.headers).has("X-Ledgr-IP-Cliente")).toBe(false);
+    expect(emCache.cache).toBeUndefined();
+    expect(emCache.next).toEqual({ revalidate: 600 });
+
+    await chamarBackend("/assinatura/precos", { publica: true });
+    expect((fetch.mock.calls[1] as [string, RequestInit])[1].cache).toBe("no-store");
+
+    // com token, ou sem tempo de revalidação, nunca vai para o cache, e a rota pública segue com o IP
+    await chamarBackend("/me", { next: { revalidate: 600 } });
+    await chamarBackend("/assinatura/precos", { publica: true, next: { revalidate: 0 } });
+    for (const [, init] of fetch.mock.calls.slice(2) as [string, RequestInit & { next?: unknown }][]) {
+      expect(init.cache).toBe("no-store");
+      expect(init.next).toBeUndefined();
+    }
+    expect(new Headers((fetch.mock.calls[3] as [string, RequestInit])[1].headers).get("X-Ledgr-IP-Cliente")).toBe("203.0.113.7");
+  });
+
   it("sem IP na requisição, não manda o segredo sozinho", async () => {
     requisicao.cabecalhos = {};
 
@@ -358,9 +383,7 @@ describe("a conta inativa (backend #156)", () => {
   beforeEach(() => {
     cookie.valor = "jwt-de-teste";
     requisicao.cabecalhos = {};
-    Object.assign(aviso, { presente: false, travado: false });
     aviso.set.mockReset();
-    aviso.delete.mockReset();
     fetch.mockReset();
     vi.stubGlobal("fetch", fetch);
   });
@@ -378,14 +401,14 @@ describe("a conta inativa (backend #156)", () => {
     expect(erro).toMatchObject({ status: 422, erros, totalErros: 200 });
   });
 
-  it("o 403 dela traz o código, e o aviso vai para o cookie que a barra de cima lê", async () => {
+  it("o 403 dela traz o código, sem cookie: a barra de cima lê a conta inativa do GET /me (#594)", async () => {
     fetch.mockResolvedValue(Response.json({ detail: INATIVA, codigo: "conta_inativa" }, { status: 403 }));
 
     const erro = await chamarBackend("/extratos/upload", { method: "POST", corpo: {} }).catch((e: unknown) => e);
 
     expect(erro).toMatchObject({ status: 403, detalhe: INATIVA, codigo: "conta_inativa" });
     expect(ehContaInativa(erro)).toBe(true);
-    expect(aviso.set).toHaveBeenCalledWith("ledgr-conta-inativa", "1", expect.objectContaining({ httpOnly: true, maxAge: 600 }));
+    expect(aviso.set).not.toHaveBeenCalled();
   });
 
   it("o 403 de papel não é conta inativa e não mexe no aviso", async () => {
@@ -395,37 +418,5 @@ describe("a conta inativa (backend #156)", () => {
 
     expect(ehContaInativa(erro)).toBe(false);
     expect(aviso.set).not.toHaveBeenCalled();
-  });
-
-  it("a escrita que passa apaga o aviso; a leitura, não", async () => {
-    aviso.presente = true;
-    fetch.mockImplementation(async () => Response.json({}));
-
-    await chamarBackend("/extratos");
-    expect(aviso.delete).not.toHaveBeenCalled();
-
-    await chamarBackend("/empresa/configuracoes", { method: "PUT", corpo: {} });
-    expect(aviso.delete).toHaveBeenCalledWith("ledgr-conta-inativa");
-  });
-
-  it("renderizando uma página, onde cookie não se grava, o erro chega do mesmo jeito", async () => {
-    aviso.travado = true;
-    fetch.mockResolvedValue(Response.json({ detail: INATIVA, codigo: "conta_inativa" }, { status: 403 }));
-
-    await expect(chamarBackend("/convites/aceitar", { method: "POST", corpo: {}, publica: true })).rejects.toMatchObject({
-      codigo: "conta_inativa",
-    });
-  });
-
-  it("entrar ou sair esquece o aviso: ele é do navegador, não da conta", async () => {
-    aviso.presente = true;
-    await esquecerContaInativa();
-    expect(aviso.delete).toHaveBeenCalledWith("ledgr-conta-inativa");
-  });
-
-  it("o layout lê o aviso do cookie", async () => {
-    expect(await contaRecusouPorInativa()).toBe(false);
-    aviso.presente = true;
-    expect(await contaRecusouPorInativa()).toBe(true);
   });
 });
