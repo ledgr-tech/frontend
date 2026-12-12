@@ -182,7 +182,7 @@ export function ImportarDoSistema({
             </button>
           </>
         ) : (
-          <p>Peça a quem administra o Ledgr para configurar a integração.</p>
+          <p>Peça ao admin ou ao gestor para configurar a integração.</p>
         )}
       </section>
     );
@@ -318,7 +318,7 @@ export function ImportarDoSistema({
           )}
 
           <div className="cfg-form-botoes">
-            <button type="submit" className="btn btn-primary" disabled={buscando || inativa}>
+            <button type="submit" className="btn btn-secondary" disabled={buscando || inativa}>
               {buscando ? "Buscando no sistema…" : "Buscar no sistema"}
               {!buscando && <ArrowRight aria-hidden="true" />}
             </button>
@@ -355,7 +355,7 @@ export function ImportarDoSistema({
                       </button>
                     </div>
                   ) : (
-                    <p>Avise quem administra o Ledgr para conferir a chave da integração.</p>
+                    <p>Avise o admin ou o gestor para conferir a chave da integração.</p>
                   )}
                 </>
               )}
@@ -390,7 +390,7 @@ export function ImportarDoSistema({
                       </button>
                     </div>
                   ) : (
-                    <p>Avise quem administra o Ledgr para conferir o endereço da integração.</p>
+                    <p>Avise o admin ou o gestor para conferir o endereço da integração.</p>
                   )}
                 </>
               )}
@@ -435,7 +435,7 @@ export function ImportarDoSistema({
                       </button>
                     </div>
                   ) : (
-                    <p>Avise quem administra o Ledgr para configurar a integração.</p>
+                    <p>Avise o admin ou o gestor para configurar a integração.</p>
                   )}
                 </>
               )}
