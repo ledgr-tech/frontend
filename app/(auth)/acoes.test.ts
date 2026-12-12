@@ -777,7 +777,7 @@ describe("contaDaSessao", () => {
   it("lê a razão social de GET /me, e que a conta tem senha para trocar", async () => {
     fetch.mockResolvedValue(Response.json(EU));
 
-    expect(await contaDaSessao()).toEqual({ empresa: "Telha Certa Ltda", nome: "Ana", temSenha: true, papel: "admin", empresas: [], preferencias: null, assinatura: null, cobrancaHabilitada: false, limites: null, guardaArquivoOriginal: false, integracaoSistemaHabilitada: false });
+    expect(await contaDaSessao()).toEqual({ empresa: "Telha Certa Ltda", nome: "Ana", temSenha: true, papel: "admin", empresas: [], preferencias: null, assinatura: null, cobrancaHabilitada: false, limites: null, guardaArquivoOriginal: false, integracaoSistemaHabilitada: false, contaInativa: false });
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0][0]).toBe("http://localhost:8000/me");
   });
@@ -807,6 +807,15 @@ describe("contaDaSessao", () => {
     expect((await contaDaSessao()).guardaArquivoOriginal).toBe(true);
   });
 
+  it("lê conta_inativa do /me (backend #214, #594); ausente ou não-true é falso", async () => {
+    fetch.mockResolvedValue(Response.json({ ...EU, conta_inativa: true, conta_inativada_em: "2026-12-01T12:00:00Z" }));
+    expect((await contaDaSessao()).contaInativa).toBe(true);
+    fetch.mockResolvedValue(Response.json({ ...EU, conta_inativa: "true" }));
+    expect((await contaDaSessao()).contaInativa).toBe(false);
+    fetch.mockResolvedValue(Response.json(EU));
+    expect((await contaDaSessao()).contaInativa).toBe(false);
+  });
+
   it("lê os limites do plano (backend #133); sem o campo, limites é null", async () => {
     fetch.mockResolvedValue(
       Response.json({ ...EU, limites: { empresas: { usadas: 2, maximo: 3 }, usuarios: { usados: 1, maximo: null } } }),
@@ -822,7 +831,7 @@ describe("contaDaSessao", () => {
     // para ela, POST /me/senha responde 409
     fetch.mockResolvedValue(Response.json({ ...EU, metodos_login: ["google"] }));
 
-    expect(await contaDaSessao()).toEqual({ empresa: "Telha Certa Ltda", nome: "Ana", temSenha: false, papel: "admin", empresas: [], preferencias: null, assinatura: null, cobrancaHabilitada: false, limites: null, guardaArquivoOriginal: false, integracaoSistemaHabilitada: false });
+    expect(await contaDaSessao()).toEqual({ empresa: "Telha Certa Ltda", nome: "Ana", temSenha: false, papel: "admin", empresas: [], preferencias: null, assinatura: null, cobrancaHabilitada: false, limites: null, guardaArquivoOriginal: false, integracaoSistemaHabilitada: false, contaInativa: false });
   });
 
   it("sem resposta, esconde a empresa, deixa a troca de senha à mostra e dá o papel menor (D2)", async () => {

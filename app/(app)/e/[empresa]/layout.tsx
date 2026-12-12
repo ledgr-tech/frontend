@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { auth } from "@/auth";
-import { contaRecusouPorInativa } from "@/lib/backend";
 import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import { ehUuid } from "@/lib/rotas";
 import { contaDaSessao } from "../../../(auth)/acoes";
@@ -61,7 +60,7 @@ export default async function AppLayout({
         guardaArquivoOriginal={conta.guardaArquivoOriginal}
         integracaoSistemaHabilitada={conta.integracaoSistemaHabilitada === true}
         integracaoSistemaConfigurada={conta.integracaoSistemaHabilitada === true && ativa.integracaoSistemaConfigurada === true}
-        contaInativa={await contaRecusouPorInativa()}
+        contaInativa={conta.contaInativa === true}
       >
         {children}
       </Shell>

@@ -589,6 +589,8 @@ export type ContaDaSessao = {
   guardaArquivoOriginal?: boolean;
   /** `integracao_sistema_habilitada` do `GET /me` (backend #253); false com a flag desligada, sem o campo ou na conta demo. */
   integracaoSistemaHabilitada?: boolean;
+  /** `conta_inativa` do `GET /me` (backend #214): o operador inativou a conta e as escritas são recusadas; false sem o campo. */
+  contaInativa?: boolean;
   /** Só quando o `GET /me` falhou: `empresas` vazia então não quer dizer "backend anterior", e ninguém deve adivinhar a empresa. */
   indisponivel?: true;
 };
@@ -665,6 +667,7 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
         limites?: unknown;
         guarda_arquivo_original?: unknown;
         integracao_sistema_habilitada?: unknown;
+        conta_inativa?: unknown;
       }
     >("/me");
     const cobrancaHabilitada = cobrancaLigada(eu);
@@ -685,6 +688,7 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
       limites: adaptarLimites(eu.limites),
       guardaArquivoOriginal: eu.guarda_arquivo_original === true,
       integracaoSistemaHabilitada: !demonstracao && integracaoSistemaLigada(eu),
+      contaInativa: eu.conta_inativa === true,
     };
   } catch (erro) {
     // Server Action é endpoint público: só o próprio login, nunca um endereço vindo de fora

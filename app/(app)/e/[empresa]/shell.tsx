@@ -56,7 +56,7 @@ export function Shell({
   integracaoSistemaHabilitada?: boolean;
   /** Se a empresa ativa já configurou a integração com sistema (`GET /me`, backend #253). */
   integracaoSistemaConfigurada?: boolean;
-  /** Uma escrita foi recusada há pouco porque a conta está inativa (backend #156): a barra de cima avisa. */
+  /** `conta_inativa` do `GET /me` (backend #214): o operador inativou a conta e a barra de cima avisa. */
   contaInativa?: boolean;
   children: ReactNode;
 }) {
