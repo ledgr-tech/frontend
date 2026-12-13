@@ -47,6 +47,9 @@ export type EstadoConciliacao =
  */
 export const recarregarOhNavegador = () => window.location.reload();
 
+// #603: as telas de uma conciliação abertas juntas (o detalhe no painel e a comparação atrás) releem juntas
+const CONCILIACAO_RELIDA = "ledgr:conciliacao-relida";
+
 /**
  * `sistema` é o extrato do sistema da rodada, lido de `?sistema=` na URL; sem ele,
  * abre a rodada mais recente do extrato do banco.
@@ -57,7 +60,7 @@ export function useConciliacao(
 ): {
   estado: EstadoConciliacao;
   substituir: (conciliacao: Conciliacao | ((atual: Conciliacao) => Conciliacao)) => void;
-  /** Carrega de novo: depois de uma rodada nova, a URL pode não ter mudado. */
+  /** Relê esta e todas as telas montadas da mesma conciliação. */
   recarregar: () => void;
 } {
   const router = useRoteador();
@@ -72,6 +75,16 @@ export function useConciliacao(
   useEffect(() => {
     irPara.current = router;
   });
+
+  useEffect(() => {
+    function aoReler(evento: Event) {
+      if ((evento as CustomEvent<string>).detail === id) {
+        setVez((atual) => atual + 1);
+      }
+    }
+    window.addEventListener(CONCILIACAO_RELIDA, aoReler);
+    return () => window.removeEventListener(CONCILIACAO_RELIDA, aoReler);
+  }, [id]);
 
   useEffect(() => {
     if (!pareceUuid(id)) {
@@ -143,5 +156,9 @@ export function useConciliacao(
     );
   }
 
-  return { estado, substituir, recarregar: () => setVez((atual) => atual + 1) };
+  return {
+    estado,
+    substituir,
+    recarregar: () => window.dispatchEvent(new CustomEvent(CONCILIACAO_RELIDA, { detail: id })),
+  };
 }

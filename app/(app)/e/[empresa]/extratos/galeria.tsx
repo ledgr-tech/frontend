@@ -29,13 +29,14 @@ import { agrupamentoSalvo, salvarAgrupamento, type Agrupamento } from "./agrupam
  * "Abrir o arquivo" e "Copiar caminho": o backend não guarda nada disso.
  */
 
-type Filtro = "todos" | "banco" | "sistema" | "problema";
+type Filtro = "todos" | "banco" | "sistema" | "problema" | "nao-conciliados";
 
 const FILTROS: { id: Filtro; rotulo: string; vazio: string }[] = [
   { id: "todos", rotulo: "Todos", vazio: "Nenhum arquivo." },
   { id: "banco", rotulo: "Do banco", vazio: "Nenhum arquivo do banco." },
   { id: "sistema", rotulo: "Do sistema", vazio: "Nenhum arquivo do sistema." },
   { id: "problema", rotulo: "Com problema", vazio: "Nenhum arquivo com problema." },
+  { id: "nao-conciliados", rotulo: "Não conciliados", vazio: "Todos os arquivos já foram conciliados." },
 ];
 
 
@@ -88,6 +89,7 @@ function temProblema(arquivo: ArquivoExtrato): boolean {
 function passaNoFiltro(arquivo: ArquivoExtrato, filtro: Filtro): boolean {
   if (filtro === "banco" || filtro === "sistema") return arquivo.origem === filtro;
   if (filtro === "problema") return temProblema(arquivo);
+  if (filtro === "nao-conciliados") return !arquivo.conciliado;
   return true;
 }
 

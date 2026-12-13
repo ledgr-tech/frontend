@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Conciliacao } from "@/lib/mock-data";
+import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import DetalheDivergenciaPage from "./page";
 import { DetalheDivergencia } from "./detalhe";
 
@@ -537,10 +538,8 @@ describe("DetalheDivergenciaPage", () => {
       executadaEm: "2026-09-29T17:02:00Z", periodoInicio: "2026-09-01",
     };
 
-    function doBackend(linhas: Conciliacao["linhas"], extra: Record<string, unknown> = {}) {
-      rota.id = BANCO;
-      rota.busca = `sistema=${SISTEMA}`;
-      carregarConciliacao.mockResolvedValue({
+    function respostaDaRodada(linhas: Conciliacao["linhas"], extra: Record<string, unknown> = {}) {
+      return {
         ok: true,
         dados: {
           conciliacao: { ...conciliacao, id: BANCO, extratoSistemaId: SISTEMA, linhas },
@@ -548,7 +547,13 @@ describe("DetalheDivergenciaPage", () => {
           rodada: vigente,
           ...extra,
         },
-      });
+      };
+    }
+
+    function doBackend(linhas: Conciliacao["linhas"], extra: Record<string, unknown> = {}) {
+      rota.id = BANCO;
+      rota.busca = `sistema=${SISTEMA}`;
+      carregarConciliacao.mockResolvedValue(respostaDaRodada(linhas, extra));
     }
 
     it("com o par à vista, mostra as duas linhas e grava a do banco em chave e a do sistema em outra_chave", async () => {
@@ -730,6 +735,7 @@ describe("DetalheDivergenciaPage", () => {
 
       await screen.findByRole("button", { name: "Desfazer aceite" });
       const cargas = carregarConciliacao.mock.calls.length;
+      doBackend([pontaBanco, { ...pontaSistema, decisao: aceito }]);
       await user.click(screen.getByRole("button", { name: "Desfazer aceite" }));
       expect(
         await screen.findByText(
@@ -737,6 +743,96 @@ describe("DetalheDivergenciaPage", () => {
         ),
       ).toBeInTheDocument();
       expect(carregarConciliacao.mock.calls.length).toBeGreaterThan(cargas);
+    });
+
+    const semResposta = { ok: false, status: 0, erro: SEM_SERVIDOR };
+    const desfeitas = [pontaBanco, pontaSistema];
+    const parcial = [pontaBanco, { ...pontaSistema, decisao: aceito }];
+    const mensagemParcial = `O aceite foi desfeito só em parte: Pagamento Aço Norte continua com o valor do banco aceito. ${SEM_SERVIDOR}`;
+
+    async function abrirParAceito() {
+      doBackend([{ ...pontaBanco, decisao: aceito }, { ...pontaSistema, decisao: aceito }]);
+      const user = userEvent.setup();
+      render(<DetalheDivergenciaPage />);
+      const botao = await screen.findByRole("button", { name: "Desfazer aceite" });
+      return () => user.click(botao);
+    }
+
+    function relerERecarregar(linhas: Conciliacao["linhas"]) {
+      const resposta = respostaDaRodada(linhas);
+      carregarConciliacao.mockResolvedValueOnce(resposta).mockResolvedValueOnce(resposta);
+    }
+
+    it("confirma as duas pontas se a resposta se perdeu depois da segunda gravação", async () => {
+      const desfazer = await abrirParAceito();
+      registrarDecisao.mockResolvedValueOnce({ ok: true, dados: null }).mockResolvedValueOnce(semResposta);
+      relerERecarregar(desfeitas);
+
+      await desfazer();
+      expect(await screen.findByText("Aceite desfeito nas duas pontas.")).toBeVisible();
+      expect(screen.queryByText(/continua com o valor do banco aceito/)).toBeNull();
+      expect(registrarDecisao).toHaveBeenCalledTimes(2);
+    });
+
+    it("avisa que só a ponta do sistema ficou aceita se a segunda gravação não chegou", async () => {
+      const desfazer = await abrirParAceito();
+      registrarDecisao.mockResolvedValueOnce({ ok: true, dados: null }).mockResolvedValueOnce(semResposta);
+      relerERecarregar(parcial);
+
+      await desfazer();
+      expect(await screen.findByText(mensagemParcial)).toBeVisible();
+      expect(registrarDecisao).toHaveBeenCalledTimes(2);
+    });
+
+    it("relê as duas pontas mesmo quando a segunda chamada lança", async () => {
+      const desfazer = await abrirParAceito();
+      registrarDecisao.mockResolvedValueOnce({ ok: true, dados: null }).mockRejectedValueOnce(new Error("rede"));
+      relerERecarregar(desfeitas);
+
+      await desfazer();
+      expect(await screen.findByText("Aceite desfeito nas duas pontas.")).toBeVisible();
+      expect(registrarDecisao).toHaveBeenCalledTimes(2);
+    });
+
+    it("pede conferência se a releitura falha, mesmo que a carga da tela depois funcione", async () => {
+      const desfazer = await abrirParAceito();
+      registrarDecisao.mockResolvedValueOnce({ ok: true, dados: null }).mockResolvedValueOnce(semResposta);
+      carregarConciliacao
+        .mockResolvedValueOnce({ ok: false, status: 503, erro: "O servidor respondeu 503." })
+        .mockResolvedValueOnce(respostaDaRodada(desfeitas));
+
+      await desfazer();
+      expect(await screen.findByRole("button", { name: "Aceitar valor do banco" })).toBeVisible();
+      expect(screen.getByText(
+        "Não foi possível confirmar se o aceite foi desfeito nas duas pontas. Recarregue a página e confira antes de tentar de novo.",
+      )).toBeVisible();
+      expect(screen.queryByText(/continua com o valor do banco aceito/)).toBeNull();
+      expect(screen.queryByText("Aceite desfeito nas duas pontas.")).toBeNull();
+      expect(registrarDecisao).toHaveBeenCalledTimes(2);
+    });
+
+    it("mostra a recusa do mês fechado na primeira ponta e só recarrega a tela", async () => {
+      const desfazer = await abrirParAceito();
+      const cargas = carregarConciliacao.mock.calls.length;
+      const erro = "Este mês está fechado. Reabra o mês para mudar as decisões.";
+      registrarDecisao.mockResolvedValueOnce({ ok: false, status: 409, erro });
+
+      await desfazer();
+      expect(await screen.findByText(erro)).toBeVisible();
+      expect(screen.queryByText(/só em parte/)).toBeNull();
+      expect(registrarDecisao).toHaveBeenCalledTimes(1);
+      expect(carregarConciliacao).toHaveBeenCalledTimes(cargas + 1);
+    });
+
+    it("sem confirmação na primeira ponta, relê sem repetir nem tentar a segunda", async () => {
+      const desfazer = await abrirParAceito();
+      registrarDecisao.mockResolvedValueOnce(semResposta);
+      relerERecarregar(parcial);
+
+      await desfazer();
+      expect(await screen.findByText(mensagemParcial)).toBeVisible();
+      expect(registrarDecisao).toHaveBeenCalledTimes(1);
+      expect(registrarDecisao).toHaveBeenCalledWith(BANCO, "lb-2", "valor_do_banco_desfeito");
     });
   });
 });

@@ -359,6 +359,48 @@ describe("Galeria de extratos", () => {
     expect(screen.queryByRole("region", { name: "Arquivo selecionado" })).not.toBeInTheDocument();
   });
 
+  it("counts the unconciliated files behind the Não conciliados filter", () => {
+    render(<Galeria arquivos={ARQUIVOS} />);
+    const grupo = within(screen.getByRole("group", { name: "Filtrar arquivos" }));
+    const botoes = grupo.getAllByRole("button").map((botao) => botao.textContent);
+
+    expect(botoes).toEqual([
+      "Todos (4)",
+      "Do banco (2)",
+      "Do sistema (2)",
+      "Com problema (1)",
+      "Não conciliados (1)",
+    ]);
+    expect(grupo.getByRole("button", { name: "Não conciliados (1)" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("filters unconciliated files and keeps the panel on a visible file", async () => {
+    const user = userEvent.setup();
+    render(<Galeria arquivos={ARQUIVOS} />);
+
+    await user.click(screen.getByRole("button", { name: "Não conciliados (1)" }));
+
+    expect(screen.getByRole("button", { name: "Não conciliados (1)" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getAllByRole("button", { name: /\.(ofx|csv)/ })).toHaveLength(1);
+    expect(cartao("erp-agosto.csv")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /sicredi-setembro/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /erp-setembro/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /sicredi-agosto/ })).not.toBeInTheDocument();
+    // o selecionado (sicredi-setembro) sumiu do filtro: o painel passa ao primeiro visível
+    expect(painel().getByRole("heading", { name: "erp-agosto.csv" })).toBeInTheDocument();
+  });
+
+  it("explains an empty Não conciliados filter when all files are already conciliated", async () => {
+    const user = userEvent.setup();
+    render(<Galeria arquivos={ARQUIVOS.filter((item) => item.conciliado)} />);
+
+    await user.click(screen.getByRole("button", { name: "Não conciliados (0)" }));
+
+    expect(screen.getByText("Todos os arquivos já foram conciliados.")).toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: /\.(ofx|csv)/ })).toHaveLength(0);
+    expect(screen.queryByRole("region", { name: "Arquivo selecionado" })).not.toBeInTheDocument();
+  });
+
   describe("grouping", () => {
     const titulos = () => screen.queryAllByRole("heading", { level: 2 }).map((titulo) => titulo.textContent);
     const grupo = (nome: string) => within(screen.getByRole("region", { name: nome }));
