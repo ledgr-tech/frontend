@@ -20,13 +20,13 @@ const PASSOS: Record<Assistente, ReactNode[]> = {
   chatgpt: [
     <>No ChatGPT, abra os <strong>Plugins</strong> (chatgpt.com/plugins), clique em <strong>+</strong> e escolha adicionar um servidor MCP personalizado.</>,
     <>Dê o nome <strong>Ledgr</strong>, cole o endereço do conector, escolha a autenticação <strong>OAuth</strong>, confirme o aviso e crie o plugin.</>,
-    <>Quando o ChatGPT abrir o Ledgr, entre com a sua conta, escolha a empresa e clique em <strong>Autorizar</strong>.</>,
+    <>Quando o ChatGPT abrir o Ledgr, entre com a sua conta, marque as empresas que ele pode ler e clique em <strong>Autorizar a leitura</strong>.</>,
     <>Numa conversa, digite <strong>@</strong>, escolha o Ledgr e pergunte.</>,
   ],
   claude: [
     <>No Claude, abra <strong>Conectores</strong> e clique em <strong>Adicionar conector personalizado</strong>.</>,
     <>Dê o nome <strong>Ledgr</strong>, cole o endereço do conector e clique em <strong>Adicionar</strong>.</>,
-    <>Clique em <strong>Conectar</strong>: o Claude abre o Ledgr. Entre com a sua conta, escolha a empresa e clique em <strong>Autorizar</strong>.</>,
+    <>Clique em <strong>Conectar</strong>: o Claude abre o Ledgr. Entre com a sua conta, marque as empresas que ele pode ler e clique em <strong>Autorizar a leitura</strong>.</>,
     <>Numa conversa, clique em <strong>+</strong>, abra <strong>Conectores</strong>, ligue o Ledgr e pergunte.</>,
   ],
 };
@@ -76,7 +76,7 @@ export function PainelDeConexoes({ itens: iniciais, endereco }: { itens: Conexao
         <p className="conexao-texto conexao-texto-fraco">
           Ele lê o resumo de cada mês, as divergências (categoria, data, valor e situação) e os fechamentos. Nunca vê
           a descrição dos lançamentos, o texto das justificativas nem nomes de pessoas ou de arquivos. Só lê: não
-          concilia, não justifica e não fecha mês. Cada conexão lê uma empresa, o escritório tem até 10 ativas, e você
+          concilia, não justifica e não fecha mês. Cada conexão lê as empresas liberadas ao autorizar, o escritório tem até 10 ativas, e você
           revoga quando quiser.
         </p>
         <p className="conexao-texto conexao-texto-fraco">
