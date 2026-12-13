@@ -237,3 +237,40 @@ describe("o valor do banco aceito no relatório (backend #217)", () => {
     expect(par.pendentes).toEqual([]);
   });
 });
+
+describe("os saldos finais no relatório (#606)", () => {
+  it("leva ao par os saldos e a diferença que a conciliação trouxe", () => {
+    const saldo = { inicial: 10, final: 100, data: "2026-09-30" };
+    const relatorio = montarRelatorio({
+      fechamento: fechamento(),
+      resumo: resumo(),
+      empresa: EMPRESA,
+      conciliacoes: [
+        {
+          conciliacao: { ...conciliacao([]), saldo, saldoSistema: null, diferencaSaldo: { valor: null, motivo: "sem_saldo_sistema" } },
+          truncada: false,
+        },
+      ],
+    });
+    expect(relatorio.pares[0]).toMatchObject({
+      saldoBanco: saldo,
+      saldoSistema: null,
+      diferencaSaldo: { valor: null, motivo: "sem_saldo_sistema" },
+    });
+  });
+
+  it("sem os campos (backend antigo) ou sem a conciliação, o par não tem saldo nenhum", () => {
+    const semCampos = montarRelatorio({
+      fechamento: fechamento(),
+      resumo: resumo(),
+      empresa: EMPRESA,
+      conciliacoes: [{ conciliacao: conciliacao([]), truncada: false }],
+    });
+    const semConciliacao = montarRelatorio({ fechamento: fechamento(), resumo: resumo(), empresa: EMPRESA, conciliacoes: [null] });
+    for (const par of [semCampos.pares[0], semConciliacao.pares[0]]) {
+      expect(par).not.toHaveProperty("saldoBanco");
+      expect(par).not.toHaveProperty("saldoSistema");
+      expect(par).not.toHaveProperty("diferencaSaldo");
+    }
+  });
+});

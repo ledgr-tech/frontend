@@ -5533,6 +5533,8 @@ html[data-tema="escuro"] .app-shell {
 .rel-numeros > div { background: var(--folha-banco); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
 .rel-numeros dt { font-size: var(--texto-legenda); letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-apagado); }
 .rel-numeros dd { margin: 0; font-size: 20px; font-variant-numeric: tabular-nums lining-nums; }
+/* os saldos finais do par (#606): uma coluna por saldo que veio, sem célula vazia; empilham no celular */
+.rel-numeros.rel-saldos { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .rel-tabela { font-size: var(--texto-nota); }
 .rel-tabela td { vertical-align: top; }
 .rel-tabela tbody tr:hover { background: none; }
@@ -5545,6 +5547,7 @@ html[data-tema="escuro"] .app-shell {
 @media (max-width: 760px) {
   .rel-folha { padding: 24px 18px; }
   .rel-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rel-numeros.rel-saldos { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
   .rel-situacao { align-items: flex-start; text-align: left; }
   .rel-tabela { display: block; overflow-x: auto; }
 }
@@ -5569,6 +5572,8 @@ html[data-tema="escuro"] .app-shell {
     print-color-adjust: exact; -webkit-print-color-adjust: exact;
   }
   .rel-numeros { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* a A4 cai na faixa do celular: os saldos voltam lado a lado */
+  .rel-numeros.rel-saldos { grid-template-columns: none; grid-auto-flow: column; }
   .rel-tabela { display: table; font-size: 10.5pt; }
   /* uma linha nunca se parte entre duas páginas, e o cabeçalho da tabela se repete em cada uma */
   .rel-tabela thead { display: table-header-group; }

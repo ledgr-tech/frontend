@@ -1,4 +1,11 @@
-import { DIVERGENCIAS, type Divergencia, type Fechamento, type ResumoDoFechamento } from "@/lib/adaptadores";
+import {
+  DIVERGENCIAS,
+  type DiferencaDoSaldo,
+  type Divergencia,
+  type Fechamento,
+  type ResumoDoFechamento,
+  type SaldoDoExtrato,
+} from "@/lib/adaptadores";
 import type { Conciliacao, LinhaComparacao } from "@/lib/mock-data";
 import { estaResolvida, pedeDecisao, rotuloCurto, seloDoStatus } from "../dashboard/resumo";
 import { formatarCnpj } from "../../../../(auth)/cadastro/passos";
@@ -35,6 +42,14 @@ export type ParDoRelatorio = {
   pendentes: LinhaDoRelatorio[] | null;
   /** O backend não mandou todas as linhas: o relatório avisa que a lista está incompleta. */
   truncada: boolean;
+  /**
+   * Os saldos finais dos dois extratos e a diferença que o backend calculou (#606, backend #238),
+   * como `Conciliacao` os traz: `undefined` é o backend sem o campo (ou o link público, que não os
+   * manda), e aí o relatório não fala deles; `null` é o arquivo sem saldo.
+   */
+  saldoBanco?: SaldoDoExtrato | null;
+  saldoSistema?: SaldoDoExtrato | null;
+  diferencaSaldo?: DiferencaDoSaldo;
 };
 
 export type RelatorioDoFechamento = {
@@ -142,6 +157,9 @@ export function montarRelatorio({
             .map(paraRelatorio) ?? null,
         pendentes: linhas?.filter(pedeDecisao).map(paraRelatorio) ?? null,
         truncada: lida?.truncada ?? false,
+        ...(lida?.conciliacao.saldo !== undefined && { saldoBanco: lida.conciliacao.saldo }),
+        ...(lida?.conciliacao.saldoSistema !== undefined && { saldoSistema: lida.conciliacao.saldoSistema }),
+        ...(lida?.conciliacao.diferencaSaldo !== undefined && { diferencaSaldo: lida.conciliacao.diferencaSaldo }),
       };
     }),
   };
