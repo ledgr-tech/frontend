@@ -38,6 +38,9 @@ const AVISO: Partial<Record<Indisponibilidade, string>> = {
 
 type Modo = "justificar" | "rejeitar" | "desfazerAprovacao" | null;
 
+/** Rascunho de texto aberto no painel antes de ele desmontar numa troca de largura (#602). */
+export type RascunhoDoPainel = { modo: "justificar" | "rejeitar"; texto: string };
+
 export type PropsDoPainel = {
   /** A linha em foco (o ponteiro, ou a que foi fixada com um clique); null enquanto não houve nenhuma. */
   linha: LinhaComparacao | null;
@@ -76,6 +79,10 @@ export type PropsDoPainel = {
   onAbrirDetalhe: () => void;
   /** Escrevendo ou esperando uma resposta: a tabela não troca a linha em foco por baixo da pessoa. */
   onOcupar: (ocupado: boolean) => void;
+  /** Rascunho guardado da linha em foco, restaurado quando o painel volta à tela (#602). */
+  rascunho?: RascunhoDoPainel | null;
+  /** Chamada uma vez quando o quadro de uma linha desmonta, com o campo aberto (ou null); enviando diz que a gravação desse campo ainda espera resposta (#602). */
+  onGuardarRascunho?: (linha: LinhaComparacao, rascunho: RascunhoDoPainel | null, enviando: boolean) => void;
 };
 
 export function PainelDoExtrato(props: PropsDoPainel) {
@@ -119,16 +126,37 @@ function QuadroDoLancamento({
   onExplicada,
   onAbrirDetalhe,
   onOcupar,
+  rascunho = null,
+  onGuardarRascunho,
 }: PropsDoPainel & { navegouPorRef: RefObject<"anterior" | "proxima" | null> }) {
   const router = useRoteador();
   const nome = useNome();
   const idCampo = useId();
   const idErro = useId();
   const idForm = useId();
-  const [modoEscolhido, setModo] = useState<Modo>(null);
-  const [texto, setTexto] = useState("");
+  const acoes = linha ? acoesDoPainel({ linha, rodada, podeDecidir, podeAprovar, nome }) : null;
+  // só restaura o rascunho se a ação continua disponível para esta linha (#602)
+  const rascunhoValido =
+    rascunho &&
+    ((rascunho.modo === "justificar" && acoes?.justificar) || (rascunho.modo === "rejeitar" && acoes?.aprovar))
+      ? rascunho
+      : null;
+  const [modoEscolhido, setModo] = useState<Modo>(rascunhoValido?.modo ?? null);
+  const [texto, setTexto] = useState(rascunhoValido?.texto ?? "");
+  const campoTexto = useRef<HTMLTextAreaElement>(null);
+  const restaurouRascunho = useRef(rascunhoValido !== null);
   const [emBranco, setEmBranco] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  // rascunho que chega depois de montar (ex.: falha num envio pendente) entra só sem campo aberto nem envio (#602)
+  const marcaDoRascunho = rascunhoValido ? `${rascunhoValido.modo}:${rascunhoValido.texto}` : null;
+  const [marcaAplicada, setMarcaAplicada] = useState(marcaDoRascunho);
+  if (marcaDoRascunho !== marcaAplicada) {
+    setMarcaAplicada(marcaDoRascunho);
+    if (rascunhoValido && modoEscolhido === null && !enviando) {
+      setModo(rascunhoValido.modo);
+      setTexto(rascunhoValido.texto);
+    }
+  }
   const [erro, setErro] = useState<string | null>(null);
   const [explicando, setExplicando] = useState(false);
   const [falhaDaExplicacao, setFalhaDaExplicacao] = useState<string | null>(null);
@@ -165,13 +193,47 @@ function QuadroDoLancamento({
     caixa.scrollTo?.({ top: cartao.current.offsetTop - 4, behavior: semMovimento() ? "auto" : "smooth" });
   }, [recemExplicada, explicacaoNaTela, caixaDoDetalhe]);
   const selo = linha ? seloDaLinha(linha, rodada) : null;
-  const acoes = linha ? acoesDoPainel({ linha, rodada, podeDecidir, podeAprovar, nome }) : null;
   // a linha mudou por baixo (o mês fechou, outra pessoa desfez): a confirmação ou o campo sai, e fica o motivo do backend
   const modo =
     (modoEscolhido === "desfazerAprovacao" && !acoes?.desfazerAprovacao) ||
     (modoEscolhido === "rejeitar" && !acoes?.aprovar)
       ? null
       : modoEscolhido;
+
+  // devolve o foco ao campo restaurado só se o foco caiu no body quando o painel saiu (#602)
+  useEffect(() => {
+    if (!restaurouRascunho.current) return;
+    const ativo = document.activeElement;
+    if (ativo !== null && ativo !== document.body) return;
+    const campo = campoTexto.current;
+    if (!campo) return;
+    campo.focus({ preventScroll: true });
+    const fim = campo.value.length;
+    campo.setSelectionRange(fim, fim);
+  }, []);
+
+  // guarda o último campo aberto em refs para subir à página só na desmontagem, sem redesenhá-la a cada tecla (#602)
+  const estadoDoRascunho = useRef<{ linha: LinhaComparacao | null; modo: Modo; texto: string; enviando: boolean }>({
+    linha,
+    modo,
+    texto,
+    enviando,
+  });
+  const guardarRascunhoRef = useRef(onGuardarRascunho);
+  useEffect(() => {
+    estadoDoRascunho.current = { linha, modo, texto, enviando };
+    guardarRascunhoRef.current = onGuardarRascunho;
+  });
+  useEffect(
+    () => () => {
+      const atual = estadoDoRascunho.current;
+      if (!atual.linha) return;
+      const salvo: RascunhoDoPainel | null =
+        atual.modo === "justificar" || atual.modo === "rejeitar" ? { modo: atual.modo, texto: atual.texto } : null;
+      guardarRascunhoRef.current?.(atual.linha, salvo, atual.enviando);
+    },
+    [],
+  );
 
   const ocupado = modo !== null || enviando || explicando;
   useEffect(() => {
@@ -362,6 +424,7 @@ function QuadroDoLancamento({
             <div className="field">
               <label htmlFor={idCampo}>{modo === "justificar" ? "Justificativa" : "Motivo da rejeição (opcional)"}</label>
               <textarea
+                ref={campoTexto}
                 id={idCampo}
                 className="input"
                 rows={modo === "justificar" ? 5 : 4}
