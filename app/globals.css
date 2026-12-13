@@ -7482,8 +7482,10 @@ html[data-tema="escuro"] .ajd-barra-menu {
 .nov-nota-fio span { font-family: var(--font-mono); font-size: var(--texto-legenda); letter-spacing: 0.06em; color: var(--color-accent-700); }
 .nov-nota-fio i { flex: 1; height: 1px; background: var(--color-divider); }
 .nov-nota-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-/* a origem da nota é um .selo (atenção para pedido, ok para correção, neutro para função); só o peso é dela */
+/* a origem da nota é um .selo (atenção para pedido, ok para correção, neutro para função); o peso é dela, e a
+   altura também: a densidade compacta das tabelas (.app-shell .selo) não vale fora delas */
 .nov-origem { font-weight: 600; }
+html .ajd-sistema .selo.nov-origem { padding-block: 3px; }
 .nov-nota-quando { font-size: var(--texto-nota); color: color-mix(in srgb, var(--color-text) 55%, transparent); }
 .nov-nova { display: inline-flex; align-items: center; gap: 5px; font-size: var(--texto-nota); font-weight: 600; color: var(--color-accent-700); }
 .nov-nova::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--color-accent); }
@@ -7634,7 +7636,7 @@ html[data-tema="escuro"] .ajd-barra-menu {
   .nov-linha { position: static; flex: none; }
   .nov-linha-ano { flex-direction: row; align-items: center; gap: 18px; }
   .nov-linha-lista { flex-direction: row; gap: 6px; border-left: 0; overflow-x: auto; scrollbar-width: none; }
-  .nov-mes { display: flex; align-items: center; min-height: 40px; margin-left: 0; padding: 0 10px; border-left: 0; border-bottom: 2px solid transparent; }
+  .nov-mes { display: flex; align-items: center; min-height: 44px; margin-left: 0; padding: 0 10px; border-left: 0; border-bottom: 2px solid transparent; }
   .nov-mes[aria-current] { border-bottom-color: var(--color-text); }
   .nov-principal { max-width: 100%; width: 100%; }
   .nov-filtros { display: flex; width: max-content; overflow-x: auto; margin-bottom: 40px; }
@@ -7645,7 +7647,7 @@ html[data-tema="escuro"] .ajd-barra-menu {
   .nov-ed-selo span { font-size: 7px; padding: 1px 5px; }
   .nov-nota-titulo { font-size: 24px; }
   .nov-nota-texto { font-size: 17px; line-height: 1.65; }
-  .nov-nota-links a { min-height: 40px; }
+  .nov-nota-links a { min-height: 44px; }
   .nov-link-ajuda { display: inline-flex; align-items: center; }
   .nov-quebra { margin: 56px 0; }
   .nov-pedido { position: relative; grid-template-columns: 1fr; padding: 32px 24px 36px; gap: 8px; }
