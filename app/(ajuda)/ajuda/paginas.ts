@@ -839,13 +839,13 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "conexoes",
         titulo: "Conectar o ChatGPT ou o Claude",
-        faz: "Deixa o ChatGPT ou o Claude consultar o Ledgr numa conversa, só para ler: o resumo de cada mês, as conciliações, as divergências e os fechamentos de uma empresa. Só o administrador e o gestor veem esta seção e autorizam conexões.",
+        faz: "Deixa o ChatGPT ou o Claude consultar o Ledgr numa conversa, só para ler: o resumo de cada mês, as conciliações, as divergências e os fechamentos das empresas que você liberar. Só o administrador e o gestor veem esta seção e autorizam conexões.",
         passos: [
           "Abra **Conexões** e clique em **Copiar** no **Endereço do conector**.",
           "Siga o passo a passo da página **Conectar o ChatGPT ou o Claude** da Central: um para o ChatGPT, um para o Claude e um para o Claude Code.",
           "Para cortar o acesso, clique em **Revogar** na conexão e confirme.",
         ],
-        nota: "A conexão só lê: não confere, não justifica, não fecha mês e não muda nada no Ledgr. Cada uma lê uma empresa, e o escritório tem até 10 ativas. O que a IA lê passa para a conta que você usa no ChatGPT ou no Claude e fica sob as regras dela, como explica a Política de privacidade.",
+        nota: "A conexão só lê: não confere, não justifica, não fecha mês e não muda nada no Ledgr. Cada uma lê as empresas liberadas ao autorizar, e o escritório tem até 10 ativas. O que a IA lê passa para a conta que você usa no ChatGPT ou no Claude e fica sob as regras dela, como explica a Política de privacidade.",
         link: { href: "/ajuda/conectar-ia", rotulo: "Ver o passo a passo completo" },
       },
       {
@@ -952,7 +952,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
               COPIAR_O_ENDERECO,
               { titulo: "Abra os Plugins do ChatGPT", texto: "Em chatgpt.com/plugins, clique em **+** e escolha adicionar um servidor MCP personalizado. Sem Plugins na conta? Abra **Configurações** › **Apps e conectores** › **Avançado** e ligue o **Modo desenvolvedor**.", certo: "aparece o formulário do servidor." },
               { titulo: "Preencha e crie", texto: "Nome: **Ledgr**. Cole o endereço, escolha a autenticação **OAuth**, confirme o aviso e crie o plugin.", certo: "o ChatGPT abre uma janela do Ledgr." },
-              { titulo: "Autorize no Ledgr", texto: "Entre com a sua conta, escolha a empresa e clique em **Autorizar**. Uma conexão lê uma empresa só.", certo: "você volta ao ChatGPT e a conexão aparece em Configurações › Conexões." },
+              { titulo: "Autorize no Ledgr", texto: "Entre com a sua conta, marque as empresas que a IA pode ler e clique em **Autorizar a leitura**. Com uma empresa só, não há o que marcar. Para perguntar sobre uma empresa, cite-a na conversa.", certo: "você volta ao ChatGPT e a conexão aparece em Configurações › Conexões." },
               { titulo: "Pergunte", texto: "Numa conversa, digite **@**, escolha o Ledgr e pergunte sobre um mês.", certo: "a conversa mostra que a IA usou o Ledgr." },
             ],
           },
@@ -963,7 +963,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
               COPIAR_O_ENDERECO,
               { titulo: "Abra os Conectores do Claude", texto: "Nas configurações do Claude, abra **Conectores** e clique em **Adicionar conector personalizado**.", certo: "aparece o formulário do conector." },
               { titulo: "Preencha e conecte", texto: "Nome: **Ledgr**. Cole o endereço, clique em **Adicionar** e depois em **Conectar**.", certo: "o Claude abre uma janela do Ledgr." },
-              { titulo: "Autorize no Ledgr", texto: "Entre com a sua conta, escolha a empresa e clique em **Autorizar**. Uma conexão lê uma empresa só.", certo: "o Ledgr aparece conectado no Claude e em Configurações › Conexões." },
+              { titulo: "Autorize no Ledgr", texto: "Entre com a sua conta, marque as empresas que a IA pode ler e clique em **Autorizar a leitura**. Com uma empresa só, não há o que marcar. Para perguntar sobre uma empresa, cite-a na conversa.", certo: "o Ledgr aparece conectado no Claude e em Configurações › Conexões." },
               { titulo: "Pergunte", texto: "Numa conversa, clique em **+**, abra **Conectores**, ligue o Ledgr e pergunte sobre um mês.", certo: "a conversa mostra que a IA usou o Ledgr." },
             ],
           },
@@ -973,7 +973,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
             passos: [
               { titulo: "Adicione o Ledgr pelo terminal", texto: "Rode o comando abaixo. Ele também está em **Configurações** › **Conexões**, pronto para copiar.", certo: "o comando termina sem erro.", comando: true },
               { titulo: "Entre pelo navegador", texto: "No Claude Code, digite **/mcp**, escolha o Ledgr e entre. O navegador abre o Ledgr.", certo: "aparece a tela de autorização do Ledgr." },
-              { titulo: "Autorize no Ledgr", texto: "Escolha a empresa e clique em **Autorizar**. O aviso de programa no seu computador é esperado aqui.", certo: "o /mcp mostra o Ledgr conectado." },
+              { titulo: "Autorize no Ledgr", texto: "Marque as empresas que a IA pode ler (com uma empresa só, não há o que marcar) e clique em **Autorizar a leitura**. O aviso de programa no seu computador é esperado aqui.", certo: "o /mcp mostra o Ledgr conectado." },
               { titulo: "Pergunte", texto: "Pergunte sobre um mês em português, no próprio terminal.", certo: "a resposta cita o Ledgr." },
             ],
           },
@@ -1000,7 +1000,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         passos: [
           "A IA respondeu sem consultar o Ledgr: a conversa mostra quando ela usa um conector. Se não mostrar, ligue o Ledgr na conversa e peça “use o Ledgr” na pergunta.",
           "A IA diz que não tem acesso ao Ledgr: a conexão foi revogada ou caiu. Conecte de novo pela IA e autorize outra vez.",
-          "O Ledgr não mostra **Autorizar**: só o administrador e o gestor autorizam conexões. Peça a um deles.",
+          "O Ledgr não mostra **Autorizar a leitura**: só o administrador e o gestor autorizam conexões. Peça a um deles.",
           "O Ledgr recusa porque o escritório já tem 10 conexões: revogue em **Conexões** uma que não usa mais e tente de novo.",
           "Aparece “Pedido indisponível”: o pedido vale por 10 minutos e serve uma vez. Comece de novo pela IA.",
           "Não acha onde adicionar o Ledgr: os menus mudam com o plano e com o tempo. No Claude gratuito cabe um conector personalizado só, e no Team ou no Enterprise o dono da organização adiciona o conector antes. Em contas do ChatGPT sem **Plugins**, o caminho é **Configurações** › **Apps e conectores** › **Avançado**, com o **Modo desenvolvedor** ligado.",
