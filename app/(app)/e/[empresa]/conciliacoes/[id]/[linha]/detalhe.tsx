@@ -26,7 +26,8 @@ import { DetalhesDaLinha } from "./detalhes-da-divergencia";
 import { decisoesLigadas, historicoDaLinha, rotuloComDecisao, situacaoDaLinha } from "../situacao";
 import { aguardaAprovacao, aprovadaDepois, estaJustificada, valorDoBancoAceito } from "@/lib/aprovacao";
 import { juntoComOutras } from "../cartao-lancamento";
-import { linhaDoOutroLado, parDoOutroLado } from "../par";
+import { parDoOutroLado } from "../par";
+import { aceitarValorNoBackend, podeAceitarValor, pontasDoAceite, ResumoDoAceite } from "../aceite-do-valor";
 import { registrarDecisao } from "../../acoes";
 import { AvisoDeContaInativa, useContaInativa } from "../../../conta";
 import { chaveDaLinha } from "@/lib/rodadas";
@@ -216,23 +217,8 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
     setDesfazivel(null);
   }
 
-  // Com dado do backend (backend #217) o aceite vale para o par: a ponta do banco em `chave` e a do sistema em
-  // `outra_chave`, gravadas juntas. Sem par à vista, só a ponta desta linha.
-  // o par do aceite é outra divergência de valor ainda sem aceite (a ponta já aceita está noutro lote) e do mesmo
-  // sentido: o backend recusa crédito com débito (422); sem par assim, a linha vai sozinha
-  const sentido = Math.sign(linha.valorBanco ?? linha.valorSistema ?? 0);
-  const linhaDoPar = linhaDoOutroLado(
-    linha,
-    conciliacao.linhas.filter(
-      (outra) =>
-        outra === linha ||
-        (outra.status === "divergente_valor" &&
-          outra.decisao?.tipo !== "valor_do_banco_aceito" &&
-          Math.sign(outra.valorBanco ?? outra.valorSistema ?? 0) === sentido),
-    ),
-  );
-  const pontaDoBanco = linha.valorBanco !== null ? linha : linhaDoPar;
-  const pontaDoSistema = linha.valorBanco !== null ? linhaDoPar : linha;
+  // com dado do backend (backend #217) o aceite vale para o par; sem par à vista, só a ponta desta linha (aceite-do-valor.tsx)
+  const pontasDoPar = pontasDoAceite(linha, conciliacao.linhas);
   const temDecisaoDoValor = linha.decisao?.tipo === "valor_do_banco_aceito";
   // as travas da comparação (`podeDecidir`): só na rodada que vale, com o mês aberto (no fechado o backend recusa,
   // 409) e com a conta ativa (na inativa, 403 conta_inativa)
@@ -247,7 +233,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
   // aprovada por alguém (a justificativa ou o próprio aceite): o backend recusa mudar antes de quem aprovou desfazer
   const presaPelaAprovacao = aprovadaDepois(linha.decisao);
   const podeAceitar = real
-    ? linha.status === "divergente_valor" && podeMexerNoValor && !temDecisaoDoValor && !presaPelaAprovacao
+    ? podeAceitarValor(linha, podeMexerNoValor)
     : linha.valorBanco !== null && !estaResolvida(linha.status);
   // as pontas que desfazer devolve: as do mesmo lote; sem lote, só esta
   const loteDoAceite = temDecisaoDoValor ? linha.decisao?.loteId : undefined;
@@ -277,10 +263,8 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
 
   function aceitarNoBackend(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-    const chave = chaveDaLinha(pontaDoBanco ?? linha!);
-    const outra = linhaDoPar && pontaDoSistema ? chaveDaLinha(pontaDoSistema) : undefined;
     void gravar(async () => {
-      const resposta = await registrarDecisao(conciliacao.id, chave, "valor_do_banco_aceito", observacao.trim() || undefined, outra);
+      const resposta = await aceitarValorNoBackend(conciliacao.id, linha!, conciliacao.linhas, observacao);
       if (!resposta.ok) {
         if (resposta.status === 401) roteador.push("/login");
         // a linha ou o mês mudaram depois que a tela abriu: relida, ela mostra o que vale agora
@@ -289,11 +273,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
       }
       setAceitando(false);
       setObservacao("");
-      setAviso(
-        resposta.dados?.situacao === "pendente"
-          ? "Valor do banco aceito. Aguarda a aprovação do admin ou do gestor."
-          : "Valor do banco aceito.",
-      );
+      setAviso(resposta.aviso);
       recarregar();
       return null;
     });
@@ -382,18 +362,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
       <div className="det-corpo">
         {real && aceitando && (
           <form className="espia-decisao" onSubmit={aceitarNoBackend} noValidate aria-label="Aceitar o valor do banco">
-            <strong>{linhaDoPar ? "Aceitar o valor do banco juntando estas duas linhas" : "Aceitar o valor do banco só nesta linha"}</strong>
-            <ul className="espia-aviso">
-              {pontaDoBanco && (
-                <li>{`Banco: ${pontaDoBanco.descricao} · ${pontaDoBanco.data} · ${formatarMoeda(pontaDoBanco.valorBanco ?? 0)}`}</li>
-              )}
-              {pontaDoSistema && (
-                <li>
-                  {`Sistema: ${pontaDoSistema.descricaoSistema ?? pontaDoSistema.descricao} · ${pontaDoSistema.dataSistema ?? pontaDoSistema.data} · ${formatarMoeda(pontaDoSistema.valorSistema ?? 0)}`}
-                </li>
-              )}
-            </ul>
-            {!linhaDoPar && <p className="espia-aviso">Sem par à vista do outro lado: só esta ponta fica com o valor aceito.</p>}
+            <ResumoDoAceite pontas={pontasDoPar} />
             <div className="field">
               <label htmlFor={idObservacao}>Observação (opcional)</label>
               <textarea
