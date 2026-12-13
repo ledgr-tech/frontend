@@ -27,7 +27,8 @@ import { decisoesLigadas, historicoDaLinha, rotuloComDecisao, situacaoDaLinha } 
 import { aguardaAprovacao, aprovadaDepois, estaJustificada, valorDoBancoAceito } from "@/lib/aprovacao";
 import { juntoComOutras } from "../cartao-lancamento";
 import { linhaDoOutroLado, parDoOutroLado } from "../par";
-import { registrarDecisao } from "../../acoes";
+import { carregarConciliacaoEmRodadas, registrarDecisao } from "../../acoes";
+import { depoisDoDesfazerInterrompido, recusaConfirmada } from "./desfazer-aceite";
 import { AvisoDeContaInativa, useContaInativa } from "../../../conta";
 import { chaveDaLinha } from "@/lib/rodadas";
 import { MensagemErro } from "@/app/(auth)/_compartilhado/mensagem-erro";
@@ -299,19 +300,38 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
     });
   }
 
+  async function relerLinhasDoAceite() {
+    try {
+      const resposta = await carregarConciliacaoEmRodadas(conciliacao.id, sistema);
+      return resposta.ok ? resposta.dados.conciliacao.linhas : null;
+    } catch {
+      return null;
+    }
+  }
+
   function desfazerNoBackend() {
     const pontas = pontasAceitas;
     void gravar(async () => {
-      // uma chamada por ponta; se uma passar e a outra não, a tela relê e diz o que ficou
       let desfeitas = 0;
       for (const ponta of pontas) {
-        const resposta = await registrarDecisao(conciliacao.id, chaveDaLinha(ponta), "valor_do_banco_desfeito");
+        let resposta;
+        try {
+          resposta = await registrarDecisao(conciliacao.id, chaveDaLinha(ponta), "valor_do_banco_desfeito");
+        } catch {
+          resposta = { ok: false, status: 0, erro: SEM_SERVIDOR } as const;
+        }
         if (!resposta.ok) {
           if (resposta.status === 401) roteador.push("/login");
+          if (desfeitas === 0 && recusaConfirmada(resposta.status)) {
+            recarregar();
+            return resposta.erro;
+          }
+          // Sem resposta, só a releitura diz se o backend gravou.
+          const relidas = await relerLinhasDoAceite();
           recarregar();
-          if (desfeitas === 0) return resposta.erro;
-          const restantes = pontas.slice(desfeitas).map((p) => p.descricaoSistema ?? p.descricao).join(", ");
-          return `O aceite foi desfeito só em parte: ${restantes} continua com o valor do banco aceito. ${resposta.erro}`;
+          const { aviso, erro } = depoisDoDesfazerInterrompido(pontas, relidas, resposta.erro);
+          setAviso(aviso);
+          return erro;
         }
         desfeitas++;
       }

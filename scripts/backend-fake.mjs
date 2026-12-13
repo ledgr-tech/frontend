@@ -26,6 +26,12 @@ const INTEGRACAO_SISTEMA = process.env.INTEGRACAO_SISTEMA_HABILITADA !== "0";
 const OPERADORES = new Set((process.env.OPERADORES ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
 // o pior caso (break-ui): PIOR_CASO=1 soma duas contas de dados extremos e realistas às de sempre
 const PIOR_CASO = process.env.PIOR_CASO === "1";
+// a resposta que se perde ao desfazer um aceite (#600): CORTAR_DESFAZER=1 fecha a conexão ao desfazer a última ponta de
+// um lote cujo texto começa com QA-CORTE-ANTES (sem gravar), QA-CORTE-DEPOIS (grava) ou QA-CORTE-RELEITURA (grava, e o
+// próximo GET dessa conciliação responde 503); uma vez por lote
+const CORTAR_DESFAZER = process.env.CORTAR_DESFAZER === "1";
+const lotesCortados = new Set();
+const releiturasCortadas = new Set();
 const PASTA_EXEMPLOS = join(import.meta.dirname, "..", "exemplos-extratos");
 const TOLERANCIA_MAXIMA = 5;
 
@@ -1518,6 +1524,23 @@ const servidor = createServer(async (req, res) => {
       decidir(b, eu, bancoId, outra.chave, tipo, texto, em, lote);
       return json(res, 200, r.corpo);
     }
+    if (CORTAR_DESFAZER && tipo === "valor_do_banco_desfeito") {
+      const k = `${decisao[1]}|${chave}`;
+      const atual = b.decisoes.get(k)?.decisao;
+      const corte = atual?.tipo === "valor_do_banco_aceito" && atual.lote_id && !lotesCortados.has(atual.lote_id)
+        ? /^QA-CORTE-(ANTES|DEPOIS|RELEITURA)/.exec(atual.texto ?? "")?.[1]
+        : undefined;
+      const ultima = corte && ![...b.decisoes.entries()].some(([outra, registro]) =>
+        outra !== k && registro.decisao?.tipo === "valor_do_banco_aceito" && registro.decisao.lote_id === atual.lote_id);
+      if (ultima) {
+        lotesCortados.add(atual.lote_id);
+        if (corte !== "ANTES") decidir(b, eu, decisao[1], chave, tipo, texto);
+        if (corte === "RELEITURA") releiturasCortadas.add(decisao[1]);
+        console.log(`[CORTAR_DESFAZER] ${corte}: conexão fechada sem resposta (${chave})`);
+        req.socket.destroy();
+        return;
+      }
+    }
     const r = decidir(b, eu, decisao[1], chave, tipo, texto);
     return json(res, r.status, r.corpo);
   }
@@ -1581,6 +1604,10 @@ const servidor = createServer(async (req, res) => {
   const conciliacao = rota("GET", /^\/conciliacoes\/([0-9a-f-]{36})(\/exportar)?$/i);
   if (conciliacao) {
     const [, bancoId, exportar] = conciliacao;
+    if (!exportar && releiturasCortadas.delete(bancoId)) {
+      console.log(`[CORTAR_DESFAZER] RELEITURA: 503 na conciliação ${bancoId}`);
+      return json(res, 503, { detail: "Serviço indisponível." });
+    }
     const sistemaId = q.get("extrato_sistema_id");
     const status = q.get("status");
     const encontradas = [...b.itens.entries()]
