@@ -154,9 +154,9 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "filtros",
         titulo: "Filtrar por tipo",
-        faz: "Os filtros mostram todos os arquivos, só os do banco, só os do sistema ou só os que tiveram problema na leitura.",
+        faz: "Os filtros mostram todos os arquivos, só os do banco, só os do sistema, só os que tiveram problema na leitura ou só os que ainda não entraram numa conciliação.",
         passos: [
-          "Escolha **Todos**, **Do banco**, **Do sistema** ou **Com problema** no topo da lista.",
+          "Escolha **Todos**, **Do banco**, **Do sistema**, **Com problema** ou **Não conciliados** no topo da lista.",
           "Em **Com problema**, o número entre parênteses diz quantos arquivos têm linhas não lidas.",
         ],
         figura: { largura: 993, altura: 82 },
