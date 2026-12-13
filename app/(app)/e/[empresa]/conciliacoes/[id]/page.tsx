@@ -48,7 +48,7 @@ import { Relatorio } from "./relatorio";
 import { NovaVersao } from "./nova-versao";
 import { LinhaDasRodadas } from "./linha-das-rodadas";
 import { CirculoDeConferir } from "./circulo-de-conferir";
-import { PainelDoExtrato } from "./painel-do-extrato";
+import { PainelDoExtrato, type RascunhoDoPainel } from "./painel-do-extrato";
 import { usePainelAtivo } from "./painel-ativo";
 import { semMovimento } from "../aviso-de-rolagem";
 import { competencia, proximoDaCompetencia, tituloDaCompetencia } from "../../fechamentos/fechamento";
@@ -174,7 +174,7 @@ export default function ConciliacaoPage() {
   const podeAprovar = usePodeFechar();
   // a conta inativa (backend #156/#214) recusa toda decisão: a tela nem oferece, como no mês fechado
   const contaInativa = useContaInativa();
-  const params = useParams<{ id: string }>();
+  const params = useParams<{ id: string; empresa?: string }>();
   const busca = useSearchParams();
   const sistema = busca.get("sistema") || undefined;
   const router = useRoteador();
@@ -191,6 +191,8 @@ export default function ConciliacaoPage() {
   const [foco, setFoco] = useState<string | null>(null);
   const [fixada, setFixada] = useState(false);
   const [ocupada, setOcupada] = useState(false);
+  // guarda o rascunho aberto no painel quando a janela estreita abaixo do limite (#602)
+  const [rascunho, setRascunho] = useState<(RascunhoDoPainel & { de: string; chave: string; enviando: boolean }) | null>(null);
   const chaveParaRolar = useRef<string | null>(null);
   // a categoria do relatório chega pela URL: quem volta do detalhe de uma linha
   // reencontra o mesmo recorte
@@ -366,6 +368,7 @@ export default function ConciliacaoPage() {
   const larguraValor = larguraDoValor(conciliacao.linhas);
   const categoria = ehDivergencia(filtro) ? filtro : null;
   const rodadaAberta = `${conciliacao.id}:${rodadaDasLinhas}`;
+  const deDoRascunho = `${params.empresa ?? ""}|${conciliacao.id}|${conciliacao.extratoSistemaId ?? ""}|${rodadaDasLinhas}`;
   // trocar de rodada ou de conciliação apaga a seleção, a busca e o ocultar (ajuste no render, o
   // padrão do React para estado que segue outro valor). Uma releitura mantém a rodada na tela até a
   // resposta chegar (useConciliacao não volta a "carregando"), então não apaga nada
@@ -546,6 +549,11 @@ export default function ConciliacaoPage() {
     return resposta.erro;
   }
 
+  /** Um envio que falhou solta o rascunho guardado para que o campo volte a ser editável (#602). */
+  function soltarRascunho(chave: string) {
+    setRascunho((atual) => (atual?.chave === chave && atual.enviando ? { ...atual, enviando: false } : atual));
+  }
+
   /** "Aprovar/Rejeitar as N do lote": todas as do lote que ainda aguardam, mesmo fora da tela; depois relê. */
   async function decidirOLote(
     linha: LinhaComparacao | null,
@@ -562,9 +570,14 @@ export default function ConciliacaoPage() {
           ? await aprovarLote(conciliacao.id, loteId)
           : await rejeitarLote(conciliacao.id, loteId, motivo || undefined);
     } catch {
+      if (linha) soltarRascunho(chaveDaLinha(linha));
       return SEM_SERVIDOR;
     }
     if (resposta.ok) {
+      if (linha) {
+        const chave = chaveDaLinha(linha);
+        setRascunho((atual) => (atual?.chave === chave ? null : atual));
+      }
       recarregar();
       const n = resposta.dados.processadas;
       const verbo = acao === "aprovar" ? ["aprovada", "aprovadas"] : ["rejeitada", "rejeitadas"];
@@ -573,6 +586,7 @@ export default function ConciliacaoPage() {
     }
     if (resposta.status === 401) router.push("/login");
     if (resposta.status === 404 || resposta.status === 409) recarregar();
+    if (linha) soltarRascunho(chaveDaLinha(linha));
     return resposta.erro;
   }
 
@@ -643,9 +657,11 @@ export default function ConciliacaoPage() {
       resposta = await decidir({ conciliacao, real, linha, tipo, texto });
     } catch {
       // a Server Action lançou (rede caída, deploy novo no meio) em vez de devolver um Resultado
+      soltarRascunho(chave);
       return SEM_SERVIDOR;
     }
     if (resposta.ok) {
+      setRascunho((atual) => (atual?.chave === chave ? null : atual));
       const gravada = resposta.conciliacao.linhas.find((atual) => chaveDaLinha(atual) === chave);
       if (gravada) trocarLinha(par, chave, () => gravada);
       return null;
@@ -654,6 +670,7 @@ export default function ConciliacaoPage() {
     // outra rodada entrou no meio (404), ou fecharam o mês com a tela aberta (409): recarregar
     // traz a linha de agora, ou a tela travada com o aviso de mês fechado
     if (resposta.status === 404 || resposta.status === 409) recarregar();
+    soltarRascunho(chave);
     return resposta.erro;
   }
 
@@ -1553,6 +1570,21 @@ export default function ConciliacaoPage() {
               if (linhaEmFoco) router.push(caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linhaEmFoco.id));
             }}
             onOcupar={setOcupada}
+            rascunho={
+              linhaEmFoco && rascunho?.de === deDoRascunho && rascunho.chave === chaveDaLinha(linhaEmFoco) && !rascunho.enviando
+                ? { modo: rascunho.modo, texto: rascunho.texto }
+                : null
+            }
+            onGuardarRascunho={(linha, r, enviando) => {
+              if (r) {
+                const chave = chaveDaLinha(linha);
+                setRascunho({ ...r, de: deDoRascunho, chave, enviando });
+                setFoco(chave);
+                setFixada(true);
+              } else {
+                setRascunho(null);
+              }
+            }}
           />
         </div>
       )}

@@ -6,7 +6,7 @@ import ConciliacaoPage from "./page";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 // hoisted porque a fábrica do vi.mock roda antes das declarações do módulo
-const rota = vi.hoisted(() => ({ id: "conc-1", busca: "" }));
+const rota = vi.hoisted(() => ({ id: "conc-1", busca: "", empresa: "empresa-a" }));
 const navegar = vi.hoisted(() => ({ push: vi.fn() }));
 // aprovar e rejeitar justificativas é do admin e do gestor (backend #132); o padrão é quem pode
 const podeFechar = vi.hoisted(() => ({ valor: true }));
@@ -18,7 +18,7 @@ vi.mock("../../conta", async (original) => ({
   useNome: () => nomeLogado.valor,
 }));
 vi.mock("next/navigation", () => ({
-  useParams: () => ({ id: rota.id }),
+  useParams: () => ({ id: rota.id, empresa: rota.empresa }),
   useSearchParams: () => new URLSearchParams(rota.busca),
   useRouter: () => ({ push: navegar.push }),
 }));
@@ -169,6 +169,7 @@ describe("ConciliacaoPage", () => {
   beforeEach(() => {
     rota.id = "conc-1";
     rota.busca = "";
+    rota.empresa = "empresa-a";
     // a categoria escolhida vai para a URL de verdade; cada teste começa sem ela
     window.history.replaceState(null, "", "/");
     buscarConciliacao.mockReset();
@@ -2747,6 +2748,294 @@ describe("ConciliacaoPage", () => {
         // o texto é digitado: a busca e a conferência no mesmo instante, até ele estar inteiro
         await waitFor(() => expect(within(painel()).getByText("A folha está incompleta.")).toBeInTheDocument());
         expect(within(painel()).getByText("Gerada por IA · confira antes de decidir")).toBeInTheDocument();
+      });
+
+      describe("o rascunho na troca de largura (#602)", () => {
+        const OUTRO_BANCO = "4a2d1e6f-9b53-4c88-8d42-1e0f5b7a2c31";
+        const OUTRO_SISTEMA = "8b3c0d5e-2f4a-4b6c-9d7e-0f1a2b3c4d5e";
+
+        /** Um matchMedia que muda de largura e avisa quem escuta (como telaDe em painel-ativo.test.tsx). */
+        function telaDe(largura: number) {
+          let atual = largura;
+          const ouvintes = new Set<() => void>();
+          vi.stubGlobal("matchMedia", (consulta: string) => ({
+            get matches() {
+              if (consulta === "(hover: hover)") return true;
+              const minimo = consulta.match(/min-width:\s*(\d+)/)?.[1];
+              return minimo !== undefined && atual >= Number(minimo);
+            },
+            media: consulta,
+            addEventListener: (_: string, ouvinte: () => void) => ouvintes.add(ouvinte),
+            removeEventListener: (_: string, ouvinte: () => void) => ouvintes.delete(ouvinte),
+          }));
+          return {
+            mudar(nova: number) {
+              act(() => {
+                atual = nova;
+                ouvintes.forEach((ouvinte) => ouvinte());
+              });
+            },
+          };
+        }
+
+        afterEach(() => {
+          delete document.documentElement.dataset.menu;
+        });
+
+        it("com o menu aberto, guarda e restaura o rascunho e o foco ao cruzar 1440px, sem perder a seleção", async () => {
+          const tela = telaDe(1440);
+          doBackend(comSaldo);
+          registrarDecisao.mockResolvedValue({ ok: true, dados: pendente });
+          const user = userEvent.setup();
+          render(<ConciliacaoPage />);
+
+          const boleto = await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" });
+          const caixaOutra = screen.getByRole("checkbox", { name: "Selecionar: 06/09 Tarifa TED" });
+          await user.click(caixaOutra);
+          await user.click(boleto);
+          await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+          await user.type(within(painel()).getByLabelText("Justificativa"), "Juros combinados com o fornecedor.");
+
+          tela.mudar(1439);
+          expect(screen.queryByRole("complementary", { name: "Detalhe da linha" })).not.toBeInTheDocument();
+          expect(caixaOutra).toBeChecked();
+
+          tela.mudar(1440);
+          expect(within(painel()).getByRole("heading", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
+          const campo = within(painel()).getByLabelText("Justificativa");
+          expect(campo).toHaveValue("Juros combinados com o fornecedor.");
+          expect(document.activeElement).toBe(campo);
+          expect(registrarDecisao).not.toHaveBeenCalled();
+
+          await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+          expect(registrarDecisao).toHaveBeenCalledTimes(1);
+          expect(registrarDecisao).toHaveBeenCalledWith(BANCO, "b:lc-2", "justificada", "Juros combinados com o fornecedor.");
+        });
+
+        it("com o menu recolhido, guarda e restaura o rascunho e o foco ao cruzar 1200px, sem perder a seleção", async () => {
+          document.documentElement.dataset.menu = "recolhido";
+          const tela = telaDe(1200);
+          doBackend(comSaldo);
+          registrarDecisao.mockResolvedValue({ ok: true, dados: pendente });
+          const user = userEvent.setup();
+          render(<ConciliacaoPage />);
+
+          const boleto = await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" });
+          const caixaOutra = screen.getByRole("checkbox", { name: "Selecionar: 06/09 Tarifa TED" });
+          await user.click(caixaOutra);
+          await user.click(boleto);
+          await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+          await user.type(within(painel()).getByLabelText("Justificativa"), "Rascunho com menu recolhido.");
+
+          tela.mudar(1199);
+          expect(screen.queryByRole("complementary", { name: "Detalhe da linha" })).not.toBeInTheDocument();
+          expect(caixaOutra).toBeChecked();
+
+          tela.mudar(1200);
+          expect(within(painel()).getByRole("heading", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
+          const campo = within(painel()).getByLabelText("Justificativa");
+          expect(campo).toHaveValue("Rascunho com menu recolhido.");
+          expect(document.activeElement).toBe(campo);
+          expect(registrarDecisao).not.toHaveBeenCalled();
+
+          await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+          expect(registrarDecisao).toHaveBeenCalledTimes(1);
+          expect(registrarDecisao).toHaveBeenCalledWith(BANCO, "b:lc-2", "justificada", "Rascunho com menu recolhido.");
+        });
+
+        it.each(["conciliação", "rodada", "empresa"] as const)(
+          "não migra o rascunho ao trocar de %s mesmo com linha de mesma chave",
+          async (troca) => {
+            const tela = telaDe(1440);
+            doBackend({ ...comSaldo, rodada: 1 });
+            const user = userEvent.setup();
+            const { rerender } = render(<ConciliacaoPage />);
+
+            await user.click(await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+            await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+            await user.type(within(painel()).getByLabelText("Justificativa"), "Rascunho que não pode vazar.");
+
+            tela.mudar(1439);
+            expect(screen.queryByRole("complementary", { name: "Detalhe da linha" })).not.toBeInTheDocument();
+
+            if (troca === "conciliação") {
+              rota.id = OUTRO_BANCO;
+              carregarConciliacao.mockResolvedValue({
+                ok: true,
+                dados: {
+                  conciliacao: { ...comSaldo, id: OUTRO_BANCO, extratoSistemaId: SISTEMA, mes: "Outubro 2026", rodada: 1 },
+                  truncada: false,
+                  rodada: RODADA_2,
+                  rodadas: [RODADA_2],
+                },
+              });
+              rerender(<ConciliacaoPage />);
+              await screen.findByText(/competência outubro 2026/);
+            } else if (troca === "rodada") {
+              rota.busca = `sistema=${OUTRO_SISTEMA}`;
+              const rodadaNova = {
+                ...RODADA_2,
+                numero: 2,
+                total: 2,
+                extratoSistemaId: OUTRO_SISTEMA,
+                arquivoSistema: "erp-v2-nova.csv",
+              };
+              carregarConciliacao.mockResolvedValue({
+                ok: true,
+                dados: {
+                  conciliacao: { ...comSaldo, id: BANCO, extratoSistemaId: OUTRO_SISTEMA, rodada: 2 },
+                  truncada: false,
+                  rodada: rodadaNova,
+                  rodadas: [rodadaNova],
+                },
+              });
+              rerender(<ConciliacaoPage />);
+              await screen.findByText(/erp-v2-nova\.csv/);
+            } else {
+              rota.empresa = "empresa-b";
+              rerender(<ConciliacaoPage />);
+            }
+
+            tela.mudar(1440);
+            if (!within(painel()).queryByRole("heading", { name: "Boleto Aço Norte Bobinas" })) {
+              await user.click(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+            }
+            expect(within(painel()).getByRole("heading", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
+            expect(within(painel()).queryByLabelText("Justificativa")).not.toBeInTheDocument();
+
+            await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+            expect(within(painel()).getByLabelText("Justificativa")).toHaveValue("");
+          },
+        );
+
+        it("Voltar descarta o rascunho restaurado e ele não reabre numa nova troca de largura", async () => {
+          const tela = telaDe(1440);
+          doBackend(comSaldo);
+          const user = userEvent.setup();
+          render(<ConciliacaoPage />);
+
+          await user.click(await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+          await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+          await user.type(within(painel()).getByLabelText("Justificativa"), "Desistindo do rascunho.");
+
+          tela.mudar(1439);
+          tela.mudar(1440);
+          expect(within(painel()).getByLabelText("Justificativa")).toHaveValue("Desistindo do rascunho.");
+
+          await user.click(within(painel()).getByRole("button", { name: "Voltar" }));
+          expect(within(painel()).queryByLabelText("Justificativa")).not.toBeInTheDocument();
+
+          tela.mudar(1439);
+          tela.mudar(1440);
+          expect(within(painel()).queryByLabelText("Justificativa")).not.toBeInTheDocument();
+        });
+
+        it("não reabre o campo quando o envio termina com o painel fora da tela", async () => {
+          const tela = telaDe(1440);
+          doBackend(comSaldo);
+          let resolver!: (valor: { ok: true; dados: Decisao }) => void;
+          registrarDecisao.mockReturnValue(
+            new Promise((ok) => {
+              resolver = ok;
+            }),
+          );
+          const user = userEvent.setup();
+          render(<ConciliacaoPage />);
+
+          await user.click(await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+          await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+          await user.type(within(painel()).getByLabelText("Justificativa"), "Juros enviados antes de estreitar.");
+          await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+          expect(registrarDecisao).toHaveBeenCalledTimes(1);
+
+          tela.mudar(1439);
+          expect(screen.queryByRole("complementary", { name: "Detalhe da linha" })).not.toBeInTheDocument();
+
+          await act(async () => {
+            resolver({ ok: true, dados: pendente });
+          });
+
+          tela.mudar(1440);
+          expect(within(painel()).getByRole("heading", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
+          expect(within(painel()).queryByLabelText("Justificativa")).not.toBeInTheDocument();
+          expect(painel()).toHaveTextContent("aguardando aprovação");
+          expect(registrarDecisao).toHaveBeenCalledTimes(1);
+        });
+
+        it("mantém o campo fechado se o painel voltar enquanto o envio ainda está pendente, e não reabre após gravar", async () => {
+          const tela = telaDe(1440);
+          doBackend(comSaldo);
+          let resolver!: (valor: { ok: true; dados: Decisao }) => void;
+          registrarDecisao.mockReturnValue(
+            new Promise((ok) => {
+              resolver = ok;
+            }),
+          );
+          const user = userEvent.setup();
+          render(<ConciliacaoPage />);
+
+          await user.click(await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+          await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+          await user.type(within(painel()).getByLabelText("Justificativa"), "Juros enviados antes da volta.");
+          await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+          expect(registrarDecisao).toHaveBeenCalledTimes(1);
+
+          tela.mudar(1439);
+          expect(screen.queryByRole("complementary", { name: "Detalhe da linha" })).not.toBeInTheDocument();
+
+          // volta a 1440 antes da resposta: o campo não volta editável nem permite segunda gravação
+          tela.mudar(1440);
+          expect(within(painel()).getByRole("heading", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
+          expect(within(painel()).queryByLabelText("Justificativa")).toBeNull();
+          expect(registrarDecisao).toHaveBeenCalledTimes(1);
+
+          await act(async () => {
+            resolver({ ok: true, dados: pendente });
+          });
+          expect(within(painel()).queryByLabelText("Justificativa")).toBeNull();
+          expect(painel()).toHaveTextContent("aguardando aprovação");
+
+          tela.mudar(1439);
+          tela.mudar(1440);
+          expect(within(painel()).queryByLabelText("Justificativa")).toBeNull();
+          expect(registrarDecisao).toHaveBeenCalledTimes(1);
+        });
+
+        it("reabre o campo com o texto digitado se o envio pendente falhar depois que o painel voltou", async () => {
+          const texto = "Juros para reenviar após falha.";
+          const tela = telaDe(1440);
+          doBackend(comSaldo);
+          let resolver!: (valor: { ok: false; status: number; erro: string }) => void;
+          registrarDecisao.mockReturnValueOnce(
+            new Promise((ok) => {
+              resolver = ok;
+            }),
+          );
+          const user = userEvent.setup();
+          render(<ConciliacaoPage />);
+
+          await user.click(await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+          await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+          await user.type(within(painel()).getByLabelText("Justificativa"), texto);
+          await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+          expect(registrarDecisao).toHaveBeenCalledTimes(1);
+
+          tela.mudar(1439);
+          tela.mudar(1440);
+          expect(within(painel()).queryByLabelText("Justificativa")).toBeNull();
+
+          // falha do backend solta o rascunho e devolve o texto para tentar novamente
+          await act(async () => {
+            resolver({ ok: false, status: 500, erro: "O servidor respondeu 500." });
+          });
+          expect(within(painel()).getByLabelText("Justificativa")).toHaveValue(texto);
+
+          registrarDecisao.mockResolvedValueOnce({ ok: true, dados: pendente });
+          await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+          expect(registrarDecisao).toHaveBeenCalledTimes(2);
+          expect(registrarDecisao).toHaveBeenNthCalledWith(1, BANCO, "b:lc-2", "justificada", texto);
+          expect(registrarDecisao).toHaveBeenNthCalledWith(2, BANCO, "b:lc-2", "justificada", texto);
+        });
       });
     });
 

@@ -47,7 +47,7 @@ function montar(props: Props = {}) {
     onAbrirDetalhe: vi.fn(),
     onOcupar: vi.fn(),
   };
-  render(
+  const quadro = (extra: Props = {}) => (
     <PainelDoExtrato
       linha={DIVERGENTE}
       fixada={false}
@@ -58,9 +58,16 @@ function montar(props: Props = {}) {
       podeAprovar
       {...acoes}
       {...props}
-    />,
+      {...extra}
+    />
   );
-  return { user: userEvent.setup(), ...acoes };
+  const vista = render(quadro());
+  return {
+    user: userEvent.setup(),
+    ...acoes,
+    unmount: vista.unmount,
+    rerender: (extra: Props = {}) => vista.rerender(quadro(extra)),
+  };
 }
 
 describe("PainelDoExtrato", () => {
@@ -481,6 +488,138 @@ describe("PainelDoExtrato", () => {
     it("com o mês fechado ou numa rodada passada, nada de desfazer", () => {
       montar({ linha: { ...DIVERGENTE, decisao: justificada("pendente") }, podeDecidir: false });
       expect(screen.queryByRole("button", { name: /Desfazer/ })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("o rascunho quando o painel sai da tela (#602)", () => {
+    it("restaura o rascunho de justificativa com o texto, foco no campo e cursor no fim, e grava uma vez", async () => {
+      const texto = "Juros de dois dias.";
+      const { user, onJustificar } = montar({ rascunho: { modo: "justificar", texto } });
+
+      const campo = screen.getByLabelText<HTMLTextAreaElement>("Justificativa");
+      expect(campo).toHaveValue(texto);
+      expect(campo).toHaveFocus();
+      expect(campo.selectionStart).toBe(texto.length);
+      expect(campo.selectionEnd).toBe(texto.length);
+
+      await user.click(screen.getByRole("button", { name: "Justificar" }));
+      expect(onJustificar).toHaveBeenCalledTimes(1);
+      expect(onJustificar).toHaveBeenCalledWith(texto);
+    });
+
+    it("não abre o rascunho quando a linha não oferece Justificar", () => {
+      const semDecisao = montar({
+        podeDecidir: false,
+        rascunho: { modo: "justificar", texto: "Juros de dois dias." },
+      });
+      expect(screen.queryByLabelText("Justificativa")).not.toBeInTheDocument();
+      semDecisao.unmount();
+
+      montar({
+        linha: { ...DIVERGENTE, status: "match_exato" },
+        rascunho: { modo: "justificar", texto: "Juros de dois dias." },
+      });
+      expect(screen.queryByLabelText("Justificativa")).not.toBeInTheDocument();
+    });
+
+    it("restaura o rascunho de rejeição quando a justificativa aguarda aprovação e a pessoa pode aprovar", () => {
+      const texto = "Falta o comprovante.";
+      montar({
+        linha: { ...DIVERGENTE, decisao: justificada("pendente") },
+        podeAprovar: true,
+        rascunho: { modo: "rejeitar", texto },
+      });
+
+      const campo = screen.getByLabelText<HTMLTextAreaElement>("Motivo da rejeição (opcional)");
+      expect(campo).toHaveValue(texto);
+      expect(campo).toHaveFocus();
+      expect(campo.selectionStart).toBe(texto.length);
+    });
+
+    it("não tira o foco de outro elemento da página ao restaurar o rascunho", () => {
+      const fora = document.createElement("button");
+      fora.textContent = "Fora do painel";
+      document.body.append(fora);
+      try {
+        fora.focus();
+        expect(fora).toHaveFocus();
+
+        montar({ rascunho: { modo: "justificar", texto: "Juros de dois dias." } });
+        expect(screen.getByLabelText("Justificativa")).toHaveValue("Juros de dois dias.");
+        expect(fora).toHaveFocus();
+      } finally {
+        fora.remove();
+      }
+    });
+
+    it("guarda o rascunho ao desmontar, envia null depois de Voltar ou sem campo aberto e não chama ao trocar o callback", async () => {
+      const texto = "Juros de dois dias.";
+      const guardar1 = vi.fn();
+      const guardar2 = vi.fn();
+      const aberto = montar({ onGuardarRascunho: guardar1 });
+
+      await aberto.user.click(screen.getByRole("button", { name: "Justificar" }));
+      await aberto.user.type(screen.getByLabelText("Justificativa"), texto);
+      expect(guardar1).not.toHaveBeenCalled();
+
+      // rerender com função nova não pode disparar o efeito de desmontagem
+      aberto.rerender({ onGuardarRascunho: guardar2 });
+      expect(guardar1).not.toHaveBeenCalled();
+      expect(guardar2).not.toHaveBeenCalled();
+
+      aberto.unmount();
+      expect(guardar1).not.toHaveBeenCalled();
+      expect(guardar2).toHaveBeenCalledTimes(1);
+      expect(guardar2).toHaveBeenCalledWith(DIVERGENTE, { modo: "justificar", texto }, false);
+
+      // depois de Voltar, desmontar descarta o rascunho
+      const aposVoltar = vi.fn();
+      const voltou = montar({ onGuardarRascunho: aposVoltar });
+      await voltou.user.click(screen.getByRole("button", { name: "Justificar" }));
+      await voltou.user.type(screen.getByLabelText("Justificativa"), "Desistido");
+      await voltou.user.click(screen.getByRole("button", { name: "Voltar" }));
+      voltou.unmount();
+      expect(aposVoltar).toHaveBeenCalledTimes(1);
+      expect(aposVoltar).toHaveBeenCalledWith(DIVERGENTE, null, false);
+
+      // sem campo aberto, desmontar também envia null
+      const semCampo = vi.fn();
+      const fechado = montar({ onGuardarRascunho: semCampo });
+      fechado.unmount();
+      expect(semCampo).toHaveBeenCalledTimes(1);
+      expect(semCampo).toHaveBeenCalledWith(DIVERGENTE, null, false);
+    });
+
+    it("sinaliza envio pendente ao guardar o rascunho se desmontar antes da resposta", async () => {
+      const texto = "Juros enviados antes de estreitar.";
+      const guardar = vi.fn();
+      const onJustificar = vi.fn(() => new Promise<string | null>(() => {}));
+      const { user, unmount } = montar({ onJustificar, onGuardarRascunho: guardar });
+
+      await user.click(screen.getByRole("button", { name: "Justificar" }));
+      await user.type(screen.getByLabelText("Justificativa"), texto);
+      await user.click(screen.getByRole("button", { name: "Justificar" }));
+      expect(onJustificar).toHaveBeenCalledTimes(1);
+
+      unmount();
+      expect(guardar).toHaveBeenCalledTimes(1);
+      expect(guardar).toHaveBeenCalledWith(DIVERGENTE, { modo: "justificar", texto }, true);
+    });
+
+    it("aplica um rascunho que chega depois de montar e não sobrescreve um campo já aberto", async () => {
+      // rascunho solto pela página após falha num envio pendente reabre o campo sem desmontar
+      const semCampo = montar();
+      expect(screen.queryByLabelText("Justificativa")).not.toBeInTheDocument();
+      semCampo.rerender({ rascunho: { modo: "justificar", texto: "Volta depois da falha." } });
+      expect(screen.getByLabelText("Justificativa")).toHaveValue("Volta depois da falha.");
+      semCampo.unmount();
+
+      // negativo: com o campo já aberto e outro texto digitado, outro rascunho não troca o texto
+      const aberto = montar();
+      await aberto.user.click(screen.getByRole("button", { name: "Justificar" }));
+      await aberto.user.type(screen.getByLabelText("Justificativa"), "Texto novo da pessoa.");
+      aberto.rerender({ rascunho: { modo: "justificar", texto: "Rascunho antigo." } });
+      expect(screen.getByLabelText("Justificativa")).toHaveValue("Texto novo da pessoa.");
     });
   });
 });
