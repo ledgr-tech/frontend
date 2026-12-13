@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { DiferencaDoSaldo, SaldoDoExtrato } from "@/lib/adaptadores";
 import { formatarMoeda } from "@/lib/mock-data";
-import { data } from "../saldo";
+import { data, SEM_SALDO, temTextoDaDiferenca } from "../saldo";
 import { formatarDataHora, formatarInteiro } from "../dashboard/resumo";
 import { textoDosLotes } from "../conciliacoes/[id]/grupos";
 import type { LinhaDoRelatorio, ParDoRelatorio, RelatorioDoFechamento } from "./relatorio";
@@ -124,7 +124,7 @@ function Par({ par }: { par: ParDoRelatorio }) {
 }
 
 function ValorDoSaldo({ saldo }: { saldo: SaldoDoExtrato | null }) {
-  if (saldo === null) return <span className="rel-saldo-vazio">Não informado no arquivo</span>;
+  if (saldo === null) return <>{SEM_SALDO}</>;
   return (
     <>
       {formatarMoeda(saldo.final)}
@@ -133,29 +133,29 @@ function ValorDoSaldo({ saldo }: { saldo: SaldoDoExtrato | null }) {
   );
 }
 
-/** Se os saldos bateram, pela diferença que o backend calculou: o front não recalcula. */
-function SeBateram({ diferenca }: { diferenca: DiferencaDoSaldo }) {
-  if (diferenca.valor === 0) return <>Bateram</>;
-  if (diferenca.valor !== null) {
-    return (
-      <>
-        Não bateram
-        <span className="rel-quem">{`Diferença de ${formatarMoeda(diferenca.valor)}`}</span>
-      </>
-    );
-  }
-  if (diferenca.motivo === "datas_diferentes") return <span className="rel-saldo-vazio">Saldos em datas diferentes</span>;
-  return <span className="rel-saldo-vazio">Sem os dois saldos para comparar</span>;
+/** Se os saldos batem, pela diferença que o backend calculou (a mesma regra de `DiferencaDosSaldos`). */
+function SeBatem({ diferenca }: { diferenca: DiferencaDoSaldo }) {
+  if (diferenca.valor === null) return <>Saldos em datas diferentes</>;
+  if (diferenca.valor === 0) return <>Batem</>;
+  return (
+    <>
+      Não batem
+      <span className="rel-quem">{`Diferença de ${formatarMoeda(diferenca.valor)}`}</span>
+    </>
+  );
 }
 
-/** Os saldos finais do banco e do sistema e se bateram (#606), quando o backend os manda. */
+/**
+ * Os saldos finais do banco e do sistema e se batem (#606), quando o backend os manda. Sem um dos
+ * saldos a célula dele já diz que falta, e a da diferença não aparece, como na comparação.
+ */
 function SaldosDoPar({ par }: { par: ParDoRelatorio }) {
   if (par.saldoBanco === undefined && par.saldoSistema === undefined) return null;
   return (
     <dl className="rel-numeros rel-saldos">
       {par.saldoBanco !== undefined && <Numero rotulo="Saldo final do banco" valor={<ValorDoSaldo saldo={par.saldoBanco} />} />}
       {par.saldoSistema !== undefined && <Numero rotulo="Saldo final do sistema" valor={<ValorDoSaldo saldo={par.saldoSistema} />} />}
-      {par.diferencaSaldo && <Numero rotulo="Saldos finais" valor={<SeBateram diferenca={par.diferencaSaldo} />} />}
+      {temTextoDaDiferenca(par.diferencaSaldo) && <Numero rotulo="Saldos finais" valor={<SeBatem diferenca={par.diferencaSaldo} />} />}
     </dl>
   );
 }

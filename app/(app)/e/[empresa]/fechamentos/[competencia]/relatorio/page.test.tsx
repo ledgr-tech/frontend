@@ -171,7 +171,7 @@ describe("relatório do fechamento", () => {
     expect(within(pendentes).getByText("Tarifa avulsa")).toBeInTheDocument();
   });
 
-  it("mostra os saldos finais do banco e do sistema e se bateram (#606)", async () => {
+  it("mostra os saldos finais do banco e do sistema e se batem (#606)", async () => {
     const resposta = fechado();
     if (resposta.ok && resposta.dados.fechamento) {
       resposta.dados.conciliacoes = [
@@ -191,11 +191,12 @@ describe("relatório do fechamento", () => {
     await abrir();
 
     expect(screen.getByText("Saldo final do banco").nextElementSibling).toHaveTextContent("R$ 4.250,10em 30/09/2026");
-    expect(screen.getByText("Saldo final do sistema").nextElementSibling).toHaveTextContent("Não informado no arquivo");
-    expect(screen.getByText("Saldos finais").nextElementSibling).toHaveTextContent("Sem os dois saldos para comparar");
+    expect(screen.getByText("Saldo final do sistema").nextElementSibling).toHaveTextContent("Saldo não informado no arquivo");
+    // sem o saldo do sistema não há diferença: a célula dele já diz o porquê
+    expect(screen.queryByText("Saldos finais")).not.toBeInTheDocument();
   });
 
-  it("saldos que bateram dizem isso, pela diferença do backend", async () => {
+  it("saldos que batem dizem isso, pela diferença do backend", async () => {
     const resposta = fechado();
     if (resposta.ok && resposta.dados.fechamento) {
       resposta.dados.conciliacoes = [
@@ -212,10 +213,10 @@ describe("relatório do fechamento", () => {
     }
     carregarRelatorioDoFechamento.mockResolvedValue(resposta);
     await abrir();
-    expect(screen.getByText("Saldos finais").nextElementSibling).toHaveTextContent(/^Bateram$/);
+    expect(screen.getByText("Saldos finais").nextElementSibling).toHaveTextContent(/^Batem$/);
   });
 
-  it("saldos que não bateram dizem a diferença", async () => {
+  it("saldos que não batem dizem a diferença", async () => {
     const resposta = fechado();
     if (resposta.ok && resposta.dados.fechamento) {
       resposta.dados.conciliacoes = [
@@ -232,7 +233,7 @@ describe("relatório do fechamento", () => {
     }
     carregarRelatorioDoFechamento.mockResolvedValue(resposta);
     await abrir();
-    expect(screen.getByText("Saldos finais").nextElementSibling).toHaveTextContent("Não bateramDiferença de R$ 36,00");
+    expect(screen.getByText("Saldos finais").nextElementSibling).toHaveTextContent("Não batemDiferença de R$ 36,00");
   });
 
   it("sem saldo do backend, o relatório não fala de saldo", async () => {

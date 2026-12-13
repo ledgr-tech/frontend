@@ -5532,7 +5532,6 @@ html[data-tema="escuro"] .app-shell {
 .rel-numeros dd { margin: 0; font-size: 20px; font-variant-numeric: tabular-nums lining-nums; }
 /* os saldos finais do par (#606): uma coluna por saldo que veio, sem célula vazia; empilham no celular */
 .rel-numeros.rel-saldos { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-.rel-saldo-vazio { font-size: var(--texto-corpo); color: var(--texto-apagado); }
 .rel-tabela { font-size: var(--texto-nota); }
 .rel-tabela td { vertical-align: top; }
 .rel-tabela tbody tr:hover { background: none; }
