@@ -5556,6 +5556,8 @@ html[data-tema="escuro"] .app-shell {
   .app-shell:has(.rel-folha) .app-aside,
   .app-shell:has(.rel-folha) .app-principal > :not(.app-conteudo),
   .rel-barra { display: none !important; }
+  /* o atalho de teclado fica fora do .app-shell e, fixo, se repetiria em cada folha */
+  .pular-para-conteudo { display: none !important; }
   .rel-pagina { padding: 0; }
   .rel-folha {
     --color-text: #1f1d1b; --folha-banco: #fff; --color-divider: #d6d1c9; --texto-apagado: #5f5a53;
