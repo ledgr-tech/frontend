@@ -2,6 +2,9 @@ import Link from "next/link";
 import { ORIGENS, type Novidade } from "@/lib/novidades";
 import { ImagemDaNota } from "./imagem-da-nota";
 
+/** A cor do selo de cada origem: o pedido no dourado, a correção no verde, a função neutra. */
+const TOM_DA_ORIGEM: Record<Novidade["origem"], string> = { pedido: "selo-atencao", funcao: "", correcao: "selo-ok" };
+
 const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 /** "2026-12-01" → "1 dez" */
 const diaCurto = (data: string) => `${Number(data.slice(8, 10))} ${MESES_CURTOS[Number(data.slice(5, 7)) - 1]}`;
@@ -40,7 +43,7 @@ export function Nota({
         <i />
       </div>
       <div className="nov-nota-meta">
-        <span className={`nov-origem nov-origem-${nota.origem}`}>{ORIGENS[nota.origem].rotulo}</span>
+        <span className={`selo nov-origem ${TOM_DA_ORIGEM[nota.origem]}`}>{ORIGENS[nota.origem].rotulo}</span>
         <span className="nov-nota-quando">
           {diaCurto(nota.data)} · {nota.tela.nome}
         </span>
