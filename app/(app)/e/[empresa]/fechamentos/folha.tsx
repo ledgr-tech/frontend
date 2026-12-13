@@ -1,4 +1,7 @@
+import type { ReactNode } from "react";
+import type { DiferencaDoSaldo, SaldoDoExtrato } from "@/lib/adaptadores";
 import { formatarMoeda } from "@/lib/mock-data";
+import { data } from "../saldo";
 import { formatarDataHora, formatarInteiro } from "../dashboard/resumo";
 import { textoDosLotes } from "../conciliacoes/[id]/grupos";
 import type { LinhaDoRelatorio, ParDoRelatorio, RelatorioDoFechamento } from "./relatorio";
@@ -72,7 +75,7 @@ export function Folha({ relatorio }: { relatorio: RelatorioDoFechamento }) {
   );
 }
 
-function Numero({ rotulo, valor }: { rotulo: string; valor: string }) {
+function Numero({ rotulo, valor }: { rotulo: string; valor: ReactNode }) {
   return (
     <div>
       <dt>{rotulo}</dt>
@@ -90,6 +93,7 @@ function Par({ par }: { par: ParDoRelatorio }) {
     <section className="rel-secao rel-par">
       <h2>{`${par.arquivoBanco} × ${par.arquivoSistema}`}</h2>
       <p className="rel-nota">{`Extrato do banco × extrato do sistema · rodada ${par.rodada}`}</p>
+      <SaldosDoPar par={par} />
       {par.justificadas === null || par.pendentes === null ? (
         <p role="alert" className="rel-nota">
           Não foi possível carregar as linhas deste par. Recarregue a página antes de imprimir.
@@ -116,6 +120,43 @@ function Par({ par }: { par: ParDoRelatorio }) {
         </>
       )}
     </section>
+  );
+}
+
+function ValorDoSaldo({ saldo }: { saldo: SaldoDoExtrato | null }) {
+  if (saldo === null) return <span className="rel-saldo-vazio">Não informado no arquivo</span>;
+  return (
+    <>
+      {formatarMoeda(saldo.final)}
+      <span className="rel-quem">{`em ${data(saldo.data)}`}</span>
+    </>
+  );
+}
+
+/** Se os saldos bateram, pela diferença que o backend calculou: o front não recalcula. */
+function SeBateram({ diferenca }: { diferenca: DiferencaDoSaldo }) {
+  if (diferenca.valor === 0) return <>Bateram</>;
+  if (diferenca.valor !== null) {
+    return (
+      <>
+        Não bateram
+        <span className="rel-quem">{`Diferença de ${formatarMoeda(diferenca.valor)}`}</span>
+      </>
+    );
+  }
+  if (diferenca.motivo === "datas_diferentes") return <span className="rel-saldo-vazio">Saldos em datas diferentes</span>;
+  return <span className="rel-saldo-vazio">Sem os dois saldos para comparar</span>;
+}
+
+/** Os saldos finais do banco e do sistema e se bateram (#606), quando o backend os manda. */
+function SaldosDoPar({ par }: { par: ParDoRelatorio }) {
+  if (par.saldoBanco === undefined && par.saldoSistema === undefined) return null;
+  return (
+    <dl className="rel-numeros rel-saldos">
+      {par.saldoBanco !== undefined && <Numero rotulo="Saldo final do banco" valor={<ValorDoSaldo saldo={par.saldoBanco} />} />}
+      {par.saldoSistema !== undefined && <Numero rotulo="Saldo final do sistema" valor={<ValorDoSaldo saldo={par.saldoSistema} />} />}
+      {par.diferencaSaldo && <Numero rotulo="Saldos finais" valor={<SeBateram diferenca={par.diferencaSaldo} />} />}
+    </dl>
   );
 }
 
