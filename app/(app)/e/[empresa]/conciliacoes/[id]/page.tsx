@@ -168,6 +168,22 @@ function CabecalhoOrdenavel({
   );
 }
 
+/**
+ * "Descrição" no cabeçalho, que vira "Desc." na tabela estreita (@container tabela-comparacao): lá a coluna
+ * guarda 4,5rem e a palavra inteira, em caixa alta e com a seta, pede mais (#608). O leitor de tela ouve a
+ * palavra inteira nos dois casos.
+ */
+function RotuloDaDescricao() {
+  return (
+    <>
+      <span className="th-rotulo-longo">Descrição</span>
+      <span className="th-rotulo-curto" aria-hidden="true">
+        Desc.
+      </span>
+    </>
+  );
+}
+
 export default function ConciliacaoPage() {
   // aprovar ou rejeitar a justificativa é do admin e do gestor, como fechar o mês (backend #132)
   const podeAprovar = usePodeFechar();
@@ -1054,7 +1070,7 @@ export default function ConciliacaoPage() {
                     Data
                   </CabecalhoOrdenavel>
                   <CabecalhoOrdenavel coluna="descricao" ordem={ordem} onOrdenar={alternarOrdem} folha="banco">
-                    Descrição
+                    <RotuloDaDescricao />
                   </CabecalhoOrdenavel>
                   <CabecalhoOrdenavel
                     coluna="valorBanco"
@@ -1071,7 +1087,9 @@ export default function ConciliacaoPage() {
                   {/* ponytail: sem ordenar — a data e a descrição que ordenam são as do
                       banco. Ordenar pelo lado do sistema entra se alguém pedir. */}
                   <th className="folha-sistema">Data</th>
-                  <th className="folha-sistema">Descrição</th>
+                  <th className="folha-sistema">
+                    <RotuloDaDescricao />
+                  </th>
                   <CabecalhoOrdenavel
                     coluna="valorSistema"
                     ordem={ordem}

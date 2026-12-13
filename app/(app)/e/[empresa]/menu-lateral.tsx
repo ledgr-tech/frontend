@@ -467,7 +467,8 @@ export function MenuLateral({
             <span className="app-conta-iniciais" aria-hidden="true">
               {iniciais}
             </span>
-            <span className="app-rotulo app-conta-texto">
+            {/* o nome e a empresa cortam com reticências: inteiros ao passar o mouse (#608) */}
+            <span className="app-rotulo app-conta-texto" title={[nome, empresa].filter(Boolean).join(" · ")}>
               <span className="app-conta-nome">{nome}</span>
               {empresa && <span className="app-conta-empresa">{empresa}</span>}
             </span>
