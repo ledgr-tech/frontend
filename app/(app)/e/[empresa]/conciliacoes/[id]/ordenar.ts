@@ -1,6 +1,6 @@
 import type { Divergencia } from "@/lib/adaptadores";
 import { formatarMoeda, type LinhaComparacao } from "@/lib/mock-data";
-import { divergenciaEmCentavos, statusDaLinha } from "../../dashboard/resumo";
+import { divergenciaEmCentavos, pedeDecisao, statusDaLinha } from "../../dashboard/resumo";
 import { situacaoDaLinha } from "./situacao";
 
 /** `valorEmAberto` não é coluna da tabela: é o quanto a linha pesa no fechamento, maior primeiro (#558). */
@@ -27,8 +27,9 @@ function valorDe(linha: LinhaComparacao, coluna: Coluna): number | string | null
   if (coluna === "data") return dataComparavel(linha);
   if (coluna === "descricao") return linha.descricao.toLowerCase();
   if (coluna === "status") return statusDaLinha(linha).rotulo.toLowerCase();
-  // pelo tamanho, sem sinal; a resolvida e a que só diverge na data dão 0 e vão para o fim, como a sem valor
-  if (coluna === "valorEmAberto") return divergenciaEmCentavos(linha) || null;
+  // pelo tamanho, sem sinal; a resolvida, a que só diverge na data e a já decidida (justificada ou com valor
+  // aceito, que o valor em aberto do resumo não conta) vão para o fim, como a sem valor
+  if (coluna === "valorEmAberto") return pedeDecisao(linha) ? divergenciaEmCentavos(linha) || null : null;
   return coluna === "valorBanco" ? linha.valorBanco : linha.valorSistema;
 }
 

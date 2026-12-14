@@ -63,6 +63,15 @@ describe("pontasDoAceite", () => {
     const aceita = { ...SISTEMA, decisao: decisao("valor_do_banco_aceito", "aprovada") };
     expect(pontasDoAceite(BANCO, [BANCO, aceita])).toEqual({ linhaDoPar: null, pontaDoBanco: BANCO, pontaDoSistema: null });
   });
+
+  // a outra ponta com justificativa aprovada por outra pessoa: o backend recusa (409), e a linha vai sozinha
+  it("a outra ponta com justificativa aprovada depois não vira par", () => {
+    const aprovada = {
+      ...SISTEMA,
+      decisao: { ...decisao("justificada", "aprovada"), aprovadaPor: "Gil Gestor", aprovadaEm: "2026-07-06T15:00:00Z" },
+    };
+    expect(pontasDoAceite(BANCO, [BANCO, aprovada])).toEqual({ linhaDoPar: null, pontaDoBanco: BANCO, pontaDoSistema: null });
+  });
 });
 
 describe("podeAceitarValor", () => {
