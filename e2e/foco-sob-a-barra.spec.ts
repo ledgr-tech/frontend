@@ -93,3 +93,38 @@ test("o foco no que gruda no topo não rola a página (1440px)", async ({ page }
     expect(rolagem.depois, `${tela} ${alvo}`).toBe(rolagem.antes);
   }
 });
+
+// #608: a Central de ajuda e Novidades não têm a barra do app, e sim a pílula flutuante (.ajd-barra), que gruda
+// no topo por cima do conteúdo. Voltando com Shift+Tab, o focado não para atrás dela.
+for (const largura of [390, 1440]) {
+  test(`o foco não fica atrás da barra da Central com Shift+Tab (${largura}px)`, async ({ page }) => {
+    await page.setViewportSize({ width: largura, height: 800 });
+    await entrar(page);
+
+    for (const tela of ["/ajuda", "/novidades"]) {
+      await page.goto(tela);
+      await page.locator("main h1").first().waitFor();
+      await page.evaluate(() => {
+        const focaveis = [...document.querySelectorAll<HTMLElement>("main :is(a[href], button, input, select, textarea, [tabindex='0'])")]
+          .filter((e) => !e.hasAttribute("disabled") && e.offsetParent !== null);
+        focaveis.at(-1)?.focus();
+      });
+      const encobertos: string[] = [];
+      for (let i = 0; i < 30; i++) {
+        await page.keyboard.press("Shift+Tab");
+        const problema = await page.evaluate(() => {
+          const alvo = document.activeElement as HTMLElement | null;
+          const barra = document.querySelector(".ajd-barra-menu");
+          if (!alvo || !barra || !alvo.closest("main")) return null;
+          const r = alvo.getBoundingClientRect();
+          const b = barra.getBoundingClientRect();
+          if (!r.width || !r.height || r.bottom <= 0) return null;
+          const sob = r.top < b.bottom && r.bottom > b.top && r.left < b.right && r.right > b.left;
+          return sob ? `${alvo.tagName.toLowerCase()} "${(alvo.textContent ?? "").trim().slice(0, 40)}" (top ${Math.round(r.top)})` : null;
+        });
+        if (problema) encobertos.push(problema);
+      }
+      expect.soft(encobertos, tela).toEqual([]);
+    }
+  });
+}

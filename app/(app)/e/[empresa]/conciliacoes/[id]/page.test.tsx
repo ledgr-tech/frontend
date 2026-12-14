@@ -236,11 +236,12 @@ describe("ConciliacaoPage", () => {
     expect(within(colunas).getAllByRole("columnheader").map((coluna) => coluna.textContent)).toEqual([
       "",
       "Data▲",
-      "Descrição↕",
+      // "Desc." é o rótulo da tabela estreita, escondido do leitor de tela (#608)
+      "DescriçãoDesc.↕",
       "Banco↕",
       "Status↕",
       "Data",
-      "Descrição",
+      "DescriçãoDesc.",
       "Sistema↕",
       // a conferência, no fim da linha
       "Visto",
