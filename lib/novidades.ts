@@ -81,6 +81,126 @@ const ALT_DA_COMPARACAO = "A comparação de uma conciliação, com o extrato do
 // ponytail: escrita à mão, em ordem de data; ordenarPorData garante a ordem na tela
 export const EDICOES: Edicao[] = [
   {
+    id: "2026-12-13",
+    data: "2026-12-13",
+    numero: 4,
+    titulo: { inicio: "Aceitar o valor do banco,", destaque: "fechar com os saldos" },
+    abertura:
+      "Menos cliques na comparação: aceite o valor do banco na própria linha, comece pelo que pesa mais e feche o mês com os saldos no relatório.",
+    telas: ["Conciliações", "Extratos", "Fechamentos"],
+    capa: {
+      imagem: "/ajuda/comparacao.webp",
+      alt: ALT_DA_COMPARACAO,
+      frase: "Aceitar o valor do banco e começar pelo maior valor em aberto: o que mudou na comparação.",
+    },
+    novidades: [
+      {
+        id: "aceitar-valor-do-banco",
+        origem: "funcao",
+        data: "2026-12-13",
+        titulo: "Aceite o valor do banco direto na comparação",
+        texto:
+          "Quando o valor do sistema está errado e o do banco está certo, você não precisa mais justificar a diferença. Aceite o valor do banco na linha, e ela conta como resolvida no fechamento. Se a aprovação estiver ligada, o aceite espera o administrador ou o gestor.",
+        passos: [
+          "Na comparação, clique numa linha marcada “Valor diverge”.",
+          "No painel ao lado, clique em “Aceitar valor do banco”.",
+          "Escreva uma observação, se quiser, e clique em “Confirmar”.",
+        ],
+        tela: { nome: "Conciliações", caminho: "/dashboard" },
+        // a figura da Central (comparacao#painel) foi gravada antes do botão: a captura mostra a comparação inteira
+        figura: { captura: "/ajuda/comparacao.webp" },
+        legenda: "A comparação: o botão fica no painel da linha que diverge no valor.",
+      },
+      {
+        id: "maior-valor-em-aberto",
+        origem: "funcao",
+        data: "2026-12-13",
+        titulo: "Comece a comparação pelo maior valor em aberto",
+        texto:
+          "Para fechar o mês, o que pesa mais vem primeiro. Com um clique, a comparação põe no topo as linhas com o maior valor ainda em aberto, e as conciliadas vão para o fim. Clique de novo para voltar à ordem por data.",
+        passos: ["Abra uma conciliação.", "Clique em “Maior valor em aberto primeiro”, acima da tabela."],
+        tela: { nome: "Conciliações", caminho: "/dashboard" },
+        // a figura da Central (comparacao#filtros) foi gravada antes do botão da ordem nova
+        figura: { central: "comparacao#filtros" },
+        legenda: "Os filtros acima da tabela: o botão da ordem nova fica junto deles.",
+      },
+      {
+        id: "anterior-e-proxima",
+        origem: "funcao",
+        data: "2026-12-13",
+        titulo: "Passe de uma linha à outra sem fechar o painel",
+        texto:
+          "Com uma linha aberta no painel ao lado da comparação, você vai para a seguinte ou volta para a anterior sem procurar na tabela. O painel mostra em que linha você está, na ordem e no filtro da tela.",
+        passos: ["Clique numa linha da comparação.", "No painel, use “Anterior” e “Próxima”."],
+        tela: { nome: "Conciliações", caminho: "/dashboard" },
+        figura: { central: "comparacao#painel" },
+        legenda: "O painel da linha, ao lado da comparação.",
+        ajuda: "/ajuda/comparacao#painel",
+      },
+      {
+        id: "extratos-nao-conciliados",
+        origem: "funcao",
+        data: "2026-12-13",
+        titulo: "Veja só os extratos que faltam conciliar",
+        texto:
+          "Em Extratos, um filtro novo mostra só os arquivos que ainda não entraram numa conciliação. Quando não sobra nenhum, a tela avisa que todos já foram conciliados.",
+        passos: ["Abra Extratos.", "Clique em “Não conciliados”."],
+        tela: { nome: "Extratos", caminho: "/extratos" },
+        figura: { central: "extratos#filtros" },
+        legenda: "Os filtros de Extratos, com “Não conciliados”.",
+        ajuda: "/ajuda/extratos#filtros",
+      },
+      {
+        id: "saldos-no-relatorio",
+        origem: "funcao",
+        data: "2026-12-13",
+        titulo: "Confira os saldos finais no relatório do fechamento",
+        texto:
+          "O relatório do fechamento, na tela e no PDF, agora mostra em cada conta o saldo final do banco, o do sistema e se os dois batem. Assim você confere o fim do mês de cada conta sem abrir a conciliação.",
+        tela: { nome: "Fechamentos", caminho: "/fechamentos" },
+        figura: { central: "fechamentos#relatorio" },
+        legenda: "O relatório do fechamento de um mês.",
+        ajuda: "/ajuda/fechamentos#relatorio",
+      },
+      {
+        id: "rascunho-da-justificativa",
+        origem: "correcao",
+        data: "2026-12-13",
+        titulo: "Sua justificativa não some ao mudar a largura da janela",
+        texto:
+          "Antes, se a janela ficasse mais estreita enquanto você escrevia uma justificativa no painel da comparação, o texto se perdia. Agora o rascunho fica guardado e volta quando o painel reaparece.",
+        tela: { nome: "Conciliações", caminho: "/dashboard" },
+        figura: { central: "comparacao#painel" },
+        legenda: "O painel da linha, onde você escreve a justificativa.",
+        ajuda: "/ajuda/comparacao#justificar",
+      },
+      {
+        id: "csv-cortado",
+        origem: "correcao",
+        data: "2026-12-13",
+        titulo: "Saiba antes de enviar se o CSV veio cortado",
+        texto:
+          "Um CSV baixado pela metade passava como pronto e só dava erro depois. Agora a importação aponta a linha com colunas faltando e pede para baixar o arquivo de novo. No celular, o aviso cabe na tela sem rolar para o lado.",
+        tela: { nome: "Conciliações", caminho: "/conciliacoes/nova" },
+        figura: { captura: "/ajuda/nova-conciliacao.webp" },
+        legenda: "A nova conciliação, onde você envia os extratos.",
+        ajuda: "/ajuda/nova-conciliacao#enviar",
+      },
+      {
+        id: "pdf-do-fechamento",
+        origem: "correcao",
+        data: "2026-12-13",
+        titulo: "Imprima o fechamento em A4 sem texto por cima",
+        texto:
+          "No PDF do fechamento em A4, o atalho “Pular para o conteúdo” saía impresso sobre a descrição de um lançamento. Ele não aparece mais na impressão.",
+        tela: { nome: "Fechamentos", caminho: "/fechamentos" },
+        figura: { central: "fechamentos#relatorio" },
+        legenda: "O relatório do fechamento, como sai no PDF.",
+        ajuda: "/ajuda/fechamentos#relatorio",
+      },
+    ],
+  },
+  {
     id: "2026-12",
     data: "2026-12-01",
     numero: 3,
@@ -106,7 +226,7 @@ export const EDICOES: Edicao[] = [
           "Digite em “Buscar nesta conciliação” uma palavra, um valor (1.183,90) ou uma data (13/10).",
           "Marque “Ocultar conferidas” para esconder o que você já conferiu.",
         ],
-        tela: { nome: "Conciliações", caminho: "/conciliacoes" },
+        tela: { nome: "Conciliações", caminho: "/dashboard" },
         // a figura da Central (comparacao#filtros) mostra só os filtros, sem a busca nem "Ocultar conferidas"
         figura: { ilustracao: "busca" },
         legenda: "A busca da conciliação e a opção de ocultar as conferidas.",
@@ -170,7 +290,7 @@ export const EDICOES: Edicao[] = [
           "Na faixa da seleção, clique em “Justificar as N linhas selecionadas” e escreva o motivo.",
           "Clique em “Justificar”.",
         ],
-        tela: { nome: "Conciliações", caminho: "/conciliacoes" },
+        tela: { nome: "Conciliações", caminho: "/dashboard" },
         figura: { central: "comparacao#justificar-em-lote" },
         legenda: "A faixa da seleção, com o botão que justifica as linhas marcadas.",
         ajuda: "/ajuda/comparacao#justificar-em-lote",
@@ -186,7 +306,7 @@ export const EDICOES: Edicao[] = [
           "Marque as divergências que você acha que se compensam.",
           "Confira a soma no painel da direita, ou na faixa do pé da tela no celular.",
         ],
-        tela: { nome: "Conciliações", caminho: "/conciliacoes" },
+        tela: { nome: "Conciliações", caminho: "/dashboard" },
         figura: { central: "comparacao#selecionar" },
         legenda: "O painel da comparação somando banco e sistema.",
         ajuda: "/ajuda/comparacao#selecionar",
@@ -198,7 +318,7 @@ export const EDICOES: Edicao[] = [
         titulo: "Compare o saldo do sistema com o do banco",
         texto:
           "Cada coluna da comparação mostra o saldo do seu extrato, quando o arquivo traz: o inicial no topo e o final no pé. Entre as duas, aparece a diferença dos saldos finais, ou “Saldos finais batem” quando ela é zero.",
-        tela: { nome: "Conciliações", caminho: "/conciliacoes" },
+        tela: { nome: "Conciliações", caminho: "/dashboard" },
         figura: { ilustracao: "saldo" },
         legenda: "Os saldos finais do banco e do sistema, lado a lado, com a diferença.",
         ajuda: "/ajuda/comparacao#saldo",
@@ -211,7 +331,7 @@ export const EDICOES: Edicao[] = [
         texto:
           "A busca do alto da tela procura em todas as conciliações da empresa, não só na que está aberta. Digite um valor, um fornecedor ou uma data e vá direto ao lançamento.",
         passos: ["Clique na busca do alto da tela, ou aperte Ctrl K (⌘K no Mac).", "Digite um valor, um fornecedor ou uma data e escolha o resultado."],
-        tela: { nome: "Conciliações", caminho: "/conciliacoes" },
+        tela: { nome: "Conciliações", caminho: "/dashboard" },
         figura: { ilustracao: "topo" },
         legenda: "A busca do alto da tela, com resultados de várias conciliações.",
       },
@@ -305,7 +425,7 @@ export const EDICOES: Edicao[] = [
         titulo: "Veja o saldo do extrato do banco no Ledgr",
         texto:
           "Quando o arquivo do banco traz o saldo, o Ledgr mostra o inicial e o final na comparação, nos Extratos e nos Fechamentos. Assim você confere com o internet banking sem sair daqui.",
-        tela: { nome: "Conciliações", caminho: "/conciliacoes" },
+        tela: { nome: "Conciliações", caminho: "/dashboard" },
         // a figura do painel de Extratos foi gravada com um arquivo sem saldo: a da comparação mostra o saldo
         figura: { central: "comparacao#saldo" },
         legenda: "Na comparação, o saldo do extrato no pé de cada coluna.",

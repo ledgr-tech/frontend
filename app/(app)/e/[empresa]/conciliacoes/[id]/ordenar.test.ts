@@ -100,6 +100,16 @@ describe("ordenarLinhas pelo maior valor em aberto (#558)", () => {
     }
   });
 
+  it("joga para o fim a linha já decidida, justificada ou com o valor do banco aceito", () => {
+    const decisao = (tipo: Decisao["tipo"]): Decisao => ({ tipo, texto: "Ok.", autor: "Marina", em: "2026-09-10T12:00:00Z", rodada: 1 });
+    const justificada = { ...linha("justificada", "02/09", "Imposto", -50000, null, "sem_correspondencia"), decisao: decisao("justificada") };
+    const aceita = { ...linha("aceita", "02/09", "Boleto", -20000, -19000, "divergente_valor"), decisao: decisao("valor_do_banco_aceito") };
+    const ids = ordenarLinhas([...emAberto, justificada, aceita], maior).map((l) => l.id);
+    expect(ids.slice(0, 3)).toEqual(["saida", "entrada", "juros"]);
+    expect(ids.indexOf("justificada")).toBeGreaterThan(ids.indexOf("tarifa"));
+    expect(ids.indexOf("aceita")).toBeGreaterThan(ids.indexOf("tarifa"));
+  });
+
   it("desempata pela data, da mais antiga para a mais nova", () => {
     const iguais = [
       linha("depois", "20/09", "Boleto B", -500, null, "sem_correspondencia"),

@@ -16,7 +16,8 @@ export type PontasDoAceite = {
  * `outra_chave`, gravadas juntas. Sem par à vista, só a ponta desta linha.
  */
 export function pontasDoAceite(linha: LinhaComparacao, linhas: LinhaComparacao[]): PontasDoAceite {
-  // o par do aceite é outra divergência de valor ainda sem aceite (a ponta já aceita está noutro lote) e do mesmo
+  // o par do aceite é outra divergência de valor ainda sem aceite (a ponta já aceita está noutro lote), sem aprovação
+  // de outra pessoa (o backend recusa mudar antes de quem aprovou desfazer, 409) e do mesmo
   // sentido: o backend recusa crédito com débito (422); sem par assim, a linha vai sozinha
   const sentido = Math.sign(linha.valorBanco ?? linha.valorSistema ?? 0);
   const linhaDoPar = linhaDoOutroLado(
@@ -26,6 +27,7 @@ export function pontasDoAceite(linha: LinhaComparacao, linhas: LinhaComparacao[]
         outra === linha ||
         (outra.status === "divergente_valor" &&
           outra.decisao?.tipo !== "valor_do_banco_aceito" &&
+          !aprovadaDepois(outra.decisao) &&
           Math.sign(outra.valorBanco ?? outra.valorSistema ?? 0) === sentido),
     ),
   );

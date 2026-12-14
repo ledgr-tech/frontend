@@ -57,6 +57,8 @@ describe("as notas seguem o modelo de nota", () => {
     expect(n.legenda.trim()).not.toBe("");
     // o caminho antigo, sem empresa: app/(sem-empresa) só redireciona as seções do app
     expect(SECOES).toContain(n.tela.caminho.split("/")[1]);
+    // /conciliacoes sozinho não tem página: a lista de Conciliações é /dashboard, como no menu
+    expect(n.tela.caminho, n.id).not.toBe("/conciliacoes");
     if ("central" in n.figura) expect(secaoDaCentral(n.figura.central)?.figura, `figura ${n.figura.central} na Central`).toBeDefined();
     if ("captura" in n.figura) expect(noPublic(n.figura.captura), n.figura.captura).toBe(true);
     if (n.ajuda) expect(secaoDaCentral(n.ajuda.replace(/^\/ajuda\//, "")), `seção ${n.ajuda} na Central`).toBeDefined();
