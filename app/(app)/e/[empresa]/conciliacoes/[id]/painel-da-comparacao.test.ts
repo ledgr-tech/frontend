@@ -28,6 +28,7 @@ const NADA = {
   desfazer: false,
   desfazerAprovacao: false,
   avisoDeQuemAprovou: false,
+  aceitarValor: false,
 };
 
 describe("acoesDoPainel", () => {
@@ -133,5 +134,27 @@ describe("o valor do banco aceito no painel (backend #217)", () => {
     };
     expect(acoesDoPainel({ linha, rodada: 1, ...ADMIN, nome: "Gil Gestor" })).toEqual({ ...NADA, desfazerAprovacao: true });
     expect(acoesDoPainel({ linha, rodada: 1, ...ADMIN, nome: "Bia" })).toEqual({ ...NADA, avisoDeQuemAprovou: true });
+  });
+});
+
+describe("aceitar o valor do banco pelo painel (#607)", () => {
+  // A4: com dado do backend e as travas abertas, a "Valor diverge" sem aceite oferece o aceite
+  it("oferece na divergência de valor com dado do backend e quem pode decidir", () => {
+    expect(acoesDoPainel({ linha: DIVERGENTE, rodada: 1, ...ANALISTA, real: true }).aceitarValor).toBe(true);
+  });
+
+  // A4 negativo: no mock (real omitido ou false) o aceite fica no detalhe
+  it("não oferece no mock", () => {
+    expect(acoesDoPainel({ linha: DIVERGENTE, rodada: 1, ...ADMIN }).aceitarValor).toBe(false);
+    expect(acoesDoPainel({ linha: DIVERGENTE, rodada: 1, ...ADMIN, real: false }).aceitarValor).toBe(false);
+  });
+
+  // A4 negativo: travas fechadas, linha que bateu, ou o valor do banco já aceito
+  it("não oferece sem poder decidir, na que bateu nem na já aceita", () => {
+    expect(acoesDoPainel({ linha: DIVERGENTE, rodada: 1, podeDecidir: false, podeAprovar: true, real: true }).aceitarValor).toBe(false);
+    const bateu = { ...DIVERGENTE, status: "match_exato" as const };
+    expect(acoesDoPainel({ linha: bateu, rodada: 1, ...ADMIN, real: true }).aceitarValor).toBe(false);
+    const aceita = { ...DIVERGENTE, decisao: decisao("valor_do_banco_aceito", "pendente") };
+    expect(acoesDoPainel({ linha: aceita, rodada: 1, ...ADMIN, real: true }).aceitarValor).toBe(false);
   });
 });

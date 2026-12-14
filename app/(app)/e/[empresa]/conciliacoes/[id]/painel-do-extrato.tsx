@@ -12,6 +12,7 @@ import { useNome } from "../../conta";
 import { explicarDivergencia, type Explicacao, type Indisponibilidade } from "../acoes";
 import { dadosDoLancamento, type ValorDoLado } from "./cartao-lancamento";
 import { acoesDoPainel, ofereceExplicacao } from "./painel-da-comparacao";
+import { pontasDoAceite, ResumoDoAceite } from "./aceite-do-valor";
 import { DetalhesDaLinha, ListaDeDetalhes, useDetalhesDaDivergencia } from "./[linha]/detalhes-da-divergencia";
 import { seloDaLinha, situacaoDaLinha } from "./situacao";
 import { semMovimento, useAvisoDeRolagem } from "../aviso-de-rolagem";
@@ -36,7 +37,7 @@ const AVISO: Partial<Record<Indisponibilidade, string>> = {
   limite_diario: "O limite diário de explicações automáticas acabou (volta às 21h); este é o texto padrão do Ledgr.",
 };
 
-type Modo = "justificar" | "rejeitar" | "desfazerAprovacao" | null;
+type Modo = "justificar" | "rejeitar" | "desfazerAprovacao" | "aceitarValor" | null;
 
 /** Rascunho de texto aberto no painel antes de ele desmontar numa troca de largura (#602). */
 export type RascunhoDoPainel = { modo: "justificar" | "rejeitar"; texto: string };
@@ -74,6 +75,8 @@ export type PropsDoPainel = {
   onDesfazer: () => Promise<string | null>;
   /** Volta a justificativa aprovada para aguardando; só quem aprovou (backend #164). */
   onDesfazerAprovacao: () => Promise<string | null>;
+  /** Aceita o valor do banco (#607), com o par como no detalhe; sem ela (a vitrine da landing), sem o botão. */
+  onAceitarValor?: (observacao: string) => Promise<string | null>;
   /** A explicação nasceu: quem guarda a conciliação a põe na linha. */
   onExplicada: (linha: LinhaComparacao, explicacao: Explicacao) => void;
   onAbrirDetalhe: () => void;
@@ -123,6 +126,7 @@ function QuadroDoLancamento({
   onRejeitarLote,
   onDesfazer,
   onDesfazerAprovacao,
+  onAceitarValor,
   onExplicada,
   onAbrirDetalhe,
   onOcupar,
@@ -134,7 +138,7 @@ function QuadroDoLancamento({
   const idCampo = useId();
   const idErro = useId();
   const idForm = useId();
-  const acoes = linha ? acoesDoPainel({ linha, rodada, podeDecidir, podeAprovar, nome }) : null;
+  const acoes = linha ? acoesDoPainel({ linha, rodada, podeDecidir, podeAprovar, nome, real }) : null;
   // só restaura o rascunho se a ação continua disponível para esta linha (#602)
   const rascunhoValido =
     rascunho &&
@@ -196,7 +200,8 @@ function QuadroDoLancamento({
   // a linha mudou por baixo (o mês fechou, outra pessoa desfez): a confirmação ou o campo sai, e fica o motivo do backend
   const modo =
     (modoEscolhido === "desfazerAprovacao" && !acoes?.desfazerAprovacao) ||
-    (modoEscolhido === "rejeitar" && !acoes?.aprovar)
+    (modoEscolhido === "rejeitar" && !acoes?.aprovar) ||
+    (modoEscolhido === "aceitarValor" && !acoes?.aceitarValor)
       ? null
       : modoEscolhido;
 
@@ -280,6 +285,15 @@ function QuadroDoLancamento({
   async function rejeitarOLote() {
     if (enviando || !onRejeitarLote) return;
     if ((await enviar(() => onRejeitarLote(texto.trim()))) === null) {
+      setTexto("");
+      setModo(null);
+    }
+  }
+
+  async function aceitar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    if (enviando || !onAceitarValor) return;
+    if ((await enviar(() => onAceitarValor(texto.trim()))) === null) {
       setTexto("");
       setModo(null);
     }
@@ -419,6 +433,24 @@ function QuadroDoLancamento({
             </p>
             {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
           </div>
+        ) : linha && modo === "aceitarValor" ? (
+          <form id={idForm} className="comp-form" onSubmit={aceitar} noValidate aria-label="Aceitar o valor do banco">
+            <ResumoDoAceite pontas={pontasDoAceite(linha, linhas)} />
+            <div className="field">
+              <label htmlFor={idCampo}>Observação (opcional)</label>
+              <textarea
+                id={idCampo}
+                className="input"
+                rows={3}
+                maxLength={1000}
+                value={texto}
+                disabled={enviando}
+                aria-describedby={erro ? idErro : undefined}
+                onChange={(evento) => setTexto(evento.target.value)}
+              />
+            </div>
+            {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
+          </form>
         ) : linha && modo ? (
           <form id={idForm} className="comp-form" onSubmit={modo === "justificar" ? justificar : rejeitar} noValidate>
             <div className="field">
@@ -574,6 +606,21 @@ function QuadroDoLancamento({
               Voltar
             </button>
           </>
+        )}
+        {modo === "aceitarValor" && (
+          <>
+            <button type="submit" form={idForm} className="btn btn-secondary" disabled={enviando} aria-busy={enviando || undefined}>
+              Confirmar
+            </button>
+            <button type="button" className="btn btn-secondary" disabled={enviando} onClick={voltar}>
+              Voltar
+            </button>
+          </>
+        )}
+        {!modo && acoes?.aceitarValor && onAceitarValor && (
+          <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => abrirCampo("aceitarValor")}>
+            Aceitar valor do banco
+          </button>
         )}
         {!modo && acoes?.justificar && (
           <>

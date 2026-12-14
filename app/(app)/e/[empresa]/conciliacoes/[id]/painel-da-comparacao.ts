@@ -2,6 +2,7 @@ import type { LinhaComparacao } from "@/lib/mock-data";
 import { aprovadaDepois, podeDesfazerAprovacao } from "@/lib/aprovacao";
 import { estaResolvida } from "../../dashboard/resumo";
 import { situacaoDaLinha } from "./situacao";
+import { podeAceitarValor } from "./aceite-do-valor";
 
 /** O que o painel oferece para decidir a linha em foco: as mesmas ações, com as mesmas regras, da janela da linha (#368). */
 export type AcoesDoPainel = {
@@ -21,6 +22,11 @@ export type AcoesDoPainel = {
   desfazerAprovacao: boolean;
   /** A aprovada por outra pessoa: o painel diz quem precisa desfazer a aprovação. */
   avisoDeQuemAprovou: boolean;
+  /**
+   * "Aceitar valor do banco" (#607): só com dado do backend, nas travas de podeDecidir, numa "Valor diverge" sem
+   * aceite e sem aprovação de outro.
+   */
+  aceitarValor: boolean;
 };
 
 export function acoesDoPainel({
@@ -29,6 +35,7 @@ export function acoesDoPainel({
   podeDecidir,
   podeAprovar,
   nome = "",
+  real = false,
 }: {
   linha: LinhaComparacao;
   rodada: number;
@@ -37,6 +44,8 @@ export function acoesDoPainel({
   podeAprovar: boolean;
   /** O nome de quem está logado: sem a resposta do backend #174, é ele que diz quem aprovou. */
   nome?: string;
+  /** Dado do backend; no mock o aceite fica no detalhe. */
+  real?: boolean;
 }): AcoesDoPainel {
   const situacao = situacaoDaLinha(linha, rodada);
   const aguardando = situacao === "aguardando";
@@ -56,6 +65,7 @@ export function acoesDoPainel({
     desfazer: podeDecidir && !aceito && (aguardando || (situacao === "justificada" && !aprovada)),
     desfazerAprovacao: aprovada && souQuemAprovou,
     avisoDeQuemAprovou: aprovada && !souQuemAprovou,
+    aceitarValor: real && podeAceitarValor(linha, podeDecidir),
   };
 }
 

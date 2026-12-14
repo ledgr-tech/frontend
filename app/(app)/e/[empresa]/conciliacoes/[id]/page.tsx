@@ -39,6 +39,7 @@ import {
 import { continuaDivergindo, decisoesLigadas, rotuloComDecisao, seloDaLinha, situacaoDaLinha, tomDaLinha } from "./situacao";
 import { contarGrupos, juntarGrupos, montarLotes } from "./grupos";
 import { parDoOutroLado } from "./par";
+import { aceitarValorNoBackend, podeAceitarValor, pontasDoAceite, ResumoDoAceite } from "./aceite-do-valor";
 import { decidir, type ResultadoDaDecisao } from "./decidir";
 import { aplicarDensidade, densidadeAtual, type Densidade } from "../../densidade";
 import { IconeOrigem, type Origem } from "../../icone-origem";
@@ -586,6 +587,25 @@ export default function ConciliacaoPage() {
     if (resposta.status === 401) router.push("/login");
     if (resposta.status === 404 || resposta.status === 409) recarregar();
     if (linha) soltarRascunho(chaveDaLinha(linha));
+    return resposta.erro;
+  }
+
+  /** "Aceitar valor do banco" (#607): grava no par (ou só nesta linha), relê a conciliação e anuncia no status. */
+  async function aceitarValor(linha: LinhaComparacao, observacao: string): Promise<string | null> {
+    setAvisoDoLote(null);
+    let resposta: Awaited<ReturnType<typeof aceitarValorNoBackend>>;
+    try {
+      resposta = await aceitarValorNoBackend(conciliacao.id, linha, conciliacao.linhas, observacao);
+    } catch {
+      return SEM_SERVIDOR;
+    }
+    if (resposta.ok) {
+      recarregar();
+      setAvisoDoLote(resposta.aviso);
+      return null;
+    }
+    if (resposta.status === 401) router.push("/login");
+    if (resposta.status === 404 || resposta.status === 409) recarregar();
     return resposta.erro;
   }
 
@@ -1479,6 +1499,7 @@ export default function ConciliacaoPage() {
             linha={linhaAberta}
             rodada={rodadaDasLinhas}
             linhas={conciliacao.linhas}
+            real={real}
             podeDecidir={podeDecidir}
             podeAprovar={podeAprovar}
             detalhe={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linhaAberta.id)}
@@ -1498,6 +1519,12 @@ export default function ConciliacaoPage() {
               return erro;
             }}
             onDesfazerAprovacao={() => gravarDecisao(linhaAberta, "aprovacao_desfeita")}
+            onAceitarValor={async (observacao) => {
+              // a janela fecha como em onAprovarLote: com ela aberta o resto da página é inerte, e o aviso do role="status" da página não seria lido
+              const erro = await aceitarValor(linhaAberta, observacao);
+              if (erro === null) setChaveAberta(null);
+              return erro;
+            }}
             onFechar={() => setChaveAberta(null)}
             onAbrirDetalhe={() => {
               setChaveAberta(null);
@@ -1531,6 +1558,7 @@ export default function ConciliacaoPage() {
             onRejeitarLote={(motivo) => decidirOLote(linhaEmFoco, "rejeitar", motivo)}
             onDesfazer={() => (linhaEmFoco ? gravarDecisao(linhaEmFoco, "justificativa_desfeita") : Promise.resolve(null))}
             onDesfazerAprovacao={() => (linhaEmFoco ? gravarDecisao(linhaEmFoco, "aprovacao_desfeita") : Promise.resolve(null))}
+            onAceitarValor={(observacao) => (linhaEmFoco ? aceitarValor(linhaEmFoco, observacao) : Promise.resolve(null))}
             onExplicada={(linha, explicacao) =>
               trocarLinha(parDaTela, chaveDaLinha(linha), (atual) => ({
                 ...atual,
@@ -1580,6 +1608,7 @@ const JANELA_DO_DUPLO_CLIQUE_MS = 500;
 function EspiaDaLinha({
   linha,
   rodada,
+  real,
   podeDecidir,
   podeAprovar,
   detalhe,
@@ -1590,6 +1619,7 @@ function EspiaDaLinha({
   onRejeitar,
   onRejeitarLote,
   onDesfazerAprovacao,
+  onAceitarValor,
   onFechar,
   onAbrirDetalhe,
   linhas,
@@ -1597,6 +1627,8 @@ function EspiaDaLinha({
   linha: LinhaComparacao;
   /** A rodada das linhas na tela: diz se uma conferência ainda vale. */
   rodada: number;
+  /** Dado do backend: só nele o aceite do valor do banco aparece na janela da linha (#607). */
+  real: boolean;
   /** Há onde gravar a decisão, e a rodada é a que vale: qualquer papel confere, justifica e desfaz. */
   podeDecidir: boolean;
   /** Aprovar e rejeitar a justificativa: só o admin e o gestor. */
@@ -1614,6 +1646,8 @@ function EspiaDaLinha({
   onRejeitarLote: (motivo: string) => Promise<string | null>;
   /** Volta a justificativa aprovada para aguardando; só quem aprovou (backend #164). */
   onDesfazerAprovacao: () => Promise<string | null>;
+  /** Aceita o valor do banco (#607), com o par como no detalhe. */
+  onAceitarValor: (observacao: string) => Promise<string | null>;
   onFechar: () => void;
   /** O duplo clique na descrição: o primeiro clique abriu esta janela, o segundo cai nela. */
   onAbrirDetalhe: () => void;
@@ -1640,14 +1674,18 @@ function EspiaDaLinha({
   const [rejeitando, setRejeitando] = useState(false);
   const [motivoDaRejeicao, setMotivoDaRejeicao] = useState("");
   const idMotivo = useId();
+  const idObservacao = useId();
   const [desfazendoAprovacao, setDesfazendoAprovacao] = useState(false);
+  const [aceitando, setAceitando] = useState(false);
+  const [observacao, setObservacao] = useState("");
   // aprovada por alguém, não a que nasce aprovada com a aprovação desligada: só sai pelo desfazer da aprovação
   const aprovada = aprovadaDepois(linha.decisao);
   const nome = useNome();
   const souQuemAprovou = podeAprovar && podeDesfazerAprovacao(linha.decisao, nome);
-  // a mesma regra de acoesDoPainel (painel-da-comparacao.ts): mude as duas
+  // a mesma regra de acoesDoPainel (painel-da-comparacao.ts), inclusive o aceite do valor do banco (#607): mude as duas
   const podeLote = Boolean(linha.decisao?.loteId) && (linha.decisao?.loteTamanho ?? 0) > 1;
   const aceito = linha.decisao?.tipo === "valor_do_banco_aceito";
+  const podeAceitar = real && podeAceitarValor(linha, podeDecidir);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const mensagem = emBranco ? "Escreva o motivo da justificativa." : erro;
@@ -1837,7 +1875,7 @@ function EspiaDaLinha({
                 Desfazer justificativa
               </button>
             )}
-            {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
+            {!aceitando && erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
           </div>
         )}
         {/* a justificativa feita se lê em qualquer rodada; desfazer, só na que vale */}
@@ -1893,7 +1931,7 @@ function EspiaDaLinha({
             {podeDecidir && aprovada && !souQuemAprovou && (
               <p className="espia-aviso">{`Para alterar ou retirar, ${linha.decisao.aprovadaPor} precisa desfazer a aprovação.`}</p>
             )}
-            {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
+            {!aceitando && erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
           </div>
         )}
         {/* o valor do banco aceito e valendo (backend #217): desfazer o aceite é no detalhe da linha; o aprovado
@@ -1940,7 +1978,63 @@ function EspiaDaLinha({
             {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
           </div>
         )}
-        {podeDecidir && (situacao === "a_conferir" || situacao === "conferida") && (
+        {!aceitando && !rejeitando && podeAceitar && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={enviando}
+            onClick={() => {
+              setAceitando(true);
+              setErro(null);
+            }}
+          >
+            Aceitar valor do banco
+          </button>
+        )}
+        {aceitando && (
+          <form
+            className="espia-decisao"
+            onSubmit={(evento) => {
+              evento.preventDefault();
+              if (!enviando) void enviar(() => onAceitarValor(observacao));
+            }}
+            noValidate
+            aria-label="Aceitar o valor do banco"
+          >
+            <ResumoDoAceite pontas={pontasDoAceite(linha, linhas)} />
+            <div className="field">
+              <label htmlFor={idObservacao}>Observação (opcional)</label>
+              <textarea
+                id={idObservacao}
+                className="input"
+                rows={2}
+                maxLength={1000}
+                value={observacao}
+                disabled={enviando}
+                aria-describedby={erro ? idErro : undefined}
+                onChange={(evento) => setObservacao(evento.target.value)}
+              />
+            </div>
+            {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
+            <div className="cfg-form-botoes">
+              <button type="submit" className="btn btn-secondary" disabled={enviando} aria-busy={enviando || undefined}>
+                Confirmar
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={enviando}
+                onClick={() => {
+                  setAceitando(false);
+                  setErro(null);
+                }}
+              >
+                Voltar
+              </button>
+            </div>
+          </form>
+        )}
+        {!aceitando && podeDecidir && (situacao === "a_conferir" || situacao === "conferida") && (
           <form className="espia-decisao" onSubmit={justificar} noValidate>
             <div className="field">
               <label htmlFor={idCampo}>Justificativa</label>

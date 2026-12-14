@@ -3625,4 +3625,266 @@ describe("ConciliacaoPage", () => {
       expect(screen.queryByText(/Nada em revisão/)).not.toBeInTheDocument();
     });
   });
+
+  describe("aceitar o valor do banco na comparação (#607)", () => {
+    const comPar: Conciliacao = {
+      id: BANCO,
+      extratoSistemaId: SISTEMA,
+      mes: "Setembro 2026",
+      status: "em_andamento",
+      linhas: [
+        {
+          id: "lc-1",
+          chave: "lb-1",
+          descricao: "Pagamento batido",
+          data: "02/09",
+          dataISO: "2026-09-02",
+          valorBanco: 7300,
+          valorSistema: 7300,
+          status: "match_exato",
+          explicacao: null,
+          historico: [],
+          decisao: null,
+        },
+        {
+          id: "lc-2",
+          chave: "lb-2",
+          descricao: "Boleto Aço Norte Bobinas",
+          data: "04/09",
+          dataISO: "2026-09-04",
+          valorBanco: 12640,
+          valorSistema: null,
+          status: "divergente_valor",
+          explicacao: "Sem par exato.",
+          historico: [],
+          decisao: null,
+        },
+        {
+          id: "lc-9",
+          chave: "ls-9",
+          descricao: "Pagamento Aço Norte",
+          data: "04/09",
+          dataISO: "2026-09-04",
+          dataSistema: "04/09",
+          valorBanco: null,
+          valorSistema: 12604,
+          status: "divergente_valor",
+          explicacao: null,
+          historico: [],
+          decisao: null,
+        },
+        {
+          id: "lc-3",
+          chave: "lb-3",
+          descricao: "Fornecedor já aceito",
+          data: "05/09",
+          dataISO: "2026-09-05",
+          valorBanco: 500,
+          valorSistema: null,
+          status: "divergente_valor",
+          explicacao: null,
+          historico: [],
+          decisao: {
+            tipo: "valor_do_banco_aceito",
+            texto: null,
+            autor: "Ana",
+            em: "2026-09-30T13:12:00Z",
+            rodada: 1,
+            situacao: "aprovada",
+          },
+        },
+      ],
+    };
+
+    function carregar(conciliacao: Conciliacao, extra: Record<string, unknown> = {}) {
+      rota.id = BANCO;
+      const rodada = {
+        numero: 1,
+        total: 1,
+        extratoSistemaId: SISTEMA,
+        arquivoSistema: "erp-setembro.csv",
+        executadaEm: "2026-09-29T17:02:00Z",
+      };
+      carregarConciliacao.mockResolvedValue({
+        ok: true,
+        dados: { conciliacao, truncada: false, rodada, rodadas: [rodada], ...extra },
+      });
+    }
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    // na janela da linha, aceitar envia as duas pontas do par, fecha a janela e anuncia no status da página
+    it("aceita pela janela da linha enviando as duas chaves, fecha a janela e anuncia no status", async () => {
+      carregar(comPar);
+      registrarDecisao.mockResolvedValue({
+        ok: true,
+        dados: {
+          tipo: "valor_do_banco_aceito",
+          texto: null,
+          autor: "Ana",
+          em: "2026-09-30T13:12:00Z",
+          rodada: 1,
+          situacao: "aprovada",
+          loteId: "l1",
+          loteTamanho: 2,
+        },
+      });
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+      const dialogo = screen.getByRole("dialog");
+      await user.click(within(dialogo).getByRole("button", { name: "Aceitar valor do banco" }));
+      await user.click(within(dialogo).getByRole("button", { name: "Confirmar" }));
+
+      expect(registrarDecisao).toHaveBeenCalledWith(BANCO, "lb-2", "valor_do_banco_aceito", undefined, "ls-9");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(screen.getByText("Valor do banco aceito.")).toHaveAttribute("role", "status");
+    });
+
+    // quando o backend responde 409 (ex.: mês fechado), a página relê a conciliação e mostra o erro na janela
+    it("relê a conciliação e mostra o erro quando o aceite recebe 409", async () => {
+      carregar(comPar);
+      registrarDecisao.mockResolvedValue({
+        ok: false,
+        status: 409,
+        erro: "Este mês está fechado. Reabra o mês para mudar as decisões.",
+      });
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+      const dialogo = screen.getByRole("dialog");
+      await user.click(within(dialogo).getByRole("button", { name: "Aceitar valor do banco" }));
+      carregarConciliacao.mockClear();
+      await user.click(within(dialogo).getByRole("button", { name: "Confirmar" }));
+
+      expect(await within(dialogo).findByRole("alert")).toHaveTextContent(
+        "Este mês está fechado. Reabra o mês para mudar as decisões.",
+      );
+      await waitFor(() => expect(carregarConciliacao).toHaveBeenCalled());
+    });
+
+    // fora de uma "Valor diverge" aberta na rodada vigente com dado real, a janela da linha não oferece o botão
+    it("não oferece aceitar em linha batida, já aceita, rodada anterior ou no mock", async () => {
+      const user = userEvent.setup();
+
+      carregar(comPar);
+      const primeira = render(<ConciliacaoPage />);
+      await user.click(await screen.findByRole("button", { name: "Pagamento batido" }));
+      expect(within(screen.getByRole("dialog")).queryByRole("button", { name: "Aceitar valor do banco" })).not.toBeInTheDocument();
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Fechar" }));
+
+      await user.click(screen.getByRole("button", { name: "Fornecedor já aceito" }));
+      expect(within(screen.getByRole("dialog")).queryByRole("button", { name: "Aceitar valor do banco" })).not.toBeInTheDocument();
+      primeira.unmount();
+
+      // rodada anterior: não permite decidir nem aceitar
+      const rodadaPassada = {
+        numero: 1,
+        total: 2,
+        extratoSistemaId: SISTEMA,
+        arquivoSistema: "erp-setembro.csv",
+        executadaEm: "2026-09-29T17:02:00Z",
+      };
+      carregar(comPar, { rodada: rodadaPassada, rodadas: [rodadaPassada] });
+      const segunda = render(<ConciliacaoPage />);
+      await user.click(await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+      expect(within(screen.getByRole("dialog")).queryByRole("button", { name: "Aceitar valor do banco" })).not.toBeInTheDocument();
+      segunda.unmount();
+
+      // dado do mock (não real): o aceite continua só no detalhe
+      rota.id = "conc-1";
+      buscarConciliacao.mockReturnValue(conciliacaoEmAndamento);
+      render(<ConciliacaoPage />);
+      await user.click(await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+      expect(within(screen.getByRole("dialog")).queryByRole("button", { name: "Aceitar valor do banco" })).not.toBeInTheDocument();
+    });
+
+    // com o painel lateral ligado, aceitar pelo painel também manda a ponta do banco e a do sistema
+    it("aceita pelo painel da direita enviando as duas chaves do par", async () => {
+      vi.stubGlobal("matchMedia", () => ({ matches: true }));
+      carregar(comPar);
+      registrarDecisao.mockResolvedValue({
+        ok: true,
+        dados: {
+          tipo: "valor_do_banco_aceito",
+          texto: null,
+          autor: "Ana",
+          em: "2026-09-30T13:12:00Z",
+          rodada: 1,
+          situacao: "pendente",
+          loteId: "l1",
+          loteTamanho: 2,
+        },
+      });
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      const tr = (await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" })).closest("tr")!;
+      await user.hover(tr);
+      const painel = screen.getByRole("complementary", { name: "Detalhe da linha" });
+      await user.click(within(painel).getByRole("button", { name: "Aceitar valor do banco" }));
+      await user.click(within(painel).getByRole("button", { name: "Confirmar" }));
+
+      expect(registrarDecisao).toHaveBeenCalledWith(BANCO, "lb-2", "valor_do_banco_aceito", undefined, "ls-9");
+      expect(
+        await screen.findByText("Valor do banco aceito. Aguarda a aprovação do admin ou do gestor."),
+      ).toHaveAttribute("role", "status");
+    });
+
+    // numa "Valor diverge" já justificada, erro no aceite aparece só no form do aceite (sem duplicar role="alert")
+    it("mostra o erro uma única vez na janela quando o aceite falha em linha já justificada", async () => {
+      const justificada: Conciliacao = {
+        id: BANCO,
+        extratoSistemaId: SISTEMA,
+        mes: "Setembro 2026",
+        status: "em_andamento",
+        linhas: [
+          {
+            id: "lc-10",
+            chave: "lb-10",
+            descricao: "Boleto já justificado",
+            data: "06/09",
+            dataISO: "2026-09-06",
+            valorBanco: 840,
+            valorSistema: null,
+            status: "divergente_valor",
+            explicacao: null,
+            historico: [],
+            decisao: {
+              tipo: "justificada",
+              texto: "Juros de atraso.",
+              autor: "Ana",
+              em: "2026-09-30T13:12:00Z",
+              rodada: 1,
+              situacao: "aprovada",
+            },
+          },
+        ],
+      };
+      carregar(justificada);
+      registrarDecisao.mockResolvedValue({
+        ok: false,
+        status: 409,
+        erro: "Este mês está fechado. Reabra o mês para mudar as decisões.",
+      });
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Boleto já justificado" }));
+      const dialogo = screen.getByRole("dialog");
+      await user.click(within(dialogo).getByRole("button", { name: "Aceitar valor do banco" }));
+      carregarConciliacao.mockClear();
+      await user.click(within(dialogo).getByRole("button", { name: "Confirmar" }));
+
+      await waitFor(() => expect(within(dialogo).getAllByRole("alert")).toHaveLength(1));
+      expect(within(dialogo).getAllByRole("alert")[0]).toHaveTextContent(
+        "Este mês está fechado. Reabra o mês para mudar as decisões.",
+      );
+      await waitFor(() => expect(carregarConciliacao).toHaveBeenCalled());
+    });
+  });
 });

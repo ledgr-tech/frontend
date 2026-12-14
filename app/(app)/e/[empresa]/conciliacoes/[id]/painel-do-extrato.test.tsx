@@ -12,9 +12,11 @@ vi.mock("next/navigation", () => ({
 
 const explicarDivergencia = vi.fn<(id: string) => Promise<Resultado<Explicacao>>>();
 const carregarDetalhes = vi.fn<(id: string) => Promise<Resultado<DetalhesDaDivergencia>>>();
+const registrarDecisao = vi.fn();
 vi.mock("../acoes", () => ({
   explicarDivergencia: (id: string) => explicarDivergencia(id),
   carregarDetalhesDaDivergencia: (id: string) => carregarDetalhes(id),
+  registrarDecisao: (...args: unknown[]) => registrarDecisao(...args),
 }));
 
 const DIVERGENTE: LinhaComparacao = {
@@ -683,5 +685,102 @@ describe("PainelDoExtrato: o lote (#473)", () => {
     await user.click(screen.getByRole("button", { name: "Rejeitar" }));
     expect(screen.getByRole("button", { name: "Rejeitar justificativa" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /do lote/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("PainelDoExtrato: aceitar o valor do banco (#607)", () => {
+  beforeEach(() => {
+    carregarDetalhes.mockReset();
+    carregarDetalhes.mockResolvedValue({ ok: false, status: 404, erro: "Não encontrada." });
+  });
+
+  // com dado do backend e linha "Valor diverge" sem aceite, o painel oferece o botão, abre o resumo com observação e envia ao confirmar
+  it("mostra o botão, abre o formulário de resumo, envia a observação e volta ao rodapé normal", async () => {
+    const onAceitarValor = vi.fn(async () => null as string | null);
+    const { user } = montar({ onAceitarValor });
+
+    await user.click(screen.getByRole("button", { name: "Aceitar valor do banco" }));
+    expect(screen.getByRole("form", { name: "Aceitar o valor do banco" })).toBeInTheDocument();
+    expect(screen.getByText("Aceitar o valor do banco só nesta linha")).toBeInTheDocument();
+    const campo = screen.getByLabelText("Observação (opcional)");
+    await user.type(campo, "QA");
+    await user.click(screen.getByRole("button", { name: "Confirmar" }));
+
+    expect(onAceitarValor).toHaveBeenCalledWith("QA");
+    await waitFor(() => expect(screen.queryByLabelText("Observação (opcional)")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Aceitar valor do banco" })).toBeInTheDocument();
+  });
+
+  // quando a gravação devolve erro, a mensagem aparece no formulário e ele segue aberto para tentar de novo
+  it("mostra o erro e mantém o formulário aberto quando onAceitarValor falha", async () => {
+    const onAceitarValor = vi.fn(async () => "Falhou");
+    const { user } = montar({ onAceitarValor });
+
+    await user.click(screen.getByRole("button", { name: "Aceitar valor do banco" }));
+    await user.type(screen.getByLabelText("Observação (opcional)"), "QA");
+    await user.click(screen.getByRole("button", { name: "Confirmar" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Falhou");
+    expect(screen.getByLabelText("Observação (opcional)")).toHaveValue("QA");
+    expect(screen.getByRole("button", { name: "Confirmar" })).toBeInTheDocument();
+  });
+
+  // cancelar pelo Voltar fecha o formulário sem chamar onAceitarValor
+  it("Voltar fecha o formulário sem gravar", async () => {
+    const onAceitarValor = vi.fn(async () => null as string | null);
+    const { user } = montar({ onAceitarValor });
+
+    await user.click(screen.getByRole("button", { name: "Aceitar valor do banco" }));
+    await user.click(screen.getByRole("button", { name: "Voltar" }));
+
+    expect(onAceitarValor).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("Observação (opcional)")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aceitar valor do banco" })).toBeInTheDocument();
+  });
+
+  // no mock, sem permissão de decidir, sem callback (landing), em linha batida ou já aceita, o botão não aparece
+  it("não oferece o botão fora das travas ou sem o callback", () => {
+    const aceita: LinhaComparacao = {
+      ...DIVERGENTE,
+      decisao: {
+        tipo: "valor_do_banco_aceito",
+        texto: null,
+        autor: "Ana",
+        em: "2026-11-05T14:32:00Z",
+        rodada: 1,
+        situacao: "aprovada",
+      },
+    };
+    const casos: [string, Props][] = [
+      ["mock (real false)", { real: false, onAceitarValor: vi.fn() }],
+      ["sem podeDecidir", { podeDecidir: false, onAceitarValor: vi.fn() }],
+      ["sem onAceitarValor", {}],
+      ["linha match_exato", { linha: { ...DIVERGENTE, status: "match_exato" }, onAceitarValor: vi.fn() }],
+      ["linha já aceita", { linha: aceita, onAceitarValor: vi.fn() }],
+    ];
+    for (const [, props] of casos) {
+      const { unmount } = render(
+        <PainelDoExtrato
+          linha={DIVERGENTE}
+          fixada={false}
+          rodada={1}
+          linhas={[DIVERGENTE]}
+          real
+          podeDecidir
+          podeAprovar
+          onJustificar={vi.fn(async () => null)}
+          onAprovar={vi.fn(async () => null)}
+          onRejeitar={vi.fn(async () => null)}
+          onDesfazer={vi.fn(async () => null)}
+          onDesfazerAprovacao={vi.fn(async () => null)}
+          onExplicada={vi.fn()}
+          onAbrirDetalhe={vi.fn()}
+          onOcupar={vi.fn()}
+          {...props}
+        />,
+      );
+      expect(screen.queryByRole("button", { name: "Aceitar valor do banco" })).not.toBeInTheDocument();
+      unmount();
+    }
   });
 });
