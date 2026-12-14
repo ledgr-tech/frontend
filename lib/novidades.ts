@@ -156,7 +156,7 @@ export const EDICOES: Edicao[] = [
         data: "2026-12-13",
         titulo: "Confira os saldos finais no relatório do fechamento",
         texto:
-          "O relatório do fechamento, na tela e no PDF, agora mostra em cada conta o saldo final do banco, o do sistema e se os dois batem. Quem recebe o relatório vê o fechamento completo sem abrir a conciliação.",
+          "O relatório do fechamento, na tela e no PDF, agora mostra em cada conta o saldo final do banco, o do sistema e se os dois batem. Assim você confere o fim do mês de cada conta sem abrir a conciliação.",
         tela: { nome: "Fechamentos", caminho: "/fechamentos" },
         figura: { central: "fechamentos#relatorio" },
         legenda: "O relatório do fechamento de um mês.",
