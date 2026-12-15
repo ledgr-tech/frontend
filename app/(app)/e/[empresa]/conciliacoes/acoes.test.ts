@@ -1099,6 +1099,27 @@ describe("explicarDivergencia", () => {
 
     expect(await explicarDivergencia(LINHA)).toMatchObject({ ok: false, status: 401 });
   });
+
+  it("no limite por minuto (#631, backend #319) pede para esperar um minuto, sem o texto do upload", async () => {
+    chamarBackend.mockRejectedValue(new ErroBackend(429, "Rate limit exceeded"));
+
+    const resultado = await explicarDivergencia(LINHA);
+
+    expect(resultado).toEqual({ ok: false, status: 429, erro: "Muitas explicações em pouco tempo. Espere um minuto e tente de novo." });
+    expect(resultado.ok ? "" : resultado.erro).not.toMatch(/envios/);
+  });
+
+  it.each([
+    [42, "Muitas explicações em pouco tempo. Tente de novo em 42 segundos."],
+    [1, "Muitas explicações em pouco tempo. Tente de novo em 1 segundo."],
+    [60, "Muitas explicações em pouco tempo. Tente de novo em 1 minuto."],
+    [61, "Muitas explicações em pouco tempo. Tente de novo em 2 minutos."],
+    [120, "Muitas explicações em pouco tempo. Tente de novo em 2 minutos."],
+  ])("no limite por minuto com Retry-After de %i s diz quanto esperar", async (segundos, texto) => {
+    chamarBackend.mockRejectedValue(new ErroBackend(429, "Rate limit exceeded", [], {}, segundos));
+
+    expect(await explicarDivergencia(LINHA)).toEqual({ ok: false, status: 429, erro: texto });
+  });
 });
 
 describe("registrarDecisao", () => {
@@ -1380,6 +1401,19 @@ describe("prazo do upload e da conciliação", () => {
     expect(await conciliar(BANCO_RECENTE, "../execucoes")).toMatchObject({ ok: false, status: 404 });
     expect(await conciliar("nao-e-id", SISTEMA)).toMatchObject({ ok: false, status: 404 });
     expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["sem Retry-After", undefined],
+    ["com Retry-After", 42],
+  ])("o 429 do upload %s continua com o texto dos envios (#631 não muda)", async (_, segundos) => {
+    chamarBackend.mockRejectedValue(new ErroBackend(429, "Rate limit exceeded", [], {}, segundos));
+
+    expect(await enviarExtrato(formulario({ arquivo: new File(["x"], "extrato.ofx"), origem: "banco" }))).toEqual({
+      ok: false,
+      status: 429,
+      erro: "Muitos envios seguidos. Espere um minuto e tente de novo.",
+    });
   });
 
   it("a conciliação vai com prazo próprio", async () => {
