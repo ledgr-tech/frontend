@@ -561,6 +561,7 @@ export type ContaDaSessao = {
   assinatura: Assinatura | null;
   /** `cobranca_habilitada` do `GET /me` (backend #202). Falso (ou sem o campo): `assinatura` é null e as telas escondem planos e assinatura. */
   cobrancaHabilitada: boolean;
+  mcpLiberado?: boolean;
   /** Quanto do plano a conta já usa (empresas e pessoas); null quando o `GET /me` ainda não manda `limites`: nada é mostrado. */
   limites: LimitesDaConta | null;
   /** A conta guarda o original de cada extrato (backend #139, plano avançado); false com a flag desligada ou sem o campo. */
@@ -642,6 +643,7 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
         plano?: unknown;
         teste_termina_em?: unknown;
         cobranca_habilitada?: unknown;
+        mcp_liberado?: unknown;
         limites?: unknown;
         guarda_arquivo_original?: unknown;
         integracao_sistema_habilitada?: unknown;
@@ -663,6 +665,7 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
       // com a cobrança desligada, a situação (sem_plano, teste_encerrado…) não vale nada na tela
       assinatura: cobrancaHabilitada ? adaptarAssinatura(eu) : null,
       cobrancaHabilitada,
+      mcpLiberado: eu.mcp_liberado !== false,
       limites: adaptarLimites(eu.limites),
       guardaArquivoOriginal: eu.guarda_arquivo_original === true,
       integracaoSistemaHabilitada: !demonstracao && integracaoSistemaLigada(eu),

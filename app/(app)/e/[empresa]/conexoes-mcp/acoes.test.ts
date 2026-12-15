@@ -135,7 +135,7 @@ describe("autorizarConexao", () => {
       new ErroBackend(402, "O plano da sua conta não inclui a conexão com assistentes de IA.", [], {}, undefined, [], "plano_sem_mcp"),
     );
 
-    expect(await autorizarConexao(PEDIDO, [EMPRESA])).toEqual({ ok: false, status: 402, erro: PLANO_SEM_MCP });
+    expect(await autorizarConexao(PEDIDO, [EMPRESA])).toEqual({ ok: false, status: 402, codigo: "plano_sem_mcp", erro: PLANO_SEM_MCP });
   });
 
   it("um 402 sem esse código (outro limite de plano) segue com o texto do backend", async () => {

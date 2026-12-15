@@ -60,7 +60,7 @@ export default async function AppLayout({
         integracaoSistemaConfigurada={conta.integracaoSistemaHabilitada === true && ativa.integracaoSistemaConfigurada === true}
         contaInativa={conta.contaInativa === true}
         // o campo vem de contaDaSessao (app/(auth)/acoes.ts); sem ele, como num backend antes do #323, a conexão está liberada
-        mcpLiberado={!("mcpLiberado" in conta) || conta.mcpLiberado !== false}
+        mcpLiberado={conta.mcpLiberado !== false}
       >
         {children}
       </Shell>

@@ -75,7 +75,9 @@ const EMPRESA_FORA_DA_CONTA = "Uma das empresas marcadas não está mais na cont
 const LIMITE_DE_CONEXOES =
   "A conta já chegou ao limite de conexões ativas. Revogue uma em Configurações › Conexões e conecte de novo.";
 
-function traduzir(erro: unknown, aoPedir = false): Falha {
+type FalhaDeConexao = Falha & { codigo?: "plano_sem_mcp" };
+
+function traduzir(erro: unknown, aoPedir = false): FalhaDeConexao {
   if (!(erro instanceof ErroBackend)) return { ok: false, status: 0, erro: SEM_SERVIDOR };
   const { status } = erro;
   if (status === 401) return { ok: false, status, erro: "Sua sessão expirou. Entre de novo para continuar." };
@@ -86,7 +88,7 @@ function traduzir(erro: unknown, aoPedir = false): Falha {
   if (aoPedir && status === 404) return { ok: false, status, erro: PEDIDO_VENCIDO };
   if (status === 429) return { ok: false, status, erro: "Muitas tentativas. Espere um minuto e tente de novo." };
   if (status === 503) return { ok: false, status, erro: "A conexão com assistentes de IA está indisponível no momento." };
-  if (status === 402 && erro.codigo === "plano_sem_mcp") return { ok: false, status, erro: PLANO_SEM_MCP };
+  if (status === 402 && erro.codigo === "plano_sem_mcp") return { ok: false, status, codigo: "plano_sem_mcp", erro: PLANO_SEM_MCP };
   // 409 (fora do aprovar, que tem texto nosso), 402 sem esse código (outro limite de plano) e o 404 da
   // conexão chegam com o texto do backend
   return { ok: false, status, erro: erro.detalhe };
@@ -131,7 +133,7 @@ export async function carregarPedidoDeConexao(pedido: string): Promise<Resultado
 }
 
 /** Autoriza o pedido para as empresas marcadas e devolve para onde mandar o navegador (o cliente, com o código). */
-export async function autorizarConexao(pedido: string, empresaIds: string[]): Promise<Resultado<{ destino: string }>> {
+export async function autorizarConexao(pedido: string, empresaIds: string[]): Promise<{ ok: true; dados: { destino: string } } | FalhaDeConexao> {
   if (!ehPedidoDeConexao(pedido)) return PEDIDO_INVALIDO;
   // vem do navegador: uma lista de uuids, sem repetir (o backend recusa repetidas com 422)
   if (!Array.isArray(empresaIds) || empresaIds.length === 0 || empresaIds.length > 500 || !empresaIds.every(pareceUuid)) {
