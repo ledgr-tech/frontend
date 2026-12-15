@@ -15,7 +15,7 @@
 
 export type Tabela = { colunas: string[]; linhas: string[][] };
 
-export type Papel = "data" | "historico" | "valor" | "ignorar";
+export type Papel = "data" | "historico" | "valor" | "sentido" | "ignorar";
 
 /** O papel de cada coluna, pela posição (nome de coluna pode repetir). Null é "sem papel". */
 export type Mapa = (Papel | null)[];
@@ -34,7 +34,7 @@ export type Analise =
       tabela: Tabela;
       delimitador: string;
       mapa: Mapa;
-      faltando: Exclude<Papel, "ignorar">[];
+      faltando: Exclude<Papel, "ignorar" | "sentido">[];
     };
 
 const DELIMITADORES = [";", ",", "\t", "|"];
@@ -276,11 +276,35 @@ export function reconhecerColuna(nome: string): Papel | "ambigua" {
   return "ignorar";
 }
 
+function sentido(celula: string): "D" | "C" | null {
+  const texto = celula.trim().normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  if (["d", "deb", "debito"].includes(texto)) return "D";
+  if (["c", "cred", "credito"].includes(texto)) return "C";
+  return null;
+}
+
+// Como _coluna_de_sentido do backend (#315), pelo conteúdo, sem depender do título.
+function colunaDeSentido(tabela: Tabela, indice: number): boolean {
+  let preenchida = false;
+  for (const linha of tabela.linhas) {
+    const valor = linha[indice]?.trim();
+    if (!valor) continue;
+    if (!sentido(valor)) return false;
+    preenchida = true;
+  }
+  return preenchida;
+}
+
 /** O que dá para apontar sozinho: o primeiro de cada papel, o resto ignorado. */
 export function sugerirMapa(tabela: Tabela): Mapa {
   const usados = new Set<Papel>();
-  return tabela.colunas.map((nome) => {
+  return tabela.colunas.map((nome, indice) => {
     const papel = reconhecerColuna(nome);
+    if (
+      !["data", "valor", "descricao", "saldo"].includes(nome.toLowerCase()) &&
+      (papel !== "historico" || usados.has(papel)) &&
+      colunaDeSentido(tabela, indice)
+    ) return "sentido";
     if (papel === "ambigua") return null;
     if (papel === "ignorar") return "ignorar";
     if (usados.has(papel)) return "ignorar";
@@ -364,6 +388,16 @@ export function valorDaLinha(
     const lidos = brutos.filter((bruto) => bruto !== "").join(" e ");
     return { motivo: `Valor com mais de 2 casas decimais ou mais de 12 dígitos: "${lidos}".` };
   }
+  const indice = mapa.indexOf("sentido");
+  if (indice >= 0) {
+    const tipo = sentido(celulas[indice] ?? "");
+    const coluna = tabela.colunas[indice];
+    if (!tipo) return { motivo: `Falta indicar débito ou crédito na coluna “${coluna}”.` };
+    if (tipo === "C" && Number(valor) < 0) {
+      return { motivo: `Valor negativo, mas a coluna “${coluna}” indica crédito.` };
+    }
+    if (tipo === "D" && !valor.startsWith("-")) valor = "-" + valor;
+  }
   return { valor };
 }
 
@@ -443,6 +477,11 @@ export function analisarCsv(bytes: Uint8Array): Analise {
   const nomes = tabela.colunas.map((nome) => nome.toLowerCase());
   const [iData, iValor, iDescricao] = ["data", "valor", "descricao"].map((nome) => nomes.indexOf(nome));
   const colunasCertas = iData >= 0 && iValor >= 0 && iDescricao >= 0;
+  const mapa = sugerirMapa(tabela);
+  if (contar(mapa, "sentido") > 1) {
+    return ilegivel("Há mais de uma coluna de débito/crédito. Deixe apenas uma e envie o arquivo novamente.");
+  }
+  const iSentido = mapa.indexOf("sentido");
   if (colunasCertas) {
     // O backend recusa o registro com menos campos que o cabeçalho ("linha incompleta"). No fim do
     // arquivo é o download cortado: o que vinha depois se perdeu, e apontar colunas não traz de volta.
@@ -457,14 +496,15 @@ export function analisarCsv(bytes: Uint8Array): Analise {
         (linha) =>
           normalizarData(linha[iData]) !== null &&
           valorQueOBackendLe(linha[iValor]) &&
-          linha[iDescricao].trim() !== "",
+          linha[iDescricao].trim() !== "" &&
+          (iSentido < 0 || (sentido(linha[iSentido]) === "D" ||
+            (sentido(linha[iSentido]) === "C" && Number(linha[iValor]) >= 0))),
       )
     ) {
       return { pronto: true };
     }
   }
 
-  const mapa = sugerirMapa(tabela);
   const faltando = (["data", "historico", "valor"] as const).filter((papel) => !mapa.includes(papel));
   return {
     pronto: false,
