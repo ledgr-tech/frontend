@@ -91,7 +91,7 @@ test("conceder, restringir, estender e revogar um acesso", async ({ page }) => {
 
 test("analista com o último acesso vencido sai da empresa antiga sem expor nomes", async ({ page, context }) => {
   await entrar(page, "caio");
-  await context.addCookies([{ name: "ledgr-empresa-recente", value: empresa, url: page.url() }]);
+  await context.addCookies([{ name: "ledgr-empresa-recente", value: empresa, url: new URL("/", page.url()).href }]);
   await page.goto(`/e/${empresa}/empresas`);
   await expect(page.getByRole("heading", { name: "Nenhuma empresa liberada" })).toBeVisible();
   await expect(page.getByText(/Sol Ltda|Lua Ltda/)).toHaveCount(0);
@@ -109,4 +109,45 @@ test("analista só vê a empresa delegada e recebe o aviso de vencimento", async
   await expect(page.getByRole("heading", { name: "Escolha uma empresa" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Sol Ltda" })).toBeVisible();
   await expect(page.getByText(/Lua Ltda/)).toHaveCount(0);
+});
+
+const fake = "http://localhost:8000/dev";
+
+for (const removida of [false, true]) {
+  test(removida ? "empresa removida antes do aceite não libera a matriz" : "aceite por e-mail abre só a filial com prazo", async ({ page, request }) => {
+    const resposta = await request.post(`${fake}/convite-prazo?removida=${Number(removida)}`);
+    expect(resposta.status()).toBe(201);
+    const { token, empresa: filial } = await resposta.json();
+    await page.goto("/aceitar-convite#token=" + token);
+    await page.getByLabel("Seu nome", { exact: true }).fill("Ana Teste");
+    await page.getByLabel("Senha", { exact: true }).fill("Exemplo-Ledgr-2026");
+    await page.getByLabel("Repita a senha", { exact: true }).fill("Exemplo-Ledgr-2026");
+    await page.getByRole("button", { name: "Criar conta e entrar" }).click();
+    if (removida) {
+      await expect(page.getByRole("heading", { name: "Nenhuma empresa liberada" })).toBeVisible({ timeout: 15000 });
+      await expect(page.getByText(/Filial de teste/)).toHaveCount(0);
+    } else {
+      await page.waitForURL(`**/e/${filial}/visao-geral`);
+      await expect(page.getByText(/Seu acesso a esta empresa termina em/)).toBeVisible();
+      await page.goto(`/e/${filial}/empresas`);
+      await expect(page.getByRole("row", { name: /Filial de teste/ })).toBeVisible();
+      await expect(page.getByText(/empresas do plano/)).toHaveCount(0);
+    }
+    await expect(page.getByText(/Matriz de teste/)).toHaveCount(0);
+  });
+}
+
+test("vencimento na aba aberta atualiza a conta e remove a empresa recente sem navegar manualmente", async ({ page, request, context }) => {
+  const prazo = fake + "/vencimento-na-aba";
+  expect((await request.post(prazo)).ok()).toBe(true);
+  await page.clock.install();
+  await entrar(page, "eva");
+  await page.goto(`/e/${empresa}/empresas`);
+  await expect(page.getByText(/Seu acesso a esta empresa termina em/)).toBeVisible();
+  await context.addCookies([{ name: "ledgr-empresa-recente", value: empresa, url: new URL("/", page.url()).href }]);
+  expect((await request.post(prazo + "?vencido=1")).ok()).toBe(true);
+  await page.clock.fastForward(61000);
+  await expect(page.getByRole("heading", { name: "Nenhuma empresa liberada" })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText(/Sol Ltda|Lua Ltda/)).toHaveCount(0);
+  await expect.poll(async () => (await context.cookies()).some(c => c.name === "ledgr-empresa-recente")).toBe(false);
 });

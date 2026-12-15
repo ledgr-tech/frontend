@@ -838,7 +838,8 @@ const servidor = createServer(async (req, res) => {
     const u = novoUsuario(conta, randomUUID(), String(corpo.nome ?? "").trim(), convite.email, convite.papel, corpo.senha);
     if (convite.acesso?.tipo === "empresas") {
       u.restrito = true;
-      conceder(u, convite.acesso, "Gestor");
+      const empresa_ids = convite.acesso.empresa_ids.filter(id => conta.empresas.includes(id));
+      conceder(u, { ...convite.acesso, empresa_ids }, "Gestor");
     }
     conta.convites = conta.convites.filter((c) => c !== convite);
     tokensDeConvite.delete(corpo.token);
@@ -856,6 +857,31 @@ const servidor = createServer(async (req, res) => {
     usuarios.delete(pedido.emailAntigo);
     usuarios.set(pedido.emailNovo, { ...u, email: pedido.emailNovo });
     return json(res, 200, { email: pedido.emailNovo });
+  }
+
+  // Cada cenário de aceite recebe uma conta nova. A primeira empresa nunca foi delegada.
+  if (rota("POST", "/dev/convite-prazo")) {
+    const c = novaConta(randomUUID(), "Escritório de teste", "ativo", "padrao");
+    c.acessoPorEmpresa = true;
+    novaEmpresa(c, randomUUID(), "Matriz de teste", "11222333000181");
+    const filial = novaEmpresa(c, randomUUID(), "Filial de teste", "55666777000190");
+    const token = randomUUID();
+    const convite = { id: randomUUID(), email: randomUUID() + "@prazo.test", papel: "analista",
+      criado_em: agora(), expira_em: new Date(Date.now() + 7 * 86400000).toISOString(),
+      acesso: { tipo: "empresas", empresa_ids: [filial.id], prazo_dias: 1 } };
+    c.convites.push(convite);
+    tokensDeConvite.set(token, { conta_id: c.id, convite_id: convite.id });
+    if (q.get("removida") === "1") {
+      filial.removida_em = agora();
+      c.empresas = c.empresas.filter(id => id !== filial.id);
+    }
+    return json(res, 201, { token, empresa: filial.id });
+  }
+
+  // O relógio do Playwright controla o navegador. Aqui avança o prazo só da conta sintética do teste.
+  if (rota("POST", "/dev/vencimento-na-aba")) {
+    naAba.acessos[0].expira_em = new Date(Date.now() + (q.get("vencido") === "1" ? -1000 : 60000)).toISOString();
+    return json(res, 200, { ok: true });
   }
 
   // atalho so do fake: um pedido de conexao MCP novo, para testar /autorizar-conexao
@@ -1924,6 +1950,10 @@ const vencido = novoUsuario(prazos, randomUUID(), "Caio Prazo", "caio@prazo.test
 vencido.restrito = true;
 conceder(vencido, { empresa_ids: [sol.id], prazo_dias: 1 }, "Operador");
 vencido.acessos[0].expira_em = new Date(Date.now() - 60000).toISOString();
+
+const naAba = novoUsuario(prazos, randomUUID(), "Eva Prazo", "eva@prazo.test", "analista");
+naAba.restrito = true;
+conceder(naAba, { empresa_ids: [sol.id], prazo_dias: 1 }, "Operador");
 
 const dina = novoUsuario(prazos, randomUUID(), "Dina Prazo", "dina@prazo.test", "analista");
 dina.restrito = true;

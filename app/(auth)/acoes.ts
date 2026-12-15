@@ -658,6 +658,9 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
       }
     >("/me");
     const cobrancaHabilitada = cobrancaLigada(eu);
+    const papel = lerPapel(eu);
+    const acessoRestrito = eu.acesso_por_empresa_habilitado === true && eu.acesso_restrito === true && papel === "analista";
+    const limites = adaptarLimites(eu.limites);
     // na conta de demonstração a integração com sistema nunca aparece nem chama o backend
     const demonstracao =
       ehContaDeDemonstracao(eu.email ?? null) ||
@@ -666,7 +669,7 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
       empresa: eu.razao_social?.trim() ?? "",
       nome: eu.nome?.trim() ?? "",
       temSenha: eu.metodos_login?.includes("senha") ?? true,
-      papel: lerPapel(eu),
+      papel,
       empresas: adaptarEmpresas(eu.empresas, demonstracao),
       preferencias: adaptarPreferencias(eu.preferencias),
       // com a cobrança desligada, a situação (sem_plano, teste_encerrado…) não vale nada na tela
@@ -675,9 +678,10 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
       mcpLiberado: eu.mcp_liberado !== false,
       ...(eu.acesso_por_empresa_habilitado === true && {
         acessoPorEmpresa: true,
-        acessoRestrito: eu.acesso_restrito === true && lerPapel(eu) === "analista",
+        acessoRestrito,
       }),
-      limites: adaptarLimites(eu.limites),
+      // A franquia soma todas as empresas do escritório, inclusive as que o analista não vê.
+      limites: acessoRestrito && limites ? { ...limites, empresas: null } : limites,
       guardaArquivoOriginal: eu.guarda_arquivo_original === true,
       integracaoSistemaHabilitada: !demonstracao && integracaoSistemaLigada(eu),
       contaInativa: eu.conta_inativa === true,
