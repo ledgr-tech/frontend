@@ -868,65 +868,61 @@ export const PAGINAS: PaginaDeAjuda[] = [
       },
     ],
   },
-  // ponytail: a cobrança está desligada em produção e o menu esconde Assinatura; publicar esta página no dia em que ela ligar.
-  // Os dois blocos comentados dentro dela esperam o mesmo dia (STRIPE_HABILITADO, #180)
-  // {
-  //   id: "assinatura",
-  //   titulo: "Assinatura",
-  //   onde: "Menu lateral › Assinatura",
-  //   serve: "O seu plano e as faturas.",
-  //   capa: {
-  //     src: "/ajuda/assinatura.webp",
-  //     largura: 1360,
-  //     altura: 850,
-  //   },
-  //   funcoes: [
-  //     {
-  //       id: "teste",
-  //       titulo: "Período de teste",
-  //       faz: "Os 14 primeiros dias são de teste. Enquanto durar, a barra do topo mostra quantos dias faltam.",
-  //       passos: [
-  //         "Escolha um plano antes do fim do teste para continuar conciliando.",
-  //       ],
-  //     },
-  //     // ponytail: publicar no dia em que o backend ligar STRIPE_HABILITADO (#180)
-  //     // {
-  //     //   id: "assinar",
-  //     //   titulo: "Assinar um plano",
-  //     //   faz: "Assina um plano com cartão, pela página de pagamento da Stripe. Só o administrador do escritório assina.",
-  //     //   passos: [
-  //     //     "Escolha o período, clique na folha do plano que quer e em **Assinar**, no painel ao lado.",
-  //     //     "Pague na página da Stripe. Ao voltar, a tela confirma a assinatura em alguns segundos.",
-  //     //   ],
-  //     //   nota: "Assinando durante o teste, a cobrança só acontece quando ele acaba. Nas últimas 48 horas do teste, ou depois dele, a cobrança é feita na hora.",
-  //     // },
-  //     // {
-  //     //   id: "periodo",
-  //     //   titulo: "Período e desconto",
-  //     //   faz: "Os planos podem ser pagos por mês ou por ano; em **Ver outros períodos** aparecem o trimestral e o semestral. Cada cartão mostra o preço do período, quanto dá por mês e o desconto em relação ao mensal.",
-  //     //   passos: ["Clique no período acima das folhas para trocar os preços."],
-  //     // },
-  //     {
-  //       id: "plano",
-  //       titulo: "Plano atual e faturas",
-  //       faz: "O plano em uso, os outros planos e a lista de faturas, com competência, vencimento, valor, situação e recibo.",
-  //       passos: [
-  //         "Para trocar de plano, clique em **Mudar para** no plano que quer.",
-  //       ],
-  //       nota: "A cobrança ainda não está no ar. Planos e faturas desta tela são de demonstração, e nada é alterado por aqui.",
-  //     },
-  //     {
-  //       id: "cancelar",
-  //       titulo: "Cancelar a assinatura",
-  //       faz: "Ao cancelar, você continua com acesso a tudo até o fim do período já pago. Depois disso, o histórico continua disponível para consulta, mas nenhum extrato novo pode ser conciliado.",
-  //       passos: [
-  //         "Clique em **Cancelar assinatura**, no topo da tela.",
-  //         "Leia até quando o acesso continua e confirme, ou clique em **Manter assinatura**.",
-  //       ],
-  //       nota: "A cobrança ainda não está no ar: nada é cancelado por aqui.",
-  //     },
-  //   ],
-  // },
+  {
+    id: "assinatura",
+    titulo: "Assinatura",
+    onde: "Menu lateral › Assinatura",
+    serve: "Compare planos, use um código de ativação ou gerencie a assinatura do escritório.",
+    capa: { src: "/ajuda/assinatura.webp", largura: 1360, altura: 850 },
+    funcoes: [
+      {
+        id: "teste",
+        titulo: "Conta sem plano ou em teste",
+        faz: "Se a conta ainda não tem plano, abra **Assinatura** para escolher um ou usar um código de ativação. Durante o teste, a barra do topo mostra quantos dias faltam.",
+        nota: "Só o administrador do escritório pode assinar, ativar um código ou gerenciar a assinatura.",
+      },
+      {
+        id: "periodo",
+        titulo: "Comparar planos e períodos",
+        faz: "Confira os limites de empresas, usuários e conciliações por mês antes de escolher.",
+        passos: [
+          "Se houver mais de um período disponível, selecione um para comparar os preços.",
+          "Clique no plano para conferir os detalhes. Confira o total do período e o valor equivalente por mês.",
+        ],
+      },
+      {
+        id: "assinar",
+        titulo: "Assinar um plano",
+        faz: "O pagamento é feito na página da Stripe.",
+        passos: [
+          "Abra o plano desejado e clique em **Assinar** seguido do nome do plano.",
+          "Se aparecer o aviso de cobrança imediata, confira o valor antes de clicar em **Assinar e pagar agora**.",
+          "Conclua o pagamento na Stripe. Ao voltar ao Ledgr, aguarde a confirmação da assinatura.",
+        ],
+      },
+      {
+        id: "codigo",
+        titulo: "Usar um código de ativação",
+        faz: "Um código de ativação libera um plano por um prazo definido.",
+        passos: [
+          "Se a opção estiver disponível, abra **Tenho um código de ativação** abaixo dos planos.",
+          "Digite o código e clique em **Ativar**. Confira o plano liberado e a data de término.",
+        ],
+      },
+      {
+        id: "plano",
+        titulo: "Plano atual, pagamento e faturas",
+        faz: "Se a assinatura foi feita pela Stripe, o administrador pode consultar as faturas e atualizar o pagamento pelo portal.",
+        passos: ["Selecione o plano atual e clique em **Gerenciar assinatura**.", "No portal da Stripe, escolha a opção desejada e confira os dados antes de confirmar."],
+      },
+      {
+        id: "cancelar",
+        titulo: "Cancelar a assinatura",
+        faz: "O administrador solicita o cancelamento pelo portal da Stripe.",
+        passos: ["No plano atual, clique em **Gerenciar assinatura**.", "No portal, escolha cancelar e confira a data de término do acesso antes de confirmar."],
+      },
+    ],
+  },
   // a conexão (#136) respondia em produção em 11/11 (OAuth publicado, /mcp com 401); os menus do ChatGPT e do Claude seguem
   // a documentação oficial daquele dia (#362), a mesma do painel de Conexões. Os textos são do canvas aprovado em 11/11
   // (docs/superpowers/plans/anexos/2026-11-11-conexao-ia/central.dc.html)
