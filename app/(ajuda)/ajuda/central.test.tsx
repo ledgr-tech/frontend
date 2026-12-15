@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CentralDeAjuda } from "./central";
 import { PAGINAS, ajudaDaTela, paginaDeAjuda } from "./paginas";
@@ -33,7 +33,9 @@ describe("CentralDeAjuda", () => {
     const fechar = screen.getByRole("region", { name: "Fechar o mês" });
     expect(within(fechar).getByText("Como fazer")).toBeInTheDocument();
     // o **negrito** vira <b>, o nome do botão como aparece na tela
-    expect(within(fechar).getByText("Fechar mesmo assim").tagName).toBe("B");
+    const negritos = within(fechar).getAllByText("Fechar mesmo assim");
+    expect(negritos.length).toBeGreaterThan(0);
+    expect(negritos.every((el) => el.tagName === "B")).toBe(true);
   });
 
   it('"Nesta página" lista as funcionalidades com a âncora de cada uma', () => {
@@ -76,13 +78,19 @@ describe("CentralDeAjuda", () => {
   });
 
   it("sem vídeo, a capa diz que ele vem e lista os capítulos", () => {
-    render(<CentralDeAjuda id="assinatura" />);
-    expect(screen.getByText("Vídeo desta tela em breve")).toBeInTheDocument();
-    expect(document.querySelector("video")).toBeNull();
-    const capitulos = screen.getByRole("list", { name: "Capítulos do vídeo" });
-    expect(within(capitulos).getAllByRole("listitem")).toHaveLength(
-      PAGINAS.find((p) => p.id === "assinatura")!.funcoes.length,
-    );
+    // nenhuma página da Central fica sem vídeo; apagamos a demonstração só durante este teste
+    const historico = PAGINAS.find((p) => p.id === "historico")!;
+    const demonstracao = historico.demonstracao;
+    delete historico.demonstracao;
+    try {
+      render(<CentralDeAjuda id="historico" />);
+      expect(screen.getByText("Vídeo desta tela em breve")).toBeInTheDocument();
+      expect(document.querySelector("video")).toBeNull();
+      const capitulos = screen.getByRole("list", { name: "Capítulos do vídeo" });
+      expect(within(capitulos).getAllByRole("listitem")).toHaveLength(historico.funcoes.length);
+    } finally {
+      historico.demonstracao = demonstracao;
+    }
   });
 
   it("clicar numa imagem a abre grande, e Fechar fecha", async () => {
@@ -101,6 +109,14 @@ describe("a rota /ajuda/[pagina]", () => {
     await expect(
       PaginaDaAjuda({
         params: Promise.resolve({ pagina: "nao-existe" }),
+      } as PageProps<"/ajuda/[pagina]">),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("dá 404 para a página assinatura, que saiu da Central", async () => {
+    await expect(
+      PaginaDaAjuda({
+        params: Promise.resolve({ pagina: "assinatura" }),
       } as PageProps<"/ajuda/[pagina]">),
     ).rejects.toThrow("NEXT_NOT_FOUND");
   });
@@ -132,7 +148,9 @@ describe("o conteúdo da ajuda", () => {
     for (const botao of ["**Adicionar empresa**", "**Cadastrar empresa**"]) {
       expect(cadastrar.passos?.join(" "), botao).toContain(botao);
     }
-    expect(empresas.funcoes.find((funcao) => funcao.id === "limite")!.passos?.join(" ")).toContain("**Assinatura**");
+    const passosDoLimite = empresas.funcoes.find((funcao) => funcao.id === "limite")!.passos?.join(" ") ?? "";
+    expect(passosDoLimite).toContain("ledgrtech@gmail.com");
+    expect(passosDoLimite).not.toContain("**Assinatura**");
 
     // a equipe mudou das Configurações para a aba Equipe desta página
     const equipe = empresas.funcoes.find((funcao) => funcao.id === "equipe")!;
@@ -266,5 +284,170 @@ describe("a página Conectar o ChatGPT ou o Claude", () => {
   it("Configurações leva ao passo a passo completo", () => {
     render(<CentralDeAjuda id="configuracoes" />);
     expect(screen.getByRole("link", { name: /Ver o passo a passo completo/ })).toHaveAttribute("href", "/ajuda/conectar-ia");
+  });
+});
+
+describe("a ajuda diz o que a tela mostra (#610)", () => {
+  const E = "app/(app)/e/[empresa]";
+
+  const textoDaSecao = (paginaId: string, funcaoId: string) => {
+    const secao = paginaDeAjuda(paginaId)!.funcoes.find((f) => f.id === funcaoId)!;
+    return [secao.faz, ...(secao.passos ?? []), secao.nota ?? ""].join(" ");
+  };
+
+  it.each([
+    {
+      pagina: "visao-geral",
+      funcao: "primeiros-passos",
+      tela: [`${E}/visao-geral/primeiros-passos.tsx`, `${E}/visao-geral/page.tsx`],
+      nomes: [
+        "Quantos dias de diferença ainda contam como bateu?",
+        "Nova conciliação",
+        "Resolver as divergências",
+        "Fechar o mês",
+        "Já sei usar",
+      ],
+    },
+    {
+      pagina: "visao-geral",
+      funcao: "atalhos",
+      tela: [`${E}/visao-geral/page.tsx`],
+      nomes: [
+        "Extratos",
+        "Conciliações",
+        "Fechamentos",
+        "Histórico",
+        "Atividade recente",
+        "Ver histórico",
+        "Executada em",
+        "Arquivos",
+        "Lançamentos",
+        "Match",
+        "Ver",
+      ],
+    },
+    {
+      pagina: "nova-conciliacao",
+      funcao: "importar-via-ia",
+      tela: [`${E}/conciliacoes/nova/ia/[id]/revisao.tsx`],
+      nomes: [
+        "Corrigir",
+        "Remover",
+        "Manter",
+        "Acrescentar linha",
+        "Confira antes de confirmar",
+        "Entradas",
+        "Saídas",
+        "Período",
+        "Saldo final do arquivo",
+        "Atualizar resumo",
+        "Descartar importação",
+        "Descartar de vez",
+        "Voltar",
+      ],
+    },
+    {
+      pagina: "nova-conciliacao",
+      funcao: "apontar-colunas",
+      tela: [`${E}/conciliacoes/nova/importacao-interrompida.tsx`],
+      nomes: [
+        "Importação interrompida",
+        "Colunas encontradas no arquivo",
+        "Apontar as colunas",
+        "Subir outro arquivo",
+        "De quais colunas o Ledgr precisa",
+        "Data",
+        "Histórico",
+        "Valor",
+        "Ignorar",
+        "Como o Ledgr vai ler",
+        "Confirmar mapeamento",
+      ],
+    },
+    {
+      pagina: "detalhe-da-linha",
+      funcao: "lados",
+      tela: [`${E}/conciliacoes/[id]/[linha]/detalhe.tsx`, "lib/adaptadores.ts"],
+      nomes: [
+        "Extrato do banco",
+        "Fonte da verdade",
+        "Extrato do sistema",
+        "Conciliado",
+        "Valor do banco aceito",
+        "Justificada",
+        "Aguardando aprovação",
+        "Precisa de ajuste",
+        "Data do lançamento",
+        "Tipo",
+        "sem par",
+      ],
+    },
+    {
+      pagina: "fechamentos",
+      funcao: "fechar",
+      tela: [`${E}/fechamentos/mesa.tsx`],
+      nomes: [
+        "Revisar pendências",
+        "Ver extratos",
+        "Fechar mesmo assim",
+        "Ressalva",
+        "Fechar com ressalva",
+        "Cancelar",
+        "Fechado com ressalva",
+      ],
+    },
+    {
+      pagina: "empresas",
+      funcao: "equipe",
+      tela: [`${E}/empresas/painel-da-equipe.tsx`],
+      nomes: ["Convites pendentes", "Cancelar convite"],
+    },
+  ])("$pagina/$funcao usa os mesmos nomes em negrito que estão no código da tela", ({ pagina, funcao, tela, nomes }) => {
+    const texto = textoDaSecao(pagina, funcao);
+    // colapsa quebras de linha do JSX para casar rótulos escritos em mais de uma linha
+    const codigo = tela
+      .map((arquivo) => readFileSync(join(process.cwd(), arquivo), "utf8"))
+      .join(" ")
+      .replace(/\s+/g, " ");
+    for (const nome of nomes) {
+      expect(texto, `${pagina}/${funcao} cita **${nome}**`).toContain(`**${nome}**`);
+      expect(codigo, `${tela.join(" + ")} contém "${nome}"`).toContain(nome);
+    }
+  });
+
+  it("não traz textos antigos que a tela não tem e mantém as regras atualizadas", () => {
+    const apontar = textoDaSecao("nova-conciliacao", "apontar-colunas");
+    expect(apontar).not.toContain("Retome a importação");
+    expect(apontar).not.toContain("**descrição**");
+    expect(apontar).not.toContain("Lembrar deste layout");
+
+    const lados = textoDaSecao("detalhe-da-linha", "lados");
+    expect(lados).not.toContain("**Data no sistema**");
+    expect(lados).not.toContain("**Descrição no sistema**");
+
+    const fechar = textoDaSecao("fechamentos", "fechar");
+    expect(fechar).not.toContain("**Fechar o mês**");
+    expect(fechar).toContain("**Fechar** seguido do nome do mês");
+
+    for (const secao of paginaDeAjuda("nova-conciliacao")!.funcoes) {
+      const texto = [secao.faz, ...(secao.passos ?? []), secao.nota ?? ""].join(" ");
+      expect(texto, `nova-conciliacao/${secao.id}`).not.toContain("**Importar o PDF via IA**");
+    }
+
+    expect(textoDaSecao("visao-geral", "atalhos")).not.toContain("não foram lidas");
+    expect(textoDaSecao("empresas", "equipe")).toContain("o gestor cancela só convites de analista");
+  });
+
+  it("toda citação em exportar-sistema bate com o título exato de importar-via-ia", () => {
+    const importar = paginaDeAjuda("nova-conciliacao")!.funcoes.find((f) => f.id === "importar-via-ia")!;
+    expect(importar.titulo).toBe("Importar o PDF do sistema via IA");
+    expect(textoDaSecao("nova-conciliacao", "exportar-sistema")).toContain(`**${importar.titulo}**`);
+  });
+
+  it("não lista a página Assinatura em PAGINAS nem na navegação", () => {
+    expect(PAGINAS.some((pagina) => pagina.id === "assinatura")).toBe(false);
+    render(<CentralDeAjuda id="extratos" />);
+    const telas = screen.getByRole("navigation", { name: "Telas do Ledgr" });
+    expect(within(telas).queryByRole("link", { name: "Assinatura" })).not.toBeInTheDocument();
   });
 });

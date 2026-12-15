@@ -85,10 +85,10 @@ export const PAGINAS: PaginaDeAjuda[] = [
         titulo: "Primeiros passos",
         faz: "Um roteiro com o caminho até o primeiro mês fechado. Cada passo se marca sozinho quando você o faz.",
         passos: [
-          "Revise a **tolerância de dias**: quantos dias de diferença entre o banco e o sistema ainda contam como bateu.",
-          "**Suba o extrato do banco** e depois **o extrato do sistema**.",
-          "**Revise o que não bateu** na comparação.",
-          "Quando o mês estiver **pronto para fechar**, feche em Fechamentos.",
+          "Responda **Quantos dias de diferença ainda contam como bateu?**: aceite o padrão em **Usar 2 dias** ou mude o número e salve.",
+          "Clique em **Nova conciliação** e envie o extrato do banco e o do sistema.",
+          "Clique em **Resolver as divergências** para conferir ou justificar o que não bateu.",
+          "Com o mês pronto, clique em **Fechar o mês** para ir a Fechamentos.",
         ],
         nota: "O roteiro some depois do primeiro mês fechado. Para tirá-lo antes, clique em **Já sei usar**.",
       },
@@ -105,10 +105,11 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "atalhos",
         titulo: "Atalhos e atividade recente",
-        faz: "Atalhos para Extratos, Conciliações, Fechamentos e Histórico, a tendência da taxa de match e as últimas conciliações, cada uma com quando rodou, quanto bateu e quantas linhas não foram lidas.",
+        faz: "Os atalhos são **Extratos**, **Conciliações**, **Fechamentos** e **Histórico**, cada um com a sua situação. A tela mostra também a tendência da taxa de match e, num bloco à parte, a **Atividade recente**: uma tabela com **Executada em**, **Arquivos** (banco × sistema, com o número da rodada), **Lançamentos** e **Match**.",
         passos: [
           "Clique num atalho para abrir a tela.",
-          "Clique numa conciliação recente para abrir a comparação dela.",
+          "Em **Atividade recente**, clique em **Ver** para abrir a comparação daquela conciliação.",
+          "Para ver as mais antigas, clique em **Ver histórico**: a tabela mostra só as mais recentes.",
         ],
         nota: "Quando não há pendência, a tela diz “Nenhuma pendência agora.”",
         figura: { largura: 485, altura: 681 },
@@ -157,7 +158,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         faz: "Os filtros mostram todos os arquivos, só os do banco, só os do sistema, só os que tiveram problema na leitura ou só os que ainda não entraram numa conciliação.",
         passos: [
           "Escolha **Todos**, **Do banco**, **Do sistema**, **Com problema** ou **Não conciliados** no topo da lista.",
-          "Em **Com problema**, o número entre parênteses diz quantos arquivos têm linhas não lidas.",
+          "O número entre parênteses diz quantos arquivos há em cada filtro. **Com problema** conta os que deram erro, os concluídos com erros e os que têm linhas não lidas.",
         ],
         figura: { largura: 993, altura: 82 },
       },
@@ -264,7 +265,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         passos: [
           "No sistema de gestão, abra o relatório de **lançamentos** (movimentação financeira) do mesmo período do extrato.",
           "Exporte em **CSV** e envie na folha do sistema.",
-          "Se o sistema só gera **PDF**, siga **Importar o PDF via IA**, logo abaixo.",
+          "Se o sistema só gera **PDF**, siga **Importar o PDF do sistema via IA**, logo abaixo.",
         ],
         nota: "Se o CSV vier num formato que o Ledgr não reconhece, ele pede para você apontar as colunas.",
       },
@@ -275,12 +276,14 @@ export const PAGINAS: PaginaDeAjuda[] = [
         passos: [
           "Na Nova conciliação, clique em **Importar via IA**.",
           "Clique em **Copiar prompt**, cole na IA e anexe o PDF do relatório.",
-          "Salve o que a IA devolver como arquivo JSON ou TXT, até 4 MB, e envie na folha do sistema.",
+          "Salve o que a IA devolver como arquivo JSON ou TXT, até 4 MB, e solte em **Arquivo que a IA devolveu**.",
           "Clique em **Importar e conferir**. Se o arquivo tiver erros, a tela lista cada um para você corrigir com a IA e enviar de novo.",
-          "Confira as linhas no rascunho: corrija, remova ou acrescente o que faltar.",
-          "Clique em **Confirmar** e envie o extrato do banco: o sistema já vem pronto, só falta o banco. Depois, **Conciliar extratos**.",
+          "Em **Conferir a importação**, confira linha por linha: **Corrigir** (o lápis) muda a linha, **Remover** (a lixeira) pergunta **Remover** ou **Manter**, e **Acrescentar linha** põe o que faltou.",
+          "No painel do lado, em **Confira antes de confirmar**, compare a quantidade, **Entradas**, **Saídas**, **Período** e **Saldo final do arquivo** com o relatório. Se o resumo ficar desatualizado, clique em **Atualizar resumo**.",
+          "Clique em **Confirmar** e o número de lançamentos, por exemplo **Confirmar 42 lançamentos**, e envie o extrato do banco: o sistema já vem pronto, só falta o banco. Depois, **Conciliar extratos**.",
+          "Para desistir, clique em **Descartar importação** e confirme em **Descartar de vez**. **Voltar** mantém o rascunho.",
         ],
-        nota: "Nada entra no Ledgr antes de você confirmar, e a conferência final é sua: confira as linhas com o relatório original. O rascunho não confirmado expira depois de alguns dias.",
+        nota: "Nada entra no Ledgr antes de você confirmar, e a conferência final é sua: confira as linhas com o relatório original. O rascunho não confirmado expira: a data está no painel do lado, em **Rascunho · vale até**.",
       },
       {
         id: "conciliar",
@@ -295,11 +298,13 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "apontar-colunas",
         titulo: "Apontar as colunas do CSV",
-        faz: "Quando um CSV chega num formato que o Ledgr não reconhece, ele pausa a importação e pede para você dizer qual coluna é qual.",
+        faz: "Quando um CSV chega num formato que o Ledgr não reconhece, aparece **Importação interrompida**. Nada foi enviado ainda: você diz qual coluna é qual, e o arquivo é reescrito no seu navegador.",
         passos: [
-          "Veja a amostra: as primeiras linhas aparecem como vieram.",
-          "Aponte em cada lista a coluna de **data**, de **descrição** e de **valor**. Valor em duas colunas, entrada e saída, também serve.",
-          "Retome a importação: o arquivo é lido de novo com essas colunas.",
+          "Veja a tabela **Colunas encontradas no arquivo**: a coluna do arquivo, como o Ledgr a interpretou, a primeira linha e a situação.",
+          "Clique em **Apontar as colunas**. Se o arquivo é o errado, clique em **Subir outro arquivo**.",
+          "Em **De quais colunas o Ledgr precisa**, marque cada coluna como **Data**, **Histórico**, **Valor** ou **Ignorar**. Com débito e crédito em colunas separadas, marque as duas como **Valor**.",
+          "Confira a prévia **Como o Ledgr vai ler**: as 4 primeiras linhas, quantas estão prontas para conciliar e quantas ficam de fora.",
+          "Clique em **Confirmar mapeamento**. A conciliação continua de onde parou.",
         ],
         nota: "O Ledgr ainda não lembra o formato. Você aponta as colunas a cada arquivo fora do padrão.",
       },
@@ -491,10 +496,11 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "lados",
         titulo: "Banco de um lado, sistema do outro",
-        faz: "Data, descrição e valor de cada lado, com a diferença entre os dois.",
+        faz: "Dois cartões: **Extrato do banco**, marcado **Fonte da verdade**, e **Extrato do sistema**, com o selo da situação: **Conciliado**, **Valor do banco aceito**, **Justificada**, **Aguardando aprovação** ou **Precisa de ajuste**. A descrição do lançamento é o título da tela.",
         passos: [
-          "Compare os dois lados.",
-          "Veja em **Data no sistema** e **Descrição no sistema** o que precisa ser corrigido lá.",
+          "Compare o valor, a **Data do lançamento** e o **Tipo** (Crédito ou Débito) dos dois cartões.",
+          "Veja no meio a diferença (Δ) entre os dois valores, ou **sem par** quando o lançamento só existe de um lado.",
+          "Com o selo **Precisa de ajuste**, corrija no sistema de gestão o que estiver diferente do banco.",
         ],
         figura: { largura: 535, altura: 444 },
       },
@@ -581,10 +587,11 @@ export const PAGINAS: PaginaDeAjuda[] = [
         titulo: "Fechar o mês",
         faz: "Com tudo pronto, o mês fecha num clique. Com pendências, dá para fechar mesmo assim, registrando uma ressalva.",
         passos: [
-          "Clique em **Fechar o mês**.",
-          "Se houver pendências, clique em **Fechar mesmo assim**, leia o aviso e escreva a ressalva.",
+          "Clique em **Fechar** seguido do nome do mês, por exemplo **Fechar agosto**.",
+          "Com pendências, o botão principal vira **Revisar pendências** ou **Ver extratos**, e leva ao que falta.",
+          "Para fechar com pendências, clique em **Fechar mesmo assim**, leia o aviso e escreva a ressalva no campo **Ressalva**, com até 1000 caracteres. Depois, clique em **Fechar com ressalva**, ou em **Cancelar** para desistir.",
         ],
-        nota: "Só o administrador e o gestor fecham e reabrem o mês. Mês fechado trava a comparação: ninguém confere, justifica ou concilia de novo até reabrir.",
+        nota: "A ressalva fica registrada no fechamento, com o nome de quem fechou e o horário, e o mês aparece como **Fechado com ressalva**. **Fechar mesmo assim** não aparece enquanto houver justificativa esperando aprovação. Não é preciso fechar um mês para começar o seguinte. Só o administrador e o gestor fecham e reabrem o mês. Mês fechado trava a comparação: ninguém confere, justifica ou concilia de novo até reabrir.",
       },
       // descomentar no dia em que o backend ligar APROVACAO_JUSTIFICATIVAS_HABILITADA (#132)
       // {
@@ -756,13 +763,13 @@ export const PAGINAS: PaginaDeAjuda[] = [
         passos: [
           "Veja a faixa, por exemplo **3 de 5 empresas**. Perto do limite, a tela avisa.",
           "No limite, o botão **Adicionar empresa** fica desligado.",
-          "Para ter mais empresas, troque de plano em **Assinatura**.",
+          "Para ter mais empresas, escreva para ledgrtech@gmail.com.",
         ],
       },
       {
         id: "equipe",
         titulo: "A equipe",
-        faz: "As pessoas com acesso ao escritório e o papel de cada uma: **Administrador**, **Gestor** ou **Analista**. O administrador e o gestor convidam e cancelam convites; só o administrador remove pessoas.",
+        faz: "As pessoas com acesso ao escritório e o papel de cada uma: **Administrador**, **Gestor** ou **Analista**. O administrador e o gestor convidam pessoas. O administrador cancela qualquer convite; o gestor cancela só convites de analista. Só o administrador remove pessoas.",
         passos: [
           "Abra **Empresas** no menu lateral e clique em **Equipe**, ao lado de **Empresas**, no alto da lista.",
           "Clique em **Convidar pessoa**, digite o e-mail e escolha o papel: cada cartão diz o que a pessoa poderá fazer. O administrador convida gestor ou analista; o gestor convida só analista. A pessoa recebe um link para criar o acesso.",
@@ -861,63 +868,65 @@ export const PAGINAS: PaginaDeAjuda[] = [
       },
     ],
   },
-  {
-    id: "assinatura",
-    titulo: "Assinatura",
-    onde: "Menu lateral › Assinatura",
-    serve: "O seu plano e as faturas.",
-    capa: {
-      src: "/ajuda/assinatura.webp",
-      largura: 1360,
-      altura: 850,
-    },
-    funcoes: [
-      {
-        id: "teste",
-        titulo: "Período de teste",
-        faz: "Os 14 primeiros dias são de teste. Enquanto durar, a barra do topo mostra quantos dias faltam.",
-        passos: [
-          "Escolha um plano antes do fim do teste para continuar conciliando.",
-        ],
-      },
-      // ponytail: publicar no dia em que o backend ligar STRIPE_HABILITADO (#180)
-      // {
-      //   id: "assinar",
-      //   titulo: "Assinar um plano",
-      //   faz: "Assina um plano com cartão, pela página de pagamento da Stripe. Só o administrador do escritório assina.",
-      //   passos: [
-      //     "Escolha o período, clique na folha do plano que quer e em **Assinar**, no painel ao lado.",
-      //     "Pague na página da Stripe. Ao voltar, a tela confirma a assinatura em alguns segundos.",
-      //   ],
-      //   nota: "Assinando durante o teste, a cobrança só acontece quando ele acaba. Nas últimas 48 horas do teste, ou depois dele, a cobrança é feita na hora.",
-      // },
-      // {
-      //   id: "periodo",
-      //   titulo: "Período e desconto",
-      //   faz: "Os planos podem ser pagos por mês ou por ano; em **Ver outros períodos** aparecem o trimestral e o semestral. Cada cartão mostra o preço do período, quanto dá por mês e o desconto em relação ao mensal.",
-      //   passos: ["Clique no período acima das folhas para trocar os preços."],
-      // },
-      {
-        id: "plano",
-        titulo: "Plano atual e faturas",
-        faz: "O plano em uso, os outros planos e a lista de faturas, com competência, vencimento, valor, situação e recibo.",
-        passos: [
-          "Para trocar de plano, clique em **Mudar para** no plano que quer.",
-        ],
-        nota: "A cobrança ainda não está no ar. Planos e faturas desta tela são de demonstração, e nada é alterado por aqui.",
-      },
-      {
-        id: "cancelar",
-        titulo: "Cancelar a assinatura",
-        faz: "Ao cancelar, você continua com acesso a tudo até o fim do período já pago. Depois disso, o histórico continua disponível para consulta, mas nenhum extrato novo pode ser conciliado.",
-        passos: [
-          "Clique em **Cancelar assinatura**, no topo da tela.",
-          "Leia até quando o acesso continua e confirme, ou clique em **Manter assinatura**.",
-        ],
-        nota: "A cobrança ainda não está no ar: nada é cancelado por aqui.",
-      },
-    ],
-  },
+  // ponytail: a cobrança está desligada em produção e o menu esconde Assinatura; publicar esta página no dia em que ela ligar.
+  // Os dois blocos comentados dentro dela esperam o mesmo dia (STRIPE_HABILITADO, #180)
+  // {
+  //   id: "assinatura",
+  //   titulo: "Assinatura",
+  //   onde: "Menu lateral › Assinatura",
+  //   serve: "O seu plano e as faturas.",
+  //   capa: {
+  //     src: "/ajuda/assinatura.webp",
+  //     largura: 1360,
+  //     altura: 850,
+  //   },
+  //   funcoes: [
+  //     {
+  //       id: "teste",
+  //       titulo: "Período de teste",
+  //       faz: "Os 14 primeiros dias são de teste. Enquanto durar, a barra do topo mostra quantos dias faltam.",
+  //       passos: [
+  //         "Escolha um plano antes do fim do teste para continuar conciliando.",
+  //       ],
+  //     },
+  //     // ponytail: publicar no dia em que o backend ligar STRIPE_HABILITADO (#180)
+  //     // {
+  //     //   id: "assinar",
+  //     //   titulo: "Assinar um plano",
+  //     //   faz: "Assina um plano com cartão, pela página de pagamento da Stripe. Só o administrador do escritório assina.",
+  //     //   passos: [
+  //     //     "Escolha o período, clique na folha do plano que quer e em **Assinar**, no painel ao lado.",
+  //     //     "Pague na página da Stripe. Ao voltar, a tela confirma a assinatura em alguns segundos.",
+  //     //   ],
+  //     //   nota: "Assinando durante o teste, a cobrança só acontece quando ele acaba. Nas últimas 48 horas do teste, ou depois dele, a cobrança é feita na hora.",
+  //     // },
+  //     // {
+  //     //   id: "periodo",
+  //     //   titulo: "Período e desconto",
+  //     //   faz: "Os planos podem ser pagos por mês ou por ano; em **Ver outros períodos** aparecem o trimestral e o semestral. Cada cartão mostra o preço do período, quanto dá por mês e o desconto em relação ao mensal.",
+  //     //   passos: ["Clique no período acima das folhas para trocar os preços."],
+  //     // },
+  //     {
+  //       id: "plano",
+  //       titulo: "Plano atual e faturas",
+  //       faz: "O plano em uso, os outros planos e a lista de faturas, com competência, vencimento, valor, situação e recibo.",
+  //       passos: [
+  //         "Para trocar de plano, clique em **Mudar para** no plano que quer.",
+  //       ],
+  //       nota: "A cobrança ainda não está no ar. Planos e faturas desta tela são de demonstração, e nada é alterado por aqui.",
+  //     },
+  //     {
+  //       id: "cancelar",
+  //       titulo: "Cancelar a assinatura",
+  //       faz: "Ao cancelar, você continua com acesso a tudo até o fim do período já pago. Depois disso, o histórico continua disponível para consulta, mas nenhum extrato novo pode ser conciliado.",
+  //       passos: [
+  //         "Clique em **Cancelar assinatura**, no topo da tela.",
+  //         "Leia até quando o acesso continua e confirme, ou clique em **Manter assinatura**.",
+  //       ],
+  //       nota: "A cobrança ainda não está no ar: nada é cancelado por aqui.",
+  //     },
+  //   ],
+  // },
   // a conexão (#136) respondia em produção em 11/11 (OAuth publicado, /mcp com 401); os menus do ChatGPT e do Claude seguem
   // a documentação oficial daquele dia (#362), a mesma do painel de Conexões. Os textos são do canvas aprovado em 11/11
   // (docs/superpowers/plans/anexos/2026-11-11-conexao-ia/central.dc.html)

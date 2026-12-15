@@ -7206,9 +7206,11 @@ html[data-tema="escuro"] .ajd-barra-menu {
 .vdc-logos { display: flex; align-items: center; gap: 14px; color: #5f5a53; font-size: 18px; margin-bottom: 4px; }
 .vdc-consentimento-titulo { font-family: var(--font-titulo); font-size: 24px; line-height: 1.2; }
 .vdc-empresa { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid rgba(32, 31, 29, 0.16); }
-.vdc-empresa::before { content: ""; width: 14px; height: 14px; flex: none; border-radius: 50%; border: 1.5px solid #5f5a53; }
+/* caixa de marcar, como na tela de autorização: dá para marcar mais de uma */
+.vdc-empresa::before { content: ""; width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: var(--radius-xs); border: 1.5px solid #5f5a53; }
 .vdc-empresa[data-escolhida="true"] { border-left: 2px solid #201f1d; background: rgba(32, 31, 29, 0.09); }
-.vdc-empresa[data-escolhida="true"]::before { border-width: 4.5px; border-color: #201f1d; }
+.vdc-empresa[data-escolhida="true"]::before { content: "✓"; border-color: #201f1d; background: #201f1d; color: #fff; font-size: var(--texto-micro); font-weight: 700; line-height: 1; }
+.vdc-nota { font-size: var(--texto-nota); }
 .vdc-cena-3 .chat-ia { border-radius: inherit; }
 .vdc-cursor { position: absolute; z-index: 3; pointer-events: none; transition: left 1.4s cubic-bezier(0.65, 0, 0.35, 1), top 1.4s cubic-bezier(0.65, 0, 0.35, 1), opacity 0.8s; }
 .vdc-cursor[data-ligado="false"] { opacity: 0; }
@@ -7226,6 +7228,10 @@ html[data-tema="escuro"] .ajd-barra-menu {
   .vdc-cena { inset: 14px; }
   .vdc-lado, .vdc-ia-lado { display: none; }
   .vdc-ia-modal { left: 12px; right: 12px; width: auto; margin-left: 0; }
+  /* com a nota das empresas, a cena 2 só cabe na altura do celular com menos respiro */
+  .vdc-consentimento { padding: 14px 20px; gap: 6px; }
+  .vdc-empresa { padding: 8px 12px; }
+  .vdc-cena-2 .vdc-botao, .vdc-cena-2 .vdc-botao-calmo { padding-inline: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .vdc-mascote, .vdc-cena, .vdc-cena *, .vdc-cursor { animation: none !important; transition: none !important; }
