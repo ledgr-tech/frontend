@@ -577,6 +577,7 @@ export function Configuracoes({
                   <AcaoDaConta
                     abrir="Trocar senha"
                     confirmar="Trocar senha"
+                    aviso="Ao trocar a senha, as chaves de API e as conexões com o ChatGPT e o Claude que você criou são desligadas. Depois é só criar de novo."
                     feito="Senha trocada."
                     campos={[
                       SENHA_ATUAL,

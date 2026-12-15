@@ -372,6 +372,35 @@ describe("Configuracoes", () => {
     expect(screen.queryByRole("form", { name: "Trocar senha" })).not.toBeInTheDocument();
   });
 
+  it("warns before changing the password that API keys and AI connections will be turned off", async () => {
+    const user = userEvent.setup();
+    abrir();
+    await user.click(secao("Conta"));
+    await user.click(screen.getByRole("button", { name: "Trocar senha" }));
+
+    const formulario = screen.getByRole("form", { name: "Trocar senha" });
+    expect(
+      within(formulario).getByText(
+        "Ao trocar a senha, as chaves de API e as conexões com o ChatGPT e o Claude que você criou são desligadas. Depois é só criar de novo.",
+      ),
+    ).toBeInTheDocument();
+    expect(trocarSenha).not.toHaveBeenCalled();
+  });
+
+  it("does not mention API keys in the change email or deactivate account forms", async () => {
+    const user = userEvent.setup();
+    abrir();
+    await user.click(secao("Conta"));
+
+    await user.click(screen.getByRole("button", { name: "Trocar e-mail" }));
+    expect(screen.getByRole("form", { name: "Trocar e-mail" })).not.toHaveTextContent("chaves de API");
+
+    await user.click(screen.getByRole("button", { name: "Desativar conta" }));
+    const desativar = screen.getByRole("form", { name: "Desativar conta" });
+    expect(desativar).toHaveTextContent("Você sai na hora");
+    expect(desativar).not.toHaveTextContent("chaves de API");
+  });
+
   it("asks for a reload when the account action never reaches the server", async () => {
     trocarSenha.mockRejectedValueOnce(new Error("Failed to fetch"));
     const user = userEvent.setup();
