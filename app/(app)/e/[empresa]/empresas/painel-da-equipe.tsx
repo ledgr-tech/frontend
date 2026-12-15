@@ -521,7 +521,7 @@ function PainelDaPessoa({
       {gerenciavel && confirmando ? (
         <div className="equipe-confirma">
           <span>
-            {pessoa.nome} perde o acesso na hora. As decisões que registrou continuam no histórico com o nome da pessoa.
+            {pessoa.nome} perde o acesso na hora. As chaves de API e as conexões com o ChatGPT e o Claude que criou param de funcionar, e os convites pendentes que mandou são cancelados. As decisões que registrou continuam no histórico com o nome da pessoa.
           </span>
           <button type="button" className="btn btn-perigo" disabled={emCurso === pessoa.id} onClick={aoRemover}>
             Remover
@@ -532,21 +532,28 @@ function PainelDaPessoa({
         </div>
       ) : (
         gerenciavel && (
-          <div className="conc-previa-acoes equipe-previa-acoes">
-            <MenuDePapel
-              nome={pessoa.nome}
-              papel={pessoa.papel}
-              aberto={menuAberto}
-              aoAlternar={aoAlternarMenu}
-              salvando={emCurso === pessoa.id}
-              desabilitado={emCurso !== null || inativa}
-              aoEscolher={aoEscolherPapel}
-              aoTransferir={aoTransferir}
-            />
-            <button type="button" className="btn btn-secondary" disabled={emCurso !== null} onClick={aoPedirRemocao}>
-              Remover
-            </button>
-          </div>
+          <>
+            {pessoa.papel === "gestor" && (
+              <p className="equipe-papel-texto">
+                Se {pessoa.nome} virar Analista, as chaves de API e as conexões com o ChatGPT e o Claude que criou param de funcionar, e os convites pendentes que mandou são cancelados.
+              </p>
+            )}
+            <div className="conc-previa-acoes equipe-previa-acoes">
+              <MenuDePapel
+                nome={pessoa.nome}
+                papel={pessoa.papel}
+                aberto={menuAberto}
+                aoAlternar={aoAlternarMenu}
+                salvando={emCurso === pessoa.id}
+                desabilitado={emCurso !== null || inativa}
+                aoEscolher={aoEscolherPapel}
+                aoTransferir={aoTransferir}
+              />
+              <button type="button" className="btn btn-secondary" disabled={emCurso !== null} onClick={aoPedirRemocao}>
+                Remover
+              </button>
+            </div>
+          </>
         )
       )}
       {erro && <MensagemErro id={erroId}>{erro}</MensagemErro>}
