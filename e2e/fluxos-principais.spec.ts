@@ -135,6 +135,12 @@ test("reenviar JSON na comparação mantém o banco e abre a nova rodada", async
 
   await campo.setInputFiles({ ...jsonDoSistema, name: "sistema-corrigido.json" });
   await page.getByRole("button", { name: "Conciliar de novo" }).click();
+  // O envio troca de rota. Aguarda a revisão e confere que veio da mesma comparação.
+  await page.waitForURL((url) =>
+    url.pathname.startsWith(`${caminho}/nova/ia/`) &&
+    url.searchParams.get("banco") === primeiraRodada.pathname.split("/").at(-1) &&
+    url.searchParams.get("sistemaAnterior") === sistemaAnterior,
+  );
   await expect(page.getByText(/mesmo extrato do banco \(banco\.ofx\)/)).toBeVisible();
   await page.getByRole("button", { name: /^Confirmar \d+ lançamentos/ }).click();
   await page.waitForURL((url) => url.pathname === primeiraRodada.pathname && url.searchParams.has("sistema"));
