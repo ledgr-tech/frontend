@@ -7416,6 +7416,8 @@ html[data-tema="escuro"] .ajd-barra-menu {
   margin: 0; font-family: var(--font-mono); font-size: var(--texto-nota); letter-spacing: 0.08em; text-transform: uppercase; color: #7d5411;
 }
 .nov-capa-titulo { margin: 0; font-size: 72px; line-height: 1; color: #201f1d; }
+/* as duas vozes da landing (.titulo-misto): sem isto a Tipografia do app põe a Newsreader ao lado da Cormorant */
+.app-shell .nov-capa-titulo { font-family: var(--font-body); }
 .nov-capa-titulo em { color: #7d5411; }
 .nov-capa-frase { margin: 0; max-width: 560px; font-size: 18px; line-height: 1.6; color: #2d2b2b; }
 .nov-janela {
