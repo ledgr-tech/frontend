@@ -12,7 +12,7 @@ import type { EmpresaDaConta } from "@/lib/empresa-ativa";
 import { lerPapel, type Papel } from "@/lib/papel";
 import { destinoDepoisDoLogin } from "@/lib/rotas";
 import { ehTela, TELAS_NO_BACKEND, type Preferencias } from "@/lib/preferencias";
-import { adaptarAssinatura, cobrancaLigada, type Assinatura, type PlanoId } from "@/lib/assinatura";
+import { adaptarAssinatura, cobrancaLigada, type Assinatura } from "@/lib/assinatura";
 import { adaptarLimites, type LimitesDaConta } from "@/lib/limites";
 import { ehUf } from "@/lib/uf";
 import {
@@ -829,13 +829,4 @@ export async function desativarConta(senhaAtual: string | null): Promise<Resulta
   if (!conta.ok) return conta;
   await signOut({ redirectTo: "/" });
   return { ok: true };
-}
-
-/** Começa o teste de 14 dias no plano escolhido (`POST /empresa/plano`, spec 2026-10-15-primeiro-uso). */
-export async function escolherPlano(plano: PlanoId): Promise<{ ok: true } | { ok: false; erro: string }> {
-  // Server Action é endpoint público: só os três ids chegam ao backend
-  if (!["essencial", "padrao", "avancado"].includes(plano)) return { ok: false, erro: FALHA_CONTA };
-  // pela naConta: a conta de demonstração não escolhe plano
-  const resposta = await naConta(() => chamarBackend("/empresa/plano", { method: "POST", corpo: { plano } }));
-  return resposta.ok ? { ok: true } : resposta;
 }

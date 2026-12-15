@@ -2,8 +2,7 @@ import { planosDoTeste, type PlanoId } from "./assinatura";
 
 /**
  * A escolha guiada do plano: a pessoa diz quantas conciliações faz por mês e a tela indica o plano. A
- * mesma conta vale no Cap. V da landing e no /plano do primeiro acesso, e o plano escolhido na landing
- * chega ao /plano depois do cadastro.
+ * conta é a do Cap. V da landing, e o plano escolhido lá abre a Assinatura da conta que ainda não tem um.
  *
  * Os tetos (TETO, e o `volume` de lib/planos.ts) espelham as variáveis LIMITE_CONCILIACOES_* do
  * backend, que são as que valem: quem mudar uma precisa mudar a outra.
@@ -81,14 +80,14 @@ export const DETALHES: Record<Indicado, { para: string; itens: [texto: string, e
 
 export const CONTATO = "ledgrtech@gmail.com";
 
-// o plano escolhido na landing, guardado no navegador até o /plano: o endereço não passa pelo cadastro
+// o plano escolhido na landing, guardado no navegador até a Assinatura: o endereço não passa pelo cadastro
 const CHAVE = "ledgr:plano-escolhido";
 
 export function lembrarPlano(plano: PlanoId) {
   try {
     sessionStorage.setItem(CHAVE, plano);
   } catch {
-    // sem armazenamento (aba privada), o /plano abre no Padrão
+    // sem armazenamento (aba privada), a Assinatura abre no Padrão
   }
 }
 

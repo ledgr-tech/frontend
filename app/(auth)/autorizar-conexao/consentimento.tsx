@@ -169,7 +169,7 @@ export function Consentimento({
         <div className="consent-ler">
           <div className="consent-cabeca">
             <p className="eyebrow">Pedido de conexão · só leitura</p>
-            {/* as duas vozes da landing; o itálico é carregado só nesta página, como em /plano */}
+            {/* as duas vozes da landing; o itálico é carregado só nesta página */}
             <h1 className="titulo-misto">
               {`Conectar ${dados.cliente} `}
               <em>ao Ledgr.</em>

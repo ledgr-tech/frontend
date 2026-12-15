@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { adaptarPrecos, type Assinatura, type PrecoDoPlano } from "@/lib/assinatura";
 import type { LimitesDaConta } from "@/lib/limites";
+import { lembrarPlano } from "@/lib/medidor-de-planos";
 import type { Papel } from "@/lib/papel";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { ProvedorDaConta } from "../conta";
@@ -749,6 +750,25 @@ describe("AssinaturaPage", () => {
       expect(screen.queryByText("Tenho um código de ativação")).not.toBeInTheDocument();
       expect(screen.getByText(/Conta inativa: você pode consultar e exportar/)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Assinar o Padrão" })).toBeEnabled();
+    });
+
+    it("a conta sem plano assina por aqui, sem falar em conciliar de novo (#636)", async () => {
+      precos.atuais = CATALOGO;
+      await montar(conta({ situacao: "sem_plano" }));
+      expect(screen.getByRole("button", { name: "Assinar o Padrão" })).toBeEnabled();
+      expect(screen.getByRole("heading", { name: "Para assinar" })).toBeInTheDocument();
+      expect(screen.queryByText("Para conciliar de novo")).not.toBeInTheDocument();
+    });
+
+    it("abre no plano escolhido na landing, se a conta ainda não tem um (#636)", async () => {
+      precos.atuais = CATALOGO;
+      lembrarPlano("avancado");
+      const tela = await montar(conta({ situacao: "sem_plano" }));
+      expect(screen.getByRole("button", { name: "Assinar o Avançado" })).toBeEnabled();
+      tela.unmount();
+      await montar(conta({ situacao: "teste", plano: "essencial" }));
+      expect(screen.getByRole("button", { name: "Assinar o Essencial" })).toBeInTheDocument();
+      sessionStorage.clear();
     });
 
     it.each(["sem_plano", "teste", "teste_encerrado"] as const)("aparece para o admin em %s, sem assinatura na Stripe", async (situacao) => {

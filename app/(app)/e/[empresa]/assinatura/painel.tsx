@@ -19,6 +19,7 @@ import {
   type PrecoDoPlano,
 } from "@/lib/assinatura";
 import type { Limite } from "@/lib/limites";
+import { planoLembrado } from "@/lib/medidor-de-planos";
 import { useAssinatura, useLimites, usePapel } from "../conta";
 import { Cabecalho } from "../cabecalho";
 import { FaixaFiltros } from "../faixa-filtros";
@@ -36,6 +37,9 @@ function ouvirFragmento(avisar: () => void) {
   window.addEventListener("hashchange", avisar);
   return () => window.removeEventListener("hashchange", avisar);
 }
+// o sessionStorage da própria aba não avisa quando muda, e aqui ele não muda
+const semAvisos = () => () => {};
+
 /** O plano do fragmento do endereço; no servidor, que não o recebe, nenhum. */
 function usePlanoDoLink(): PlanoId | null {
   const plano = useSyncExternalStore(ouvirFragmento, () => /^#plano-(\w+)$/.exec(window.location.hash ?? "")?.[1] ?? null, () => null);
@@ -84,6 +88,8 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
 
   // a tela de bloqueio manda para /assinatura#plano-padrao: abre direto o plano que a pessoa escolheu lá
   const planoDoLink = usePlanoDoLink();
+  // a conta ainda sem plano abre no que a pessoa escolheu na landing, antes do cadastro
+  const daLanding = useSyncExternalStore(semAvisos, planoLembrado, () => null);
 
   if (!assinatura || (assinatura.situacao === "ativo" && !assinatura.cobranca)) {
     return (
@@ -104,7 +110,7 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
   // o código de ativação só vale sem assinatura na Stripe, nem encerrada (backend #284; nas outras, a rota dá 409)
   const usaCodigo = !cobranca && (situacao === "sem_plano" || situacao === "teste" || situacao === "teste_encerrado");
   const planoAtual = assinando ? (cobranca?.plano ?? planoDaConta) : null;
-  const planoAberto = aberto ?? planoDoLink ?? planoAtual ?? planoDaConta ?? "padrao";
+  const planoAberto = aberto ?? planoDoLink ?? planoAtual ?? planoDaConta ?? daLanding ?? "padrao";
   const motivo = !precos ? "A assinatura pelo cartão ainda não está no ar." : papel !== "admin" ? "Só o administrador do escritório assina." : null;
   const doPeriodo = (plano: PlanoId) => precos?.find((p) => p.plano === plano && p.periodo === periodo);
   const volume = PLANOS.find((p) => p.contato)!;

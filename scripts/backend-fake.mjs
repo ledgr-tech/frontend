@@ -757,7 +757,7 @@ const servidor = createServer(async (req, res) => {
     const cnpj = String(corpo.cnpj ?? "").replace(/[.\-/\s]/g, "").toUpperCase();
     if (usuarios.has(email)) return json(res, 409, { detail: "E-mail já cadastrado." });
     if ([...empresas.values()].some((e) => e.cnpj === cnpj)) return json(res, 409, { detail: "CNPJ já cadastrado." });
-    // como o backend: a conta nasce sem plano e o app manda escolher um em /plano
+    // como o backend: a conta nasce sem plano (TESTE_NO_CADASTRO_HABILITADO desligada) e assina na Assinatura
     const conta = novaConta(randomUUID(), corpo.razao_social ?? corpo.nome, "sem_plano", null);
     novaEmpresa(conta, randomUUID(), corpo.razao_social ?? corpo.nome, cnpj);
     const u = novoUsuario(conta, randomUUID(), corpo.nome, email, "admin", corpo.senha);
@@ -966,15 +966,6 @@ const servidor = createServer(async (req, res) => {
     if (codigo !== "ATIVAABCDEFGH") return json(res, 422, { detail: "Código inválido, expirado ou já usado." });
     Object.assign(conta, { plano: "avancado", situacao: "teste", teste_termina_em: new Date(Date.now() + 30 * 86400000).toISOString() });
     return json(res, 200, { plano: conta.plano, teste_termina_em: conta.teste_termina_em, situacao: conta.situacao });
-  }
-
-  if (rota("POST", "/empresa/plano")) {
-    const { plano } = await corpoJson(req);
-    if (!(plano in MAXIMOS)) return json(res, 422, { detail: "Plano desconhecido." });
-    if (eu.papel !== "admin") return proibido("Só o admin escolhe o plano.");
-    Object.assign(conta, { plano, situacao: conta.situacao === "sem_plano" ? "teste" : conta.situacao,
-      teste_termina_em: conta.teste_termina_em ?? emDias(14) });
-    return json(res, 200, { situacao: conta.situacao, plano, teste_termina_em: conta.teste_termina_em });
   }
 
   // ----- empresas da conta -----
@@ -1858,7 +1849,7 @@ carregarExemplos(novaEmpresa(apertada, "e0000000-0000-4000-8000-000000000006", "
 novaEmpresa(apertada, "e0000000-0000-4000-8000-000000000007", "Rota Oficina Mecânica ME", "66777888000123");
 novoUsuario(apertada, "d0000000-0000-4000-8000-000000000006", "Marta", "limite@autopecasrota.com.br", "admin");
 novoUsuario(apertada, "d0000000-0000-4000-8000-000000000007", "Paulo", "paulo@autopecasrota.com.br", "analista");
-// e uma recem-cadastrada, sem plano: o app manda escolher em /plano
+// e uma recem-cadastrada, sem plano: entra no app e assina na Assinatura
 const semPlano = novaConta("c0000000-0000-4000-8000-000000000005", "Café Aroma", "sem_plano", null);
 novaEmpresa(semPlano, "e0000000-0000-4000-8000-000000000008", "Café Aroma Ltda", "77888999000145");
 novoUsuario(semPlano, "d0000000-0000-4000-8000-000000000008", "Lia", "semplano@cafearoma.com.br", "admin");
