@@ -11,7 +11,6 @@ import {
   entrarLigandoGoogle,
   voltarDaIdaAoGoogle,
   entrarNaDemonstracao,
-  escolherPlano,
   desativarConta,
   pedirRecuperacaoSenha,
   consultarConvite,
@@ -776,7 +775,7 @@ describe("contaDaSessao", () => {
   it("lê a razão social de GET /me, e que a conta tem senha para trocar", async () => {
     fetch.mockResolvedValue(Response.json(EU));
 
-    expect(await contaDaSessao()).toEqual({ empresa: "Telha Certa Ltda", nome: "Ana", temSenha: true, papel: "admin", empresas: [], preferencias: null, assinatura: null, cobrancaHabilitada: false, limites: null, guardaArquivoOriginal: false, integracaoSistemaHabilitada: false, contaInativa: false });
+    expect(await contaDaSessao()).toEqual({ empresa: "Telha Certa Ltda", nome: "Ana", temSenha: true, papel: "admin", empresas: [], preferencias: null, assinatura: null, cobrancaHabilitada: false, mcpLiberado: true, limites: null, guardaArquivoOriginal: false, integracaoSistemaHabilitada: false, contaInativa: false });
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0][0]).toBe("http://localhost:8000/me");
   });
@@ -830,7 +829,7 @@ describe("contaDaSessao", () => {
     // para ela, POST /me/senha responde 409
     fetch.mockResolvedValue(Response.json({ ...EU, metodos_login: ["google"] }));
 
-    expect(await contaDaSessao()).toEqual({ empresa: "Telha Certa Ltda", nome: "Ana", temSenha: false, papel: "admin", empresas: [], preferencias: null, assinatura: null, cobrancaHabilitada: false, limites: null, guardaArquivoOriginal: false, integracaoSistemaHabilitada: false, contaInativa: false });
+    expect(await contaDaSessao()).toEqual({ empresa: "Telha Certa Ltda", nome: "Ana", temSenha: false, papel: "admin", empresas: [], preferencias: null, assinatura: null, cobrancaHabilitada: false, mcpLiberado: true, limites: null, guardaArquivoOriginal: false, integracaoSistemaHabilitada: false, contaInativa: false });
   });
 
   it("sem resposta, esconde a empresa, deixa a troca de senha à mostra e dá o papel menor (D2)", async () => {
@@ -886,6 +885,11 @@ describe("contaDaSessao", () => {
     fetch.mockResolvedValue(Response.json(EU));
 
     expect((await contaDaSessao()).papel).toBe("admin");
+  });
+
+  it("preserva a restrição de MCP do plano no /me", async () => {
+    fetch.mockResolvedValue(Response.json({ ...EU, cobranca_habilitada: true, mcp_liberado: false }));
+    expect((await contaDaSessao()).mcpLiberado).toBe(false);
   });
 
   it("lê o plano e o teste de 14 dias", async () => {
@@ -1109,43 +1113,6 @@ describe("confirmarEmail", () => {
 
     fetch.mockRejectedValue(new TypeError("fetch failed"));
     expect(await confirmarEmail("token")).toEqual({ ok: false, erro: "falha" });
-  });
-});
-
-describe("escolherPlano", () => {
-  beforeEach(() => {
-    cookiesExistentes.set("authjs.session-token", "jwt-da-sessao");
-  });
-
-  it("começa o teste pelo POST /empresa/plano", async () => {
-    fetch.mockResolvedValue(Response.json({}));
-
-    await expect(escolherPlano("padrao")).resolves.toEqual({ ok: true });
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe("http://localhost:8000/empresa/plano");
-    expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body)).toEqual({ plano: "padrao" });
-  });
-
-  it("sem a rota no backend, diz que ainda não está disponível", async () => {
-    fetch.mockResolvedValue(Response.json({ detail: "Not Found" }, { status: 404 }));
-
-    await expect(escolherPlano("essencial")).resolves.toEqual({
-      ok: false,
-      erro: "Ainda não disponível: o servidor do Ledgr ainda não tem esta função.",
-    });
-  });
-
-  it("a conta de demonstração não escolhe plano", async () => {
-    vi.stubEnv("LEDGR_CONTA_TESTE_EMAIL", "ana@telhacerta.com.br");
-
-    await expect(escolherPlano("padrao")).resolves.toEqual({ ok: false, erro: "A conta de demonstração não pode ser alterada." });
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it("recusa um plano que não existe sem chamar o backend", async () => {
-    await expect(escolherPlano("ouro" as "padrao")).resolves.toMatchObject({ ok: false });
-    expect(fetch).not.toHaveBeenCalled();
   });
 });
 

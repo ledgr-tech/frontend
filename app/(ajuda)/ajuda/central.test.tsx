@@ -78,7 +78,7 @@ describe("CentralDeAjuda", () => {
   });
 
   it("sem vídeo, a capa diz que ele vem e lista os capítulos", () => {
-    // nenhuma página da Central fica sem vídeo; apagamos a demonstração só durante este teste
+    // Removemos a demonstração só durante este teste.
     const historico = PAGINAS.find((p) => p.id === "historico")!;
     const demonstracao = historico.demonstracao;
     delete historico.demonstracao;
@@ -113,12 +113,12 @@ describe("a rota /ajuda/[pagina]", () => {
     ).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
-  it("dá 404 para a página assinatura, que saiu da Central", async () => {
+  it("publica Assinatura com as ações do administrador", async () => {
     await expect(
       PaginaDaAjuda({
         params: Promise.resolve({ pagina: "assinatura" }),
       } as PageProps<"/ajuda/[pagina]">),
-    ).rejects.toThrow("NEXT_NOT_FOUND");
+    ).resolves.toBeDefined();
   });
 });
 
@@ -216,7 +216,8 @@ describe("a página Conectar o ChatGPT ou o Claude", () => {
     expect(abas.map((a) => [a.id, a.passos.length])).toEqual([["chatgpt", 5], ["claude", 5], ["claude-code", 4]]);
     expect(abas.flatMap((a) => a.passos).every((p) => p.certo.length > 0)).toBe(true);
     expect(abas[2].passos[0].comando).toBe(true);
-    expect(pagina.funcoes[0].itens).toHaveLength(3);
+    expect(pagina.funcoes[0].itens).toHaveLength(4);
+    expect(pagina.funcoes[0].itens?.find((item) => item.titulo === "Um plano com a conexão")?.texto).toMatch(/Essencial não a inclui/);
     expect(pagina.funcoes[3].sanfona).toBe(true);
     // cada problema é "Pergunta: resposta", dividido no primeiro ": "
     expect(pagina.funcoes[3].passos!.length).toBeGreaterThanOrEqual(6);
@@ -294,6 +295,12 @@ describe("a ajuda diz o que a tela mostra (#610)", () => {
     const secao = paginaDeAjuda(paginaId)!.funcoes.find((f) => f.id === funcaoId)!;
     return [secao.faz, ...(secao.passos ?? []), secao.nota ?? ""].join(" ");
   };
+
+  it("descreve os botões de Assinatura", () => {
+    expect(textoDaSecao("assinatura", "codigo")).toContain("**Tenho um código de ativação**");
+    expect(textoDaSecao("assinatura", "assinar")).toContain("**Assinar e pagar agora**");
+    expect(textoDaSecao("assinatura", "cancelar")).toContain("**Gerenciar assinatura**");
+  });
 
   it.each([
     {
@@ -444,10 +451,10 @@ describe("a ajuda diz o que a tela mostra (#610)", () => {
     expect(textoDaSecao("nova-conciliacao", "exportar-sistema")).toContain(`**${importar.titulo}**`);
   });
 
-  it("não lista a página Assinatura em PAGINAS nem na navegação", () => {
-    expect(PAGINAS.some((pagina) => pagina.id === "assinatura")).toBe(false);
+  it("lista a página Assinatura em PAGINAS e na navegação", () => {
+    expect(PAGINAS.some((pagina) => pagina.id === "assinatura")).toBe(true);
     render(<CentralDeAjuda id="extratos" />);
     const telas = screen.getByRole("navigation", { name: "Telas do Ledgr" });
-    expect(within(telas).queryByRole("link", { name: "Assinatura" })).not.toBeInTheDocument();
+    expect(within(telas).getByRole("link", { name: "Assinatura" })).toHaveAttribute("href", "/ajuda/assinatura");
   });
 });

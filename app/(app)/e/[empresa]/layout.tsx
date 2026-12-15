@@ -35,8 +35,6 @@ export default async function AppLayout({
 
   const conta = await contaDaSessao();
   if (conta.empresas.length > 0 && !conta.empresas.some((candidata) => candidata.id === empresa)) notFound();
-  // sem plano, escolhe antes de entrar (spec 2026-10-15-primeiro-uso); sem a informação, segue
-  if (conta.assinatura?.situacao === "sem_plano") return redirecionarNoApp("/plano");
 
   const ativa = conta.empresas.find((candidata) => candidata.id === empresa) ?? {
     id: empresa,
@@ -61,6 +59,8 @@ export default async function AppLayout({
         integracaoSistemaHabilitada={conta.integracaoSistemaHabilitada === true}
         integracaoSistemaConfigurada={conta.integracaoSistemaHabilitada === true && ativa.integracaoSistemaConfigurada === true}
         contaInativa={conta.contaInativa === true}
+        // o campo vem de contaDaSessao (app/(auth)/acoes.ts); sem ele, como num backend antes do #323, a conexão está liberada
+        mcpLiberado={conta.mcpLiberado !== false}
       >
         {children}
       </Shell>

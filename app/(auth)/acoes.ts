@@ -12,7 +12,7 @@ import type { EmpresaDaConta } from "@/lib/empresa-ativa";
 import { lerPapel, type Papel } from "@/lib/papel";
 import { destinoDepoisDoLogin } from "@/lib/rotas";
 import { ehTela, TELAS_NO_BACKEND, type Preferencias } from "@/lib/preferencias";
-import { adaptarAssinatura, cobrancaLigada, type Assinatura, type PlanoId } from "@/lib/assinatura";
+import { adaptarAssinatura, cobrancaLigada, type Assinatura } from "@/lib/assinatura";
 import { adaptarLimites, type LimitesDaConta } from "@/lib/limites";
 import { ehUf } from "@/lib/uf";
 import {
@@ -561,6 +561,7 @@ export type ContaDaSessao = {
   assinatura: Assinatura | null;
   /** `cobranca_habilitada` do `GET /me` (backend #202). Falso (ou sem o campo): `assinatura` é null e as telas escondem planos e assinatura. */
   cobrancaHabilitada: boolean;
+  mcpLiberado?: boolean;
   /** Quanto do plano a conta já usa (empresas e pessoas); null quando o `GET /me` ainda não manda `limites`: nada é mostrado. */
   limites: LimitesDaConta | null;
   /** A conta guarda o original de cada extrato (backend #139, plano avançado); false com a flag desligada ou sem o campo. */
@@ -642,6 +643,7 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
         plano?: unknown;
         teste_termina_em?: unknown;
         cobranca_habilitada?: unknown;
+        mcp_liberado?: unknown;
         limites?: unknown;
         guarda_arquivo_original?: unknown;
         integracao_sistema_habilitada?: unknown;
@@ -663,6 +665,7 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
       // com a cobrança desligada, a situação (sem_plano, teste_encerrado…) não vale nada na tela
       assinatura: cobrancaHabilitada ? adaptarAssinatura(eu) : null,
       cobrancaHabilitada,
+      mcpLiberado: eu.mcp_liberado !== false,
       limites: adaptarLimites(eu.limites),
       guardaArquivoOriginal: eu.guarda_arquivo_original === true,
       integracaoSistemaHabilitada: !demonstracao && integracaoSistemaLigada(eu),
@@ -829,13 +832,4 @@ export async function desativarConta(senhaAtual: string | null): Promise<Resulta
   if (!conta.ok) return conta;
   await signOut({ redirectTo: "/" });
   return { ok: true };
-}
-
-/** Começa o teste de 14 dias no plano escolhido (`POST /empresa/plano`, spec 2026-10-15-primeiro-uso). */
-export async function escolherPlano(plano: PlanoId): Promise<{ ok: true } | { ok: false; erro: string }> {
-  // Server Action é endpoint público: só os três ids chegam ao backend
-  if (!["essencial", "padrao", "avancado"].includes(plano)) return { ok: false, erro: FALHA_CONTA };
-  // pela naConta: a conta de demonstração não escolhe plano
-  const resposta = await naConta(() => chamarBackend("/empresa/plano", { method: "POST", corpo: { plano } }));
-  return resposta.ok ? { ok: true } : resposta;
 }

@@ -873,6 +873,18 @@ describe("NovaConciliacaoPage", () => {
     expect(screen.getByText("O teste acabou. Escolha um plano para conciliar.")).toBeInTheDocument();
   });
 
+  it("sem plano, o 402 não diz que um teste acabou: a conta nunca teve um (#636)", async () => {
+    conciliar.mockResolvedValue({ ok: false, status: 402, erro: "Escolha um plano para começar a conciliar." });
+    const user = userEvent.setup();
+    montarComAssinatura({ situacao: "sem_plano", plano: null, testeTerminaEm: null, fimDoTeste: null, cobranca: null });
+    await user.upload(screen.getByLabelText("Extrato do banco"), arquivo("banco.ofx"));
+    await user.upload(screen.getByLabelText("Extrato do sistema"), arquivo("sistema.csv"));
+    await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
+    expect(await screen.findByRole("heading", { name: "Sua conta está sem plano." })).toBeInTheDocument();
+    expect(screen.getByText("Escolha um plano para começar a conciliar.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Assinar o Padrão" })).toHaveAttribute("href", "/assinatura#plano-padrao");
+  });
+
   it("com a cobrança desligada (backend #202), o 402 é um erro como os outros: sem planos e sem pedir os preços", async () => {
     carregarPrecos.mockClear();
     conciliar.mockResolvedValue({ ok: false, status: 402, erro: "Limite de conciliações do mês atingido." });

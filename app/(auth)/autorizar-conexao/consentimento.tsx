@@ -13,6 +13,7 @@ import {
   recusarConexao,
   type PedidoDeConexao,
 } from "../../(app)/e/[empresa]/conexoes-mcp/acoes";
+import { PLANO_SEM_MCP } from "@/lib/conexao-ia";
 import { escolherEmpresa } from "@/lib/rotas";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { CONTA_INATIVA_SO_LEITURA } from "../../(app)/e/[empresa]/conta";
@@ -125,6 +126,10 @@ export function Consentimento({
       setEstado({ situacao: "invalido", erro: resposta.erro, vencido: true });
       return;
     }
+    if (resposta.codigo === "plano_sem_mcp" && estado.situacao === "pronto") {
+      setEstado({ situacao: "pronto", pedido: { ...estado.pedido, mcpLiberado: false } });
+      return;
+    }
     setErro(resposta.erro);
   }
 
@@ -169,7 +174,7 @@ export function Consentimento({
         <div className="consent-ler">
           <div className="consent-cabeca">
             <p className="eyebrow">Pedido de conexão · só leitura</p>
-            {/* as duas vozes da landing; o itálico é carregado só nesta página, como em /plano */}
+            {/* as duas vozes da landing; o itálico é carregado só nesta página */}
             <h1 className="titulo-misto">
               {`Conectar ${dados.cliente} `}
               <em>ao Ledgr.</em>
@@ -265,6 +270,12 @@ export function Consentimento({
             </p>
           )}
 
+          {dados.mcpLiberado === false && (
+            <p className="consent-alerta" role="alert">
+              {PLANO_SEM_MCP} O administrador pode mudar o plano.{" "}
+              <Link href="/assinatura" className="link-animado" target="_blank" rel="noopener">Ver planos</Link>
+            </p>
+          )}
           {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
           {contaInativa && (
             <p className="consent-alerta" role="note">
@@ -277,7 +288,7 @@ export function Consentimento({
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={enviando !== null || semEmpresa || contaInativa}
+                disabled={enviando !== null || semEmpresa || contaInativa || dados.mcpLiberado === false}
                 aria-describedby={semEmpresa ? idSemEmpresa : undefined}
                 aria-busy={enviando === "autorizar" || undefined}
                 onClick={() => void decidir("autorizar")}

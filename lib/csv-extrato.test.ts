@@ -383,3 +383,43 @@ describe("montarLancamentos com as regras do backend #255", () => {
     expect(analisarCsv(utf8(gerarCsv(lancamentos)))).toEqual({ pronto: true });
   });
 });
+
+describe("sentido do lançamento (#637)", () => {
+  it.each(["D/C", "Natureza", "Tipo", "Outra"])("aplica o sinal da coluna %s", (nome) => {
+    const tabela = lerTabela([
+      "Data;Histórico;Valor;" + nome,
+      "02/09/2026;TARIFA;12,50;D",
+      "03/09/2026;PIX RECEBIDO;100,00;C",
+      "04/09/2026;Taxa;-2,00; déb ",
+      "05/09/2026;PIX;3,00;Crédito",
+      "06/09/2026;Taxa;4,00;Débito",
+      "07/09/2026;PIX;5,00;cred",
+    ].join("\n"), ";");
+    const resultado = montarLancamentos(tabela, sugerirMapa(tabela), { inverterDebito: false });
+    expect(resultado.problemas).toEqual([]);
+    expect(resultado.lancamentos.map((l) => l.valor)).toEqual(["-12.50", "100.00", "-2.00", "3.00", "-4.00", "5.00"]);
+    expect(gerarCsv(resultado.lancamentos)).toContain("2026-09-02;-12.50;TARIFA");
+  });
+
+  it("separa crédito negativo e sentido ausente, inclusive com cabeçalhos canônicos", () => {
+    const csv = "data;valor;descricao;tipo\n2026-09-01;-1;A;C\n2026-09-02;2;B;\n2026-09-03;3;Z;D";
+    expect(analisarCsv(utf8(csv))).toMatchObject({ pronto: false, motivo: "formato" });
+    const tabela = lerTabela(csv, ";");
+    const { problemas, lancamentos } = montarLancamentos(tabela, sugerirMapa(tabela), { inverterDebito: false });
+    expect(problemas.map((p) => p.linha)).toEqual([2, 3]);
+    expect(lancamentos.map((l) => l.valor)).toEqual(["-3"]);
+  });
+
+  it("reconhece o sentido antes da descrição mesmo com um título que sugere histórico", () => {
+    const tabela = lerTabela("data;detalhe;descricao;valor\n2026-09-02;D;Tarifa;12,50", ";");
+    expect(sugerirMapa(tabela)).toEqual(["data", "sentido", "historico", "valor"]);
+  });
+
+  it("preserva o envio direto, ignora PIX/TED e recusa dois sentidos", () => {
+    expect(analisarCsv(utf8("data;valor;descricao;tipo\n2026-09-01;5;A;D"))).toEqual({ pronto: true });
+    const tabela = lerTabela("Data;Valor;Histórico;Tipo\n01/09/2026;5,00;A;PIX\n01/09/2026;6,00;B;TED", ";");
+    expect(sugerirMapa(tabela)).toEqual(["data", "valor", "historico", "ignorar"]);
+    expect(analisarCsv(utf8("Data;Valor;Histórico;Tipo;DC\n01/09/2026;5,00;A;D;C")))
+      .toMatchObject({ pronto: false, motivo: "ilegivel" });
+  });
+});

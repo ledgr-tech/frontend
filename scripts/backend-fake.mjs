@@ -551,9 +551,15 @@ function chaveApi(conta, c) {
 // release. Sem nenhuma empresa viva a conexão sai da lista, como no backend; a revogada pela remoção da última
 // guarda as dela, e volta à lista (revogada) se a empresa for restaurada
 const daConexao = (e) => ({ id: e.id, razao_social: e.razao_social, ...comNome(e) });
+// backend #323: a conexão com assistentes de IA vem com a cobrança desligada, no teste, no piloto e no Padrão ou
+// Avançado ativo (ou com pagamento pendente). Fora disso o aprovar dá 402 e as conexões ativas param, sem revogar
+const mcpLiberado = (conta) => !COBRANCA || ["teste", "piloto"].includes(conta.situacao)
+  || (["ativo", "pagamento_pendente"].includes(conta.situacao) && ["padrao", "avancado"].includes(conta.plano));
 const conexao = (c, conta) => {
   const lista = c.empresa_ids.filter((id) => conta.empresas.includes(id)).map((id) => empresas.get(id)).filter(Boolean).map(daConexao);
-  return lista.length ? { ...c, empresa_ids: undefined, empresa: lista[0], empresas: lista } : null;
+  return lista.length
+    ? { ...c, empresa_ids: undefined, empresa: lista[0], empresas: lista, bloqueada_por_plano: !c.revogada_em && !mcpLiberado(conta) }
+    : null;
 };
 
 // ---------- decisoes por linha (backend #83 e #132, com a aprovacao ligada) ----------
@@ -757,7 +763,7 @@ const servidor = createServer(async (req, res) => {
     const cnpj = String(corpo.cnpj ?? "").replace(/[.\-/\s]/g, "").toUpperCase();
     if (usuarios.has(email)) return json(res, 409, { detail: "E-mail já cadastrado." });
     if ([...empresas.values()].some((e) => e.cnpj === cnpj)) return json(res, 409, { detail: "CNPJ já cadastrado." });
-    // como o backend: a conta nasce sem plano e o app manda escolher um em /plano
+    // como o backend: a conta nasce sem plano (TESTE_NO_CADASTRO_HABILITADO desligada) e assina na Assinatura
     const conta = novaConta(randomUUID(), corpo.razao_social ?? corpo.nome, "sem_plano", null);
     novaEmpresa(conta, randomUUID(), corpo.razao_social ?? corpo.nome, cnpj);
     const u = novoUsuario(conta, randomUUID(), corpo.nome, email, "admin", corpo.senha);
@@ -891,6 +897,7 @@ const servidor = createServer(async (req, res) => {
       // a assinatura na Stripe (backend #180): só a conta que assina pelo cartão tem
       assinatura: conta.assinatura ?? null,
       cobranca_habilitada: COBRANCA,
+      mcp_liberado: mcpLiberado(conta),
       integracao_sistema_habilitada: INTEGRACAO_SISTEMA,
       // backend #214: com CONTA_INATIVA=1 toda conta do fake está inativa
       conta_inativa: process.env.CONTA_INATIVA === "1",
@@ -966,15 +973,6 @@ const servidor = createServer(async (req, res) => {
     if (codigo !== "ATIVAABCDEFGH") return json(res, 422, { detail: "Código inválido, expirado ou já usado." });
     Object.assign(conta, { plano: "avancado", situacao: "teste", teste_termina_em: new Date(Date.now() + 30 * 86400000).toISOString() });
     return json(res, 200, { plano: conta.plano, teste_termina_em: conta.teste_termina_em, situacao: conta.situacao });
-  }
-
-  if (rota("POST", "/empresa/plano")) {
-    const { plano } = await corpoJson(req);
-    if (!(plano in MAXIMOS)) return json(res, 422, { detail: "Plano desconhecido." });
-    if (eu.papel !== "admin") return proibido("Só o admin escolhe o plano.");
-    Object.assign(conta, { plano, situacao: conta.situacao === "sem_plano" ? "teste" : conta.situacao,
-      teste_termina_em: conta.teste_termina_em ?? emDias(14) });
-    return json(res, 200, { situacao: conta.situacao, plano, teste_termina_em: conta.teste_termina_em });
   }
 
   // ----- empresas da conta -----
@@ -1335,13 +1333,17 @@ const servidor = createServer(async (req, res) => {
     if (metodo === "GET") {
       return json(res, 200, { cliente: p.cliente, origem: { host: p.host, loopback: p.loopback }, escopo: "leitura",
         descricao_escopo: "Ler extratos, conciliações e fechamentos das empresas que você escolher. Não altera nada.", expira_em: p.expira_em,
-        empresas: conta.empresas.map((id) => empresaDoMe(empresas.get(id))) });
+        empresas: conta.empresas.map((id) => empresaDoMe(empresas.get(id))), mcp_liberado: mcpLiberado(conta) });
     }
     if (pedido[2] === "/recusar") {
       pedidosMcp.delete(pedido[1]);
       return json(res, 200, { redirecionar_para: `${p.redirect}?error=access_denied&state=${p.state}` });
     }
     if (!gestao) return proibido("Só o admin ou o gestor autorizam conexões.");
+    // backend #323: sem a conexão no plano, 402 com o código; o pedido não é gasto
+    if (!mcpLiberado(conta)) {
+      return json(res, 402, { detail: "O plano da sua conta não inclui a conexão com assistentes de IA.", codigo: "plano_sem_mcp" });
+    }
     const corpo = await corpoJson(req);
     // como no backend, o pedido só é gasto quando a conexão nasce: um 422, 404 ou 409 deixa tentar de novo
     if (corpo.empresa_id !== undefined && corpo.empresa_ids !== undefined) return json(res, 422, { detail: "Mande `empresa_ids` ou `empresa_id`, não os dois." });
@@ -1858,7 +1860,15 @@ carregarExemplos(novaEmpresa(apertada, "e0000000-0000-4000-8000-000000000006", "
 novaEmpresa(apertada, "e0000000-0000-4000-8000-000000000007", "Rota Oficina Mecânica ME", "66777888000123");
 novoUsuario(apertada, "d0000000-0000-4000-8000-000000000006", "Marta", "limite@autopecasrota.com.br", "admin");
 novoUsuario(apertada, "d0000000-0000-4000-8000-000000000007", "Paulo", "paulo@autopecasrota.com.br", "analista");
-// e uma recem-cadastrada, sem plano: o app manda escolher em /plano
+// o Essencial não inclui a conexão com assistentes de IA (backend #323): a do Claude está parada pelo plano, e a do
+// ChatGPT, revogada, não conta como parada
+apertada.conexoes.push(
+  { id: randomUUID(), cliente: "Claude", empresa_ids: ["e0000000-0000-4000-8000-000000000006"], criada_por: "Marta",
+    criado_em: "2026-11-03T10:20:00Z", ultimo_uso_em: "2026-11-20T15:42:00Z", revogada_em: null },
+  { id: randomUUID(), cliente: "ChatGPT", empresa_ids: ["e0000000-0000-4000-8000-000000000006"], criada_por: "Marta",
+    criado_em: "2026-10-28T09:00:00Z", ultimo_uso_em: "2026-11-01T08:15:00Z", revogada_em: "2026-11-10T09:00:00Z" },
+);
+// e uma recem-cadastrada, sem plano: entra no app e assina na Assinatura
 const semPlano = novaConta("c0000000-0000-4000-8000-000000000005", "Café Aroma", "sem_plano", null);
 novaEmpresa(semPlano, "e0000000-0000-4000-8000-000000000008", "Café Aroma Ltda", "77888999000145");
 novoUsuario(semPlano, "d0000000-0000-4000-8000-000000000008", "Lia", "semplano@cafearoma.com.br", "admin");

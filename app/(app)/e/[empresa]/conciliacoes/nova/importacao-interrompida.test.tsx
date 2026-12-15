@@ -177,3 +177,11 @@ describe("ImportacaoInterrompida", () => {
     });
   });
 });
+
+it("mostra na prévia e envia o débito com sinal (#637)", async () => {
+  const { user, onPronto } = montar("data;valor;descricao;tipo\n2026-09-02;12,50;TARIFA;D");
+  await user.click(screen.getByRole("button", { name: "Apontar as colunas" }));
+  expect(screen.getByText("-R$ 12,50")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Confirmar mapeamento" }));
+  expect(await texto(onPronto.mock.calls[0][0])).toContain("2026-09-02;-12.50;TARIFA");
+});

@@ -172,7 +172,7 @@ describe("Precos", () => {
     expect(dica).toHaveClass("so-mouse");
   });
 
-  describe("the plans at the end of the trail, as the guided choice of /plano", () => {
+  describe("the plans at the end of the trail, as a guided choice", () => {
     // os passos (lib/medidor-de-planos.ts): 0=1 … 3=8, 4=10, 7=30, 9=50, 13=125, 14=150, 15=200
     const medidor = () => screen.getByRole("slider", { name: /conciliaç(ão|ões)/ });
     const folha = () => screen.getByRole("region", { name: /O seu plano é o|Vamos combinar/ });
@@ -243,7 +243,7 @@ describe("Precos", () => {
       expect(folha().textContent).not.toContain("R$");
     });
 
-    it("starting keeps the plan for /plano and goes to the signup", () => {
+    it("starting keeps the plan for the Assinatura and goes to the signup", () => {
       sessionStorage.clear();
       renderPrecos();
       const comecar = within(folha()).getByRole("link", { name: "Começar com o Padrão" });
