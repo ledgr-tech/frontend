@@ -4,7 +4,7 @@ import { useEffect, useRef, type Dispatch, type KeyboardEvent, type SetStateActi
 import { ULTIMO_PASSO } from "@/lib/medidor-de-planos";
 
 /**
- * O que o medidor de planos da landing (regua-que-mede.tsx) e o do /plano dividem para trocar suave:
+ * O que o medidor de planos da landing (regua-que-mede.tsx) usa para trocar suave:
  * as setas do teclado de passo em passo (o medidor desliza em frações) e a caixa do plano que acompanha
  * a altura do conteúdo.
  */

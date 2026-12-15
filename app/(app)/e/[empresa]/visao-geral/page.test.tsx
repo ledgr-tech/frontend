@@ -573,6 +573,18 @@ describe("VisaoGeralPage", () => {
     expect(screen.queryByRole("heading", { name: "Primeiros passos" })).not.toBeInTheDocument();
   });
 
+  it("conta nova sem plano: o passo do plano não conta como feito, porque nenhum teste começou (#636)", async () => {
+    carregarRoteiro.mockResolvedValue(CONTA_NOVA);
+    com({ execucoes: [], total: 0, recente: null });
+    render(
+      <ProvedorDaConta preferencias={null} assinatura={{ situacao: "sem_plano", plano: null, testeTerminaEm: null, fimDoTeste: null, cobranca: null }}>
+        {await VisaoGeralPage()}
+      </ProvedorDaConta>,
+    );
+
+    expect(await screen.findByText("Primeiros passos 0 de 5")).toBeInTheDocument();
+  });
+
   it("conta nova com o extrato do banco enviado pede o do sistema, com a etiqueta no estado do mês", async () => {
     carregarRoteiro.mockResolvedValue({ ...CONTA_NOVA, toleranciaRevisada: true, temExtratoDoBanco: true });
     com({ execucoes: [], total: 0, recente: null });

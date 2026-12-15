@@ -395,7 +395,7 @@ function ParaAssinar({
 
   return (
     <>
-      <h6 style={{ margin: 0 }}>{emTeste ? "Para assinar" : "Para conciliar de novo"}</h6>
+      <h6 style={{ margin: 0 }}>{emTeste || situacao === "sem_plano" ? "Para assinar" : "Para conciliar de novo"}</h6>
       <div className="extrato-painel-topo">
         <h3 className="extrato-painel-nome">{NOME_DO_PLANO[plano]}</h3>
         {emTeste && <Image src="/mascotes/mascote-explicando.png" alt="" width={1000} height={1000} sizes="56px" className="ass-painel-mascote" />}

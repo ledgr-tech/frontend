@@ -116,7 +116,8 @@ describe("AppLayout", () => {
     expect(shell(await AppLayout({ children: "conteúdo", params })).limites).toBeNull();
   });
 
-  it("conta sem plano vai escolher o plano antes", async () => {
+  // ia para /plano, que não grava nada desde o backend #311, e voltava para cá em laço (#636)
+  it("conta sem plano entra: é na Assinatura, dentro do app, que ela assina ou usa o código", async () => {
     auth.mockResolvedValue({ user: { email: "financeiro@telhacerta.com.br" } });
     contaDaSessao.mockResolvedValue({
       empresa: "Telha Certa Ltda",
@@ -125,8 +126,9 @@ describe("AppLayout", () => {
       preferencias: null,
       assinatura: { situacao: "sem_plano", plano: null, testeTerminaEm: null },
     });
-    await expect(AppLayout({ children: "conteúdo", params })).rejects.toThrow("NEXT_REDIRECT");
-    expect(redirect).toHaveBeenCalledWith("/plano");
+    const elemento = await AppLayout({ children: "conteúdo", params });
+    expect(redirect).not.toHaveBeenCalled();
+    expect(shell(elemento).assinatura).toMatchObject({ situacao: "sem_plano" });
   });
 
   it("em teste ou sem a informação, entra normalmente", async () => {

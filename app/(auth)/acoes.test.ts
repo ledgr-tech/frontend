@@ -11,7 +11,6 @@ import {
   entrarLigandoGoogle,
   voltarDaIdaAoGoogle,
   entrarNaDemonstracao,
-  escolherPlano,
   desativarConta,
   pedirRecuperacaoSenha,
   consultarConvite,
@@ -1109,43 +1108,6 @@ describe("confirmarEmail", () => {
 
     fetch.mockRejectedValue(new TypeError("fetch failed"));
     expect(await confirmarEmail("token")).toEqual({ ok: false, erro: "falha" });
-  });
-});
-
-describe("escolherPlano", () => {
-  beforeEach(() => {
-    cookiesExistentes.set("authjs.session-token", "jwt-da-sessao");
-  });
-
-  it("começa o teste pelo POST /empresa/plano", async () => {
-    fetch.mockResolvedValue(Response.json({}));
-
-    await expect(escolherPlano("padrao")).resolves.toEqual({ ok: true });
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe("http://localhost:8000/empresa/plano");
-    expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body)).toEqual({ plano: "padrao" });
-  });
-
-  it("sem a rota no backend, diz que ainda não está disponível", async () => {
-    fetch.mockResolvedValue(Response.json({ detail: "Not Found" }, { status: 404 }));
-
-    await expect(escolherPlano("essencial")).resolves.toEqual({
-      ok: false,
-      erro: "Ainda não disponível: o servidor do Ledgr ainda não tem esta função.",
-    });
-  });
-
-  it("a conta de demonstração não escolhe plano", async () => {
-    vi.stubEnv("LEDGR_CONTA_TESTE_EMAIL", "ana@telhacerta.com.br");
-
-    await expect(escolherPlano("padrao")).resolves.toEqual({ ok: false, erro: "A conta de demonstração não pode ser alterada." });
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it("recusa um plano que não existe sem chamar o backend", async () => {
-    await expect(escolherPlano("ouro" as "padrao")).resolves.toMatchObject({ ok: false });
-    expect(fetch).not.toHaveBeenCalled();
   });
 });
 
