@@ -3,6 +3,7 @@
 import { enderecoPublicoDoConector } from "@/lib/endereco-do-conector";
 import { nomeDaEmpresa, pareceUuid } from "@/lib/adaptadores";
 import { ErroBackend, chamarBackend, ehContaInativa, emailDaSessao } from "@/lib/backend";
+import { PLANO_SEM_MCP } from "@/lib/conexao-ia";
 import { RECUSA_DEMONSTRACAO, ehContaDeDemonstracao } from "@/lib/demo";
 import { podeFecharMes, recusaPorPapel } from "@/lib/papel";
 import { ehPedidoDeConexao } from "@/lib/rotas";
@@ -24,6 +25,8 @@ export type PedidoDeConexao = {
   descricaoEscopo: string;
   expiraEm: string;
   empresas: { id: string; razaoSocial: string; cnpj: string }[];
+  /** Se o plano da conta inclui a conexão (backend #323). carregarPedidoDeConexao sempre preenche; ausente vale como liberado (backend sem o campo). */
+  mcpLiberado?: boolean;
 };
 
 type PedidoAPI = {
@@ -33,6 +36,7 @@ type PedidoAPI = {
   descricao_escopo: string;
   expira_em: string;
   empresas: { id: string; razao_social: string; cnpj: string }[];
+  mcp_liberado?: boolean;
 };
 
 export type ConexaoMcp = {
@@ -44,6 +48,8 @@ export type ConexaoMcp = {
   criadoEm: string;
   ultimoUsoEm: string | null;
   revogadaEm: string | null;
+  /** Parada porque o plano não inclui a conexão (backend #323); volta sozinha com o plano. Falso na revogada e num backend sem o campo. */
+  bloqueadaPorPlano: boolean;
 };
 
 type EmpresaDaConexaoAPI = { id: string; razao_social: string; nome_exibicao?: string | null };
@@ -58,6 +64,7 @@ type ConexaoAPI = {
   criado_em: string;
   ultimo_uso_em: string | null;
   revogada_em: string | null;
+  bloqueada_por_plano?: boolean;
 };
 
 const SO_ADMIN_OU_GESTOR_CONECTA = "Só o admin ou o gestor do escritório autorizam conexões com assistentes de IA.";
@@ -79,7 +86,9 @@ function traduzir(erro: unknown, aoPedir = false): Falha {
   if (aoPedir && status === 404) return { ok: false, status, erro: PEDIDO_VENCIDO };
   if (status === 429) return { ok: false, status, erro: "Muitas tentativas. Espere um minuto e tente de novo." };
   if (status === 503) return { ok: false, status, erro: "A conexão com assistentes de IA está indisponível no momento." };
-  // 409 (fora do aprovar, que tem texto nosso), 402 (plano) e o 404 da conexão chegam com o texto do backend
+  if (status === 402 && erro.codigo === "plano_sem_mcp") return { ok: false, status, erro: PLANO_SEM_MCP };
+  // 409 (fora do aprovar, que tem texto nosso), 402 sem esse código (outro limite de plano) e o 404 da
+  // conexão chegam com o texto do backend
   return { ok: false, status, erro: erro.detalhe };
 }
 
@@ -113,6 +122,7 @@ export async function carregarPedidoDeConexao(pedido: string): Promise<Resultado
         descricaoEscopo: dados.descricao_escopo,
         expiraEm: dados.expira_em,
         empresas: dados.empresas.map((empresa) => ({ id: empresa.id, razaoSocial: empresa.razao_social, cnpj: empresa.cnpj })),
+        mcpLiberado: dados.mcp_liberado !== false,
       },
     };
   } catch (erro) {
@@ -183,6 +193,7 @@ export async function carregarConexoesMcp(): Promise<Resultado<{ itens: ConexaoM
           criadoEm: conexao.criado_em,
           ultimoUsoEm: conexao.ultimo_uso_em,
           revogadaEm: conexao.revogada_em,
+          bloqueadaPorPlano: conexao.bloqueada_por_plano === true,
         })),
         endereco,
       },

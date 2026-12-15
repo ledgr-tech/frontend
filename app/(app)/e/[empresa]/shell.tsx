@@ -30,6 +30,7 @@ export function Shell({
   integracaoSistemaHabilitada = false,
   integracaoSistemaConfigurada = false,
   contaInativa = false,
+  mcpLiberado = true,
   children,
 }: {
   email: string;
@@ -58,6 +59,8 @@ export function Shell({
   integracaoSistemaConfigurada?: boolean;
   /** `conta_inativa` do `GET /me` (backend #214): o operador inativou a conta: a barra de cima avisa e as telas desligam as escritas. */
   contaInativa?: boolean;
+  /** `mcp_liberado` do `GET /me` (backend #323): falso, Conexões e a Visão geral dizem que o plano não inclui a conexão com assistentes de IA. */
+  mcpLiberado?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -75,6 +78,7 @@ export function Shell({
         integracaoSistemaHabilitada={integracaoSistemaHabilitada}
         integracaoSistemaConfigurada={integracaoSistemaConfigurada}
         contaInativa={contaInativa}
+        mcpLiberado={mcpLiberado}
       >
         <LucideProvider strokeWidth={TRACO_ICONE}>
           {/* o primeiro Tab da tela: quem usa só o teclado pula o menu e a barra de cima */}

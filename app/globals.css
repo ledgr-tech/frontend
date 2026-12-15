@@ -724,6 +724,8 @@ section:has(.janela-conciliacao[data-explorado]) .hover-hint-icone::after { anim
 }
 .tag-accent { background: var(--color-accent-100); color: var(--color-accent-800); }
 .tag-outline { border: 1px solid var(--color-accent); color: var(--color-accent-700); }
+/* a conexão parada pelo plano (#393): um aviso, não um erro; ela volta sozinha */
+.tag-pausada { border: 1px solid var(--color-risco-600); color: var(--color-risco-700); }
 
 .nav {
   display: flex; align-items: center; gap: var(--space-4);
@@ -3358,6 +3360,11 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
   content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--color-ok);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-ok) 30%, transparent);
 }
+/* parada pelo plano (#393): a mesma pílula no tom de risco, sem o halo de "no ar" */
+.vg-conexao-ativas[data-pausada] {
+  background: color-mix(in srgb, var(--color-risco) 22%, transparent); color: color-mix(in srgb, var(--color-risco) 45%, var(--color-bg));
+}
+.vg-conexao-ativas[data-pausada]::before { background: var(--color-risco); box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .vg-conexao-botao, .vg-conexao-botao:hover { transition: none; transform: none; } }
 .vg-conexao-botao:focus-visible { outline: 2px solid var(--color-bg); outline-offset: 2px; }
 /* o livro ligando o ChatGPT e o Claude: no pé do cartão, longe do texto, e quase transparente */
