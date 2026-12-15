@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { LucideProvider } from "lucide-react";
 import { sair } from "../../../(auth)/acoes";
+import { AvisoDeAcesso } from "./aviso-de-acesso";
 import { MenuLateral } from "./menu-lateral";
 import { BarraSuperior } from "./barra-superior";
 import { EmpresaDaSessao } from "./cabecalho";
@@ -97,6 +98,7 @@ export function Shell({
             <main className="app-principal">
               <BarraSuperior contaInativa={contaInativa} />
               <div id="conteudo" className="app-conteudo" tabIndex={-1}>
+                <AvisoDeAcesso />
                 {children}
               </div>
               <TutorialDaRota />

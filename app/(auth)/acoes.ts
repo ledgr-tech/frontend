@@ -562,6 +562,8 @@ export type ContaDaSessao = {
   /** `cobranca_habilitada` do `GET /me` (backend #202). Falso (ou sem o campo): `assinatura` é null e as telas escondem planos e assinatura. */
   cobrancaHabilitada: boolean;
   mcpLiberado?: boolean;
+  acessoPorEmpresa?: boolean;
+  acessoRestrito?: boolean;
   /** Quanto do plano a conta já usa (empresas e pessoas); null quando o `GET /me` ainda não manda `limites`: nada é mostrado. */
   limites: LimitesDaConta | null;
   /** A conta guarda o original de cada extrato (backend #139, plano avançado); false com a flag desligada ou sem o campo. */
@@ -591,6 +593,7 @@ function adaptarEmpresas(
         nome_exibicao?: unknown;
         cnpj?: unknown;
         integracao_sistema_configurada?: unknown;
+        acesso_expira_em?: unknown;
       }[]
     | undefined,
   demonstracao = false,
@@ -601,6 +604,7 @@ function adaptarEmpresas(
       ? [
           {
             id: empresa.id,
+            ...(typeof empresa.acesso_expira_em === "string" && { acessoExpiraEm: empresa.acesso_expira_em }),
             razaoSocial: typeof empresa.razao_social === "string" ? empresa.razao_social.trim() : "",
             nome: nomeDaEmpresa(empresa.razao_social, empresa.nome_exibicao).nome,
             cnpj: typeof empresa.cnpj === "string" ? empresa.cnpj : "",
@@ -636,6 +640,7 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
           nome_exibicao?: unknown;
           cnpj?: unknown;
           integracao_sistema_configurada?: unknown;
+          acesso_expira_em?: unknown;
         }[];
         administrador?: boolean;
         preferencias?: PreferenciasAPI;
@@ -644,6 +649,8 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
         teste_termina_em?: unknown;
         cobranca_habilitada?: unknown;
         mcp_liberado?: unknown;
+        acesso_por_empresa_habilitado?: boolean;
+        acesso_restrito?: boolean;
         limites?: unknown;
         guarda_arquivo_original?: unknown;
         integracao_sistema_habilitada?: unknown;
@@ -666,6 +673,10 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
       assinatura: cobrancaHabilitada ? adaptarAssinatura(eu) : null,
       cobrancaHabilitada,
       mcpLiberado: eu.mcp_liberado !== false,
+      ...(eu.acesso_por_empresa_habilitado === true && {
+        acessoPorEmpresa: true,
+        acessoRestrito: eu.acesso_restrito === true && lerPapel(eu) === "analista",
+      }),
       limites: adaptarLimites(eu.limites),
       guardaArquivoOriginal: eu.guarda_arquivo_original === true,
       integracaoSistemaHabilitada: !demonstracao && integracaoSistemaLigada(eu),
