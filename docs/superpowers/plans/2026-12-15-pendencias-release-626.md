@@ -30,3 +30,12 @@ Base de integração local: develop 4406c37. Backend #328 (5be74a3), contratos d
 3. Na equipe, exibir restrição e total de acessos ativos. Verificar concessão, extensão e revogação com admin ou gestor. Mostrar a expiração em horário de São Paulo usando expira_em do servidor.
 4. Simular aceite por e-mail e por Google, empresa removida, acesso vencido com a tela aberta, perda da última empresa e troca de empresa. O 404 é compartilhado com empresa inexistente. Atualizar a lista sem afirmar a causa do erro.
 5. Validar o envio no ambiente de teste com ambos os estados da flag e coordenar a ativação com o backend após a publicação do frontend.
+
+## Resultado local em 15/12/2026
+
+- Integrados os commits das PRs #640 (1c167db) e #633 (b8fca39) em codex/pendencias-release-626. O conflito no backend simulado foi resolvido preservando as contas de teste das duas PRs.
+- Implementadas a correção #637, a leitura do plano na sessão, a restrição no consentimento e a republicação da Ajuda. O CSV fora do formato ainda pede confirmação do mapeamento para conferir o sinal antes de enviar.
+- Lint e build passaram. A suíte Vitest passou com 3.470 testes em 191 arquivos. Após refinar a detecção de D/C e incluir mais um caso, os 135 testes de CSV, mapeamento e Central passaram em nova execução direcionada.
+- Playwright com o backend simulado concluiu os 51 cenários. O reenvio de JSON excedeu o limite de cinco segundos na verificação da tela seguinte e passou na repetição. Também passou isoladamente sem repetição. Monitorar no CI.
+- A simulação de merge com origin/main 0c7fae5 não apresentou conflitos. A Stripe real não foi testada.
+- Pendente no GitHub: integrar as alterações na develop, validar o CI resultante e obter nova revisão da #626 antes do merge para main. As duas PRs originais já estão no histórico desta branch de integração.
