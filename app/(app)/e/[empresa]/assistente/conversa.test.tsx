@@ -316,7 +316,10 @@ describe("Conversa", () => {
     const user = userEvent.setup();
     render(<Conversa contexto={contexto} onFechar={vi.fn()} />);
     await user.type(screen.getByLabelText("Sua pergunta"), "Como fecho o mês?{Enter}");
-    expect(await within(conversa()).findByText(/Clique em Fechar o mês\./)).toHaveTextContent("escreva a ressalva");
+    expect(
+      await within(conversa()).findByText(/Clique em Fechar seguido do nome do mês, por exemplo Fechar agosto\./),
+    ).toHaveTextContent("escreva a ressalva");
+    expect(conversa()).not.toHaveTextContent("Clique em Fechar o mês.");
     expect(within(conversa()).getByRole("link", { name: "Fechar o mês" })).toHaveAttribute("href", "/ajuda/fechamentos#fechar");
     expect(atualizarContexto).not.toHaveBeenCalled();
     expect(perguntarAoAssistente).not.toHaveBeenCalled();

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { INICIO_DAS_CENAS, NOMES_DAS_CENAS, VOLTA, VideoDaConexao, quadroDoVideo } from "./video-da-conexao";
 
@@ -109,6 +109,36 @@ describe("VideoDaConexao", () => {
     const { container } = render(<VideoDaConexao ia="claude" endereco="u" />);
     expect(container.querySelector(".vdc-palco")).toHaveAttribute("aria-hidden", "true");
     expect(screen.getByText(/copia o endereço do conector em Configurações › Conexões/)).toBeInTheDocument();
+    expect(screen.getByText(/escolhendo as empresas/)).toBeInTheDocument();
+  });
+
+  it("na cena 2, mostra várias empresas marcadas, a nota e o botão igual à tela de consentimento", () => {
+    movimentoReduzido(false);
+    const { container } = render(<VideoDaConexao ia="claude" endereco="u" />);
+    const cena2 = container.querySelector(".vdc-cena-2")!;
+    expect(cena2).toHaveTextContent("Quais empresas?");
+    expect(cena2).not.toHaveTextContent("De qual empresa");
+    const empresas = cena2.querySelectorAll(".vdc-empresa");
+    expect(empresas).toHaveLength(2);
+    for (const empresa of empresas) expect(empresa).toHaveAttribute("data-escolhida", "true");
+    expect(cena2).toHaveTextContent("Para perguntar sobre uma empresa, é só citá-la na conversa.");
+    expect(cena2.querySelector(".vdc-botao")).toHaveTextContent("Autorizar a leitura →");
+  });
+
+  it("na cena 2, o botão passa a Autorizado depois de i2 + 2300", () => {
+    movimentoReduzido(false);
+    vi.useFakeTimers();
+    const { container } = render(<VideoDaConexao ia="claude" endereco="u" />);
+    fireEvent.click(screen.getByRole("button", { name: NOMES_DAS_CENAS[2] }));
+    const botao = container.querySelector(".vdc-cena-2 .vdc-botao")!;
+    expect(botao).toHaveTextContent("Autorizar a leitura →");
+    expect(botao).toHaveAttribute("data-feito", "false");
+    // o relógio avança de 40 em 40 ms: 2320 ms passa o instante i2 + 2300
+    act(() => {
+      vi.advanceTimersByTime(2320);
+    });
+    expect(botao).toHaveTextContent("Autorizado");
+    expect(botao).toHaveAttribute("data-feito", "true");
   });
 
   it("com movimento reduzido mostra a conversa inteira, parada", () => {

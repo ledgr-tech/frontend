@@ -76,7 +76,7 @@ export function quadroDoVideo(t: number, ia: IaDaConexao, endereco: string): Qua
   const rota =
     cena === 0 ? [[0, 420, 300], [1600, 672, 200]]
     : cena === 1 ? [[i1, 520, 260], [i1 + 700, 690, 68], [i1 + 1800, 560, 162], [i1 + 2700, 560, 218], [i1 + 4500, 606, gpt ? 306 : 272], [i1 + 4800, 606, gpt ? 346 : 272], [i1 + 6400, 690, 162]]
-    : cena === 2 ? [[i2, 520, 250], [i2 + 1400, 236, 386]]
+    : cena === 2 ? [[i2, 520, 250], [i2 + 1400, 290, 412]]
     : gpt ? [[i3, 560, 360], [i3 + 600, 200, 256], [i3 + 1000, 230, 196], [i3 + 2100, 260, 256], [i3 + fimDaDigitacao, 708, 258], [i3 + envio + 700, 560, 160]]
     : [[i3, 520, 300], [i3 + 600, 157, 452], [i3 + 1700, 359, 355], [i3 + 2800, 260, 409], [i3 + fimDaDigitacao, 707, 452], [i3 + envio + 700, 520, 220]];
   let ponto = rota[0];
@@ -132,7 +132,7 @@ export function VideoDaConexao({ ia, endereco }: { ia: AbaDoPasso["id"]; enderec
   return (
     <div className="vdc" ref={quadro}>
       <p className="sr-only">
-        {`O vídeo mostra os quatro passos: você copia o endereço do conector em Configurações › Conexões, adiciona o Ledgr no ${nome}, autoriza no Ledgr escolhendo a empresa e pergunta sobre agosto numa conversa.`}
+        {`O vídeo mostra os quatro passos: você copia o endereço do conector em Configurações › Conexões, adiciona o Ledgr no ${nome}, autoriza no Ledgr escolhendo as empresas e pergunta sobre agosto numa conversa.`}
       </p>
       <div className="vdc-palco grao" aria-hidden="true">
         <Image src="/mascotes/mascote-tomadas.webp" alt="" width={440} height={277} className="vdc-mascote" />
@@ -222,11 +222,12 @@ export function VideoDaConexao({ ia, endereco }: { ia: AbaDoPasso["id"]; enderec
             <span className="vdc-apagado">
               O pedido vem de <strong>{gpt ? "chatgpt.com" : "claude.ai"}</strong>. Só leitura.
             </span>
-            <span className="vdc-rotulo">De qual empresa</span>
+            <span className="vdc-rotulo">Quais empresas?</span>
             <span className="vdc-empresa" data-escolhida="true">Telha Certa Materiais de Construção Ltda</span>
-            <span className="vdc-empresa">Construtora Horizonte Ltda</span>
+            <span className="vdc-empresa" data-escolhida="true">Construtora Horizonte Ltda</span>
+            <span className="vdc-apagado vdc-nota">Para perguntar sobre uma empresa, é só citá-la na conversa.</span>
             <div className="vdc-ia-botoes">
-              <span className="vdc-botao" data-feito={ligado(q.autorizado)}>{q.autorizado ? "Autorizado" : "Autorizar"}</span>
+              <span className="vdc-botao" data-feito={ligado(q.autorizado)}>{q.autorizado ? "Autorizado" : "Autorizar a leitura →"}</span>
               <span className="vdc-botao-calmo">Recusar</span>
             </div>
           </div>
