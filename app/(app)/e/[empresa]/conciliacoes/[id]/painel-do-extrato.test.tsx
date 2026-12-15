@@ -30,6 +30,8 @@ const DIVERGENTE: LinhaComparacao = {
   historico: [],
 };
 
+const LIMITE = "Muitas explicações em pouco tempo. Tente de novo em 42 segundos.";
+
 function justificada(situacao: "pendente" | "aprovada"): Decisao {
   return { tipo: "justificada", texto: "Folha lançada em duas partes.", autor: "Marina", em: "2026-11-05T14:32:00Z", rodada: 1, situacao };
 }
@@ -313,6 +315,19 @@ describe("PainelDoExtrato", () => {
       await user.click(screen.getByRole("button", { name: "Explicar esta divergência" }));
       expect(await screen.findByRole("alert")).toHaveTextContent("Explicações indisponíveis agora.");
       expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeEnabled();
+    });
+
+    // o 429 da explicação (#631) mostra o texto próprio do limite por minuto sem redirecionar
+    it("o limite por minuto (429) mostra a mensagem da explicação, com o botão de tentar de novo", async () => {
+      explicarDivergencia.mockResolvedValue({ ok: false, status: 429, erro: LIMITE });
+      const { user } = montar();
+      await user.click(screen.getByRole("button", { name: "Explicar esta divergência" }));
+
+      const alerta = await screen.findByRole("alert");
+      expect(alerta).toHaveTextContent(LIMITE);
+      expect(alerta).not.toHaveTextContent(/Muitos envios/);
+      expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeEnabled();
+      expect(push).not.toHaveBeenCalled();
     });
 
     it("o limite diário não é erro: mostra o texto do motor e avisa que é o padrão do Ledgr", async () => {

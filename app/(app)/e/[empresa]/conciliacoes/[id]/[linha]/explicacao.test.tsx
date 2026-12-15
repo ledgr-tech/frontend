@@ -21,6 +21,7 @@ const VOLTAR = "/conciliacoes/banco-1?sistema=sistema-1";
 const TEXTO_IA =
   "O lançamento foi classificado como divergência porque há lançamentos do outro lado na mesma data, mas nenhum coincide em valor.";
 const TEXTO_MOTOR = "Existe um lançamento do outro lado na mesma data, mas o valor não coincide com o deste item.";
+const LIMITE = "Muitas explicações em pouco tempo. Tente de novo em 42 segundos.";
 
 function explicacao(parcial: Partial<Explicacao> = {}): Resultado<Explicacao> {
   return { ok: true, dados: { texto: TEXTO_IA, geradaPorIa: true, indisponibilidade: null, ...parcial } };
@@ -168,6 +169,27 @@ describe("ExplicacaoDaDivergencia", () => {
     const user = await pedir();
 
     expect(await screen.findByRole("alert")).toHaveTextContent("demorou mais que o normal");
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+
+    expect(await screen.findByText(TEXTO_IA)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(explicarDivergencia).toHaveBeenCalledTimes(2);
+  });
+
+  // o 429 da explicação (#631) mostra o texto próprio do limite por minuto e permite tentar de novo
+  it("o limite por minuto (429) mostra a mensagem da explicação e deixa tentar de novo", async () => {
+    explicarDivergencia
+      .mockResolvedValueOnce({ ok: false, status: 429, erro: LIMITE })
+      .mockResolvedValueOnce(explicacao());
+    const user = await pedir();
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent(LIMITE);
+    expect(alerta).not.toHaveTextContent(/Muitos envios/);
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeEnabled();
+    expect(screen.queryByRole("link", { name: "Voltar para a conciliação" })).not.toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+
     await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
 
     expect(await screen.findByText(TEXTO_IA)).toBeInTheDocument();

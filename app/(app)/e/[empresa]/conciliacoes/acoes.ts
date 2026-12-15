@@ -1171,6 +1171,15 @@ export async function carregarDetalhesDaDivergencia(conciliacaoId: string): Prom
 // numa chamada real de teste levou 6,6 s. 30 s dá folga sem prender a tela.
 const PRAZO_DA_EXPLICACAO_MS = 30_000;
 
+// Limite por minuto da explicação (backend #319): 30 por usuário, e o cache também conta.
+// O texto do 429 do upload ("Muitos envios seguidos") não serve aqui.
+function limiteDaExplicacao(segundos: number | undefined): string {
+  if (segundos === undefined) return "Muitas explicações em pouco tempo. Espere um minuto e tente de novo.";
+  if (segundos < 60) return `Muitas explicações em pouco tempo. Tente de novo em ${segundos} ${segundos === 1 ? "segundo" : "segundos"}.`;
+  const minutos = Math.ceil(segundos / 60);
+  return `Muitas explicações em pouco tempo. Tente de novo em ${minutos} ${minutos === 1 ? "minuto" : "minutos"}.`;
+}
+
 /**
  * Por que uma linha é divergência, em linguagem natural (`POST /explicacoes`).
  * Só as cinco categorias de divergência são elegíveis; a tela nem oferece o
@@ -1210,6 +1219,7 @@ export async function explicarDivergencia(conciliacaoId: string): Promise<Result
     if (erro instanceof ErroBackend && erro.status === 404) {
       return { ok: false, status: 404, erro: LINHA_MUDOU };
     }
+    if (erro instanceof ErroBackend && erro.status === 429) return { ok: false, status: 429, erro: limiteDaExplicacao(erro.segundosParaTentar) };
     if (erro instanceof DOMException && erro.name === "TimeoutError") {
       return {
         ok: false,
