@@ -16,6 +16,7 @@ import { tituloDaCompetencia } from "../fechamentos/fechamento";
 import { FaixaFiltros } from "../faixa-filtros";
 import { Grupo, alternarNoConjunto, mostrarPainelDoEscolhido } from "../grupo";
 import { IconeOrigem } from "../icone-origem";
+import { NomeDoArquivo } from "../nome-do-arquivo";
 import { formatarMoeda } from "@/lib/mock-data";
 import { data } from "../saldo";
 import { agrupamentoSalvo, salvarAgrupamento, type Agrupamento } from "./agrupamento";
@@ -53,8 +54,8 @@ const SEM_PERIODO = "sem-periodo";
 
 /**
  * Os arquivos por competência (o mês em que o extrato começa, o mesmo do fechamento) ou por ano
- * dela, do mais recente para o mais antigo, e no fim os que ainda não têm período. Dentro do grupo
- * seguem na ordem em que chegam: o enviado por último antes.
+ * dela, do mais recente para o mais antigo, e no fim os que ainda não têm período. A grade põe o
+ * banco antes do sistema; dentro de cada origem seguem na ordem em que chegam (o enviado por último antes).
  */
 function agrupar(arquivos: ArquivoExtrato[], como: "mes" | "ano"): GrupoDeArquivos[] {
   const grupos = new Map<string, ArquivoExtrato[]>();
@@ -69,6 +70,11 @@ function agrupar(arquivos: ArquivoExtrato[], como: "mes" | "ano"): GrupoDeArquiv
       titulo: chave === SEM_PERIODO ? "Sem período" : como === "mes" ? tituloDaCompetencia(chave) : chave,
       arquivos: doGrupo,
     }));
+}
+
+/** Banco antes de sistema na grade, mantendo a ordem de chegada em cada origem para não alternarem ao acaso. */
+function bancoAntes(arquivos: ArquivoExtrato[]): ArquivoExtrato[] {
+  return [...arquivos].sort((a, b) => Number(b.origem === "banco") - Number(a.origem === "banco"));
 }
 
 function resumoDoGrupo(arquivos: ArquivoExtrato[]): string {
@@ -98,7 +104,7 @@ function versaoAnterior(arquivo: ArquivoExtrato): number | null {
   return arquivo.rodada && arquivo.rodada.numero < arquivo.rodada.total ? arquivo.rodada.numero : null;
 }
 
-function situacao(arquivo: ArquivoExtrato): { rotulo: string; tom: Tom } {
+function situacao(arquivo: ArquivoExtrato): { rotulo: string; curto?: string; tom: Tom } {
   switch (arquivo.situacao) {
     case "concluido": {
       // lido, e ainda fora de qualquer conciliação
@@ -107,7 +113,7 @@ function situacao(arquivo: ArquivoExtrato): { rotulo: string; tom: Tom } {
       const anterior = versaoAnterior(arquivo);
       return anterior === null
         ? { rotulo: "Conciliado", tom: "ok" }
-        : { rotulo: `Versão anterior · rodada ${anterior}`, tom: "neutro" };
+        : { rotulo: `Versão anterior · rodada ${anterior}`, curto: `Anterior · R${anterior}`, tom: "neutro" };
     }
     case "concluido_com_erros":
       return { rotulo: "Com linhas não lidas", tom: "atencao" };
@@ -187,7 +193,7 @@ export function Galeria({ arquivos }: { arquivos: ArquivoExtrato[] }) {
 
   const grade = (doGrupo: ArquivoExtrato[], selecionadoId: string) => (
     <div className="extratos-grade">
-      {doGrupo.map((arquivo) => {
+      {bancoAntes(doGrupo).map((arquivo) => {
         const selo = situacao(arquivo);
         return (
           <button
@@ -205,12 +211,24 @@ export function Galeria({ arquivos }: { arquivos: ArquivoExtrato[] }) {
             onDoubleClick={() => arquivo.resultado && router.push(arquivo.resultado)}
           >
             <Folha arquivo={arquivo} />
-            <span className="extrato-nome">
+            <span className="extrato-nome extrato-nome-arquivo">
               <IconeOrigem origem={arquivo.origem} tamanho={15} />
-              {arquivo.nome}
+              <NomeDoArquivo nome={arquivo.nome} />
             </span>
             <span className="extrato-meta">{conteudo(arquivo)}</span>
-            <span className={selo.tom === "neutro" ? "selo" : `selo selo-${selo.tom}`}>{selo.rotulo}</span>
+            <span
+              className={selo.tom === "neutro" ? "selo extrato-selo" : `selo selo-${selo.tom} extrato-selo`}
+              title={selo.rotulo}
+            >
+              {selo.curto ? (
+                <>
+                  <span aria-hidden="true">{selo.curto}</span>
+                  <span className="sr-only">{selo.rotulo}</span>
+                </>
+              ) : (
+                selo.rotulo
+              )}
+            </span>
           </button>
         );
       })}

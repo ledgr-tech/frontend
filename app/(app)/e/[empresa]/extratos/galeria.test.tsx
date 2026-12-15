@@ -175,15 +175,37 @@ describe("Galeria de extratos", () => {
 
     expect(within(cartao("erp-setembro-v2.csv")).getByText("Conciliado")).toBeInTheDocument();
     const antiga = cartao("erp-setembro.csv");
-    expect(within(antiga).getByText("Versão anterior · rodada 1")).toBeInTheDocument();
+    const selo = antiga.querySelector(".extrato-selo")!;
+    expect(selo).toHaveAttribute("title", "Versão anterior · rodada 1");
+    expect(selo.querySelector('[aria-hidden="true"]')?.textContent).toBe("Anterior · R1");
+    expect(selo.querySelector(".sr-only")?.textContent).toBe("Versão anterior · rodada 1");
     expect(antiga).toHaveAttribute("data-tom", "neutro");
 
     await user.click(antiga);
+    expect(painel().getByText("Arquivo · versão anterior · rodada 1")).toBeInTheDocument();
     expect(painel().getByText("1 de 2")).toBeInTheDocument();
     expect(painel().getByRole("link", { name: "Ver a rodada 1" })).toHaveAttribute(
       "href",
       "/conciliacoes/b-set?sistema=s-v1",
     );
+  });
+
+  // só a versão anterior usa selo curto; o arquivo que vale mostra o rótulo direto sem span curto (#629)
+  it("mantém o selo completo e sem texto curto no arquivo que vale", () => {
+    render(<Galeria arquivos={ARQUIVOS} />);
+    const selo = cartao("sicredi-setembro.ofx").querySelector(".extrato-selo")!;
+    expect(selo).toHaveTextContent("Conciliado");
+    expect(selo).toHaveAttribute("title", "Conciliado");
+    expect(selo.querySelector('[aria-hidden="true"]')).toBeNull();
+    expect(selo.querySelector(".sr-only")).toBeNull();
+  });
+
+  // o cartão usa NomeDoArquivo para cortar o nome-base mantendo a extensão à vista e o nome inteiro no title (#629)
+  it("mostra o nome do cartão com o nome inteiro no title e a extensão destacada", () => {
+    render(<Galeria arquivos={[arquivo({ id: "s-json", nome: "ledgr-lancamentos.json", origem: "sistema" })]} />);
+    const nome = cartao("ledgr-lancamentos.json").querySelector(".hist-arquivo-nome")!;
+    expect(nome).toHaveAttribute("title", "ledgr-lancamentos.json");
+    expect(nome.querySelector(".hist-arquivo-fim")?.textContent).toBe(".json");
   });
 
   it("opens the most recent file in the side panel", () => {
@@ -474,6 +496,30 @@ describe("Galeria de extratos", () => {
 
       expect(titulos()).toEqual([]);
       expect(screen.getAllByRole("button", { name: /\.(ofx|csv)/ })).toHaveLength(4);
+    });
+
+    // na grade, os extratos do banco vêm antes dos do sistema, preservando a ordem de chegada em cada origem (#629)
+    it("coloca banco antes de sistema na grade, mantendo a ordem de chegada em cada origem", async () => {
+      const user = userEvent.setup();
+      const chegadas = [
+        arquivo({ id: "s-1", nome: "sistema-1.csv", origem: "sistema" }),
+        arquivo({ id: "b-1", nome: "banco-1.ofx", origem: "banco" }),
+        arquivo({ id: "s-2", nome: "sistema-2.csv", origem: "sistema" }),
+        arquivo({ id: "b-2", nome: "banco-2.ofx", origem: "banco" }),
+        arquivo({ id: "s-3", nome: "sistema-3.csv", origem: "sistema" }),
+      ];
+      const { container } = render(<Galeria arquivos={chegadas} />);
+      const ordem = () =>
+        Array.from(container.querySelectorAll(".extrato-cartao .hist-arquivo-nome")).map((el) =>
+          el.getAttribute("title"),
+        );
+
+      expect(ordem()).toEqual(["banco-1.ofx", "banco-2.ofx", "sistema-1.csv", "sistema-2.csv", "sistema-3.csv"]);
+      // o painel continua abrindo no arquivo mais recente (o primeiro da chegada)
+      expect(painel().getByRole("heading", { name: "sistema-1.csv" })).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Nenhum" }));
+      expect(ordem()).toEqual(["banco-1.ofx", "banco-2.ofx", "sistema-1.csv", "sistema-2.csv", "sistema-3.csv"]);
     });
 
     it("folds a month from its title", async () => {

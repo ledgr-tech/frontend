@@ -2508,7 +2508,7 @@ html:has(.app-shell):has(.painel-lateral) { overflow: hidden; scrollbar-gutter: 
 .hist-taxa { font-variant-numeric: tabular-nums; }
 .hist-arquivo { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .hist-arquivo .icone-origem { flex: none; }
-/* cortado no meio (NomeDoArquivo): o começo encolhe com reticências, o fim do nome fica sempre à vista */
+/* numa linha (NomeDoArquivo): o nome-base encolhe com reticências e a extensão fica sempre à vista (#629) */
 .hist-arquivo-nome { display: flex; min-width: 0; white-space: nowrap; }
 /* pre: como itens de um flex, as partes perderiam o espaço da emenda ("novembro 2026" virava "novembro2026") */
 .hist-arquivo-inicio { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
@@ -3627,6 +3627,9 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 /* O selo quebra linha dentro do cartão (#562): em 375px "Versão anterior · rodada N" tinha ~180px num
    cartão de 163px e a página rolava de lado. Vale também para "Fechado com ressalva" em Fechamentos. */
 .extrato-cartao .selo { white-space: normal; max-width: 100%; }
+/* Em Extratos o selo fica numa linha (#629): duas linhas desalinhavam os cartões da mesma fileira. A versão
+   anterior vem curta ("Anterior · R1", o rótulo inteiro no title); o que ainda não couber termina em reticências. */
+.extrato-cartao .extrato-selo { display: inline-block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .extrato-cartao:focus-visible {
   outline: 2px solid var(--color-accent); outline-offset: 4px; border-radius: var(--radius-sm);
 }
@@ -3639,6 +3642,9 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
   border: 1px solid var(--color-divider); box-shadow: var(--shadow-sm);
   transition: box-shadow var(--dur-rapida) ease, border-color var(--dur-rapida) ease;
 }
+/* o sistema no papel de trás, como nas folhas empilhadas de Conciliações e Histórico (#629); o ícone ao
+   lado do nome diz a origem também sem a cor */
+.extrato-folha[data-origem="sistema"] { background: var(--folha-sistema); }
 /* hover e seleção na cor da situação do arquivo, a mesma do selo embaixo dele */
 .extrato-cartao { --tom-cartao: var(--color-text); }
 .extrato-cartao[data-tom="ok"] { --tom-cartao: var(--color-ok); }
@@ -3680,6 +3686,9 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
   font-size: var(--texto-corpo); font-weight: 600; overflow-wrap: anywhere;
 }
 .extrato-nome .icone-origem { flex: none; margin-top: 2px; }
+/* o nome do arquivo numa linha (#629): quebrado, cada cartão da fileira tinha uma altura */
+.extrato-nome-arquivo { width: 100%; min-width: 0; align-items: center; overflow-wrap: normal; }
+.extrato-nome-arquivo .icone-origem { margin-top: 0; }
 .extrato-meta {
   font-size: var(--texto-nota); font-variant-numeric: tabular-nums;
   color: color-mix(in srgb, var(--color-text) 68%, transparent);
