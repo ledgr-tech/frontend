@@ -52,6 +52,8 @@ const ContextoIntegracaoHabilitada = createContext(false);
 const ContextoIntegracaoConfigurada = createContext(false);
 /** Se o operador do Ledgr inativou a conta (`conta_inativa` do `GET /me`, backend #214): as telas desligam as escritas. */
 const ContextoDaContaInativa = createContext(false);
+/** Se o plano inclui a conexão com o ChatGPT e o Claude (`mcp_liberado` do `GET /me`, backend #323); verdadeiro quando falta. */
+const ContextoDoMcp = createContext(true);
 
 /**
  * O texto curto de cada escrita desligada na conta inativa (backend #156): o resumo do `detail` do 403
@@ -77,6 +79,7 @@ export function ProvedorDaConta({
   integracaoSistemaHabilitada = false,
   integracaoSistemaConfigurada = false,
   contaInativa = false,
+  mcpLiberado = true,
   children,
 }: {
   preferencias: Preferencias | null;
@@ -100,6 +103,8 @@ export function ProvedorDaConta({
   integracaoSistemaConfigurada?: boolean;
   /** Do `GET /me`: o operador inativou a conta (backend #214). */
   contaInativa?: boolean;
+  /** Do `GET /me`: o plano inclui a conexão com assistentes de IA (#323). */
+  mcpLiberado?: boolean;
   children: ReactNode;
 }) {
   const dono = email.toLowerCase();
@@ -158,7 +163,9 @@ export function ProvedorDaConta({
                     <ContextoDoOriginal.Provider value={guardaArquivoOriginal}>
                       <ContextoIntegracaoHabilitada.Provider value={integracaoSistemaHabilitada}>
                         <ContextoIntegracaoConfigurada.Provider value={integracaoSistemaConfigurada}>
-                          <ContextoDaContaInativa.Provider value={contaInativa}>{children}</ContextoDaContaInativa.Provider>
+                          <ContextoDaContaInativa.Provider value={contaInativa}>
+                            <ContextoDoMcp.Provider value={mcpLiberado}>{children}</ContextoDoMcp.Provider>
+                          </ContextoDaContaInativa.Provider>
                         </ContextoIntegracaoConfigurada.Provider>
                       </ContextoIntegracaoHabilitada.Provider>
                     </ContextoDoOriginal.Provider>
@@ -242,6 +249,13 @@ export function usePodeFechar(): boolean {
  */
 export function useContaInativa(): boolean {
   return useContext(ContextoDaContaInativa);
+}
+
+/** A conexão com assistentes de IA está fora do plano: só com a cobrança ligada e o `mcp_liberado` falso. */
+export function useMcpForaDoPlano(): boolean {
+  const cobrancaHabilitada = useContext(ContextoDaCobranca);
+  const mcpLiberado = useContext(ContextoDoMcp);
+  return cobrancaHabilitada && !mcpLiberado;
 }
 
 /** A linha que explica a escrita desligada; nada com a conta ativa. */

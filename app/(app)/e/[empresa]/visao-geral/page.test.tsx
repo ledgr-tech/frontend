@@ -171,6 +171,7 @@ describe("VisaoGeralPage", () => {
       criadoEm: "2026-10-01T12:00:00Z",
       ultimoUsoEm,
       revogadaEm,
+      bloqueadaPorPlano: false,
     });
     carregarConexoesMcp.mockResolvedValue({
       ok: true,

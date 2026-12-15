@@ -942,9 +942,11 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "antes",
         titulo: "Antes de começar",
-        faz: "Três coisas para ter à mão antes de conectar.",
+        faz: "Quatro coisas para conferir antes de conectar.",
         itens: [
           { titulo: "Ser administrador ou gestor", texto: "Só eles veem **Conexões** e autorizam. O analista pede a um deles." },
+          // backend #323 (#393): o Essencial não tem a conexão; a que já existia fica parada até o plano mudar
+          { titulo: "Um plano com a conexão", texto: "A conexão vem no teste, no Padrão e no Avançado; o Essencial não a inclui." },
           { titulo: "Uma conta do ChatGPT ou do Claude", texto: "No Claude gratuito cabe um conector personalizado. No Team e no Enterprise, o dono da organização adiciona antes." },
           { titulo: "O Ledgr aberto em outra aba", texto: "Para copiar o endereço e entrar quando a IA pedir. O pedido vale 10 minutos." },
         ],

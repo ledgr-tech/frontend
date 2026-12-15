@@ -58,6 +58,17 @@ describe("AppLayout", () => {
     expect(shell(await AppLayout({ children: "conteúdo", params })).contaInativa).toBe(true);
   });
 
+  it("o mcp_liberado do GET /me chega ao shell (#393); sem o campo, liberado", async () => {
+    auth.mockResolvedValue({ user: { email: "financeiro@telhacerta.com.br" } });
+    expect(shell(await AppLayout({ children: "conteúdo", params })).mcpLiberado).toBe(true);
+
+    contaDaSessao.mockResolvedValue({ empresa: "", temSenha: true, empresas: [], preferencias: null, assinatura: null, mcpLiberado: false });
+    expect(shell(await AppLayout({ children: "conteúdo", params })).mcpLiberado).toBe(false);
+
+    contaDaSessao.mockResolvedValue({ empresa: "", temSenha: true, empresas: [], preferencias: null, assinatura: null, mcpLiberado: true });
+    expect(shell(await AppLayout({ children: "conteúdo", params })).mcpLiberado).toBe(true);
+  });
+
   it("manda para o login quando não há sessão", async () => {
     auth.mockResolvedValue(null);
     // a checagem é no servidor: a página protegida nem chega a ser montada

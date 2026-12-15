@@ -216,7 +216,8 @@ describe("a página Conectar o ChatGPT ou o Claude", () => {
     expect(abas.map((a) => [a.id, a.passos.length])).toEqual([["chatgpt", 5], ["claude", 5], ["claude-code", 4]]);
     expect(abas.flatMap((a) => a.passos).every((p) => p.certo.length > 0)).toBe(true);
     expect(abas[2].passos[0].comando).toBe(true);
-    expect(pagina.funcoes[0].itens).toHaveLength(3);
+    expect(pagina.funcoes[0].itens).toHaveLength(4);
+    expect(pagina.funcoes[0].itens?.find((item) => item.titulo === "Um plano com a conexão")?.texto).toMatch(/Essencial não a inclui/);
     expect(pagina.funcoes[3].sanfona).toBe(true);
     // cada problema é "Pergunta: resposta", dividido no primeiro ": "
     expect(pagina.funcoes[3].passos!.length).toBeGreaterThanOrEqual(6);
