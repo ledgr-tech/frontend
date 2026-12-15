@@ -298,11 +298,13 @@ function colunaDeSentido(tabela: Tabela, indice: number): boolean {
 /** O que dá para apontar sozinho: o primeiro de cada papel, o resto ignorado. */
 export function sugerirMapa(tabela: Tabela): Mapa {
   const usados = new Set<Papel>();
+  // Um nome como "Detalhe" também sugere histórico, mas não deve tomar o lugar de "descricao".
+  const temDescricao = tabela.colunas.some((nome) => nome.toLowerCase() === "descricao");
   return tabela.colunas.map((nome, indice) => {
     const papel = reconhecerColuna(nome);
     if (
       !["data", "valor", "descricao", "saldo"].includes(nome.toLowerCase()) &&
-      (papel !== "historico" || usados.has(papel)) &&
+      (papel !== "historico" || temDescricao || usados.has(papel)) &&
       colunaDeSentido(tabela, indice)
     ) return "sentido";
     if (papel === "ambigua") return null;
@@ -388,16 +390,18 @@ export function valorDaLinha(
     const lidos = brutos.filter((bruto) => bruto !== "").join(" e ");
     return { motivo: `Valor com mais de 2 casas decimais ou mais de 12 dígitos: "${lidos}".` };
   }
-  const indice = mapa.indexOf("sentido");
-  if (indice >= 0) {
-    const tipo = sentido(celulas[indice] ?? "");
-    const coluna = tabela.colunas[indice];
-    if (!tipo) return { motivo: `Falta indicar débito ou crédito na coluna “${coluna}”.` };
-    if (tipo === "C" && Number(valor) < 0) {
-      return { motivo: `Valor negativo, mas a coluna “${coluna}” indica crédito.` };
-    }
-    if (tipo === "D" && !valor.startsWith("-")) valor = "-" + valor;
+  return aplicarSentido(valor, tabela, mapa.indexOf("sentido"), celulas);
+}
+
+function aplicarSentido(valor: string, tabela: Tabela, indice: number, celulas: string[]) {
+  if (indice < 0) return { valor };
+  const tipo = sentido(celulas[indice] ?? "");
+  const coluna = tabela.colunas[indice];
+  if (!tipo) return { motivo: `Falta indicar débito ou crédito na coluna “${coluna}”.` };
+  if (tipo === "C" && Number(valor) < 0) {
+    return { motivo: `Valor negativo, mas a coluna “${coluna}” indica crédito.` };
   }
+  if (tipo === "D" && Number(valor) > 0) valor = "-" + valor;
   return { valor };
 }
 
@@ -497,8 +501,7 @@ export function analisarCsv(bytes: Uint8Array): Analise {
           normalizarData(linha[iData]) !== null &&
           valorQueOBackendLe(linha[iValor]) &&
           linha[iDescricao].trim() !== "" &&
-          (iSentido < 0 || (sentido(linha[iSentido]) === "D" ||
-            (sentido(linha[iSentido]) === "C" && Number(linha[iValor]) >= 0))),
+          "valor" in aplicarSentido(linha[iValor].trim(), tabela, iSentido, linha),
       )
     ) {
       return { pronto: true };

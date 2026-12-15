@@ -410,6 +410,11 @@ describe("sentido do lançamento (#637)", () => {
     expect(lancamentos.map((l) => l.valor)).toEqual(["-3"]);
   });
 
+  it("reconhece o sentido antes da descrição mesmo com um título que sugere histórico", () => {
+    const tabela = lerTabela("data;detalhe;descricao;valor\n2026-09-02;D;Tarifa;12,50", ";");
+    expect(sugerirMapa(tabela)).toEqual(["data", "sentido", "historico", "valor"]);
+  });
+
   it("preserva o envio direto, ignora PIX/TED e recusa dois sentidos", () => {
     expect(analisarCsv(utf8("data;valor;descricao;tipo\n2026-09-01;5;A;D"))).toEqual({ pronto: true });
     const tabela = lerTabela("Data;Valor;Histórico;Tipo\n01/09/2026;5,00;A;PIX\n01/09/2026;6,00;B;TED", ";");
