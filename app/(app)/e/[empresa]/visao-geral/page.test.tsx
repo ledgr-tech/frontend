@@ -166,11 +166,12 @@ describe("VisaoGeralPage", () => {
     const conexao = (cliente: string, ultimoUsoEm: string | null, revogadaEm: string | null = null): ConexaoMcp => ({
       id: cliente,
       cliente,
-      empresa: { id: "e", razaoSocial: "Empresa" },
+      empresas: [{ id: "e", nome: "Empresa" }],
       criadaPor: null,
       criadoEm: "2026-10-01T12:00:00Z",
       ultimoUsoEm,
       revogadaEm,
+      bloqueadaPorPlano: false,
     });
     carregarConexoesMcp.mockResolvedValue({
       ok: true,
@@ -571,6 +572,18 @@ describe("VisaoGeralPage", () => {
     // quem concorda com o padrão confirma ali mesmo (o passo 2 travava sem isso)
     expect(within(tolerancia).getByRole("button", { name: "Usar 2 dias" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Primeiros passos" })).not.toBeInTheDocument();
+  });
+
+  it("conta nova sem plano: o passo do plano não conta como feito, porque nenhum teste começou (#636)", async () => {
+    carregarRoteiro.mockResolvedValue(CONTA_NOVA);
+    com({ execucoes: [], total: 0, recente: null });
+    render(
+      <ProvedorDaConta preferencias={null} assinatura={{ situacao: "sem_plano", plano: null, testeTerminaEm: null, fimDoTeste: null, cobranca: null }}>
+        {await VisaoGeralPage()}
+      </ProvedorDaConta>,
+    );
+
+    expect(await screen.findByText("Primeiros passos 0 de 5")).toBeInTheDocument();
   });
 
   it("conta nova com o extrato do banco enviado pede o do sistema, com a etiqueta no estado do mês", async () => {

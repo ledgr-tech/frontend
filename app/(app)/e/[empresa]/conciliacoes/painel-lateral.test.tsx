@@ -62,4 +62,18 @@ describe("PainelLateral", () => {
     expect(mais).not.toHaveAttribute("data-visivel");
     expect(caixa).toHaveAttribute("data-acima");
   });
+
+  it("não deixa o foco no botão \"Mais abaixo\" ao clicar", async () => {
+    const user = userEvent.setup();
+    render(<PainelLateral rotulo="Lançamento"><p>conteúdo</p></PainelLateral>);
+    const caixa = document.querySelector<HTMLElement>(".painel-rolagem")!;
+    const mais = document.querySelector<HTMLButtonElement>(".comp-mais")!;
+    Object.defineProperty(caixa, "scrollHeight", { configurable: true, value: 900 });
+    Object.defineProperty(caixa, "clientHeight", { configurable: true, value: 500 });
+    fireEvent.scroll(caixa);
+
+    await user.click(mais);
+
+    expect(mais).not.toHaveFocus();
+  });
 });

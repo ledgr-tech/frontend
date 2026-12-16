@@ -4,8 +4,9 @@ import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import type { Papel } from "@/lib/papel";
 import type { LimitesDaConta } from "@/lib/limites";
-import { ProvedorDaConta } from "../conta";
+import { CONTA_INATIVA_SO_LEITURA, ProvedorDaConta } from "../conta";
 import { PainelDaEquipe, useEquipe } from "./painel-da-equipe";
+import { TransferirAdmin } from "./transferir-admin";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 // as ações são a fronteira com o backend; aqui devolvem o que ele responderia
@@ -41,9 +42,9 @@ function Equipe({ aberto = true }: { aberto?: boolean }) {
   return <PainelDaEquipe {...equipe} conviteAberto={conviteAberto} aoFecharConvite={() => setConviteAberto(false)} />;
 }
 
-function montar(papel: Papel = "admin", email = ADMIN.email, limites: LimitesDaConta | null = null, aberto = true, temSenha = true) {
+function montar(papel: Papel = "admin", email = ADMIN.email, limites: LimitesDaConta | null = null, aberto = true, temSenha = true, inativa = false) {
   return render(
-    <ProvedorDaConta cobrancaHabilitada preferencias={null} limites={limites} papel={papel} email={email} temSenha={temSenha}>
+    <ProvedorDaConta cobrancaHabilitada preferencias={null} limites={limites} papel={papel} email={email} temSenha={temSenha} contaInativa={inativa}>
       <Equipe aberto={aberto} />
     </ProvedorDaConta>,
   );
@@ -66,6 +67,40 @@ beforeEach(() => {
 });
 
 describe("a equipe", () => {
+  it("conta inativa desliga convite, cancelamento e troca de papel; remoção de pessoa segue liberada", async () => {
+    const tela = montar("admin", ADMIN.email, null, true, true, true);
+
+    expect(await screen.findByText("Bia", { selector: ".equipe-nome" })).toBeInTheDocument();
+    expect(screen.getByLabelText("E-mail da pessoa")).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Enviar convite" })).toBeDisabled();
+    expect(screen.getByText(CONTA_INATIVA_SO_LEITURA)).toBeInTheDocument();
+
+    const cancelar = within(painelDe("caio@x.com")).getByRole("button", { name: "Cancelar convite" });
+    expect(cancelar).toBeDisabled();
+    const papel = within(painelDe("Bia")).getByRole("button", { name: "Papel de Bia" });
+    expect(papel).toHaveAttribute("aria-disabled", "true");
+    await userEvent.setup().click(papel);
+    expect(screen.queryByRole("menu", { name: "Papel de Bia" })).not.toBeInTheDocument();
+    expect(within(painelDe("Bia")).getByRole("button", { name: "Remover" })).toBeEnabled();
+
+    tela.unmount();
+    render(
+      <ProvedorDaConta preferencias={null} contaInativa>
+        <TransferirAdmin
+          pessoa={{ id: BIA.id, nome: BIA.nome }}
+          aoConcluir={vi.fn()}
+          aoFechar={vi.fn()}
+          aoRecusar={vi.fn()}
+          aoSairDaSessao={vi.fn()}
+          aoDivergir={vi.fn()}
+        />
+      </ProvedorDaConta>,
+    );
+    expect(screen.getByLabelText("Senha atual")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Transferir administração" })).toBeDisabled();
+    expect(screen.getByText(CONTA_INATIVA_SO_LEITURA)).toBeInTheDocument();
+  });
+
   it("enquanto carrega, diz que está carregando", () => {
     carregarEquipe.mockReturnValue(new Promise(() => {}));
     montar();
@@ -169,8 +204,11 @@ describe("a equipe", () => {
     await user.click(within(painelDe("Bia")).getByRole("button", { name: "Remover" }));
     const linha = screen.getByRole("complementary", { name: "Pessoa escolhida" });
     expect(
-      within(linha).getByText("Bia perde o acesso na hora. As decisões que registrou continuam no histórico com o nome da pessoa."),
+      within(linha).getByText(
+        "Bia perde o acesso na hora. As chaves de API e as conexões com o ChatGPT e o Claude que criou param de funcionar, e os convites pendentes que mandou são cancelados. As decisões que registrou continuam no histórico com o nome da pessoa.",
+      ),
     ).toBeInTheDocument();
+    expect(removerPessoa).not.toHaveBeenCalled();
     await user.click(within(linha).getByRole("button", { name: "Remover" }));
 
     await waitFor(() => expect(screen.queryByText("Bia", { selector: ".equipe-nome" })).not.toBeInTheDocument());
@@ -710,6 +748,84 @@ describe("o menu de papel", () => {
     expect(screen.getAllByRole("menu")).toHaveLength(1);
     expect(screen.getByRole("menu", { name: "Papel de Gil" })).toBeInTheDocument();
   });
+
+  it("no painel de um gestor, o admin vê o aviso de rebaixamento antes e depois de abrir o menu", async () => {
+    const user = userEvent.setup();
+    const aviso =
+      "Se Gil virar Analista, as chaves de API e as conexões com o ChatGPT e o Claude que criou param de funcionar, e os convites pendentes que mandou são cancelados.";
+    montar("admin", ADMIN.email, null, false);
+    await screen.findByText("Gil", { selector: ".equipe-nome" });
+
+    const painel = painelDe("Gil");
+    expect(within(painel).getByText(aviso)).toBeInTheDocument();
+    expect(trocarPapel).not.toHaveBeenCalled();
+
+    await user.click(within(painel).getByRole("button", { name: /^Papel de Gil/ }));
+    expect(screen.getByRole("menu", { name: "Papel de Gil" })).toBeInTheDocument();
+    expect(within(painel).getByText(aviso)).toBeInTheDocument();
+    expect(trocarPapel).not.toHaveBeenCalled();
+  });
+
+  it("só o admin vê o aviso de rebaixamento no painel de um gestor, e o menu não repete o texto", async () => {
+    const user = userEvent.setup();
+    const tela = montar("admin", ADMIN.email, null, false);
+    await screen.findByText("Gil", { selector: ".equipe-nome" });
+
+    expect(painelDe("Bia")).not.toHaveTextContent("chaves de API");
+    expect(painelDe("Ana")).not.toHaveTextContent("chaves de API");
+
+    await user.click(botaoDe("Gil")!);
+    const menuGil = screen.getByRole("menu", { name: "Papel de Gil" });
+    const opcoesGil = [
+      ...within(menuGil).getAllByRole("menuitemradio"),
+      ...within(menuGil).getAllByRole("menuitem"),
+    ];
+    expect(opcoesGil).toHaveLength(3);
+    for (const opcao of opcoesGil) {
+      expect(opcao).not.toHaveTextContent("chaves de API");
+    }
+
+    tela.unmount();
+    montar("gestor", GESTOR.email, null, false);
+    await screen.findByText("Gil", { selector: ".equipe-nome" });
+    expect(painelDe("Gil")).not.toHaveTextContent("chaves de API");
+  });
+
+  it("ao pedir remoção de um gestor, o aviso de rebaixamento cede lugar ao da remoção e volta ao cancelar", async () => {
+    const user = userEvent.setup();
+    montar("admin", ADMIN.email, null, false);
+    await screen.findByText("Gil", { selector: ".equipe-nome" });
+
+    const painel = painelDe("Gil");
+    expect(within(painel).getByText(/Se Gil virar Analista/)).toBeInTheDocument();
+
+    await user.click(within(painel).getByRole("button", { name: "Remover" }));
+    expect(within(painel).queryByText(/Se Gil virar Analista/)).not.toBeInTheDocument();
+    expect(
+      within(painel).getByText(
+        "Gil perde o acesso na hora. As chaves de API e as conexões com o ChatGPT e o Claude que criou param de funcionar, e os convites pendentes que mandou são cancelados. As decisões que registrou continuam no histórico com o nome da pessoa.",
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(within(painel).getByRole("button", { name: "Cancelar" }));
+    expect(within(painel).getByText(/Se Gil virar Analista/)).toBeInTheDocument();
+  });
+
+  it("escolher Analista no menu de um gestor chama a troca na hora, sem confirmação no meio", async () => {
+    const user = userEvent.setup();
+    trocarPapel.mockResolvedValue({ ok: true, dados: { ...GESTOR, papel: "analista" } });
+    montar("admin", ADMIN.email, null, false);
+    await screen.findByText("Gil", { selector: ".equipe-nome" });
+
+    await user.click(botaoDe("Gil")!);
+    await user.click(screen.getByRole("menuitemradio", { name: /^Analista/ }));
+
+    expect(trocarPapel).toHaveBeenCalledTimes(1);
+    expect(trocarPapel).toHaveBeenCalledWith("u3", "analista");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(within(linhaDe("Gil")).getByText("Analista")).toBeInTheDocument());
+    expect(painelDe("Gil")).not.toHaveTextContent("chaves de API");
+  });
 });
 
 describe("a transferência da administração", () => {
@@ -736,6 +852,14 @@ describe("a transferência da administração", () => {
       within(janela).getByText("Bia passa a ser o administrador do escritório e você passa a ser Gestor. Só o novo administrador pode desfazer isso."),
     ).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+  });
+
+  it("a janela não fala em chaves de API, conexões nem convites", async () => {
+    const { janela } = await abrirJanela();
+
+    expect(janela).not.toHaveTextContent(/chaves de API/i);
+    expect(janela).not.toHaveTextContent(/conexões/i);
+    expect(janela).not.toHaveTextContent(/convites/i);
   });
 
   it("na conta com senha, a senha é obrigatória e vai ao backend", async () => {

@@ -58,6 +58,8 @@ async function entrar(page: Page) {
 }
 
 test("entrar, conciliar, justificar e fechar o mês", async ({ page }) => {
+  // justifica pelo painel da comparação, que com o menu aberto só existe a partir de 1440px (#560)
+  await page.setViewportSize({ width: 1440, height: 900 });
   const empresa = await entrar(page);
 
   await page.goto(`/e/${empresa}/conciliacoes/nova`);
@@ -133,6 +135,12 @@ test("reenviar JSON na comparação mantém o banco e abre a nova rodada", async
 
   await campo.setInputFiles({ ...jsonDoSistema, name: "sistema-corrigido.json" });
   await page.getByRole("button", { name: "Conciliar de novo" }).click();
+  // O envio troca de rota. Aguarda a revisão e confere que veio da mesma comparação.
+  await page.waitForURL((url) =>
+    url.pathname.startsWith(`${caminho}/nova/ia/`) &&
+    url.searchParams.get("banco") === primeiraRodada.pathname.split("/").at(-1) &&
+    url.searchParams.get("sistemaAnterior") === sistemaAnterior,
+  );
   await expect(page.getByText(/mesmo extrato do banco \(banco\.ofx\)/)).toBeVisible();
   await page.getByRole("button", { name: /^Confirmar \d+ lançamentos/ }).click();
   await page.waitForURL((url) => url.pathname === primeiraRodada.pathname && url.searchParams.has("sistema"));
@@ -144,4 +152,25 @@ test("reenviar JSON na comparação mantém o banco e abre a nova rodada", async
   await expect(anterior).toBeVisible();
   await anterior.click();
   await page.waitForURL((url) => url.pathname === primeiraRodada.pathname && url.searchParams.get("sistema") === sistemaAnterior);
+});
+
+test("o mapeamento de CSV mostra a tarifa como saída e o PIX como entrada", async ({ page }) => {
+  const empresa = await entrar(page);
+  await page.goto(`/e/${empresa}/conciliacoes/nova`);
+  await pularTutorial(page);
+  await page.getByLabel("Extrato do banco").setInputFiles({
+    name: "banco.ofx", mimeType: "application/x-ofx", buffer: Buffer.from(extratoDoBanco(2025)),
+  });
+  await page.getByLabel("Extrato do sistema").setInputFiles({
+    name: "movimentos.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(`Data;Histórico;Valor;D/C\n02/${mes}/2025;TARIFA;12,50;D\n03/${mes}/2025;PIX RECEBIDO;100,00;C`),
+  });
+  await page.getByRole("button", { name: "Conciliar extratos" }).click();
+  await page.getByRole("button", { name: "Apontar as colunas" }).click();
+  const previa = page.getByRole("table", { name: "Como o Ledgr vai ler" });
+  await expect(previa.getByText("-R$ 12,50")).toBeVisible();
+  await expect(previa.getByText("R$ 100,00", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Confirmar mapeamento" }).click();
+  await expect(previa).toBeHidden();
 });

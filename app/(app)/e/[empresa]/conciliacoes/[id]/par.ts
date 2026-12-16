@@ -23,6 +23,24 @@ export type ParDoOutroLado = {
  * 15/10). Quando mandar, o cartão usa o dele e isto sai.
  */
 export function parDoOutroLado(linha: LinhaComparacao, linhas: LinhaComparacao[]): ParDoOutroLado | null {
+  const melhor = linhaDoOutroLado(linha, linhas);
+  if (!melhor) return null;
+  return linha.valorBanco !== null
+    ? {
+        lado: "sistema",
+        data: melhor.dataSistema ?? melhor.data,
+        descricao: melhor.descricaoSistema ?? melhor.descricao,
+        valor: melhor.valorSistema as number,
+        campos: melhor.camposSistema,
+      }
+    : { lado: "banco", data: melhor.data, descricao: melhor.descricao, valor: melhor.valorBanco as number, campos: melhor.camposBanco };
+}
+
+/**
+ * A linha da conciliação que é o par do outro lado (a mesma escolha de `parDoOutroLado`): é dela a chave que vai
+ * junto ao aceitar o valor do banco (backend #217).
+ */
+export function linhaDoOutroLado(linha: LinhaComparacao, linhas: LinhaComparacao[]): LinhaComparacao | null {
   if (linha.status !== "divergente_valor" && linha.status !== "divergente_data") return null;
   const doBanco = linha.valorBanco !== null && linha.valorSistema === null;
   const doSistema = linha.valorSistema !== null && linha.valorBanco === null;
@@ -51,13 +69,5 @@ export function parDoOutroLado(linha: LinhaComparacao, linhas: LinhaComparacao[]
       a.dataISO!.localeCompare(b.dataISO!) ||
       a.descricao.localeCompare(b.descricao),
   );
-  return doBanco
-    ? {
-        lado: "sistema",
-        data: melhor.dataSistema ?? melhor.data,
-        descricao: melhor.descricaoSistema ?? melhor.descricao,
-        valor: melhor.valorSistema as number,
-        campos: melhor.camposSistema,
-      }
-    : { lado: "banco", data: melhor.data, descricao: melhor.descricao, valor: melhor.valorBanco as number, campos: melhor.camposBanco };
+  return melhor;
 }

@@ -29,6 +29,9 @@ export default async function UrlSemEmpresa({
   // sem a lista por falha do /me (não por backend antigo), a empresa da sessão pode não ser a da pessoa: a tela de erro deixa tentar de novo
   if (conta.indisponivel) throw new Error("Conta indisponível: tente de novo.");
   const recente = (await cookies()).get(COOKIE_DA_EMPRESA_RECENTE)?.value;
+  if (conta.acessoRestrito && (!conta.empresas.length || (recente && !conta.empresas.some(e => e.id === recente)))) {
+    redirect("/acesso-empresas");
+  }
   const daSessao = ehUuid(sessao.user.contaId ?? "") ? sessao.user.contaId : null;
   const empresa = escolherEmpresa(conta.empresas, recente) ?? daSessao;
   if (!empresa) notFound();

@@ -3,6 +3,9 @@
 import Image from "next/image";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { Convite, Pessoa } from "@/lib/adaptadores";
+import { useAcessoPorEmpresa } from "@/lib/empresa-ativa";
+import { dataDeAcesso, prazoValido, type Selecao } from "@/lib/acesso-empresa";
+import { EscolherEmpresas, GerenciarAcessos } from "./acessos";
 import { iniciais } from "@/lib/iniciais";
 import { situacaoDoLimite, textoDoLimite } from "@/lib/limites";
 import { papeisQueConvida, podeConvidar, ROTULO_DO_PAPEL, type Papel } from "@/lib/papel";
@@ -10,7 +13,7 @@ import { useRoteador } from "@/lib/roteador";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
 import { EMAIL_VALIDO, MENSAGEM_EMAIL_INCOMPLETO } from "../../../../(auth)/_compartilhado/validacao";
 import type { Resultado } from "../conciliacoes/acoes";
-import { useCobranca, useEmail, useLimites, usePapel } from "../conta";
+import { AvisoDeContaInativa, useContaInativa, useCobranca, useEmail, useLimites, usePapel } from "../conta";
 import { cancelarConvite, carregarEquipe, convidar, removerPessoa, trocarPapel, type Equipe } from "../equipe/acoes";
 import { FaixaDoPlano } from "./faixa-do-plano";
 import { DESCRICAO_DO_PAPEL, MenuDePapel } from "./menu-de-papel";
@@ -83,6 +86,7 @@ export function PainelDaEquipe({
 }) {
   const papel = usePapel();
   const email = useEmail();
+  const inativa = useContaInativa();
   const limites = useLimites();
   const cobranca = useCobranca();
   const router = useRoteador();
@@ -94,6 +98,9 @@ export function PainelDaEquipe({
   const [menuAberto, setMenuAberto] = useState<string | null>(null);
   const [erroDaPessoa, setErroDaPessoa] = useState<{ id: string; texto: string } | null>(null);
   // a pessoa que vai receber a administração (a janela de confirmação) e o aviso de que ela já a tem
+  const habilitado = useAcessoPorEmpresa();
+  const [acessos, gerenciar] = useState<Pessoa>();
+  const [avisoPapel, avisar] = useState("");
   const [paraTransferir, setParaTransferir] = useState<{ id: string; nome: string } | null>(null);
   const [avisoDaTransferencia, setAvisoDaTransferencia] = useState("");
   // a pessoa ou o convite escolhido na lista, que o painel ao lado mostra
@@ -133,7 +140,7 @@ export function PainelDaEquipe({
   /** Escolher outro papel troca na hora; o mesmo papel só fecha o menu. O erro fica na linha da pessoa. */
   async function mudarPapel(pessoa: { id: string; papel: Papel }, novo: "gestor" | "analista") {
     setMenuAberto(null);
-    if (novo === pessoa.papel || emCurso) return;
+    if (novo === pessoa.papel || emCurso || inativa) return;
     setEmCurso(pessoa.id);
     setErroDaPessoa(null);
     const resposta = await trocarPapel(pessoa.id, novo).catch(
@@ -141,6 +148,7 @@ export function PainelDaEquipe({
     );
     setEmCurso(null);
     if (resposta.ok) {
+      avisar(resposta.dados.aviso ?? "");
       aplicar((equipe) => ({ ...equipe, pessoas: equipe.pessoas.map((p) => (p.id === pessoa.id ? resposta.dados : p)) }));
       router.refresh();
       return;
@@ -200,6 +208,13 @@ export function PainelDaEquipe({
 
   return (
     <div>
+      {avisoPapel && <p role="status">{avisoPapel}</p>}
+      {gerencia && habilitado && acessos && (
+        <GerenciarAcessos usuario={acessos} aoFechar={alterado => {
+          gerenciar(undefined);
+          if (alterado) recarregar();
+        }} />
+      )}
       {gerencia && conviteAberto && (
         <ModalDaTela titulo="Convidar pessoa" aoFechar={aoFecharConvite}>
           <ConvidarPessoa
@@ -308,6 +323,12 @@ export function PainelDaEquipe({
                         </td>
                         <td>
                           {emCurso === pessoa.id ? "Salvando…" : ROTULO_DO_PAPEL[pessoa.papel]}
+                          {gerencia && habilitado && pessoa.papel === "analista" && (
+                            <div className="acesso-resumo">
+                              {pessoa.acessoRestrito ? `${pessoa.acessosAtivos} ${pessoa.acessosAtivos === 1 ? "empresa" : "empresas"}` : "Todas as empresas"}
+                              {pessoa.acessoRestrito && pessoa.acessoVenceEm && ` · Próximo vencimento em ${dataDeAcesso(pessoa.acessoVenceEm)}`}
+                            </div>
+                          )}
                         </td>
                       </tr>
                     );
@@ -354,6 +375,8 @@ export function PainelDaEquipe({
                                   <EmailQuebravel email={convite.email} />
                                 </button>
                               </span>
+                              {habilitado && convite.acesso && <span>{convite.acesso.tipo === "todas" ? "Todas as empresas" :
+                                `${convite.acesso.empresa_ids.length} empresa(s) · ${"sem_prazo" in convite.acesso ? "Sem prazo" : convite.acesso.prazo_dias + " dias"}`}</span>}
                               <span>{`${convite.papel ? `${ROTULO_DO_PAPEL[convite.papel]} · ` : ""}Enviado em ${convite.enviadoEm} · vale até ${convite.valeAte}`}</span>
                             </span>
                           </span>
@@ -389,6 +412,7 @@ export function PainelDaEquipe({
           <PainelDaPessoa
             ref={painel}
             pessoa={atual}
+            aoGerenciar={gerencia && habilitado && atual.papel === "analista" ? () => gerenciar(atual) : undefined}
             eu={atual.email.toLowerCase() === email.toLowerCase()}
             papelDeQuemVe={papel}
             emCurso={emCurso}
@@ -441,7 +465,7 @@ export function PainelDaEquipe({
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  disabled={emCurso !== null}
+                  disabled={emCurso !== null || inativa}
                   onClick={() =>
                     void agir(
                       atual.id,
@@ -463,6 +487,7 @@ export function PainelDaEquipe({
 
 /** A pessoa escolhida, ao lado da lista: o papel explicado e o que o admin pode fazer com ela. */
 function PainelDaPessoa({
+  aoGerenciar,
   ref,
   pessoa,
   eu,
@@ -480,6 +505,7 @@ function PainelDaPessoa({
   aoRemover,
 }: {
   ref: React.Ref<HTMLElement>;
+  aoGerenciar?: () => void;
   pessoa: Pessoa;
   eu: boolean;
   papelDeQuemVe: Papel;
@@ -495,6 +521,7 @@ function PainelDaPessoa({
   aoDesistir: () => void;
   aoRemover: () => void;
 }) {
+  const inativa = useContaInativa();
   // só o admin troca papel e remove, e nunca a si mesmo nem outro admin
   const gerenciavel = papelDeQuemVe === "admin" && !eu && pessoa.papel !== "admin";
   const descricao = DESCRICAO_DO_PAPEL[pessoa.papel];
@@ -516,10 +543,11 @@ function PainelDaPessoa({
           <EmailQuebravel email={pessoa.email} />
         </dd>
       </dl>
+      {aoGerenciar && <button type="button" className="btn btn-secondary" disabled={inativa || !!emCurso} onClick={aoGerenciar}>Gerenciar acesso</button>}
       {gerenciavel && confirmando ? (
         <div className="equipe-confirma">
           <span>
-            {pessoa.nome} perde o acesso na hora. As decisões que registrou continuam no histórico com o nome da pessoa.
+            {pessoa.nome} perde o acesso na hora. As chaves de API e as conexões com o ChatGPT e o Claude que criou param de funcionar, e os convites pendentes que mandou são cancelados. As decisões que registrou continuam no histórico com o nome da pessoa.
           </span>
           <button type="button" className="btn btn-perigo" disabled={emCurso === pessoa.id} onClick={aoRemover}>
             Remover
@@ -530,21 +558,28 @@ function PainelDaPessoa({
         </div>
       ) : (
         gerenciavel && (
-          <div className="conc-previa-acoes equipe-previa-acoes">
-            <MenuDePapel
-              nome={pessoa.nome}
-              papel={pessoa.papel}
-              aberto={menuAberto}
-              aoAlternar={aoAlternarMenu}
-              salvando={emCurso === pessoa.id}
-              desabilitado={emCurso !== null}
-              aoEscolher={aoEscolherPapel}
-              aoTransferir={aoTransferir}
-            />
-            <button type="button" className="btn btn-secondary" disabled={emCurso !== null} onClick={aoPedirRemocao}>
-              Remover
-            </button>
-          </div>
+          <>
+            {pessoa.papel === "gestor" && (
+              <p className="equipe-papel-texto">
+                Se {pessoa.nome} virar Analista, as chaves de API e as conexões com o ChatGPT e o Claude que criou param de funcionar, e os convites pendentes que mandou são cancelados.
+              </p>
+            )}
+            <div className="conc-previa-acoes equipe-previa-acoes">
+              <MenuDePapel
+                nome={pessoa.nome}
+                papel={pessoa.papel}
+                aberto={menuAberto}
+                aoAlternar={aoAlternarMenu}
+                salvando={emCurso === pessoa.id}
+                desabilitado={emCurso !== null || inativa}
+                aoEscolher={aoEscolherPapel}
+                aoTransferir={aoTransferir}
+              />
+              <button type="button" className="btn btn-secondary" disabled={emCurso !== null} onClick={aoPedirRemocao}>
+                Remover
+              </button>
+            </div>
+          </>
         )
       )}
       {erro && <MensagemErro id={erroId}>{erro}</MensagemErro>}
@@ -567,8 +602,12 @@ function ConvidarPessoa({
   aoSairDaSessao: () => void;
   aoRecusar: (texto: string) => void;
 }) {
+  const inativa = useContaInativa();
   const [email, setEmail] = useState("");
   // o padrão é o papel de menos poder: o último da lista (analista)
+  const habilitado = useAcessoPorEmpresa();
+  const [tipo, escolher] = useState<"todas" | "empresas">();
+  const [selecao, selecionar] = useState<Selecao>({ empresa_ids: [], prazo_dias: 7 });
   const [escolhido, setEscolhido] = useState<Papel>(papeis[papeis.length - 1]);
   const [enviando, setEnviando] = useState(false);
   const [retorno, setRetorno] = useState<{ ok: boolean; texto: string } | null>(null);
@@ -577,19 +616,29 @@ function ConvidarPessoa({
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
-    if (enviando) return;
+    if (enviando || inativa) return;
     if (!EMAIL_VALIDO.test(email.trim())) {
       setRetorno({ ok: false, texto: MENSAGEM_EMAIL_INCOMPLETO });
       return;
     }
+    if (habilitado && escolhido === "analista" && (!tipo || (tipo === "empresas" &&
+        (!selecao.empresa_ids.length || !prazoValido(selecao))))) {
+      setRetorno({ ok: false, texto: "Escolha o acesso e confira as empresas e o prazo." });
+      return;
+    }
     setEnviando(true);
     setRetorno(null);
-    const resposta = await convidar(email, escolhido).catch(
+    const pedido = escolhido === "analista"
+      ? convidar(email, escolhido, habilitado && tipo === "empresas" ? { tipo, ...selecao } : { tipo: "todas" })
+      : convidar(email, escolhido);
+    const resposta = await pedido.catch(
       (): Resultado<Convite> => ({ ok: false, status: 0, erro: SEM_SERVIDOR }),
     );
     setEnviando(false);
     if (resposta.ok) {
       setEmail("");
+      escolher(undefined);
+      selecionar({ empresa_ids: [], prazo_dias: 7 });
       setRetorno({ ok: true, texto: `Convite enviado para ${resposta.dados.email}. O link vale até ${resposta.dados.valeAte}.` });
       aoConvidar(resposta.dados);
       return;
@@ -615,6 +664,7 @@ function ConvidarPessoa({
           type="email"
           autoComplete="off"
           value={email}
+          disabled={inativa}
           aria-describedby={retorno ? retornoId : undefined}
           onChange={(evento) => setEmail(evento.target.value)}
         />
@@ -626,14 +676,25 @@ function ConvidarPessoa({
             type="button"
             className="equipe-papel-opcao"
             aria-pressed={escolhido === papel}
-            disabled={papeis.length === 1}
-            onClick={() => setEscolhido(papel)}
+            disabled={papeis.length === 1 || inativa}
+            onClick={() => { setEscolhido(papel); escolher(undefined); }}
           >
             <b>{ROTULO_DO_PAPEL[papel]}</b>
             <span>{DESCRICAO_DO_PAPEL[papel]}</span>
           </button>
         ))}
       </div>
+      {habilitado && escolhido === "analista" && (
+        <fieldset className="acesso-pilha" disabled={inativa || enviando}>
+          <legend>Empresas que o analista poderá acessar</legend>
+          <label className="acesso-linha"><input type="radio" name="acesso" checked={tipo === "todas"} onChange={() => escolher("todas")} />Todas as empresas</label>
+          <label className="acesso-linha"><input type="radio" name="acesso" checked={tipo === "empresas"} onChange={() => escolher("empresas")} />Só estas empresas</label>
+          {tipo === "empresas" && <>
+            <EscolherEmpresas valor={selecao} mudar={selecionar} />
+            <small>O prazo começa quando a pessoa aceita o convite.</small>
+          </>}
+        </fieldset>
+      )}
       {retorno &&
         (retorno.ok ? (
           <p id={retornoId} className="equipe-feito" role="status" style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -644,7 +705,7 @@ function ConvidarPessoa({
           <MensagemErro id={retornoId}>{retorno.texto}</MensagemErro>
         ))}
       <div className="equipe-convite-botoes">
-        <button type="submit" className="btn btn-primary" disabled={enviando}>
+        <button type="submit" className="btn btn-primary" disabled={enviando || inativa}>
           {enviando ? "Enviando…" : "Enviar convite"}
         </button>
         <BotaoFecharJanela aoFechar={aoFechar} className="btn btn-secondary">
@@ -652,6 +713,7 @@ function ConvidarPessoa({
         </BotaoFecharJanela>
         <span className="equipe-nota">O link vale por 7 dias.</span>
       </div>
+      <AvisoDeContaInativa />
     </form>
   );
 }

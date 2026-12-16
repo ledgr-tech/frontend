@@ -175,15 +175,37 @@ describe("Galeria de extratos", () => {
 
     expect(within(cartao("erp-setembro-v2.csv")).getByText("Conciliado")).toBeInTheDocument();
     const antiga = cartao("erp-setembro.csv");
-    expect(within(antiga).getByText("Versão anterior · rodada 1")).toBeInTheDocument();
+    const selo = antiga.querySelector(".extrato-selo")!;
+    expect(selo).toHaveAttribute("title", "Versão anterior · rodada 1");
+    expect(selo.querySelector('[aria-hidden="true"]')?.textContent).toBe("Anterior · R1");
+    expect(selo.querySelector(".sr-only")?.textContent).toBe("Versão anterior · rodada 1");
     expect(antiga).toHaveAttribute("data-tom", "neutro");
 
     await user.click(antiga);
+    expect(painel().getByText("Arquivo · versão anterior · rodada 1")).toBeInTheDocument();
     expect(painel().getByText("1 de 2")).toBeInTheDocument();
     expect(painel().getByRole("link", { name: "Ver a rodada 1" })).toHaveAttribute(
       "href",
       "/conciliacoes/b-set?sistema=s-v1",
     );
+  });
+
+  // só a versão anterior usa selo curto; o arquivo que vale mostra o rótulo direto sem span curto (#629)
+  it("mantém o selo completo e sem texto curto no arquivo que vale", () => {
+    render(<Galeria arquivos={ARQUIVOS} />);
+    const selo = cartao("sicredi-setembro.ofx").querySelector(".extrato-selo")!;
+    expect(selo).toHaveTextContent("Conciliado");
+    expect(selo).toHaveAttribute("title", "Conciliado");
+    expect(selo.querySelector('[aria-hidden="true"]')).toBeNull();
+    expect(selo.querySelector(".sr-only")).toBeNull();
+  });
+
+  // o cartão usa NomeDoArquivo para cortar o nome-base mantendo a extensão à vista e o nome inteiro no title (#629)
+  it("mostra o nome do cartão com o nome inteiro no title e a extensão destacada", () => {
+    render(<Galeria arquivos={[arquivo({ id: "s-json", nome: "ledgr-lancamentos.json", origem: "sistema" })]} />);
+    const nome = cartao("ledgr-lancamentos.json").querySelector(".hist-arquivo-nome")!;
+    expect(nome).toHaveAttribute("title", "ledgr-lancamentos.json");
+    expect(nome.querySelector(".hist-arquivo-fim")?.textContent).toBe(".json");
   });
 
   it("opens the most recent file in the side panel", () => {
@@ -260,6 +282,21 @@ describe("Galeria de extratos", () => {
     );
     expect(painel().getByText(/Nenhuma pendência · 2 justificadas/)).toBeInTheDocument();
     expect(painel().getByText("Tolerância usada").nextSibling).toHaveTextContent("Mesmo dia");
+  });
+
+  it("não conta como pendência as linhas com o valor do banco aceito, como a mesa de fechamentos (backend #217)", () => {
+    render(
+      <Galeria
+        arquivos={[
+          arquivo({
+            id: "b-set",
+            nome: "sicredi-setembro.ofx",
+            ultimaRodada: { com: "erp-setembro.csv", acerto: 80, divergencias: 5, justificadas: 1, valoresAceitos: 2, toleranciaDias: 0 },
+          }),
+        ]}
+      />,
+    );
+    expect(painel().getByText(/^2 pendências · 1 justificada/)).toBeInTheDocument();
   });
 
   it("sem o resumo da rodada, não inventa resultado nem par", () => {
@@ -344,6 +381,48 @@ describe("Galeria de extratos", () => {
     expect(screen.queryByRole("region", { name: "Arquivo selecionado" })).not.toBeInTheDocument();
   });
 
+  it("counts the unconciliated files behind the Não conciliados filter", () => {
+    render(<Galeria arquivos={ARQUIVOS} />);
+    const grupo = within(screen.getByRole("group", { name: "Filtrar arquivos" }));
+    const botoes = grupo.getAllByRole("button").map((botao) => botao.textContent);
+
+    expect(botoes).toEqual([
+      "Todos (4)",
+      "Do banco (2)",
+      "Do sistema (2)",
+      "Com problema (1)",
+      "Não conciliados (1)",
+    ]);
+    expect(grupo.getByRole("button", { name: "Não conciliados (1)" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("filters unconciliated files and keeps the panel on a visible file", async () => {
+    const user = userEvent.setup();
+    render(<Galeria arquivos={ARQUIVOS} />);
+
+    await user.click(screen.getByRole("button", { name: "Não conciliados (1)" }));
+
+    expect(screen.getByRole("button", { name: "Não conciliados (1)" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getAllByRole("button", { name: /\.(ofx|csv)/ })).toHaveLength(1);
+    expect(cartao("erp-agosto.csv")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /sicredi-setembro/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /erp-setembro/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /sicredi-agosto/ })).not.toBeInTheDocument();
+    // o selecionado (sicredi-setembro) sumiu do filtro: o painel passa ao primeiro visível
+    expect(painel().getByRole("heading", { name: "erp-agosto.csv" })).toBeInTheDocument();
+  });
+
+  it("explains an empty Não conciliados filter when all files are already conciliated", async () => {
+    const user = userEvent.setup();
+    render(<Galeria arquivos={ARQUIVOS.filter((item) => item.conciliado)} />);
+
+    await user.click(screen.getByRole("button", { name: "Não conciliados (0)" }));
+
+    expect(screen.getByText("Todos os arquivos já foram conciliados.")).toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: /\.(ofx|csv)/ })).toHaveLength(0);
+    expect(screen.queryByRole("region", { name: "Arquivo selecionado" })).not.toBeInTheDocument();
+  });
+
   describe("grouping", () => {
     const titulos = () => screen.queryAllByRole("heading", { level: 2 }).map((titulo) => titulo.textContent);
     const grupo = (nome: string) => within(screen.getByRole("region", { name: nome }));
@@ -417,6 +496,30 @@ describe("Galeria de extratos", () => {
 
       expect(titulos()).toEqual([]);
       expect(screen.getAllByRole("button", { name: /\.(ofx|csv)/ })).toHaveLength(4);
+    });
+
+    // na grade, os extratos do banco vêm antes dos do sistema, preservando a ordem de chegada em cada origem (#629)
+    it("coloca banco antes de sistema na grade, mantendo a ordem de chegada em cada origem", async () => {
+      const user = userEvent.setup();
+      const chegadas = [
+        arquivo({ id: "s-1", nome: "sistema-1.csv", origem: "sistema" }),
+        arquivo({ id: "b-1", nome: "banco-1.ofx", origem: "banco" }),
+        arquivo({ id: "s-2", nome: "sistema-2.csv", origem: "sistema" }),
+        arquivo({ id: "b-2", nome: "banco-2.ofx", origem: "banco" }),
+        arquivo({ id: "s-3", nome: "sistema-3.csv", origem: "sistema" }),
+      ];
+      const { container } = render(<Galeria arquivos={chegadas} />);
+      const ordem = () =>
+        Array.from(container.querySelectorAll(".extrato-cartao .hist-arquivo-nome")).map((el) =>
+          el.getAttribute("title"),
+        );
+
+      expect(ordem()).toEqual(["banco-1.ofx", "banco-2.ofx", "sistema-1.csv", "sistema-2.csv", "sistema-3.csv"]);
+      // o painel continua abrindo no arquivo mais recente (o primeiro da chegada)
+      expect(painel().getByRole("heading", { name: "sistema-1.csv" })).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Nenhum" }));
+      expect(ordem()).toEqual(["banco-1.ofx", "banco-2.ofx", "sistema-1.csv", "sistema-2.csv", "sistema-3.csv"]);
     });
 
     it("folds a month from its title", async () => {

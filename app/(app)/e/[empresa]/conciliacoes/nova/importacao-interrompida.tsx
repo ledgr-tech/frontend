@@ -39,6 +39,7 @@ const ROTULO: Record<Papel, string> = {
   data: "Data",
   historico: "Histórico",
   valor: "Valor",
+  sentido: "Débito/crédito",
   ignorar: "Ignorada",
 };
 
@@ -259,7 +260,7 @@ export function ImportacaoInterrompida({
                   aria-label={`Papel da coluna ${coluna}`}
                   style={{ justifyContent: "flex-end" }}
                 >
-                  {PAPEIS.map((opcao) => (
+                  {papel === "sentido" ? <span>{ROTULO.sentido}</span> : PAPEIS.map((opcao) => (
                     <button
                       key={opcao.papel}
                       type="button"

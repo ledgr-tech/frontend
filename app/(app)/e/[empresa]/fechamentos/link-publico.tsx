@@ -6,6 +6,7 @@ import { formatarDataHora } from "../dashboard/resumo";
 import { criarLinkDoRelatorio, listarLinksDoRelatorio, revogarLinkDoRelatorio, type LinkDoRelatorio } from "./links";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { useRoteador } from "@/lib/roteador";
+import { useContaInativa } from "../conta";
 
 type Estado = { situacao: "carregando" } | { situacao: "sem-rota" } | { situacao: "pronto"; links: LinkDoRelatorio[] };
 
@@ -35,6 +36,7 @@ export function LinkPublico({
   aoMesReaberto?: (mensagem: string) => void;
 }) {
   const router = useRoteador();
+  const inativa = useContaInativa();
   const [estado, setEstado] = useState<Estado>({ situacao: "carregando" });
   const [validade, setValidade] = useState(30);
   const [endereco, setEndereco] = useState<{ id: string; url: string } | null>(null);
@@ -136,7 +138,7 @@ export function LinkPublico({
             </button>
           ))}
         </div>
-        <button type="button" className="btn btn-secondary" onClick={gerar} disabled={ocupado || noLimite}>
+        <button type="button" className="btn btn-secondary" onClick={gerar} disabled={ocupado || noLimite || inativa}>
           Gerar link
         </button>
         {noLimite && <span className="fech-passo-texto">{`O limite é de ${MAXIMO_ATIVOS} links ativos: revogue um para gerar outro.`}</span>}

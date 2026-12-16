@@ -13,9 +13,10 @@ export type EmpresaDaConta = {
   nome: string;
   cnpj: string;
   integracaoSistemaConfigurada?: boolean;
+  acessoExpiraEm?: string;
 };
 
-type Valor = { ativa: EmpresaDaConta; empresas: EmpresaDaConta[] };
+type Valor = { acessoPorEmpresa: boolean; restrito: boolean; ativa: EmpresaDaConta; empresas: EmpresaDaConta[] };
 
 const Contexto = createContext<Valor | null>(null);
 
@@ -25,14 +26,18 @@ const Contexto = createContext<Valor | null>(null);
  */
 export function ProvedorDaEmpresa({
   ativa,
+  acessoPorEmpresa = false,
+  restrito = false,
   empresas,
   children,
 }: {
+  acessoPorEmpresa?: boolean;
+  restrito?: boolean;
   ativa: EmpresaDaConta;
   empresas: EmpresaDaConta[];
   children: ReactNode;
 }) {
-  const valor = useMemo(() => ({ ativa, empresas }), [ativa, empresas]);
+  const valor = useMemo(() => ({ ativa, empresas, acessoPorEmpresa, restrito }), [ativa, empresas, acessoPorEmpresa, restrito]);
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }
 
@@ -44,4 +49,12 @@ export function useEmpresaAtiva(): EmpresaDaConta | null {
 /** Todas as empresas do escritório, para o seletor; vazio fora do provedor. */
 export function useEmpresasDaConta(): EmpresaDaConta[] {
   return useContext(Contexto)?.empresas ?? [];
+}
+
+export function useAcessoPorEmpresa() {
+  return useContext(Contexto)?.acessoPorEmpresa ?? false;
+}
+
+export function useAcessoRestrito() {
+  return useContext(Contexto)?.restrito ?? false;
 }

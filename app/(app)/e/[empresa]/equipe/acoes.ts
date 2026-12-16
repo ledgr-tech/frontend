@@ -13,6 +13,7 @@ import { ErroBackend, chamarBackend, ehContaInativa, emailDaSessao } from "@/lib
 import { RECUSA_DEMONSTRACAO, ehContaDeDemonstracao } from "@/lib/demo";
 import { ehPapel, podeConvidar, type Papel } from "@/lib/papel";
 import type { Falha, Resultado } from "../conciliacoes/acoes";
+import { prazoValido, soPrazo, type AcessoConvite, type Acessos, type MudancaAcesso, type Selecao } from "@/lib/acesso-empresa";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 /**
@@ -51,6 +52,8 @@ function traduzir(erro: unknown, contexto: "geral" | "convite" | "papel" = "gera
   if (status === 401) return { ok: false, status, erro: SESSAO_EXPIRADA };
   if (status === 403 && !ehContaInativa(erro)) return { ok: false, status, erro: "Seu papel no escritório não permite fazer isso." };
   const aoConvidar = contexto === "convite";
+  if (status === 409 && erro.codigo === "acesso_por_empresa_desligado")
+    return { ok: false, status, erro: "O acesso por empresa está desativado. Não enviamos o convite." };
   if (aoConvidar && status === 409) return { ok: false, status, erro: "Este e-mail já tem conta no Ledgr." };
   if (aoConvidar && status === 429) return { ok: false, status, erro: limiteDeConvites(erro.segundosParaTentar) };
   if (aoConvidar && status === 503) {
@@ -99,15 +102,20 @@ export async function carregarEquipe(papel: Papel): Promise<Resultado<Equipe>> {
  * mesmo e-mail. O papel é o que a pessoa terá ao aceitar (#133): o admin convida gestor ou analista, o
  * gestor só analista, e o backend recusa o resto com 403.
  */
-export async function convidar(email: string, papel: Papel): Promise<Resultado<Convite>> {
+export async function convidar(email: string, papel: Papel, acesso?: AcessoConvite): Promise<Resultado<Convite>> {
   // Server Action é endpoint público: ao backend só vai um papel que existe
   if (!ehPapel(papel)) return { ok: false, status: 422, erro: "Escolha o papel da pessoa." };
   const recusa = await recusaNaDemonstracao();
   if (recusa) return recusa;
+  if (papel === "analista" && acesso?.tipo !== "todas" && (acesso?.tipo !== "empresas" || !selecaoValida(acesso)))
+    return { ok: false, status: 422, erro: "Escolha o acesso do analista e confira as empresas e o prazo." };
+  const dados = acesso?.tipo === "empresas" && papel === "analista"
+    ? { tipo: "empresas", empresa_ids: acesso.empresa_ids, ...soPrazo(acesso) }
+    : { tipo: "todas" };
   try {
     const convite = await chamarBackend<ConviteAPI>("/empresa/convites", {
       method: "POST",
-      corpo: { email: email.trim(), papel },
+      corpo: { email: email.trim(), papel, ...(papel === "analista" && { acesso: dados }) },
     });
     return { ok: true, dados: adaptarConvite(convite) };
   } catch (erro) {
@@ -181,4 +189,50 @@ export async function transferirAdmin(usuarioId: string, senhaAtual: string | nu
   } catch (erro) {
     return traduzir(erro, "papel");
   }
+}
+
+function selecaoValida(dados: Selecao) {
+  return prazoValido(dados) && Array.isArray(dados.empresa_ids) && dados.empresa_ids.length > 0 &&
+    dados.empresa_ids.length <= 100 && dados.empresa_ids.every(id => typeof id === "string" && pareceUuid(id));
+}
+
+const invalido: Falha = { ok: false, status: 422, erro: "Confira a pessoa, as empresas e o prazo escolhido." };
+
+export async function listarAcessos(usuario: string): Promise<Resultado<Acessos>> {
+  if (!pareceUuid(usuario)) return invalido;
+  try {
+    const dados = await chamarBackend<Acessos>(`/empresa/usuarios/${usuario}/acessos`);
+    return { ok: true, dados };
+  } catch (erro) { return traduzir(erro); }
+}
+
+export async function alterarAcesso(usuario: string, mudanca: MudancaAcesso): Promise<Resultado<null>> {
+  if (!pareceUuid(usuario) || !mudanca) return invalido;
+  const recusa = await recusaNaDemonstracao();
+  if (recusa) return recusa;
+  const base = `/empresa/usuarios/${usuario}`;
+  try {
+    switch (mudanca.acao) {
+      case "restringir":
+        if (typeof mudanca.restrito !== "boolean") return invalido;
+        await chamarBackend(base + "/acesso", { method: "PATCH", corpo: { restrito: mudanca.restrito } });
+        break;
+      case "conceder": {
+        const s = mudanca.selecao;
+        if (!selecaoValida(s)) return invalido;
+        await chamarBackend(base + "/acessos", { method: "POST", corpo: { empresa_ids: s.empresa_ids, ...soPrazo(s) } });
+        break;
+      }
+      case "estender":
+        if (!pareceUuid(mudanca.id) || !prazoValido(mudanca.prazo)) return invalido;
+        await chamarBackend(`${base}/acessos/${mudanca.id}/estender`, { method: "POST", corpo: soPrazo(mudanca.prazo) });
+        break;
+      case "revogar":
+        if (!pareceUuid(mudanca.id)) return invalido;
+        await chamarBackend(`${base}/acessos/${mudanca.id}/revogar`, { method: "POST" });
+        break;
+      default: return invalido;
+    }
+    return { ok: true, dados: null };
+  } catch (erro) { return traduzir(erro); }
 }

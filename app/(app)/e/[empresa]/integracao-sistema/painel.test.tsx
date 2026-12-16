@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ProvedorDaConta } from "../conta";
 import { PainelDeIntegracao } from "./painel";
 
 const push = vi.fn();
@@ -50,6 +51,21 @@ afterEach(() => {
 });
 
 describe("PainelDeIntegracao", () => {
+  it("desliga salvar URL e chave na conta inativa, mas mantém remover integração liberado", async () => {
+    carregarIntegracaoSistema.mockResolvedValueOnce({ ok: true, dados: CONFIGURADA });
+    render(
+      <ProvedorDaConta preferencias={null} contaInativa>
+        <PainelDeIntegracao />
+      </ProvedorDaConta>,
+    );
+
+    expect(await screen.findByRole("button", { name: "Salvar integração" })).toBeDisabled();
+    expect(screen.getByLabelText("URL do sistema")).toBeDisabled();
+    expect(screen.getByLabelText("Chave de acesso")).toBeDisabled();
+    expect(screen.getByText(/Conta inativa: você pode consultar e exportar/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remover integração" })).toBeEnabled();
+  });
+
   it("salva URL e chave via PUT, limpa o campo da chave e nunca a expõe no DOM, localStorage, URL ou console", async () => {
     const segredo = "erp_9f8e_segredo_absoluto_2026";
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});

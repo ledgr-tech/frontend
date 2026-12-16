@@ -12,7 +12,7 @@ import type { EmpresaDaConta } from "@/lib/empresa-ativa";
 import { lerPapel, type Papel } from "@/lib/papel";
 import { destinoDepoisDoLogin } from "@/lib/rotas";
 import { ehTela, TELAS_NO_BACKEND, type Preferencias } from "@/lib/preferencias";
-import { adaptarAssinatura, cobrancaLigada, type Assinatura, type PlanoId } from "@/lib/assinatura";
+import { adaptarAssinatura, cobrancaLigada, type Assinatura } from "@/lib/assinatura";
 import { adaptarLimites, type LimitesDaConta } from "@/lib/limites";
 import { ehUf } from "@/lib/uf";
 import {
@@ -476,19 +476,16 @@ export type ResultadoAceite =
 /**
  * Cria a conta pelo convite (`POST /convites/aceitar`), na empresa de quem convidou e
  * com o e-mail do convite, e já entra com a senha nova, como o cadastro faz. O e-mail
- * vem da consulta: o backend não aceita outro. Token vazio é a volta do Google com recusa,
- * quando o token só existe no cookie do convite.
+ * vem da consulta: o backend não aceita outro. O token é só o do link do e-mail que a pessoa
+ * abriu, nunca o cookie de uma ida ao Google, que pode ser de outra pessoa do navegador (#592).
  */
 export async function aceitarConvite(token: string, email: string, nome: string, senha: string): Promise<ResultadoAceite> {
-  const pote = await cookies();
-  const doCookie = !token;
-  const tokenDoConvite = token || pote.get(COOKIE_CONVITE_GOOGLE)?.value;
-  if (!tokenDoConvite) return { ok: false, erro: "convite_invalido" };
+  if (!token) return { ok: false, erro: "convite_invalido" };
   let usuario: UsuarioAPI;
   try {
     usuario = await chamarBackend<UsuarioAPI>("/convites/aceitar", {
       method: "POST",
-      corpo: { token: tokenDoConvite, nome, senha },
+      corpo: { token, nome, senha },
       publica: true,
     });
   } catch (erro) {
@@ -501,46 +498,27 @@ export async function aceitarConvite(token: string, email: string, nome: string,
     if (erro.status === 429) return { ok: false, erro: "muitas_tentativas" };
     return { ok: false, erro: "falha" };
   }
-  if (doCookie) pote.delete(COOKIE_CONVITE_GOOGLE);
   // o e-mail da conta é o do convite, que o backend devolve; o do navegador só mostra na tela
   return { ok: true, entrou: (await entrar(usuario.email || email, senha, true)).ok };
 }
 
 /**
  * "Aceitar com Google": guarda o token do convite num cookie httpOnly e leva ao Google;
- * na volta, o `aoVoltarDoGoogle` aceita o convite. Token vazio é tentar de novo depois de
- * uma recusa: o cookie da primeira ida continua lá. Como o `entrarComGoogle`, só volta
- * daqui quando não há como ir.
+ * na volta, o `aoVoltarDoGoogle` aceita o convite. Só com o token do link: um convite que sobrou
+ * no cookie nunca vai ao Google de novo (#592). Como o `entrarComGoogle`, só volta daqui quando
+ * não há como ir.
  */
 export async function aceitarConviteComGoogle(token: string): Promise<false> {
-  if (!process.env.AUTH_GOOGLE_ID) return false;
-  const pote = await cookies();
-  if (token) {
-    pote.set(COOKIE_CONVITE_GOOGLE, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: VALIDADE_ID_TOKEN_SEGUNDOS,
-    });
-  } else if (!pote.get(COOKIE_CONVITE_GOOGLE)) {
-    return false;
-  }
+  if (!process.env.AUTH_GOOGLE_ID || !token) return false;
+  (await cookies()).set(COOKIE_CONVITE_GOOGLE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: VALIDADE_ID_TOKEN_SEGUNDOS,
+  });
   await signIn("google", { redirectTo: "/visao-geral" });
   return false;
-}
-
-/**
- * O convite do cookie, na volta do Google com recusa: o servidor consulta, para o token
- * nunca chegar ao navegador. Roda no render da página, onde o Next não deixa apagar cookie:
- * um convite que não vale mais fica no cookie até a 1 hora dele, ou até o próximo login que der
- * certo, por qualquer caminho (`esquecerGoogleIncompleto` no `events.signIn` do auth.ts).
- */
-export async function conviteDoCookie(): Promise<ConsultaConvite | null> {
-  const token = (await cookies()).get(COOKIE_CONVITE_GOOGLE)?.value;
-  if (!token) return null;
-  const resposta = await consultarConvite(token);
-  return resposta.ok ? resposta.convite : null;
 }
 
 /** "Sair e continuar" na página do convite: encerra a sessão de outra conta sem sair da página. */
@@ -583,12 +561,17 @@ export type ContaDaSessao = {
   assinatura: Assinatura | null;
   /** `cobranca_habilitada` do `GET /me` (backend #202). Falso (ou sem o campo): `assinatura` é null e as telas escondem planos e assinatura. */
   cobrancaHabilitada: boolean;
+  mcpLiberado?: boolean;
+  acessoPorEmpresa?: boolean;
+  acessoRestrito?: boolean;
   /** Quanto do plano a conta já usa (empresas e pessoas); null quando o `GET /me` ainda não manda `limites`: nada é mostrado. */
   limites: LimitesDaConta | null;
   /** A conta guarda o original de cada extrato (backend #139, plano avançado); false com a flag desligada ou sem o campo. */
   guardaArquivoOriginal?: boolean;
   /** `integracao_sistema_habilitada` do `GET /me` (backend #253); false com a flag desligada, sem o campo ou na conta demo. */
   integracaoSistemaHabilitada?: boolean;
+  /** `conta_inativa` do `GET /me` (backend #214): o operador inativou a conta e as escritas são recusadas; false sem o campo. */
+  contaInativa?: boolean;
   /** Só quando o `GET /me` falhou: `empresas` vazia então não quer dizer "backend anterior", e ninguém deve adivinhar a empresa. */
   indisponivel?: true;
 };
@@ -610,6 +593,7 @@ function adaptarEmpresas(
         nome_exibicao?: unknown;
         cnpj?: unknown;
         integracao_sistema_configurada?: unknown;
+        acesso_expira_em?: unknown;
       }[]
     | undefined,
   demonstracao = false,
@@ -620,6 +604,7 @@ function adaptarEmpresas(
       ? [
           {
             id: empresa.id,
+            ...(typeof empresa.acesso_expira_em === "string" && { acessoExpiraEm: empresa.acesso_expira_em }),
             razaoSocial: typeof empresa.razao_social === "string" ? empresa.razao_social.trim() : "",
             nome: nomeDaEmpresa(empresa.razao_social, empresa.nome_exibicao).nome,
             cnpj: typeof empresa.cnpj === "string" ? empresa.cnpj : "",
@@ -655,6 +640,7 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
           nome_exibicao?: unknown;
           cnpj?: unknown;
           integracao_sistema_configurada?: unknown;
+          acesso_expira_em?: unknown;
         }[];
         administrador?: boolean;
         preferencias?: PreferenciasAPI;
@@ -662,12 +648,19 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
         plano?: unknown;
         teste_termina_em?: unknown;
         cobranca_habilitada?: unknown;
+        mcp_liberado?: unknown;
+        acesso_por_empresa_habilitado?: boolean;
+        acesso_restrito?: boolean;
         limites?: unknown;
         guarda_arquivo_original?: unknown;
         integracao_sistema_habilitada?: unknown;
+        conta_inativa?: unknown;
       }
     >("/me");
     const cobrancaHabilitada = cobrancaLigada(eu);
+    const papel = lerPapel(eu);
+    const acessoRestrito = eu.acesso_por_empresa_habilitado === true && eu.acesso_restrito === true && papel === "analista";
+    const limites = adaptarLimites(eu.limites);
     // na conta de demonstração a integração com sistema nunca aparece nem chama o backend
     const demonstracao =
       ehContaDeDemonstracao(eu.email ?? null) ||
@@ -676,15 +669,22 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
       empresa: eu.razao_social?.trim() ?? "",
       nome: eu.nome?.trim() ?? "",
       temSenha: eu.metodos_login?.includes("senha") ?? true,
-      papel: lerPapel(eu),
+      papel,
       empresas: adaptarEmpresas(eu.empresas, demonstracao),
       preferencias: adaptarPreferencias(eu.preferencias),
       // com a cobrança desligada, a situação (sem_plano, teste_encerrado…) não vale nada na tela
       assinatura: cobrancaHabilitada ? adaptarAssinatura(eu) : null,
       cobrancaHabilitada,
-      limites: adaptarLimites(eu.limites),
+      mcpLiberado: eu.mcp_liberado !== false,
+      ...(eu.acesso_por_empresa_habilitado === true && {
+        acessoPorEmpresa: true,
+        acessoRestrito,
+      }),
+      // A franquia soma todas as empresas do escritório, inclusive as que o analista não vê.
+      limites: acessoRestrito && limites ? { ...limites, empresas: null } : limites,
       guardaArquivoOriginal: eu.guarda_arquivo_original === true,
       integracaoSistemaHabilitada: !demonstracao && integracaoSistemaLigada(eu),
+      contaInativa: eu.conta_inativa === true,
     };
   } catch (erro) {
     // Server Action é endpoint público: só o próprio login, nunca um endereço vindo de fora
@@ -847,13 +847,4 @@ export async function desativarConta(senhaAtual: string | null): Promise<Resulta
   if (!conta.ok) return conta;
   await signOut({ redirectTo: "/" });
   return { ok: true };
-}
-
-/** Começa o teste de 14 dias no plano escolhido (`POST /empresa/plano`, spec 2026-10-15-primeiro-uso). */
-export async function escolherPlano(plano: PlanoId): Promise<{ ok: true } | { ok: false; erro: string }> {
-  // Server Action é endpoint público: só os três ids chegam ao backend
-  if (!["essencial", "padrao", "avancado"].includes(plano)) return { ok: false, erro: FALHA_CONTA };
-  // pela naConta: a conta de demonstração não escolhe plano
-  const resposta = await naConta(() => chamarBackend("/empresa/plano", { method: "POST", corpo: { plano } }));
-  return resposta.ok ? { ok: true } : resposta;
 }

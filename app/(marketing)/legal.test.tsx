@@ -27,6 +27,15 @@ describe("Termos e Privacidade", () => {
     expect(screen.getByRole("heading", { name: "Conexão com o ChatGPT ou o Claude" })).toHaveAttribute("id", "conexao-ia");
   });
 
+  it("names the IP, the Vercel visit count, the answer deadlines and the ANPD (LGPD arts. 9, 18 and 19)", () => {
+    render(<PrivacidadePage />);
+    expect(screen.getByText("Endereço IP:")).toBeInTheDocument();
+    expect(screen.getByText("Visitas ao site e ao app:")).toBeInTheDocument();
+    expect(screen.getByText(/em até 15 dias, numa declaração completa/)).toBeInTheDocument();
+    expect(screen.getByText(/reclamar à Autoridade Nacional de Proteção de Dados/)).toBeInTheDocument();
+    expect(screen.getByText(/opor-se a um tratamento/)).toBeInTheDocument();
+  });
+
   it("sends the Termos reader to that section", () => {
     render(<TermosPage />);
     const destinos = screen.getAllByRole("link", { name: "Política de privacidade" }).map((link) => link.getAttribute("href"));

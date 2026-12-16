@@ -18,7 +18,7 @@ import { FaixaFiltros } from "../faixa-filtros";
 import { Grupo, alternarNoConjunto, mostrarPainelDoEscolhido } from "../grupo";
 import { fraseDoSaldoFinal } from "../saldo";
 import type { MesDeFechamento } from "./fechamento";
-import { usePodeFechar } from "../conta";
+import { AvisoDeContaInativa, useContaInativa, usePodeFechar } from "../conta";
 import { SO_O_GESTOR_APROVA, SO_O_GESTOR_FECHA } from "@/lib/gestor";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
@@ -63,9 +63,9 @@ function taxa(mes: MesDeFechamento): number {
   return mes.lancamentos === 0 ? 0 : (mes.conciliados / mes.lancamentos) * 100;
 }
 
-/** As divergências que ainda pedem decisão: as justificadas já foram decididas. */
+/** As divergências que ainda pedem decisão: as justificadas e as com o valor do banco aceito já foram decididas. */
 function pendentes(mes: MesDeFechamento): number {
-  return Math.max(0, mes.divergentes - mes.justificadas);
+  return Math.max(0, mes.divergentes - mes.justificadas - mes.valoresAceitos);
 }
 
 /** Sem a lista de fechamentos, nenhum mês pode ser dito aberto, pronto ou fechado. */
@@ -472,6 +472,13 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
                     <span className="fech-pendencia-quantidade">{`−${formatarInteiro(mes.justificadas)}`}</span>
                   </li>
                 )}
+                {mes.valoresAceitos > 0 && (
+                  <li className="fech-pendencia">
+                    <span className="vg-ponto vg-ponto-ok" aria-hidden="true" />
+                    <span>Valor do banco aceito</span>
+                    <span className="fech-pendencia-quantidade">{`−${formatarInteiro(mes.valoresAceitos)}`}</span>
+                  </li>
+                )}
               </ul>
               <Link href={comPendencia.caminho} className="fech-link">
                 Revisar na conciliação
@@ -480,11 +487,11 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
           )}
         </Passo>
 
-        {/* justificadas que esperam aprovação (backend #132): seguram o mês, e a ressalva não as libera */}
+        {/* justificativas e valores do banco aceitos que esperam aprovação (backend #132 e #217): seguram o mês, e a ressalva não os libera */}
         {mes.aguardandoAprovacao > 0 && (
           <Passo
             feito={false}
-            titulo={plural(mes.aguardandoAprovacao, "justificativa aguardando aprovação", "justificativas aguardando aprovação")}
+            titulo={plural(mes.aguardandoAprovacao, "decisão aguardando aprovação", "decisões aguardando aprovação")}
           >
             <span className="fech-passo-texto">O mês só fecha depois que o admin ou o gestor aprovar ou rejeitar cada uma.</span>
             <AprovarPendentes mes={mes} />
@@ -572,6 +579,7 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
         aria-hidden="true"
         tabIndex={-1}
         data-visivel={abaixo || undefined}
+        onMouseDown={(evento) => evento.preventDefault()}
         onClick={descer}
       >
         Mais abaixo <ChevronDown size={14} aria-hidden="true" />
@@ -587,7 +595,10 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
 function AprovarPendentes({ mes }: { mes: MesDeFechamento }) {
   const router = useRoteador();
   const podeAprovar = usePodeFechar();
+  const inativa = useContaInativa();
   if (!podeAprovar) return <span className="vg-nota">{SO_O_GESTOR_APROVA}</span>;
+  // aprovar e rejeitar gravam: na conta inativa, o passo fica com o aviso no lugar dos botões
+  if (inativa) return <AvisoDeContaInativa />;
 
   async function decidir(acao: "aprovar" | "rejeitar", motivo?: string): Promise<string | null> {
     const resposta = acao === "aprovar" ? await aprovarPendentes(mes.chave) : await rejeitarPendentes(mes.chave, motivo);
@@ -600,7 +611,7 @@ function AprovarPendentes({ mes }: { mes: MesDeFechamento }) {
     return resposta.erro;
   }
 
-  return <DecisaoEmLote quantidade={mes.aguardandoAprovacao} objeto={{ um: "justificativa", varios: "justificativas" }} onDecidir={decidir} />;
+  return <DecisaoEmLote quantidade={mes.aguardandoAprovacao} objeto={{ um: "decisão", varios: "decisões" }} onDecidir={decidir} />;
 }
 
 /**
@@ -630,6 +641,7 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
   const mesSozinho = mes.nome.toLowerCase();
   // fechar e reabrir são do admin e do gestor (#168, #133); o analista vê o caminho de revisar
   const gestor = usePodeFechar();
+  const inativa = useContaInativa();
   const avisoDoGestor = !gestor && <p className="vg-nota">{SO_O_GESTOR_FECHA}</p>;
 
   async function executar(acao: () => Promise<Resultado<unknown>>) {
@@ -672,9 +684,12 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
           {`Começar ${mes.proximo}`}
         </Link>
         {gestor && (
-          <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => executar(() => reabrirMes(mes.chave))}>
-            {`Reabrir ${mesSozinho}`}
-          </button>
+          <>
+            <button type="button" className="btn btn-secondary" disabled={enviando || inativa} onClick={() => executar(() => reabrirMes(mes.chave))}>
+              {`Reabrir ${mesSozinho}`}
+            </button>
+            <AvisoDeContaInativa />
+          </>
         )}
         {avisoDoGestor}
         {erro && (
@@ -690,9 +705,12 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
     <div className="fech-acoes">
       {mes.pronto ? (
         gestor && (
-          <button type="button" className="btn btn-primary" disabled={enviando} onClick={() => executar(() => fecharMes(mes.chave))}>
-            {`Fechar ${mesSozinho}`}
-          </button>
+          <>
+            <button type="button" className="btn btn-primary" disabled={enviando || inativa} onClick={() => executar(() => fecharMes(mes.chave))}>
+              {`Fechar ${mesSozinho}`}
+            </button>
+            <AvisoDeContaInativa />
+          </>
         )
       ) : (
         <>
@@ -701,9 +719,12 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
           </Link>
           {/* com justificativa esperando aprovação, a ressalva não libera o mês: o backend recusa (409) */}
           {gestor && !pedeRessalva && mes.aguardandoAprovacao === 0 && (
-            <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => executar(() => fecharMes(mes.chave))}>
-              Fechar mesmo assim
-            </button>
+            <>
+              <button type="button" className="btn btn-secondary" disabled={enviando || inativa} onClick={() => executar(() => fecharMes(mes.chave))}>
+                Fechar mesmo assim
+              </button>
+              <AvisoDeContaInativa />
+            </>
           )}
         </>
       )}
@@ -735,14 +756,16 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
               rows={3}
               maxLength={1000}
               value={ressalva}
+              disabled={enviando || inativa}
               onChange={(evento) => setRessalva(evento.target.value)}
             />
           </label>
           <span className="vg-nota">Fica registrada no fechamento, com o seu nome e o horário.</span>
           <div className="fech-acoes">
-            <button type="submit" className="btn btn-primary" disabled={enviando || ressalva.trim() === ""}>
+            <button type="submit" className="btn btn-primary" disabled={enviando || ressalva.trim() === "" || inativa}>
               Fechar com ressalva
             </button>
+            <AvisoDeContaInativa />
             <button
               type="button"
               className="btn btn-ghost"

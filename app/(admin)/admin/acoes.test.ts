@@ -22,7 +22,7 @@ import { ErroBackend } from "@/lib/backend";
 import {
   agirNaConta, buscarContas, cancelarAssinatura, contarContasPorUf, darCupom, detalharConta,
   listarCancelamentos, listarContas, listarCupons, listarPagamentos, listarPagamentosDaConta,
-  listarVencimentos, manterAssinatura,
+  listarVencimentos, manterAssinatura, criarPromocao, listarPromocoes, encerrarPromocao,
 } from "./acoes";
 import { COOKIE_DA_BUSCA } from "./situacao";
 
@@ -233,5 +233,57 @@ describe("histórico de pagamentos da conta", () => {
     expect(await listarPagamentosDaConta("../outra")).toMatchObject({ ok: false, status: 404 });
     expect(await detalharConta("../outra")).toMatchObject({ ok: false, status: 404 });
     expect(chamarBackend).not.toHaveBeenCalled();
+  });
+});
+
+describe("promoções de plano", () => {
+  beforeEach(() => { chamarBackend.mockReset(); });
+  function form() {
+    const f = new FormData();
+    for (const [k, v] of Object.entries({
+      nome: "Oferta", plano: "padrao", tipo: "reais", desconto: "15,45", codigo: "sol-20",
+      fim: new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10), duracao: "once",
+    })) f.set(k, v);
+    return f;
+  }
+
+  it("envia centavos, código em maiúsculas, exibição explícita e só os campos permitidos", async () => {
+    const f = form();
+    f.set("meses", "12");
+    f.set("inicio", "2026-10-01");
+    chamarBackend.mockResolvedValueOnce({ codigo: "SOL-20" });
+    expect(await criarPromocao(f)).toMatchObject({ ok: true });
+    expect(chamarBackend).toHaveBeenCalledWith("/admin/promocoes", { method: "POST", corpo: {
+      plano: "padrao", nome: "Oferta", codigo: "SOL-20", amount_off: 1545, exibir_nos_precos: false,
+      duracao: "once", fim: f.get("fim"),
+    } });
+  });
+
+  it("envia percentual com duração em meses e traduz o conflito pelo código", async () => {
+    const f = form();
+    f.set("tipo", "percentual");
+    f.set("duracao", "repeating");
+    f.set("meses", "3");
+    f.set("exibir", "on");
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(409, "Conflito", [], {}, undefined, [], "promocao_visivel_ja_existe"));
+    expect(await criarPromocao(f)).toMatchObject({ status: 409, erro: expect.stringContaining("promoção visível") });
+    expect(chamarBackend).toHaveBeenCalledWith("/admin/promocoes", expect.objectContaining({
+      corpo: expect.objectContaining({ percent_off: 15.45, duracao_em_meses: 3, exibir_nos_precos: true }),
+    }));
+  });
+
+  it.each([["desconto", "0"], ["desconto", "1,234"], ["fim", "2000-01-01"], ["codigo", "x"], ["max_resgates", "1000001"]])("recusa %s inválido", async (k,v) => {
+    const f = form();
+    f.set(k,v);
+    expect(await criarPromocao(f)).toMatchObject({ status: 422 });
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
+  it("lista por página e encerra sem corpo", async () => {
+    const id = "82a83e76-39be-4155-b242-eb988b6077e8";
+    await listarPromocoes(2);
+    expect(chamarBackend).toHaveBeenCalledWith("/admin/promocoes?limit=20&offset=20");
+    await encerrarPromocao(id);
+    expect(chamarBackend).toHaveBeenCalledWith(`/admin/promocoes/${id}/encerrar`, { method: "POST" });
   });
 });

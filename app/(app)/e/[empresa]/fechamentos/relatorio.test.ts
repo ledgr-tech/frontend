@@ -208,3 +208,69 @@ describe("os lotes conciliados por soma no relatório do fechamento (backend #13
     expect(semChave.agrupamentos).toBe(0);
   });
 });
+
+describe("o valor do banco aceito no relatório (backend #217)", () => {
+  it("as conciliadas somam os pares, não as linhas", () => {
+    const CONTAGENS = { total: 20, match_exato: 5, match_tolerancia: 1, match_agrupado: 0, divergente_valor: 3, duplicado: 0, divergente_data: 0, sem_correspondencia: 0, tarifa_bancaria: 0 };
+    const relatorio = montarRelatorio({
+      fechamento: fechamento(),
+      resumo: resumo({ contagens: CONTAGENS, valoresAceitos: 2, valoresAceitosPares: 1 }),
+      empresa: EMPRESA,
+      conciliacoes: [],
+    });
+    expect(relatorio.conciliadas).toBe(7);
+  });
+
+  it("lista a linha aceita entre as decididas do par, e não entre as pendentes", () => {
+    const aceita = linha({
+      id: "a",
+      decisao: { tipo: "valor_do_banco_aceito", texto: "Juros do boleto.", autor: "Ana", em: "2026-10-05T13:00:00Z", rodada: 1, situacao: "aprovada" },
+    });
+    const relatorio = montarRelatorio({
+      fechamento: fechamento(),
+      resumo: resumo(),
+      empresa: EMPRESA,
+      conciliacoes: [{ conciliacao: conciliacao([aceita]), truncada: false }],
+    });
+    const [par] = relatorio.pares;
+    expect(par.justificadas).toMatchObject([{ justificativa: "Valor do banco aceito: Juros do boleto.", decididoPor: "Ana" }]);
+    expect(par.pendentes).toEqual([]);
+  });
+});
+
+describe("os saldos finais no relatório (#606)", () => {
+  it("leva ao par os saldos e a diferença que a conciliação trouxe", () => {
+    const saldo = { inicial: 10, final: 100, data: "2026-09-30" };
+    const relatorio = montarRelatorio({
+      fechamento: fechamento(),
+      resumo: resumo(),
+      empresa: EMPRESA,
+      conciliacoes: [
+        {
+          conciliacao: { ...conciliacao([]), saldo, saldoSistema: null, diferencaSaldo: { valor: null, motivo: "sem_saldo_sistema" } },
+          truncada: false,
+        },
+      ],
+    });
+    expect(relatorio.pares[0]).toMatchObject({
+      saldoBanco: saldo,
+      saldoSistema: null,
+      diferencaSaldo: { valor: null, motivo: "sem_saldo_sistema" },
+    });
+  });
+
+  it("sem os campos (backend antigo) ou sem a conciliação, o par não tem saldo nenhum", () => {
+    const semCampos = montarRelatorio({
+      fechamento: fechamento(),
+      resumo: resumo(),
+      empresa: EMPRESA,
+      conciliacoes: [{ conciliacao: conciliacao([]), truncada: false }],
+    });
+    const semConciliacao = montarRelatorio({ fechamento: fechamento(), resumo: resumo(), empresa: EMPRESA, conciliacoes: [null] });
+    for (const par of [semCampos.pares[0], semConciliacao.pares[0]]) {
+      expect(par).not.toHaveProperty("saldoBanco");
+      expect(par).not.toHaveProperty("saldoSistema");
+      expect(par).not.toHaveProperty("diferencaSaldo");
+    }
+  });
+});

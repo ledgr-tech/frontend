@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ProvedorDaConta } from "../conta";
 import { LinkPublico } from "./link-publico";
 
 const listar = vi.fn();
@@ -32,6 +33,17 @@ describe("LinkPublico", () => {
     expect(tabela).toHaveTextContent("k3Fq9aZx…");
     expect(tabela).toHaveTextContent("19/11/2026");
     expect(tabela).toHaveTextContent("último acesso em 22/10/2026");
+  });
+
+  it("não gera link público na conta inativa, mas mantém a revogação liberada", async () => {
+    render(
+      <ProvedorDaConta preferencias={null} contaInativa>
+        <LinkPublico competencia="2026-08" />
+      </ProvedorDaConta>,
+    );
+
+    expect(await screen.findByRole("button", { name: "Gerar link" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Revogar o link k3Fq9aZx" })).toBeEnabled();
   });
 
   it("gera o link com a validade escolhida e mostra o endereço uma vez", async () => {

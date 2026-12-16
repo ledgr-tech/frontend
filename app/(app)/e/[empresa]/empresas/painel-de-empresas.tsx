@@ -15,7 +15,7 @@ import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
 import { formatarCnpj } from "../../../../(auth)/cadastro/passos";
 import { Cabecalho } from "../cabecalho";
 import type { Resultado } from "../conciliacoes/acoes";
-import { useCobranca, useLimites, usePapel, usePodeFechar } from "../conta";
+import { AvisoDeContaInativa, useContaInativa, useCobranca, useLimites, usePapel, usePodeFechar } from "../conta";
 import { formatarDataHora } from "../dashboard/resumo";
 import { FaixaFiltros } from "../faixa-filtros";
 import { mostrarPreviaDoEscolhido } from "../grupo";
@@ -75,6 +75,7 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
   const router = useRoteador();
   const ativa = useEmpresaAtiva();
   const papel = usePapel();
+  const inativa = useContaInativa();
   const limites = useLimites();
   const cobranca = useCobranca();
   const equipe = useEquipe();
@@ -190,7 +191,7 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
           type="button"
           className="btn btn-primary"
           aria-haspopup="dialog"
-          disabled={noLimite}
+          disabled={noLimite || inativa}
           onClick={() => setCadastroAberto(true)}
         >
           Adicionar empresa
@@ -198,12 +199,16 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
         <button type="button" className="btn btn-secondary" aria-haspopup="dialog" onClick={() => setRemovidasAbertas(true)}>
           Empresas removidas
         </button>
+        <AvisoDeContaInativa />
         </>
       ) : undefined
     ) : gerencia ? (
-      <button type="button" className="btn btn-primary" aria-haspopup="dialog" onClick={() => setConviteAberto(true)}>
-        Convidar pessoa
-      </button>
+      <>
+        <button type="button" className="btn btn-primary" aria-haspopup="dialog" disabled={inativa} onClick={() => setConviteAberto(true)}>
+          Convidar pessoa
+        </button>
+        <AvisoDeContaInativa />
+      </>
     ) : undefined;
 
   const contexto =
@@ -577,11 +582,13 @@ function RazaoSocialDaPrevia({
 }) {
   // só com o backend #236 (`nomeExibicao` presente) e só para admin e gestor
   const podeEditar = usePodeFechar() && empresa.nomeExibicao !== undefined;
+  const inativa = useContaInativa();
   const { valor, setValor, enviando, erro, setErro, botaoEditar, campoId, erroId, abrir, cancelar, salvar } =
     useEdicaoDaPrevia({ editando, aoAbrirEdicao, aoFecharEdicao, aoAtualizar });
 
   function enviar(evento: FormEvent) {
     evento.preventDefault();
+    if (inativa) return;
     if (!valor.trim()) {
       setErro("Informe a razão social.");
       return;
@@ -601,7 +608,7 @@ function RazaoSocialDaPrevia({
               autoComplete="off"
               autoFocus
               value={valor}
-              disabled={enviando}
+              disabled={enviando || inativa}
               aria-invalid={erro ? true : undefined}
               aria-describedby={erro ? erroId : undefined}
               onChange={(evento) => setValor(evento.target.value)}
@@ -609,7 +616,7 @@ function RazaoSocialDaPrevia({
             {erro && <MensagemErro id={erroId}>{erro}</MensagemErro>}
           </div>
           <div className="empresas-form-botoes">
-            <button type="submit" className="btn btn-primary" disabled={enviando}>
+            <button type="submit" className="btn btn-primary" disabled={enviando || inativa}>
               {enviando ? "Salvando…" : "Salvar"}
             </button>
             <button type="button" className="btn btn-secondary" disabled={enviando} onClick={cancelar}>
@@ -627,7 +634,7 @@ function RazaoSocialDaPrevia({
         <span className="empresas-celula">
           <span>{empresa.razaoSocial}</span>
           {!outraAberta && (
-            <button ref={botaoEditar} type="button" className="btn btn-ghost" onClick={() => abrir(empresa.razaoSocial)}>
+            <button ref={botaoEditar} type="button" className="btn btn-ghost" disabled={inativa} onClick={() => abrir(empresa.razaoSocial)}>
               Editar razão social
             </button>
           )}
@@ -666,6 +673,7 @@ function AcoesDaPrevia({
   // só com o backend #236 (`nomeExibicao` presente) e só para admin e gestor
   const podeEditarNome = usePodeFechar() && empresa.nomeExibicao !== undefined;
   const podeRemover = usePodeFechar();
+  const inativa = useContaInativa();
   const { valor, setValor, enviando, erro, setErro, botaoEditar, campoId, erroId, abrir, cancelar, salvar } =
     useEdicaoDaPrevia({ editando, aoAbrirEdicao, aoFecharEdicao, aoAtualizar });
 
@@ -674,6 +682,7 @@ function AcoesDaPrevia({
   }
 
   function gravar(novoNome: string | null) {
+    if (inativa) return;
     if (novoNome !== null && novoNome.trim().length > 120) {
       setErro("O nome pode ter até 120 caracteres.");
       return;
@@ -683,6 +692,7 @@ function AcoesDaPrevia({
 
   function enviar(evento: FormEvent) {
     evento.preventDefault();
+    if (inativa) return;
     gravar(valor);
   }
 
@@ -699,7 +709,7 @@ function AcoesDaPrevia({
               maxLength={120}
               autoFocus
               value={valor}
-              disabled={enviando}
+              disabled={enviando || inativa}
               aria-invalid={erro ? true : undefined}
               aria-describedby={erro ? erroId : undefined}
               onChange={(evento) => setValor(evento.target.value)}
@@ -707,14 +717,14 @@ function AcoesDaPrevia({
             {erro && <MensagemErro id={erroId}>{erro}</MensagemErro>}
           </div>
           <div className="empresas-form-botoes">
-            <button type="submit" className="btn btn-primary" disabled={enviando}>
+            <button type="submit" className="btn btn-primary" disabled={enviando || inativa}>
               {enviando ? "Salvando…" : "Salvar"}
             </button>
             <button type="button" className="btn btn-secondary" disabled={enviando} onClick={cancelar}>
               Cancelar
             </button>
             {empresa.nomeExibicao !== null && (
-              <button type="button" className="btn btn-ghost" disabled={enviando} onClick={() => void gravar(null)}>
+              <button type="button" className="btn btn-ghost" disabled={enviando || inativa} onClick={() => void gravar(null)}>
                 Voltar à razão social
               </button>
             )}
@@ -726,7 +736,7 @@ function AcoesDaPrevia({
           {ativa ? "Ir para a Visão geral" : "Abrir esta empresa"}
         </button>
         {podeEditarNome && !editando && !outraAberta && (
-          <button ref={botaoEditar} type="button" className="btn btn-secondary" onClick={abrirEdicao}>
+          <button ref={botaoEditar} type="button" className="btn btn-secondary" disabled={inativa} onClick={abrirEdicao}>
             Editar nome
           </button>
         )}
@@ -736,7 +746,7 @@ function AcoesDaPrevia({
           </button>
         )}
         {podeRemover && !editando && !outraAberta && (
-          <button type="button" className="btn btn-ghost" aria-haspopup="dialog" onClick={aoRemover}>
+          <button type="button" className="btn btn-ghost" aria-haspopup="dialog" disabled={inativa} onClick={aoRemover}>
             Remover empresa
           </button>
         )}

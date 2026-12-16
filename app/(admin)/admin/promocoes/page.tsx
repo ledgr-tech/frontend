@@ -1,0 +1,42 @@
+import { notFound, redirect } from "next/navigation";
+import { listarPromocoes } from "../acoes";
+import { NavDoAdmin, Paginacao } from "../navegacao";
+import { POR_PAGINA } from "../situacao";
+import { datasDaPromocao } from "../promocao";
+import { PainelDePromocoes } from "./painel";
+
+export default async function PromocoesPage({ searchParams }: { searchParams: Promise<{ pagina?: string }> }) {
+  const n = Number((await searchParams).pagina);
+  const pagina = Number.isSafeInteger(n) && n > 0 ? n : 1;
+  const r = await listarPromocoes(pagina);
+  if (!r.ok && r.status === 401) redirect("/login");
+  if (!r.ok && r.status === 403) notFound();
+  return (
+    <div className="adm-pilha">
+      <NavDoAdmin atual="/admin/promocoes" />
+      <header>
+        <div className="det-kicker">Painel interno</div>
+        <h1 className="tela-titulo">Promoções por plano</h1>
+      </header>
+      {!r.ok ? (
+        <p role="alert">
+          {r.status === 404 ? "As promoções ainda não estão disponíveis neste ambiente." : r.erro}
+        </p>
+      ) : (
+        <>
+          <PainelDePromocoes itens={r.dados.itens} {...datasDaPromocao(new Date())} />
+          {r.dados.total > POR_PAGINA && (
+            <Paginacao
+              pagina={pagina}
+              offset={(pagina - 1) * POR_PAGINA}
+              quantos={r.dados.itens.length}
+              total={r.dados.total}
+              nome="promoções"
+              endereco={(p) => `/admin/promocoes?pagina=${p}`}
+            />
+          )}
+        </>
+      )}
+    </div>
+  );
+}

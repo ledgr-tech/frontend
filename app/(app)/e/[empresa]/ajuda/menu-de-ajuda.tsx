@@ -1,21 +1,41 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "@/lib/link-do-app";
 import { usePathname } from "next/navigation";
 import { caminhoSemEmpresa } from "@/lib/rotas";
-import { BookOpen, CircleHelp, LibraryBig, RotateCcw } from "lucide-react";
+import { BookOpen, CircleHelp, LibraryBig, Newspaper, RotateCcw } from "lucide-react";
 import { abrirAjuda, abrirTutorial } from "@/lib/eventos";
 import { usePresenca } from "@/lib/troca-suave";
 import { telaDoCaminho } from "../tutorial/roteiros";
 import { ajudaDaTela } from "../../../../(ajuda)/ajuda/paginas";
 import { lembrarDeOndeVeio } from "../../../../(ajuda)/ajuda/voltar";
+import { contarNaoVistas, EDICOES } from "@/lib/novidades";
+import { novidadesVistasEm } from "@/lib/novidades-vistas";
+import { useEmail } from "../conta";
 
 const ICONE = { size: 18, "aria-hidden": true } as const;
 
+// a página de Novidades marca como visto em outra rota (este menu remonta na volta) ou em outra aba ("storage")
+function ouvirOutraAba(avisar: () => void) {
+  window.addEventListener("storage", avisar);
+  return () => window.removeEventListener("storage", avisar);
+}
+
+/** Quantas novidades a pessoa ainda não viu. O "visto" mora no navegador: no servidor (e na hidratação), zero. */
+function useNovidadesNaoVistas(): number {
+  const email = useEmail();
+  return useSyncExternalStore(
+    ouvirOutraAba,
+    () => contarNaoVistas(EDICOES, novidadesVistasEm(email)),
+    () => 0,
+  );
+}
+
 /**
  * O botão de ajuda da barra do topo (#171), no desenho do "Avisos" ao lado. Abre um menu com o que
- * a tela aberta tem: a ajuda dela num painel, o tutorial do mascote e, sempre, a Central de ajuda.
+ * a tela aberta tem: a ajuda dela num painel, o tutorial do mascote e, sempre, a Central de ajuda e as
+ * Novidades (com o selo e a bolinha dourada enquanto houver nota não vista).
  */
 export function MenuDeAjuda() {
   const [aberto, setAberto] = useState(false);
@@ -24,6 +44,7 @@ export function MenuDeAjuda() {
   const botao = useRef<HTMLButtonElement>(null);
   const tela = telaDoCaminho(caminhoSemEmpresa(usePathname()));
   const pagina = ajudaDaTela(tela);
+  const novas = useNovidadesNaoVistas();
 
   useEffect(() => {
     if (!aberto) return;
@@ -62,6 +83,7 @@ export function MenuDeAjuda() {
       >
         <CircleHelp {...ICONE} />
         <span className="ajd-botao-rotulo">Ajuda</span>
+        {novas > 0 && <span className="ajd-botao-ponto" aria-hidden="true" />}
       </button>
 
       {presenca.montado && (
@@ -103,6 +125,23 @@ export function MenuDeAjuda() {
             <LibraryBig {...ICONE} />
             <span className="ajd-menu-titulo">Central de ajuda</span>
             <span className="ajd-menu-detalhe">Todas as telas, com busca.</span>
+          </Link>
+          <Link
+            href="/novidades"
+            className="ajd-menu-item"
+            onClick={() => {
+              lembrarDeOndeVeio();
+              setAberto(false);
+            }}
+          >
+            <Newspaper {...ICONE} />
+            <span className="ajd-menu-titulo">
+              Novidades
+              {novas > 0 && (
+                <span className="selo selo-atencao ajd-menu-selo">{novas === 1 ? "1 nova" : `${novas} novas`}</span>
+              )}
+            </span>
+            <span className="ajd-menu-detalhe">O que mudou no Ledgr.</span>
           </Link>
         </div>
       )}

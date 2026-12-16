@@ -6,6 +6,7 @@ const SECOES = [
   { href: "/admin/estados", rotulo: "Estados" },
   { href: "/admin/pagamentos", rotulo: "Pagamentos" },
   { href: "/admin/cancelamentos", rotulo: "Cancelamentos" },
+  { href: "/admin/promocoes", rotulo: "Promoções" },
   { href: "/admin/vencimentos", rotulo: "Vencimentos" },
 ] as const;
 

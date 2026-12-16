@@ -6,6 +6,7 @@ const FRANQUIA = "Seu escritório chegou ao limite de conciliações deste mês.
 
 // em teste ou assinando, o 402 é a franquia de conciliações do mês (#295); sem situação, o backend antigo, é o teste
 const TITULOS: Partial<Record<SituacaoDaConta, string>> = {
+  sem_plano: "Sua conta está sem plano.",
   assinatura_encerrada: "Sua assinatura foi encerrada.",
   teste: FRANQUIA,
   ativo: FRANQUIA,

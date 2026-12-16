@@ -38,7 +38,7 @@ import {
 import { ImportacaoInterrompida } from "./importacao-interrompida";
 import { LinhasNaoLidas } from "../linhas-nao-lidas";
 import { PlanosBloqueados } from "./planos-bloqueados";
-import { useAssinatura, useCobranca } from "../../conta";
+import { AvisoDeContaInativa, useAssinatura, useCobranca, useContaInativa } from "../../conta";
 import { bloqueiaConciliacao, type PrecoDoPlano } from "@/lib/assinatura";
 import { carregarPrecos } from "../../assinatura/acoes";
 import { Cabecalho } from "../../cabecalho";
@@ -84,6 +84,7 @@ function NovaConciliacao() {
   const [tentativa, setTentativa] = useState(0);
   const assinatura = useAssinatura();
   const cobranca = useCobranca();
+  const inativa = useContaInativa();
   const empresaAtiva = useEmpresaAtiva();
   const empresas = useEmpresasDaConta();
   // o backend recusou a conciliação pelo plano (402): o texto dele vai no lugar do envio
@@ -676,7 +677,7 @@ function NovaConciliacao() {
                 type="button"
                 className="btn nova-conciliar"
                 data-tutorial={reenvio ? undefined : "conciliar"}
-                disabled={!podeConciliar}
+                disabled={!podeConciliar || inativa}
                 aria-describedby={podeConciliar ? undefined : "nova-conciliacao-pendente"}
                 onClick={() => void conciliarExtratos()}
               >
@@ -692,6 +693,7 @@ function NovaConciliacao() {
                 </LinkDoApp>
               )}
             </div>
+            <AvisoDeContaInativa />
             {/* o título do painel já diz o que falta à vista; aqui é o motivo do botão desligado, para
                 o leitor de tela */}
             {!podeConciliar && (

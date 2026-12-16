@@ -119,7 +119,7 @@ export async function aceitarConviteNoBackendComGoogle(token: string, idToken: s
       if (erro.detalhe.includes("conta Google")) return { ok: false, erro: "google_de_outra_conta" };
       return { ok: false, erro: "email_cadastrado" };
     }
-    // a conta de quem convidou está inativa (backend #156); o cookie do convite fica, para depois da reativação
+    // a conta de quem convidou está inativa (backend #156): o convite volta a valer na reativação, pelo link do e-mail
     if (ehContaInativa(erro)) return { ok: false, erro: "conta_inativa" };
     if (erro.status === 429) return { ok: false, erro: "muitas_tentativas" };
     return { ok: false, erro: "falha" };
@@ -127,22 +127,17 @@ export async function aceitarConviteNoBackendComGoogle(token: string, idToken: s
 }
 
 /**
- * Na volta do Google com o cookie do convite: aceita o convite. Nas recusas em que tentar de
- * novo pode dar certo (outra conta Google, limite, falha), o cookie fica, para a página mostrar
- * o convite de novo (o fragmento do link se perdeu na ida ao Google).
+ * Na volta do Google com o cookie do convite: aceita o convite. O cookie sai em toda volta, aceita
+ * ou não (#592): numa recusa, tentar de novo é pelo link do e-mail, e o convite não fica no
+ * navegador para a próxima pessoa que usar o mesmo computador.
  */
 async function aceitarConviteNaVolta(usuario: User, token: string, idToken: string | undefined): Promise<true | string> {
+  (await cookies()).delete(COOKIE_CONVITE_GOOGLE);
   if (!idToken) return "/aceitar-convite?google=falha";
   const resultado = await aceitarConviteNoBackendComGoogle(token, idToken);
-  const pote = await cookies();
-  if (resultado.ok) {
-    pote.delete(COOKIE_CONVITE_GOOGLE);
-    Object.assign(usuario, resultado.usuario);
-    return true;
-  }
-  // convite que não vale mais, ou e-mail que já tem conta: tentar de novo não adianta
-  if (resultado.erro === "convite_invalido" || resultado.erro === "email_cadastrado") pote.delete(COOKIE_CONVITE_GOOGLE);
-  return `/aceitar-convite?google=${resultado.erro}`;
+  if (!resultado.ok) return `/aceitar-convite?google=${resultado.erro}`;
+  Object.assign(usuario, resultado.usuario);
+  return true;
 }
 
 /**

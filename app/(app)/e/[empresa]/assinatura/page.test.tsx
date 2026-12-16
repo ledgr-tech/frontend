@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { adaptarPrecos, type Assinatura, type PrecoDoPlano } from "@/lib/assinatura";
 import type { LimitesDaConta } from "@/lib/limites";
+import { lembrarPlano } from "@/lib/medidor-de-planos";
 import type { Papel } from "@/lib/papel";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { ProvedorDaConta } from "../conta";
@@ -59,12 +60,12 @@ const CATALOGO = adaptarPrecos(
 
 async function montar(
   assinatura?: Assinatura,
-  { papel = "admin", limites = null }: { papel?: Papel; limites?: LimitesDaConta | null } = {},
+  { papel = "admin", limites = null, contaInativa = false }: { papel?: Papel; limites?: LimitesDaConta | null; contaInativa?: boolean } = {},
 ) {
   const pagina = await AssinaturaPage();
   if (!assinatura) return render(pagina);
   return render(
-    <ProvedorDaConta cobrancaHabilitada preferencias={null} assinatura={assinatura} papel={papel} limites={limites}>
+    <ProvedorDaConta cobrancaHabilitada preferencias={null} assinatura={assinatura} papel={papel} limites={limites} contaInativa={contaInativa}>
       {pagina}
     </ProvedorDaConta>,
   );
@@ -743,6 +744,33 @@ describe("AssinaturaPage", () => {
     const campo = () => screen.queryByText("Tenho um código de ativação");
     const cobranca = { status: "active", plano: "padrao" as const, periodo: "mensal" as const, periodoAtualFim: "2026-12-14", cancelaNoFim: false };
 
+    it("desliga o código de ativação na conta inativa sem bloquear checkout", async () => {
+      await montar(conta({ situacao: "teste" }), { contaInativa: true });
+
+      expect(screen.queryByText("Tenho um código de ativação")).not.toBeInTheDocument();
+      expect(screen.getByText(/Conta inativa: você pode consultar e exportar/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Assinar o Padrão" })).toBeEnabled();
+    });
+
+    it("a conta sem plano assina por aqui, sem falar em conciliar de novo (#636)", async () => {
+      precos.atuais = CATALOGO;
+      await montar(conta({ situacao: "sem_plano" }));
+      expect(screen.getByRole("button", { name: "Assinar o Padrão" })).toBeEnabled();
+      expect(screen.getByRole("heading", { name: "Para assinar" })).toBeInTheDocument();
+      expect(screen.queryByText("Para conciliar de novo")).not.toBeInTheDocument();
+    });
+
+    it("abre no plano escolhido na landing, se a conta ainda não tem um (#636)", async () => {
+      precos.atuais = CATALOGO;
+      lembrarPlano("avancado");
+      const tela = await montar(conta({ situacao: "sem_plano" }));
+      expect(screen.getByRole("button", { name: "Assinar o Avançado" })).toBeEnabled();
+      tela.unmount();
+      await montar(conta({ situacao: "teste", plano: "essencial" }));
+      expect(screen.getByRole("button", { name: "Assinar o Essencial" })).toBeInTheDocument();
+      sessionStorage.clear();
+    });
+
     it.each(["sem_plano", "teste", "teste_encerrado"] as const)("aparece para o admin em %s, sem assinatura na Stripe", async (situacao) => {
       await montar(conta({ situacao }));
       expect(campo()).toBeInTheDocument();
@@ -791,6 +819,9 @@ describe("AssinaturaPage", () => {
       await user.click(screen.getByRole("button", { name: "Ativar" }));
       expect(screen.getByRole("alert")).toHaveTextContent("Código inválido, expirado ou já usado.");
       expect(screen.getByLabelText("Código de ativação")).toHaveAttribute("aria-invalid", "true");
+      const erro = screen.getByRole("alert");
+      expect(erro).toHaveClass("campo-erro");
+      expect(screen.getByLabelText("Código de ativação")).toHaveAttribute("aria-describedby", erro.id);
       expect(router.refresh).not.toHaveBeenCalled();
       resgatarCodigo.mockResolvedValueOnce({ ok: false, status: 409, erro: "Sua conta já está ativa." });
       await user.click(screen.getByRole("button", { name: "Ativar" }));

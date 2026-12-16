@@ -5,6 +5,12 @@
 #
 # Os alertas e as atualizações de segurança são configuração do repositório
 # (Settings → Code security), não deste arquivo, e abrem PR contra a main.
+#
+# As branches dependabot/** não geram preview na Vercel (`vercel.json`, #593):
+# a atualização só roda num build com segredos depois que alguém revisar e fizer
+# o merge (na develop, ou na main no caso das atualizações de segurança). A
+# Vercel lê o vercel.json do commit publicado: vale nas branches que saem de
+# uma base que já tem o arquivo.
 version: 2
 updates:
   - package-ecosystem: npm

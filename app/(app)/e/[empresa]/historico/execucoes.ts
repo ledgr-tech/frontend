@@ -30,7 +30,8 @@ export function serieMensal(execucoes: Execucao[]): PontoDoGrafico[] {
     if (execucao.lancamentos === 0) continue;
     const chave = competencia(execucao.periodoInicio, execucao.executadaEm);
     const mes = meses.get(chave) ?? { chave, taxa: 0, conciliados: 0, lancamentos: 0, conciliacoes: 0 };
-    mes.conciliados += conciliados(execucao);
+    // o gráfico é a taxa de conciliação automática: só o que o motor casou, como `taxaDeMatch`
+    mes.conciliados += casadosPeloMotor(execucao);
     mes.lancamentos += execucao.lancamentos;
     mes.conciliacoes += 1;
     meses.set(chave, mes);
@@ -161,8 +162,8 @@ const ROTULO_DO_TOM: Record<Tom, string> = {
 /** Os tons da barra, na ordem da régua, com os nomes da legenda. */
 export const LEGENDA_DOS_TONS: { tom: Tom; rotulo: string }[] = TONS.map((tom) => ({ tom, rotulo: ROTULO_DO_TOM[tom] }));
 
-/** A execução em segmentos de uma barra, um por tom de status, só os que têm linha. */
-export function segmentos(execucao: Execucao): Segmento[] {
+/** As linhas por tom de status, como o motor deixou. */
+function porTomDoMotor(execucao: Execucao): Map<Tom, number> {
   const porTom = new Map<Tom, number>();
   let divergentes = 0;
   for (const [status, quantidade] of Object.entries(execucao.divergencias) as [StatusLinha, number][]) {
@@ -171,6 +172,18 @@ export function segmentos(execucao: Execucao): Segmento[] {
     divergentes += quantidade;
   }
   porTom.set("ok", execucao.lancamentos - divergentes);
+  return porTom;
+}
+
+/**
+ * A execução em segmentos de uma barra, um por tom de status, só os que têm linha. O "Conciliado" é o mesmo
+ * número de `conciliados` (o motor mais os pares com o valor do banco aceito), e as linhas aceitas saem do
+ * "Valor diverge": a barra diz o mesmo que o "X de Y batem" e as pendências ao lado.
+ */
+export function segmentos(execucao: Execucao): Segmento[] {
+  const porTom = porTomDoMotor(execucao);
+  porTom.set("ok", conciliados(execucao));
+  porTom.set("risco", Math.max(0, (porTom.get("risco") ?? 0) - (execucao.valoresAceitos ?? 0)));
   return TONS.filter((tom) => (porTom.get(tom) ?? 0) > 0).map((tom) => ({
     tom,
     quantidade: porTom.get(tom) ?? 0,
@@ -178,9 +191,17 @@ export function segmentos(execucao: Execucao): Segmento[] {
   }));
 }
 
-/** Quantos lançamentos casaram sozinhos na execução. */
+/** Quantos lançamentos o motor casou sozinho na execução: exato, tolerância e agrupamento. */
+function casadosPeloMotor(execucao: Execucao): number {
+  return porTomDoMotor(execucao).get("ok") ?? 0;
+}
+
+/**
+ * "Conciliadas" na tela: as que o motor casou mais os pares com o valor do banco aceito (backend #217). Soma os
+ * pares, nunca as linhas aceitas: o boleto aceito nas duas pontas é um só.
+ */
 export function conciliados(execucao: Execucao): number {
-  return segmentos(execucao).find((parte) => parte.tom === "ok")?.quantidade ?? 0;
+  return casadosPeloMotor(execucao) + (execucao.valoresAceitosPares ?? 0);
 }
 
 /**
@@ -189,7 +210,8 @@ export function conciliados(execucao: Execucao): number {
  * 54,6% numa tela e 54,5% no gráfico, que soma as contagens.
  */
 export function taxaDeMatch(execucao: Execucao): number | null {
-  return execucao.lancamentos === 0 ? null : (conciliados(execucao) / execucao.lancamentos) * 100;
+  // a taxa é a do motor, como o `percentual_acerto`: o valor aceito é decisão de alguém, não match
+  return execucao.lancamentos === 0 ? null : (casadosPeloMotor(execucao) / execucao.lancamentos) * 100;
 }
 
 /** A taxa de match como as tabelas escrevem: "54,5%", ou "—" sem lançamento. */
@@ -200,8 +222,9 @@ export function matchNaTela(execucao: Execucao): string {
 
 /**
  * O que ainda pede revisão: diverge e ninguém justificou, a mesma regra de `pedeDecisao`.
- * A contagem do backend não diz a categoria da justificada, então ela desconta do total.
+ * A contagem do backend não diz a categoria da justificada, então ela desconta do total; as linhas com o valor
+ * do banco aceito (backend #217) também, cada uma (são linhas, não pares).
  */
 export function paraRevisar(execucao: Execucao): number {
-  return execucao.lancamentos - conciliados(execucao) - execucao.justificadas;
+  return execucao.lancamentos - casadosPeloMotor(execucao) - execucao.justificadas - (execucao.valoresAceitos ?? 0);
 }

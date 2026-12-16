@@ -35,9 +35,6 @@ vi.mock("next/navigation", () => ({
 const contaDaSessao = vi.fn();
 vi.mock("../../../(auth)/acoes", () => ({ contaDaSessao: () => contaDaSessao() }));
 
-const recusouPorInativa = vi.fn();
-vi.mock("@/lib/backend", () => ({ contaRecusouPorInativa: () => recusouPorInativa() }));
-
 vi.mock("./shell", () => ({
   Shell: ({ email, children }: { email: string; children: React.ReactNode }) => (
     <div data-email={email}>{children}</div>
@@ -51,15 +48,35 @@ describe("AppLayout", () => {
     notFound.mockClear();
     contaDaSessao.mockReset();
     contaDaSessao.mockResolvedValue({ empresa: "", temSenha: true, empresas: [], preferencias: null, assinatura: null });
-    recusouPorInativa.mockResolvedValue(false);
   });
 
-  it("depois de uma escrita recusada por conta inativa (backend #156), o shell avisa", async () => {
+  it("quando a empresa deixa de aparecer para o analista restrito, abre a seleção sem usar o fallback legado", async () => {
+    auth.mockResolvedValue({ user: { email: "analista@prazo.test" } });
+    for (const empresas of [[], EMPRESAS.filter(e => e.id !== A)]) {
+      contaDaSessao.mockResolvedValue({ empresas, acessoRestrito: true });
+      await expect(AppLayout({ children: "conteúdo", params })).rejects.toThrow("NEXT_REDIRECT");
+      expect(redirect).toHaveBeenCalledWith("/acesso-empresas");
+      expect(notFound).not.toHaveBeenCalled();
+    }
+  });
+
+  it("a conta inativa vem do GET /me (backend #214): o shell avisa desde a entrada (#594)", async () => {
     auth.mockResolvedValue({ user: { email: "financeiro@telhacerta.com.br" } });
     expect(shell(await AppLayout({ children: "conteúdo", params })).contaInativa).toBe(false);
 
-    recusouPorInativa.mockResolvedValue(true);
+    contaDaSessao.mockResolvedValue({ empresa: "", temSenha: true, empresas: [], preferencias: null, assinatura: null, contaInativa: true });
     expect(shell(await AppLayout({ children: "conteúdo", params })).contaInativa).toBe(true);
+  });
+
+  it("o mcp_liberado do GET /me chega ao shell (#393); sem o campo, liberado", async () => {
+    auth.mockResolvedValue({ user: { email: "financeiro@telhacerta.com.br" } });
+    expect(shell(await AppLayout({ children: "conteúdo", params })).mcpLiberado).toBe(true);
+
+    contaDaSessao.mockResolvedValue({ empresa: "", temSenha: true, empresas: [], preferencias: null, assinatura: null, mcpLiberado: false });
+    expect(shell(await AppLayout({ children: "conteúdo", params })).mcpLiberado).toBe(false);
+
+    contaDaSessao.mockResolvedValue({ empresa: "", temSenha: true, empresas: [], preferencias: null, assinatura: null, mcpLiberado: true });
+    expect(shell(await AppLayout({ children: "conteúdo", params })).mcpLiberado).toBe(true);
   });
 
   it("manda para o login quando não há sessão", async () => {
@@ -120,7 +137,8 @@ describe("AppLayout", () => {
     expect(shell(await AppLayout({ children: "conteúdo", params })).limites).toBeNull();
   });
 
-  it("conta sem plano vai escolher o plano antes", async () => {
+  // ia para /plano, que não grava nada desde o backend #311, e voltava para cá em laço (#636)
+  it("conta sem plano entra: é na Assinatura, dentro do app, que ela assina ou usa o código", async () => {
     auth.mockResolvedValue({ user: { email: "financeiro@telhacerta.com.br" } });
     contaDaSessao.mockResolvedValue({
       empresa: "Telha Certa Ltda",
@@ -129,8 +147,9 @@ describe("AppLayout", () => {
       preferencias: null,
       assinatura: { situacao: "sem_plano", plano: null, testeTerminaEm: null },
     });
-    await expect(AppLayout({ children: "conteúdo", params })).rejects.toThrow("NEXT_REDIRECT");
-    expect(redirect).toHaveBeenCalledWith("/plano");
+    const elemento = await AppLayout({ children: "conteúdo", params });
+    expect(redirect).not.toHaveBeenCalled();
+    expect(shell(elemento).assinatura).toMatchObject({ situacao: "sem_plano" });
   });
 
   it("em teste ou sem a informação, entra normalmente", async () => {

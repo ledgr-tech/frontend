@@ -450,7 +450,7 @@ describe("listarExtratos", () => {
 
     if (!resultado.ok) throw new Error(resultado.erro);
     const [sistema, banco, anterior, solto] = resultado.dados.arquivos;
-    const rodada = { acerto: 50, divergencias: 1, justificadas: 0, toleranciaDias: 2 };
+    const rodada = { acerto: 50, divergencias: 1, justificadas: 0, valoresAceitos: 0, toleranciaDias: 2 };
     expect(sistema.ultimaRodada).toEqual({ com: "e-2-banco.ofx", ...rodada });
     expect(banco.ultimaRodada).toEqual({ com: "e-2-sistema.csv", ...rodada });
     expect(anterior).not.toHaveProperty("ultimaRodada");
@@ -1099,6 +1099,27 @@ describe("explicarDivergencia", () => {
 
     expect(await explicarDivergencia(LINHA)).toMatchObject({ ok: false, status: 401 });
   });
+
+  it("no limite por minuto (#631, backend #319) pede para esperar um minuto, sem o texto do upload", async () => {
+    chamarBackend.mockRejectedValue(new ErroBackend(429, "Rate limit exceeded"));
+
+    const resultado = await explicarDivergencia(LINHA);
+
+    expect(resultado).toEqual({ ok: false, status: 429, erro: "Muitas explicações em pouco tempo. Espere um minuto e tente de novo." });
+    expect(resultado.ok ? "" : resultado.erro).not.toMatch(/envios/);
+  });
+
+  it.each([
+    [42, "Muitas explicações em pouco tempo. Tente de novo em 42 segundos."],
+    [1, "Muitas explicações em pouco tempo. Tente de novo em 1 segundo."],
+    [60, "Muitas explicações em pouco tempo. Tente de novo em 1 minuto."],
+    [61, "Muitas explicações em pouco tempo. Tente de novo em 2 minutos."],
+    [120, "Muitas explicações em pouco tempo. Tente de novo em 2 minutos."],
+  ])("no limite por minuto com Retry-After de %i s diz quanto esperar", async (segundos, texto) => {
+    chamarBackend.mockRejectedValue(new ErroBackend(429, "Rate limit exceeded", [], {}, segundos));
+
+    expect(await explicarDivergencia(LINHA)).toEqual({ ok: false, status: 429, erro: texto });
+  });
 });
 
 describe("registrarDecisao", () => {
@@ -1123,6 +1144,79 @@ describe("registrarDecisao", () => {
       corpo: { chave: "lb-1", tipo: "justificada", texto: "Juros de dois dias de atraso." },
     });
     expect(resultado).toEqual({ ok: true, dados: emVigor });
+  });
+
+  it("aceita o valor do banco nas duas pontas: a do banco em chave e a do sistema em outra_chave (backend #217)", async () => {
+    chamarBackend.mockResolvedValue({
+      tipo: "valor_do_banco_aceito",
+      texto: "Juros do boleto.",
+      autor: "Ana",
+      em: "2026-09-30T13:12:00Z",
+      rodada: 1,
+      situacao: "pendente",
+      valor_aceito: "12640.00",
+      lote_id: "l1",
+      lote_tamanho: 2,
+    });
+
+    const resultado = await registrarDecisao(BANCO_RECENTE, "lb-1", "valor_do_banco_aceito", "  Juros do boleto.  ", "ls-9");
+
+    expect(chamarBackend).toHaveBeenCalledWith(`/conciliacoes/${BANCO_RECENTE}/decisoes`, {
+      method: "POST",
+      corpo: { chave: "lb-1", tipo: "valor_do_banco_aceito", texto: "Juros do boleto.", outra_chave: "ls-9" },
+    });
+    expect(resultado).toEqual({
+      ok: true,
+      dados: expect.objectContaining({ tipo: "valor_do_banco_aceito", situacao: "pendente", valorAceito: 12640, loteId: "l1", loteTamanho: 2 }),
+    });
+  });
+
+  it("sem par à vista manda só a ponta, sem observação vazia", async () => {
+    chamarBackend.mockResolvedValue(null);
+    await registrarDecisao(BANCO_RECENTE, "lb-1", "valor_do_banco_aceito", "   ");
+    expect(chamarBackend).toHaveBeenCalledWith(`/conciliacoes/${BANCO_RECENTE}/decisoes`, {
+      method: "POST",
+      corpo: { chave: "lb-1", tipo: "valor_do_banco_aceito", texto: undefined },
+    });
+  });
+
+  it("recusa a outra ponta fora do aceite, igual à primeira ou fora do formato, sem chamar o backend", async () => {
+    for (const [tipo, outra] of [
+      ["justificada", "ls-9"],
+      ["valor_do_banco_aceito", "lb-1"],
+      ["valor_do_banco_aceito", ""],
+      ["valor_do_banco_aceito", "x".repeat(65)],
+      ["valor_do_banco_aceito", ["ls-9"]],
+    ] as const) {
+      expect(await registrarDecisao(BANCO_RECENTE, "lb-1", tipo, undefined, outra as unknown as string)).toEqual({
+        ok: false,
+        status: 422,
+        erro: "Ação inválida.",
+      });
+    }
+    expect(await registrarDecisao(BANCO_RECENTE, "lb-1", "valor_do_banco_aceito", "x".repeat(1001))).toMatchObject({ ok: false, status: 422 });
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
+  it("dá texto nosso ao 422 de validação do aceite e mantém o texto do backend quando ele explica", async () => {
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(422, "O servidor respondeu 422.", ["outra_chave"]));
+    const generico = await registrarDecisao(BANCO_RECENTE, "lb-1", "valor_do_banco_aceito", undefined, "ls-9");
+    expect(generico).toMatchObject({ ok: false, status: 422 });
+    expect(generico.ok ? "" : generico.erro).toMatch(/^Só dá para aceitar o valor do banco/);
+
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(409, "Este mês está fechado. Reabra o mês para mudar as decisões."));
+    expect(await registrarDecisao(BANCO_RECENTE, "lb-1", "valor_do_banco_aceito")).toEqual({
+      ok: false,
+      status: 409,
+      erro: "Este mês está fechado. Reabra o mês para mudar as decisões.",
+    });
+
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(403, "O servidor respondeu 403."));
+    expect(await registrarDecisao(BANCO_RECENTE, "lb-1", "valor_do_banco_desfeito")).toEqual({
+      ok: false,
+      status: 403,
+      erro: "Seu papel não permite mudar esta decisão.",
+    });
   });
 
   it("desfazer deixa a linha sem decisão", async () => {
@@ -1307,6 +1401,19 @@ describe("prazo do upload e da conciliação", () => {
     expect(await conciliar(BANCO_RECENTE, "../execucoes")).toMatchObject({ ok: false, status: 404 });
     expect(await conciliar("nao-e-id", SISTEMA)).toMatchObject({ ok: false, status: 404 });
     expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["sem Retry-After", undefined],
+    ["com Retry-After", 42],
+  ])("o 429 do upload %s continua com o texto dos envios (#631 não muda)", async (_, segundos) => {
+    chamarBackend.mockRejectedValue(new ErroBackend(429, "Rate limit exceeded", [], {}, segundos));
+
+    expect(await enviarExtrato(formulario({ arquivo: new File(["x"], "extrato.ofx"), origem: "banco" }))).toEqual({
+      ok: false,
+      status: 429,
+      erro: "Muitos envios seguidos. Espere um minuto e tente de novo.",
+    });
   });
 
   it("a conciliação vai com prazo próprio", async () => {
@@ -1594,6 +1701,19 @@ describe("fecharMes", () => {
       method: "POST",
       corpo: { competencia: "2026-09", ressalva: "Tarifa em análise." },
     });
+  });
+
+  it("mostra o 409 do valor do banco aceito aguardando aprovação com o texto do backend (backend #217)", async () => {
+    const texto = "Há 2 valores do banco aceitos aguardando aprovação nesta competência. Aprove ou rejeite antes de fechar.";
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(409, texto));
+    expect(await fecharMes("2026-09")).toEqual({ ok: false, status: 409, erro: texto });
+  });
+
+  it("um 409 sem texto não diz 'aguardando aprovação': a mesa ainda oferece a ressalva", async () => {
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(409, "O servidor respondeu 409."));
+    const resultado = await fecharMes("2026-09");
+    expect(resultado).toMatchObject({ ok: false, status: 409 });
+    expect(resultado.ok ? "" : resultado.erro).not.toMatch(/aguardando aprovação/);
   });
 
   it("devolve o que falta, no texto do backend, quando há pendência sem ressalva", async () => {

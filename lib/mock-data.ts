@@ -45,11 +45,14 @@ export type TipoEvento =
   | "justificativa_aprovada"
   | "justificativa_rejeitada"
   // só quem aprovou devolve a aprovada para aguardando (backend #164)
-  | "aprovacao_desfeita";
+  | "aprovacao_desfeita"
+  // aceitar o valor do banco num "Valor diverge" (backend #217): as duas pontas num lote; desfazer é por ponta
+  | "valor_do_banco_aceito"
+  | "valor_do_banco_desfeito";
 
 /** A decisão em vigor numa linha. O status do motor não muda por ela. */
 export type Decisao = {
-  tipo: "conferida" | "justificada";
+  tipo: "conferida" | "justificada" | "valor_do_banco_aceito";
   /** A justificativa; null na conferência. */
   texto: string | null;
   autor: string;
@@ -71,6 +74,8 @@ export type Decisao = {
   /** Do backend #237: a justificativa em lote e quantas linhas o lote tinha; ausentes fora de um lote. */
   loteId?: string;
   loteTamanho?: number;
+  /** Do backend #217, só no valor do banco aceito: o valor do banco da linha, em reais; null na ponta só do sistema. */
+  valorAceito?: number | null;
 };
 
 export type EventoDecisao = {

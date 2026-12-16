@@ -12,6 +12,12 @@ export const DOCUMENTACAO_DA_IA: Record<IaDaConexao, string> = {
   claude: "https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp",
 };
 
+/** O erro do 402 `plano_sem_mcp` e o aviso das telas quando o plano não inclui a conexão (backend #323). */
+export const PLANO_SEM_MCP = "O plano da conta não inclui a conexão com o ChatGPT e o Claude. Ela vem no Padrão e no Avançado.";
+
+/** A linha da conexão pausada pelo plano: ela não foi revogada (backend #323). */
+export const VOLTA_COM_O_PLANO = "Volta sozinha quando o plano mudar para o Padrão ou o Avançado.";
+
 /** O que aparece no lugar do endereço quando o servidor não sabe a API (um preview, um teste). */
 export const ENDERECO_SEM_BASE = "<endereço do conector>";
 

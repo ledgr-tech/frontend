@@ -12,9 +12,11 @@ vi.mock("next/navigation", () => ({
 
 const explicarDivergencia = vi.fn<(id: string) => Promise<Resultado<Explicacao>>>();
 const carregarDetalhes = vi.fn<(id: string) => Promise<Resultado<DetalhesDaDivergencia>>>();
+const registrarDecisao = vi.fn();
 vi.mock("../acoes", () => ({
   explicarDivergencia: (id: string) => explicarDivergencia(id),
   carregarDetalhesDaDivergencia: (id: string) => carregarDetalhes(id),
+  registrarDecisao: (...args: unknown[]) => registrarDecisao(...args),
 }));
 
 const DIVERGENTE: LinhaComparacao = {
@@ -27,6 +29,8 @@ const DIVERGENTE: LinhaComparacao = {
   explicacao: null,
   historico: [],
 };
+
+const LIMITE = "Muitas explicações em pouco tempo. Tente de novo em 42 segundos.";
 
 function justificada(situacao: "pendente" | "aprovada"): Decisao {
   return { tipo: "justificada", texto: "Folha lançada em duas partes.", autor: "Marina", em: "2026-11-05T14:32:00Z", rodada: 1, situacao };
@@ -45,7 +49,7 @@ function montar(props: Props = {}) {
     onAbrirDetalhe: vi.fn(),
     onOcupar: vi.fn(),
   };
-  render(
+  const quadro = (extra: Props = {}) => (
     <PainelDoExtrato
       linha={DIVERGENTE}
       fixada={false}
@@ -56,9 +60,16 @@ function montar(props: Props = {}) {
       podeAprovar
       {...acoes}
       {...props}
-    />,
+      {...extra}
+    />
   );
-  return { user: userEvent.setup(), ...acoes };
+  const vista = render(quadro());
+  return {
+    user: userEvent.setup(),
+    ...acoes,
+    unmount: vista.unmount,
+    rerender: (extra: Props = {}) => vista.rerender(quadro(extra)),
+  };
 }
 
 describe("PainelDoExtrato", () => {
@@ -77,6 +88,86 @@ describe("PainelDoExtrato", () => {
   it("não mostra a soma sem a prop", () => {
     montar();
     expect(screen.queryByRole("region", { name: "Soma das selecionadas" })).not.toBeInTheDocument();
+  });
+
+  describe("navegação entre lançamentos", () => {
+    it("mostra a posição e chama os caminhos anterior e próximo", async () => {
+      const onAnterior = vi.fn();
+      const onProxima = vi.fn();
+      const { user } = montar({ fixada: true, posicao: 2, total: 4, onAnterior, onProxima });
+
+      expect(screen.getByText("2 de 4")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Anterior" }));
+      await user.click(screen.getByRole("button", { name: "Próxima" }));
+      expect(onAnterior).toHaveBeenCalledOnce();
+      expect(onProxima).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ["na primeira linha", 1, false, true, false],
+      ["na última linha", 4, false, false, true],
+      ["enquanto está ocupada", 2, true, true, true],
+    ])("%s, desabilita o que não pode navegar", (_estado, posicao, ocupada, anteriorDesabilitado, proximaDesabilitada) => {
+      montar({
+        fixada: true,
+        posicao,
+        total: 4,
+        ocupada,
+        onAnterior: vi.fn(),
+        onProxima: vi.fn(),
+      });
+
+      expect(screen.getByRole("button", { name: "Anterior" })).toHaveProperty("disabled", anteriorDesabilitado);
+      expect(screen.getByRole("button", { name: "Próxima" })).toHaveProperty("disabled", proximaDesabilitada);
+    });
+
+    it("com o teclado, o foco fica no botão usado quando a linha troca; na ponta, vai ao outro", async () => {
+      const user = userEvent.setup();
+      const outra: LinhaComparacao = { ...DIVERGENTE, id: "lc-9", descricao: "Tarifa de cobrança" };
+      const onProxima = vi.fn();
+      const base = {
+        fixada: true,
+        total: 3,
+        rodada: 1,
+        linhas: [DIVERGENTE, outra],
+        real: true,
+        podeDecidir: true,
+        podeAprovar: true,
+        onAnterior: vi.fn(),
+        onProxima,
+        onJustificar: vi.fn(async () => null),
+        onAprovar: vi.fn(async () => null),
+        onRejeitar: vi.fn(async () => null),
+        onDesfazer: vi.fn(async () => null),
+        onDesfazerAprovacao: vi.fn(async () => null),
+        onExplicada: vi.fn(),
+        onAbrirDetalhe: vi.fn(),
+        onOcupar: vi.fn(),
+      };
+      const { rerender } = render(<PainelDoExtrato {...base} linha={DIVERGENTE} posicao={1} />);
+
+      screen.getByRole("button", { name: "Próxima" }).focus();
+      await user.keyboard("{Enter}");
+      expect(onProxima).toHaveBeenCalledOnce();
+      rerender(<PainelDoExtrato {...base} linha={outra} posicao={2} />);
+      expect(screen.getByRole("button", { name: "Próxima" })).toHaveFocus();
+
+      await user.keyboard("{Enter}");
+      rerender(<PainelDoExtrato {...base} linha={DIVERGENTE} posicao={3} />);
+      expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Anterior" })).toHaveFocus();
+    });
+
+    it("não aparece na prévia por hover nem sem os caminhos de navegação", () => {
+      montar({
+        fixada: false,
+        posicao: 2,
+        total: 4,
+        onAnterior: vi.fn(),
+        onProxima: vi.fn(),
+      });
+      expect(screen.queryByRole("group", { name: "Navegação entre lançamentos" })).not.toBeInTheDocument();
+    });
   });
 
   describe("sem linha em foco", () => {
@@ -147,8 +238,8 @@ describe("PainelDoExtrato", () => {
   });
 
   describe("a rolagem do detalhe", () => {
-    it("mostra o \"Mais abaixo\" enquanto há conteúdo fora da vista, e some no fim", () => {
-      montar();
+    it("mostra o \"Mais abaixo\" enquanto há conteúdo fora da vista, e some no fim", async () => {
+      const { user } = montar();
       const detalhe = document.querySelector<HTMLElement>(".comp-detalhe")!;
       const mais = document.querySelector(".comp-mais")!;
       Object.defineProperty(detalhe, "scrollHeight", { configurable: true, value: 600 });
@@ -158,6 +249,9 @@ describe("PainelDoExtrato", () => {
       expect(mais).toHaveAttribute("data-visivel");
       expect(detalhe).toHaveAttribute("data-abaixo");
       expect(detalhe).not.toHaveAttribute("data-acima");
+
+      await user.click(mais);
+      expect(mais).not.toHaveFocus();
 
       detalhe.scrollTop = 400;
       fireEvent.scroll(detalhe);
@@ -221,6 +315,19 @@ describe("PainelDoExtrato", () => {
       await user.click(screen.getByRole("button", { name: "Explicar esta divergência" }));
       expect(await screen.findByRole("alert")).toHaveTextContent("Explicações indisponíveis agora.");
       expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeEnabled();
+    });
+
+    // o 429 da explicação (#631) mostra o texto próprio do limite por minuto sem redirecionar
+    it("o limite por minuto (429) mostra a mensagem da explicação, com o botão de tentar de novo", async () => {
+      explicarDivergencia.mockResolvedValue({ ok: false, status: 429, erro: LIMITE });
+      const { user } = montar();
+      await user.click(screen.getByRole("button", { name: "Explicar esta divergência" }));
+
+      const alerta = await screen.findByRole("alert");
+      expect(alerta).toHaveTextContent(LIMITE);
+      expect(alerta).not.toHaveTextContent(/Muitos envios/);
+      expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeEnabled();
+      expect(push).not.toHaveBeenCalled();
     });
 
     it("o limite diário não é erro: mostra o texto do motor e avisa que é o padrão do Ledgr", async () => {
@@ -331,7 +438,7 @@ describe("PainelDoExtrato", () => {
     });
   });
 
-  // as mesmas ações de desfazer da janela da linha, que não abre a partir de 1100px (#368)
+  // as mesmas ações de desfazer da janela da linha, que não abre onde o painel aparece (#368)
   describe("desfazer", () => {
     const APROVADA: LinhaComparacao = {
       ...DIVERGENTE,
@@ -398,6 +505,138 @@ describe("PainelDoExtrato", () => {
       expect(screen.queryByRole("button", { name: /Desfazer/ })).not.toBeInTheDocument();
     });
   });
+
+  describe("o rascunho quando o painel sai da tela (#602)", () => {
+    it("restaura o rascunho de justificativa com o texto, foco no campo e cursor no fim, e grava uma vez", async () => {
+      const texto = "Juros de dois dias.";
+      const { user, onJustificar } = montar({ rascunho: { modo: "justificar", texto } });
+
+      const campo = screen.getByLabelText<HTMLTextAreaElement>("Justificativa");
+      expect(campo).toHaveValue(texto);
+      expect(campo).toHaveFocus();
+      expect(campo.selectionStart).toBe(texto.length);
+      expect(campo.selectionEnd).toBe(texto.length);
+
+      await user.click(screen.getByRole("button", { name: "Justificar" }));
+      expect(onJustificar).toHaveBeenCalledTimes(1);
+      expect(onJustificar).toHaveBeenCalledWith(texto);
+    });
+
+    it("não abre o rascunho quando a linha não oferece Justificar", () => {
+      const semDecisao = montar({
+        podeDecidir: false,
+        rascunho: { modo: "justificar", texto: "Juros de dois dias." },
+      });
+      expect(screen.queryByLabelText("Justificativa")).not.toBeInTheDocument();
+      semDecisao.unmount();
+
+      montar({
+        linha: { ...DIVERGENTE, status: "match_exato" },
+        rascunho: { modo: "justificar", texto: "Juros de dois dias." },
+      });
+      expect(screen.queryByLabelText("Justificativa")).not.toBeInTheDocument();
+    });
+
+    it("restaura o rascunho de rejeição quando a justificativa aguarda aprovação e a pessoa pode aprovar", () => {
+      const texto = "Falta o comprovante.";
+      montar({
+        linha: { ...DIVERGENTE, decisao: justificada("pendente") },
+        podeAprovar: true,
+        rascunho: { modo: "rejeitar", texto },
+      });
+
+      const campo = screen.getByLabelText<HTMLTextAreaElement>("Motivo da rejeição (opcional)");
+      expect(campo).toHaveValue(texto);
+      expect(campo).toHaveFocus();
+      expect(campo.selectionStart).toBe(texto.length);
+    });
+
+    it("não tira o foco de outro elemento da página ao restaurar o rascunho", () => {
+      const fora = document.createElement("button");
+      fora.textContent = "Fora do painel";
+      document.body.append(fora);
+      try {
+        fora.focus();
+        expect(fora).toHaveFocus();
+
+        montar({ rascunho: { modo: "justificar", texto: "Juros de dois dias." } });
+        expect(screen.getByLabelText("Justificativa")).toHaveValue("Juros de dois dias.");
+        expect(fora).toHaveFocus();
+      } finally {
+        fora.remove();
+      }
+    });
+
+    it("guarda o rascunho ao desmontar, envia null depois de Voltar ou sem campo aberto e não chama ao trocar o callback", async () => {
+      const texto = "Juros de dois dias.";
+      const guardar1 = vi.fn();
+      const guardar2 = vi.fn();
+      const aberto = montar({ onGuardarRascunho: guardar1 });
+
+      await aberto.user.click(screen.getByRole("button", { name: "Justificar" }));
+      await aberto.user.type(screen.getByLabelText("Justificativa"), texto);
+      expect(guardar1).not.toHaveBeenCalled();
+
+      // rerender com função nova não pode disparar o efeito de desmontagem
+      aberto.rerender({ onGuardarRascunho: guardar2 });
+      expect(guardar1).not.toHaveBeenCalled();
+      expect(guardar2).not.toHaveBeenCalled();
+
+      aberto.unmount();
+      expect(guardar1).not.toHaveBeenCalled();
+      expect(guardar2).toHaveBeenCalledTimes(1);
+      expect(guardar2).toHaveBeenCalledWith(DIVERGENTE, { modo: "justificar", texto }, false);
+
+      // depois de Voltar, desmontar descarta o rascunho
+      const aposVoltar = vi.fn();
+      const voltou = montar({ onGuardarRascunho: aposVoltar });
+      await voltou.user.click(screen.getByRole("button", { name: "Justificar" }));
+      await voltou.user.type(screen.getByLabelText("Justificativa"), "Desistido");
+      await voltou.user.click(screen.getByRole("button", { name: "Voltar" }));
+      voltou.unmount();
+      expect(aposVoltar).toHaveBeenCalledTimes(1);
+      expect(aposVoltar).toHaveBeenCalledWith(DIVERGENTE, null, false);
+
+      // sem campo aberto, desmontar também envia null
+      const semCampo = vi.fn();
+      const fechado = montar({ onGuardarRascunho: semCampo });
+      fechado.unmount();
+      expect(semCampo).toHaveBeenCalledTimes(1);
+      expect(semCampo).toHaveBeenCalledWith(DIVERGENTE, null, false);
+    });
+
+    it("sinaliza envio pendente ao guardar o rascunho se desmontar antes da resposta", async () => {
+      const texto = "Juros enviados antes de estreitar.";
+      const guardar = vi.fn();
+      const onJustificar = vi.fn(() => new Promise<string | null>(() => {}));
+      const { user, unmount } = montar({ onJustificar, onGuardarRascunho: guardar });
+
+      await user.click(screen.getByRole("button", { name: "Justificar" }));
+      await user.type(screen.getByLabelText("Justificativa"), texto);
+      await user.click(screen.getByRole("button", { name: "Justificar" }));
+      expect(onJustificar).toHaveBeenCalledTimes(1);
+
+      unmount();
+      expect(guardar).toHaveBeenCalledTimes(1);
+      expect(guardar).toHaveBeenCalledWith(DIVERGENTE, { modo: "justificar", texto }, true);
+    });
+
+    it("aplica um rascunho que chega depois de montar e não sobrescreve um campo já aberto", async () => {
+      // rascunho solto pela página após falha num envio pendente reabre o campo sem desmontar
+      const semCampo = montar();
+      expect(screen.queryByLabelText("Justificativa")).not.toBeInTheDocument();
+      semCampo.rerender({ rascunho: { modo: "justificar", texto: "Volta depois da falha." } });
+      expect(screen.getByLabelText("Justificativa")).toHaveValue("Volta depois da falha.");
+      semCampo.unmount();
+
+      // negativo: com o campo já aberto e outro texto digitado, outro rascunho não troca o texto
+      const aberto = montar();
+      await aberto.user.click(screen.getByRole("button", { name: "Justificar" }));
+      await aberto.user.type(screen.getByLabelText("Justificativa"), "Texto novo da pessoa.");
+      aberto.rerender({ rascunho: { modo: "justificar", texto: "Rascunho antigo." } });
+      expect(screen.getByLabelText("Justificativa")).toHaveValue("Texto novo da pessoa.");
+    });
+  });
 });
 
 describe("PainelDoExtrato: o lote (#473)", () => {
@@ -461,5 +700,102 @@ describe("PainelDoExtrato: o lote (#473)", () => {
     await user.click(screen.getByRole("button", { name: "Rejeitar" }));
     expect(screen.getByRole("button", { name: "Rejeitar justificativa" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /do lote/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("PainelDoExtrato: aceitar o valor do banco (#607)", () => {
+  beforeEach(() => {
+    carregarDetalhes.mockReset();
+    carregarDetalhes.mockResolvedValue({ ok: false, status: 404, erro: "Não encontrada." });
+  });
+
+  // com dado do backend e linha "Valor diverge" sem aceite, o painel oferece o botão, abre o resumo com observação e envia ao confirmar
+  it("mostra o botão, abre o formulário de resumo, envia a observação e volta ao rodapé normal", async () => {
+    const onAceitarValor = vi.fn(async () => null as string | null);
+    const { user } = montar({ onAceitarValor });
+
+    await user.click(screen.getByRole("button", { name: "Aceitar valor do banco" }));
+    expect(screen.getByRole("form", { name: "Aceitar o valor do banco" })).toBeInTheDocument();
+    expect(screen.getByText("Aceitar o valor do banco só nesta linha")).toBeInTheDocument();
+    const campo = screen.getByLabelText("Observação (opcional)");
+    await user.type(campo, "QA");
+    await user.click(screen.getByRole("button", { name: "Confirmar" }));
+
+    expect(onAceitarValor).toHaveBeenCalledWith("QA");
+    await waitFor(() => expect(screen.queryByLabelText("Observação (opcional)")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Aceitar valor do banco" })).toBeInTheDocument();
+  });
+
+  // quando a gravação devolve erro, a mensagem aparece no formulário e ele segue aberto para tentar de novo
+  it("mostra o erro e mantém o formulário aberto quando onAceitarValor falha", async () => {
+    const onAceitarValor = vi.fn(async () => "Falhou");
+    const { user } = montar({ onAceitarValor });
+
+    await user.click(screen.getByRole("button", { name: "Aceitar valor do banco" }));
+    await user.type(screen.getByLabelText("Observação (opcional)"), "QA");
+    await user.click(screen.getByRole("button", { name: "Confirmar" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Falhou");
+    expect(screen.getByLabelText("Observação (opcional)")).toHaveValue("QA");
+    expect(screen.getByRole("button", { name: "Confirmar" })).toBeInTheDocument();
+  });
+
+  // cancelar pelo Voltar fecha o formulário sem chamar onAceitarValor
+  it("Voltar fecha o formulário sem gravar", async () => {
+    const onAceitarValor = vi.fn(async () => null as string | null);
+    const { user } = montar({ onAceitarValor });
+
+    await user.click(screen.getByRole("button", { name: "Aceitar valor do banco" }));
+    await user.click(screen.getByRole("button", { name: "Voltar" }));
+
+    expect(onAceitarValor).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("Observação (opcional)")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aceitar valor do banco" })).toBeInTheDocument();
+  });
+
+  // no mock, sem permissão de decidir, sem callback (landing), em linha batida ou já aceita, o botão não aparece
+  it("não oferece o botão fora das travas ou sem o callback", () => {
+    const aceita: LinhaComparacao = {
+      ...DIVERGENTE,
+      decisao: {
+        tipo: "valor_do_banco_aceito",
+        texto: null,
+        autor: "Ana",
+        em: "2026-11-05T14:32:00Z",
+        rodada: 1,
+        situacao: "aprovada",
+      },
+    };
+    const casos: [string, Props][] = [
+      ["mock (real false)", { real: false, onAceitarValor: vi.fn() }],
+      ["sem podeDecidir", { podeDecidir: false, onAceitarValor: vi.fn() }],
+      ["sem onAceitarValor", {}],
+      ["linha match_exato", { linha: { ...DIVERGENTE, status: "match_exato" }, onAceitarValor: vi.fn() }],
+      ["linha já aceita", { linha: aceita, onAceitarValor: vi.fn() }],
+    ];
+    for (const [, props] of casos) {
+      const { unmount } = render(
+        <PainelDoExtrato
+          linha={DIVERGENTE}
+          fixada={false}
+          rodada={1}
+          linhas={[DIVERGENTE]}
+          real
+          podeDecidir
+          podeAprovar
+          onJustificar={vi.fn(async () => null)}
+          onAprovar={vi.fn(async () => null)}
+          onRejeitar={vi.fn(async () => null)}
+          onDesfazer={vi.fn(async () => null)}
+          onDesfazerAprovacao={vi.fn(async () => null)}
+          onExplicada={vi.fn()}
+          onAbrirDetalhe={vi.fn()}
+          onOcupar={vi.fn()}
+          {...props}
+        />,
+      );
+      expect(screen.queryByRole("button", { name: "Aceitar valor do banco" })).not.toBeInTheDocument();
+      unmount();
+    }
   });
 });

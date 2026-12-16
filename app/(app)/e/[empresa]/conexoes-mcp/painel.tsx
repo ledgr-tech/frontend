@@ -1,9 +1,11 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
-import { DOCUMENTACAO_DA_IA, NOME_DA_IA, type IaDaConexao } from "@/lib/conexao-ia";
+import { DOCUMENTACAO_DA_IA, NOME_DA_IA, PLANO_SEM_MCP, VOLTA_COM_O_PLANO, type IaDaConexao } from "@/lib/conexao-ia";
+import LinkDoApp from "@/lib/link-do-app";
 import { enderecoExterno } from "@/lib/rotas";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
+import { useMcpForaDoPlano } from "../conta";
 import { formatarDataHora } from "../dashboard/resumo";
 import { revogarConexaoMcp, type ConexaoMcp } from "./acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
@@ -20,13 +22,13 @@ const PASSOS: Record<Assistente, ReactNode[]> = {
   chatgpt: [
     <>No ChatGPT, abra os <strong>Plugins</strong> (chatgpt.com/plugins), clique em <strong>+</strong> e escolha adicionar um servidor MCP personalizado.</>,
     <>Dê o nome <strong>Ledgr</strong>, cole o endereço do conector, escolha a autenticação <strong>OAuth</strong>, confirme o aviso e crie o plugin.</>,
-    <>Quando o ChatGPT abrir o Ledgr, entre com a sua conta, escolha a empresa e clique em <strong>Autorizar</strong>.</>,
+    <>Quando o ChatGPT abrir o Ledgr, entre com a sua conta, marque as empresas que ele pode ler e clique em <strong>Autorizar a leitura</strong>.</>,
     <>Numa conversa, digite <strong>@</strong>, escolha o Ledgr e pergunte.</>,
   ],
   claude: [
     <>No Claude, abra <strong>Conectores</strong> e clique em <strong>Adicionar conector personalizado</strong>.</>,
     <>Dê o nome <strong>Ledgr</strong>, cole o endereço do conector e clique em <strong>Adicionar</strong>.</>,
-    <>Clique em <strong>Conectar</strong>: o Claude abre o Ledgr. Entre com a sua conta, escolha a empresa e clique em <strong>Autorizar</strong>.</>,
+    <>Clique em <strong>Conectar</strong>: o Claude abre o Ledgr. Entre com a sua conta, marque as empresas que ele pode ler e clique em <strong>Autorizar a leitura</strong>.</>,
     <>Numa conversa, clique em <strong>+</strong>, abra <strong>Conectores</strong>, ligue o Ledgr e pergunte.</>,
   ],
 };
@@ -40,10 +42,21 @@ const EXEMPLOS = ["1", "8", "16", "4"].map((id) => PERGUNTAS.find((pergunta) => 
 /**
  * Configurações › Conexões (front #195): ensina o que a conexão faz e como ligar no ChatGPT e no Claude, com o
  * endereço do conector para copiar, e lista as conexões da conta, cada uma de uma empresa, com revogar
- * confirmado na linha. Quem monta (e esconde a seção quando o backend está com a conexão desligada) são as
- * Configurações.
+ * confirmado na linha. Quando o plano não inclui a conexão (#393), avisa com o atalho para os planos,
+ * esconde os passos de conectar e marca as conexões pausadas pelo plano. Quem monta (e esconde a seção quando
+ * o backend está com a conexão desligada) são as Configurações.
  */
-export function PainelDeConexoes({ itens: iniciais, endereco }: { itens: ConexaoMcp[]; endereco: string | null }) {
+export function PainelDeConexoes({
+  itens: iniciais,
+  endereco,
+  onFechar,
+}: {
+  itens: ConexaoMcp[];
+  endereco: string | null;
+  /** Fecha a janela das Configurações quando um link leva a outra tela. */
+  onFechar?: () => void;
+}) {
+  const foraDoPlano = useMcpForaDoPlano();
   const [itens, setItens] = useState(iniciais);
   const [assistente, setAssistente] = useState<Assistente>("chatgpt");
   // o último texto copiado: o endereço ou o comando do Claude Code
@@ -62,6 +75,16 @@ export function PainelDeConexoes({ itens: iniciais, endereco }: { itens: Conexao
 
   return (
     <div className="api-chaves conexao-guia">
+      {foraDoPlano && (
+        <section className="conexao-parte" aria-labelledby="conexao-fora-do-plano">
+          <h4 id="conexao-fora-do-plano" className="conexao-parte-titulo">Fora do seu plano</h4>
+          <p className="conexao-texto">{PLANO_SEM_MCP}</p>
+          <div className="cfg-form-botoes">
+            <LinkDoApp href="/assinatura" className="btn btn-secondary" onClick={onFechar}>Ver planos</LinkDoApp>
+          </div>
+        </section>
+      )}
+
       <section className="conexao-parte" aria-labelledby="conexao-como-funciona">
         <h4 id="conexao-como-funciona" className="conexao-parte-titulo">Como funciona</h4>
         <p className="conexao-texto">
@@ -76,7 +99,7 @@ export function PainelDeConexoes({ itens: iniciais, endereco }: { itens: Conexao
         <p className="conexao-texto conexao-texto-fraco">
           Ele lê o resumo de cada mês, as divergências (categoria, data, valor e situação) e os fechamentos. Nunca vê
           a descrição dos lançamentos, o texto das justificativas nem nomes de pessoas ou de arquivos. Só lê: não
-          concilia, não justifica e não fecha mês. Cada conexão lê uma empresa, o escritório tem até 10 ativas, e você
+          concilia, não justifica e não fecha mês. Cada conexão lê as empresas liberadas ao autorizar, o escritório tem até 10 ativas, e você
           revoga quando quiser.
         </p>
         <p className="conexao-texto conexao-texto-fraco">
@@ -88,89 +111,93 @@ export function PainelDeConexoes({ itens: iniciais, endereco }: { itens: Conexao
         </p>
       </section>
 
-      <section className="conexao-parte" aria-labelledby="conexao-como-conectar">
-        <h4 id="conexao-como-conectar" className="conexao-parte-titulo">Como conectar</h4>
-        {endereco && (
-          <div className="conexao-endereco">
-            <span className="conexao-endereco-rotulo">Endereço do conector</span>
-            <code>{endereco}</code>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              aria-label={copiado === endereco ? "Endereço do conector copiado" : "Copiar o endereço do conector"}
-              onClick={() => copiar(endereco)}
-            >
-              {copiado === endereco ? <span className="rotulo-troca">Copiado</span> : "Copiar"}
+      {!foraDoPlano && (
+        <section className="conexao-parte" aria-labelledby="conexao-como-conectar">
+          <h4 id="conexao-como-conectar" className="conexao-parte-titulo">Como conectar</h4>
+          {endereco && (
+            <div className="conexao-endereco">
+              <span className="conexao-endereco-rotulo">Endereço do conector</span>
+              <code>{endereco}</code>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                aria-label={copiado === endereco ? "Endereço do conector copiado" : "Copiar o endereço do conector"}
+                onClick={() => copiar(endereco)}
+              >
+                {copiado === endereco ? <span className="rotulo-troca">Copiado</span> : "Copiar"}
+              </button>
+            </div>
+          )}
+          <div className="pills segmentado" role="group" aria-label="Assistente">
+            <button type="button" className="pill" aria-pressed={assistente === "chatgpt"} onClick={() => setAssistente("chatgpt")}>
+              ChatGPT
+            </button>
+            <button type="button" className="pill" aria-pressed={assistente === "claude"} onClick={() => setAssistente("claude")}>
+              Claude
             </button>
           </div>
-        )}
-        <div className="pills segmentado" role="group" aria-label="Assistente">
-          <button type="button" className="pill" aria-pressed={assistente === "chatgpt"} onClick={() => setAssistente("chatgpt")}>
-            ChatGPT
-          </button>
-          <button type="button" className="pill" aria-pressed={assistente === "claude"} onClick={() => setAssistente("claude")}>
-            Claude
-          </button>
-        </div>
-        <ol className="conexao-passos" aria-label={`Passos no ${NOME[assistente]}`}>
-          {PASSOS[assistente].map((passo, i) => (
-            <li key={i}>{passo}</li>
-          ))}
-        </ol>
-        {assistente === "claude" && comando && (
-          <details className="recolhivel">
-            <summary className="recolhivel-titulo">
-              <span className="conexao-texto">Usa o Claude Code, no terminal?</span>
-            </summary>
-            <div className="conexao-parte">
-              <p className="conexao-texto">
-                Rode o comando abaixo. Depois, no Claude Code, digite <code>/mcp</code>, escolha o Ledgr e entre pelo
-                navegador. O Ledgr avisa que o pedido vem de um programa do seu computador: autorize só se foi você
-                quem rodou o comando agora.
-              </p>
-              <div className="conexao-endereco">
-                <span className="conexao-endereco-rotulo">Comando</span>
-                <code>{comando}</code>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  aria-label={copiado === comando ? "Comando copiado" : "Copiar o comando"}
-                  onClick={() => copiar(comando)}
-                >
-                  {copiado === comando ? <span className="rotulo-troca">Copiado</span> : "Copiar"}
-                </button>
+          <ol className="conexao-passos" aria-label={`Passos no ${NOME[assistente]}`}>
+            {PASSOS[assistente].map((passo, i) => (
+              <li key={i}>{passo}</li>
+            ))}
+          </ol>
+          {assistente === "claude" && comando && (
+            <details className="recolhivel">
+              <summary className="recolhivel-titulo">
+                <span className="conexao-texto">Usa o Claude Code, no terminal?</span>
+              </summary>
+              <div className="conexao-parte">
+                <p className="conexao-texto">
+                  Rode o comando abaixo. Depois, no Claude Code, digite <code>/mcp</code>, escolha o Ledgr e entre pelo
+                  navegador. O Ledgr avisa que o pedido vem de um programa do seu computador: autorize só se foi você
+                  quem rodou o comando agora.
+                </p>
+                <div className="conexao-endereco">
+                  <span className="conexao-endereco-rotulo">Comando</span>
+                  <code>{comando}</code>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    aria-label={copiado === comando ? "Comando copiado" : "Copiar o comando"}
+                    onClick={() => copiar(comando)}
+                  >
+                    {copiado === comando ? <span className="rotulo-troca">Copiado</span> : "Copiar"}
+                  </button>
+                </div>
               </div>
-            </div>
-          </details>
-        )}
-        <p className="conexao-texto conexao-texto-fraco">
-          {`Os nomes e o lugar dos menus são do ${NOME[assistente]} e mudam com o plano e com o tempo. Se não achar, siga a `}
-          <a
-            href={enderecoExterno(DOCUMENTACAO[assistente])}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="link-animado"
-          >
-            {`documentação do ${NOME[assistente]}`}
-          </a>
-          . Só o admin e o gestor autorizam conexões.
-        </p>
-        <p className="conexao-texto conexao-texto-fraco">
-          {"Exemplos de perguntas e o que fazer quando a conexão não funciona estão na "}
-          {/* em outra aba: as Configurações ficam abertas no passo em que a pessoa parou */}
-          <a href="/ajuda/conectar-ia#passo-a-passo" target="_blank" rel="noopener" className="link-animado">
-            Central de ajuda
-          </a>
-          .
-        </p>
-      </section>
+            </details>
+          )}
+          <p className="conexao-texto conexao-texto-fraco">
+            {`Os nomes e o lugar dos menus são do ${NOME[assistente]} e mudam com o plano e com o tempo. Se não achar, siga a `}
+            <a
+              href={enderecoExterno(DOCUMENTACAO[assistente])}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="link-animado"
+            >
+              {`documentação do ${NOME[assistente]}`}
+            </a>
+            . Só o admin e o gestor autorizam conexões.
+          </p>
+          <p className="conexao-texto conexao-texto-fraco">
+            {"Exemplos de perguntas e o que fazer quando a conexão não funciona estão na "}
+            {/* em outra aba: as Configurações ficam abertas no passo em que a pessoa parou */}
+            <a href="/ajuda/conectar-ia#passo-a-passo" target="_blank" rel="noopener" className="link-animado">
+              Central de ajuda
+            </a>
+            .
+          </p>
+        </section>
+      )}
 
-      {itens.some((conexao) => !conexao.revogadaEm) && <PerguntasSugeridas />}
+      {!foraDoPlano && itens.some((conexao) => !conexao.revogadaEm && !conexao.bloqueadaPorPlano) && <PerguntasSugeridas />}
 
       <section className="conexao-parte" aria-labelledby="conexao-suas">
         <h4 id="conexao-suas" className="conexao-parte-titulo">Suas conexões</h4>
         {itens.length === 0 ? (
-          <p className="cfg-valor">Nenhuma conexão ainda. Siga os passos acima e ela aparece aqui.</p>
+          <p className="cfg-valor">
+            {foraDoPlano ? "Nenhuma conexão." : "Nenhuma conexão ainda. Siga os passos acima e ela aparece aqui."}
+          </p>
         ) : (
           <ul className="api-lista" aria-label="Conexões">
             {itens.map((conexao) => (
@@ -187,6 +214,15 @@ export function PainelDeConexoes({ itens: iniciais, endereco }: { itens: Conexao
       </section>
     </div>
   );
+}
+
+const EM_LISTA = new Intl.ListFormat("pt-BR", { style: "long", type: "conjunction" });
+
+/** "Lê Dell, Natura e mais 2 · só leitura": até três nomes; com mais, dois e a conta do resto. */
+export function textoDasEmpresas(nomes: string[]): string {
+  if (nomes.length === 0) return "Só leitura";
+  const lista = nomes.length <= 3 ? EM_LISTA.format(nomes) : `${nomes.slice(0, 2).join(", ")} e mais ${nomes.length - 2}`;
+  return `Lê ${lista} · só leitura`;
 }
 
 function LinhaDaConexao({ conexao, onRevogada }: { conexao: ConexaoMcp; onRevogada: (revogadaEm: string) => void }) {
@@ -213,14 +249,28 @@ function LinhaDaConexao({ conexao, onRevogada }: { conexao: ConexaoMcp; onRevoga
     onRevogada(new Date().toISOString());
   }
 
+  const pausada = !conexao.revogadaEm && conexao.bloqueadaPorPlano;
+
   return (
     <li className="api-chave">
       <div className="api-chave-texto">
         <span className="cfg-linha-titulo">
           {conexao.cliente}
           {conexao.revogadaEm && <span className="tag">Revogada</span>}
+          {pausada && <span className="tag tag-pausada">Pausada pelo plano</span>}
         </span>
-        <span className="cfg-linha-descricao">{`Lê ${conexao.empresa.razaoSocial} · só leitura`}</span>
+        <span className="cfg-linha-descricao">{textoDasEmpresas(conexao.empresas.map((empresa) => empresa.nome))}</span>
+        {/* com mais de três, o resumo esconde nomes: a lista inteira abre aqui, no toque e no teclado também */}
+        {conexao.empresas.length > 3 && (
+          <details className="conexao-empresas">
+            <summary>{`Ver as ${conexao.empresas.length} empresas`}</summary>
+            <ul>
+              {conexao.empresas.map((empresa) => (
+                <li key={empresa.id}>{empresa.nome}</li>
+              ))}
+            </ul>
+          </details>
+        )}
         <span className="cfg-linha-descricao">
           {[
             `Autorizada${conexao.criadaPor ? ` por ${conexao.criadaPor}` : ""} em ${formatarDataHora(conexao.criadoEm)}`,
@@ -231,6 +281,7 @@ function LinhaDaConexao({ conexao, onRevogada }: { conexao: ConexaoMcp; onRevoga
                 : "ainda não usada",
           ].join(" · ")}
         </span>
+        {pausada && <span className="cfg-linha-descricao">{VOLTA_COM_O_PLANO}</span>}
         {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
       </div>
       {!conexao.revogadaEm &&

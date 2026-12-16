@@ -8,6 +8,7 @@ import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
 import { formatarCnpj } from "../../../../(auth)/cadastro/passos";
 import type { Resultado } from "../conciliacoes/acoes";
 import { formatarDataHora } from "../dashboard/resumo";
+import { AvisoDeContaInativa, useContaInativa } from "../conta";
 import { BotaoFecharJanela, ModalDaTela } from "./modal-da-tela";
 import { carregarEmpresasRemovidas, removerEmpresa, restaurarEmpresa, type EmpresaRemovida } from "./remocao-acoes";
 
@@ -62,6 +63,7 @@ export function EmpresasRemovidas({ aoFechar, aoRestaurar }: {
   aoRestaurar: (empresa: EmpresaCliente) => void;
 }) {
   const router = useRoteador();
+  const inativa = useContaInativa();
   const [empresas, setEmpresas] = useState<EmpresaRemovida[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [restaurando, setRestaurando] = useState<string | null>(null);
@@ -104,7 +106,7 @@ export function EmpresasRemovidas({ aoFechar, aoRestaurar }: {
   }, [receberLista]);
 
   async function restaurar(empresa: EmpresaRemovida) {
-    if (emCurso.current) return;
+    if (emCurso.current || inativa) return;
     emCurso.current = true;
     setRestaurando(empresa.id);
     setErro(null);
@@ -137,13 +139,14 @@ export function EmpresasRemovidas({ aoFechar, aoRestaurar }: {
       <p role="status" className={carregando || aviso ? "empresas-nota" : "sr-only"}>{carregando ? "Carregando empresas removidas…" : aviso}</p>
       {erro && <MensagemErro id={erroId}>{erro}</MensagemErro>}
       {!carregando && !erro && empresas.length === 0 && <p className="dialog-body">Nenhuma empresa removida disponível para restaurar.</p>}
+      {!carregando && empresas.length > 0 && <AvisoDeContaInativa />}
       <ul className="empresas-removidas-lista">
         {empresas.map((empresa) => (
           <li key={empresa.id} className="card">
             <h3 className="dialog-title">{empresa.nome}</h3>
             <p className="dialog-body">{formatarCnpj(empresa.cnpj)}</p>
             <p className="dialog-body">Removida em {formatarDataHora(empresa.removidaEm)} por {empresa.removidaPor}. Restaurar até {formatarDataHora(empresa.apagarEm)}.</p>
-            <button type="button" className="btn btn-secondary" disabled={restaurando !== null} onClick={() => void restaurar(empresa)} aria-label={`Restaurar ${empresa.nome}`}>
+            <button type="button" className="btn btn-secondary" disabled={restaurando !== null || inativa} onClick={() => void restaurar(empresa)} aria-label={`Restaurar ${empresa.nome}`}>
               {restaurando === empresa.id ? "Restaurando…" : "Restaurar empresa"}
             </button>
           </li>

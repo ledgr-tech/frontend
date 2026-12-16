@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { auth } from "@/auth";
-import { contaRecusouPorInativa } from "@/lib/backend";
 import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import { ehUuid } from "@/lib/rotas";
 import { contaDaSessao } from "../../../(auth)/acoes";
@@ -35,9 +34,10 @@ export default async function AppLayout({
   if (!ehUuid(empresa)) notFound();
 
   const conta = await contaDaSessao();
+  if (conta.acessoRestrito && !conta.empresas.some(c => c.id === empresa)) {
+    return redirecionarNoApp("/acesso-empresas");
+  }
   if (conta.empresas.length > 0 && !conta.empresas.some((candidata) => candidata.id === empresa)) notFound();
-  // sem plano, escolhe antes de entrar (spec 2026-10-15-primeiro-uso); sem a informação, segue
-  if (conta.assinatura?.situacao === "sem_plano") return redirecionarNoApp("/plano");
 
   const ativa = conta.empresas.find((candidata) => candidata.id === empresa) ?? {
     id: empresa,
@@ -46,7 +46,7 @@ export default async function AppLayout({
     cnpj: "",
   };
   return (
-    <ProvedorDaEmpresa ativa={ativa} empresas={conta.empresas.length > 0 ? conta.empresas : [ativa]}>
+    <ProvedorDaEmpresa acessoPorEmpresa={conta.acessoPorEmpresa} restrito={conta.acessoRestrito} ativa={ativa} empresas={conta.empresas.length > 0 ? conta.empresas : [ativa]}>
       <Shell
         email={sessao.user.email}
         nome={conta.nome}
@@ -61,7 +61,9 @@ export default async function AppLayout({
         guardaArquivoOriginal={conta.guardaArquivoOriginal}
         integracaoSistemaHabilitada={conta.integracaoSistemaHabilitada === true}
         integracaoSistemaConfigurada={conta.integracaoSistemaHabilitada === true && ativa.integracaoSistemaConfigurada === true}
-        contaInativa={await contaRecusouPorInativa()}
+        contaInativa={conta.contaInativa === true}
+        // o campo vem de contaDaSessao (app/(auth)/acoes.ts); sem ele, como num backend antes do #323, a conexão está liberada
+        mcpLiberado={conta.mcpLiberado !== false}
       >
         {children}
       </Shell>

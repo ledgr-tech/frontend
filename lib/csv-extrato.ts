@@ -15,7 +15,7 @@
 
 export type Tabela = { colunas: string[]; linhas: string[][] };
 
-export type Papel = "data" | "historico" | "valor" | "ignorar";
+export type Papel = "data" | "historico" | "valor" | "sentido" | "ignorar";
 
 /** O papel de cada coluna, pela posição (nome de coluna pode repetir). Null é "sem papel". */
 export type Mapa = (Papel | null)[];
@@ -34,7 +34,7 @@ export type Analise =
       tabela: Tabela;
       delimitador: string;
       mapa: Mapa;
-      faltando: Exclude<Papel, "ignorar">[];
+      faltando: Exclude<Papel, "ignorar" | "sentido">[];
     };
 
 const DELIMITADORES = [";", ",", "\t", "|"];
@@ -92,12 +92,20 @@ export function detectarDelimitador(texto: string): string | null {
   return melhor?.delimitador ?? null;
 }
 
-/** CSV com aspas: separador, aspas dobradas e quebra de linha dentro do campo. */
-export function lerTabela(texto: string, delimitador: string): Tabela {
-  const registros: string[][] = [];
+/** Um registro como está no arquivo, e a linha do editor onde ele começa (a 1 é a primeira). */
+type Registro = { celulas: string[]; linha: number };
+
+/**
+ * CSV com aspas: separador, aspas dobradas e quebra de linha dentro do campo.
+ * Registro em branco (vazio ou só espaços) não conta; o curto fica curto.
+ */
+function lerRegistros(texto: string, delimitador: string): Registro[] {
+  const registros: Registro[] = [];
   let registro: string[] = [];
   let campo = "";
   let aspas = false;
+  let linha = 1;
+  let inicio = 1;
 
   for (let i = 0; i < texto.length; i++) {
     const caractere = texto[i];
@@ -117,20 +125,31 @@ export function lerTabela(texto: string, delimitador: string): Tabela {
       campo = "";
     } else if (caractere === "\n") {
       registro.push(campo);
-      registros.push(registro);
+      registros.push({ celulas: registro, linha: inicio });
       registro = [];
       campo = "";
+      inicio = linha + 1;
     } else if (caractere !== "\r") {
       campo += caractere;
     }
+    if (caractere === "\n") linha += 1;
   }
   if (campo !== "" || registro.length > 0) {
     registro.push(campo);
-    registros.push(registro);
+    registros.push({ celulas: registro, linha: inicio });
   }
 
-  const preenchidos = registros.filter((cells) => cells.some((cell) => cell.trim() !== ""));
-  const [cabecalho = [], ...linhas] = preenchidos;
+  return registros.filter(({ celulas }) => celulas.some((cell) => cell.trim() !== ""));
+}
+
+/** CSV com aspas: separador, aspas dobradas e quebra de linha dentro do campo. */
+export function lerTabela(texto: string, delimitador: string): Tabela {
+  return tabelaDe(lerRegistros(texto, delimitador));
+}
+
+/** A primeira linha é o cabeçalho; linha curta ganha células vazias no fim. */
+function tabelaDe(registros: Registro[]): Tabela {
+  const [cabecalho = [], ...linhas] = registros.map(({ celulas }) => celulas);
   const colunas = cabecalho.map((nome) => nome.trim());
   return {
     colunas,
@@ -142,9 +161,15 @@ export function lerTabela(texto: string, delimitador: string): Tabela {
   };
 }
 
-/** O que o `Decimal(bruto.strip())` do backend aceita: ponto decimal, sem milhar. */
+/**
+ * O formato da coluna `valor` no contrato do backend (#255): ponto decimal, sem
+ * milhar, sem `+`, sem ponto solto no começo ou no fim, sem notação científica,
+ * até 12 dígitos antes do ponto e 2 casas.
+ */
+const VALOR_DO_CONTRATO = /^-?\d{1,12}(\.\d{1,2})?$/;
+
 function valorQueOBackendLe(bruto: string): boolean {
-  return /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(bruto.trim());
+  return VALOR_DO_CONTRATO.test(bruto.trim());
 }
 
 /**
@@ -251,11 +276,37 @@ export function reconhecerColuna(nome: string): Papel | "ambigua" {
   return "ignorar";
 }
 
+function sentido(celula: string): "D" | "C" | null {
+  const texto = celula.trim().normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  if (["d", "deb", "debito"].includes(texto)) return "D";
+  if (["c", "cred", "credito"].includes(texto)) return "C";
+  return null;
+}
+
+// Como _coluna_de_sentido do backend (#315), pelo conteúdo, sem depender do título.
+function colunaDeSentido(tabela: Tabela, indice: number): boolean {
+  let preenchida = false;
+  for (const linha of tabela.linhas) {
+    const valor = linha[indice]?.trim();
+    if (!valor) continue;
+    if (!sentido(valor)) return false;
+    preenchida = true;
+  }
+  return preenchida;
+}
+
 /** O que dá para apontar sozinho: o primeiro de cada papel, o resto ignorado. */
 export function sugerirMapa(tabela: Tabela): Mapa {
   const usados = new Set<Papel>();
-  return tabela.colunas.map((nome) => {
+  // Um nome como "Detalhe" também sugere histórico, mas não deve tomar o lugar de "descricao".
+  const temDescricao = tabela.colunas.some((nome) => nome.toLowerCase() === "descricao");
+  return tabela.colunas.map((nome, indice) => {
     const papel = reconhecerColuna(nome);
+    if (
+      !["data", "valor", "descricao", "saldo"].includes(nome.toLowerCase()) &&
+      (papel !== "historico" || temDescricao || usados.has(papel)) &&
+      colunaDeSentido(tabela, indice)
+    ) return "sentido";
     if (papel === "ambigua") return null;
     if (papel === "ignorar") return "ignorar";
     if (usados.has(papel)) return "ignorar";
@@ -324,15 +375,34 @@ export function valorDaLinha(
   if (ilegivel !== undefined) return { motivo: `Valor que não dá para ler: "${ilegivel}".` };
 
   const valores = brutos.map((bruto) => (bruto === "" ? "0" : (normalizarValor(bruto) as string)));
-  if (valores.length !== 2) return { valor: valores[0] };
+  let valor = valores[0];
+  if (valores.length === 2) {
+    const iDebito = indiceDoDebito(tabela, iValores);
+    const casas = Math.max(...valores.map(casasDecimais));
+    const soma = iValores.reduce((total, indice, i) => {
+      const parcela = paraInteiro(valores[i], casas);
+      return total + (inverterDebito && indice === iDebito ? -parcela : parcela);
+    }, BigInt(0));
+    valor = deInteiro(soma, casas);
+  }
+  // "1.234" é 1,234 para o normalizarValor, e o backend recusa a terceira casa
+  if (!VALOR_DO_CONTRATO.test(valor)) {
+    const lidos = brutos.filter((bruto) => bruto !== "").join(" e ");
+    return { motivo: `Valor com mais de 2 casas decimais ou mais de 12 dígitos: "${lidos}".` };
+  }
+  return aplicarSentido(valor, tabela, mapa.indexOf("sentido"), celulas);
+}
 
-  const iDebito = indiceDoDebito(tabela, iValores);
-  const casas = Math.max(...valores.map(casasDecimais));
-  const soma = iValores.reduce((total, indice, i) => {
-    const parcela = paraInteiro(valores[i], casas);
-    return total + (inverterDebito && indice === iDebito ? -parcela : parcela);
-  }, BigInt(0));
-  return { valor: deInteiro(soma, casas) };
+function aplicarSentido(valor: string, tabela: Tabela, indice: number, celulas: string[]) {
+  if (indice < 0) return { valor };
+  const tipo = sentido(celulas[indice] ?? "");
+  const coluna = tabela.colunas[indice];
+  if (!tipo) return { motivo: `Falta indicar débito ou crédito na coluna “${coluna}”.` };
+  if (tipo === "C" && Number(valor) < 0) {
+    return { motivo: `Valor negativo, mas a coluna “${coluna}” indica crédito.` };
+  }
+  if (tipo === "D" && Number(valor) > 0) valor = "-" + valor;
+  return { valor };
 }
 
 /**
@@ -361,7 +431,12 @@ export function montarLancamentos(
       problemas.push({ linha, motivo: valor.motivo });
       return;
     }
-    lancamentos.push({ linha, data, valor: valor.valor, descricao: (celulas[iHistorico] ?? "").trim() });
+    const descricao = (celulas[iHistorico] ?? "").trim();
+    if (!descricao) {
+      problemas.push({ linha, motivo: "Linha sem histórico." });
+      return;
+    }
+    lancamentos.push({ linha, data, valor: valor.valor, descricao });
   });
   return { lancamentos, problemas };
 }
@@ -397,7 +472,8 @@ export function analisarCsv(bytes: Uint8Array): Analise {
     );
   }
 
-  const tabela = lerTabela(texto, delimitador);
+  const registros = lerRegistros(texto, delimitador);
+  const tabela = tabelaDe(registros);
   if (tabela.linhas.length === 0) {
     return ilegivel("O arquivo tem só o cabeçalho, sem nenhum lançamento.");
   }
@@ -405,16 +481,33 @@ export function analisarCsv(bytes: Uint8Array): Analise {
   const nomes = tabela.colunas.map((nome) => nome.toLowerCase());
   const [iData, iValor, iDescricao] = ["data", "valor", "descricao"].map((nome) => nomes.indexOf(nome));
   const colunasCertas = iData >= 0 && iValor >= 0 && iDescricao >= 0;
-  if (
-    colunasCertas &&
-    tabela.linhas.every(
-      (linha) => normalizarData(linha[iData]) !== null && valorQueOBackendLe(linha[iValor]),
-    )
-  ) {
-    return { pronto: true };
+  const mapa = sugerirMapa(tabela);
+  if (contar(mapa, "sentido") > 1) {
+    return ilegivel("Há mais de uma coluna de débito/crédito. Deixe apenas uma e envie o arquivo novamente.");
+  }
+  const iSentido = mapa.indexOf("sentido");
+  if (colunasCertas) {
+    // O backend recusa o registro com menos campos que o cabeçalho ("linha incompleta"). No fim do
+    // arquivo é o download cortado: o que vinha depois se perdeu, e apontar colunas não traz de volta.
+    const curto = registros.slice(1).find(({ celulas }) => celulas.length < tabela.colunas.length);
+    if (curto) {
+      return ilegivel(
+        `A linha ${curto.linha} tem menos colunas que o cabeçalho (${curto.celulas.length} de ${tabela.colunas.length}). O arquivo pode ter sido cortado no download: baixe de novo e envie outra vez.`,
+      );
+    }
+    if (
+      tabela.linhas.every(
+        (linha) =>
+          normalizarData(linha[iData]) !== null &&
+          valorQueOBackendLe(linha[iValor]) &&
+          linha[iDescricao].trim() !== "" &&
+          "valor" in aplicarSentido(linha[iValor].trim(), tabela, iSentido, linha),
+      )
+    ) {
+      return { pronto: true };
+    }
   }
 
-  const mapa = sugerirMapa(tabela);
   const faltando = (["data", "historico", "valor"] as const).filter((papel) => !mapa.includes(papel));
   return {
     pronto: false,

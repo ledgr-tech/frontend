@@ -5,7 +5,7 @@ import { BotaoFecharJanela } from "./modal-da-tela";
 import type { Pessoa } from "@/lib/adaptadores";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
 import type { Resultado } from "../conciliacoes/acoes";
-import { useTemSenha } from "../conta";
+import { AvisoDeContaInativa, useContaInativa, useTemSenha } from "../conta";
 import { transferirAdmin } from "../equipe/acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
@@ -34,6 +34,7 @@ export function TransferirAdmin({
   aoDivergir: () => void;
 }) {
   const temSenha = useTemSenha();
+  const inativa = useContaInativa();
   const [senha, setSenha] = useState("");
   const [enviando, setEnviando] = useState(false);
   const emCurso = useRef(false);
@@ -45,7 +46,7 @@ export function TransferirAdmin({
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
-    if (emCurso.current) return;
+    if (emCurso.current || inativa) return;
     setErro("");
     if (temSenha && !senha) {
       setErroDaSenha("Digite a sua senha atual.");
@@ -86,6 +87,7 @@ export function TransferirAdmin({
             type="password"
             autoComplete="current-password"
             value={senha}
+            disabled={inativa}
             aria-invalid={erroDaSenha ? true : undefined}
             aria-describedby={erroDaSenha ? erroSenhaId : undefined}
             onChange={(evento) => setSenha(evento.target.value)}
@@ -95,13 +97,14 @@ export function TransferirAdmin({
       )}
       {erro && <MensagemErro id={erroId}>{erro}</MensagemErro>}
       <div className="empresas-form-botoes">
-        <button type="submit" className="btn btn-primary" disabled={enviando}>
+        <button type="submit" className="btn btn-primary" disabled={enviando || inativa}>
           {enviando ? "Transferindo…" : "Transferir administração"}
         </button>
         <BotaoFecharJanela aoFechar={aoFechar} className="btn btn-secondary">
           Cancelar
         </BotaoFecharJanela>
       </div>
+      <AvisoDeContaInativa />
     </form>
   );
 }

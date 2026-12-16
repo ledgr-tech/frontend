@@ -8,6 +8,9 @@ const URL_DO_APP = process.env.E2E_URL ?? "http://localhost:3000";
 export default defineConfig({
   testDir: "e2e",
   timeout: 60_000,
+  // um só backend-fake, em memória, para todos os arquivos: em paralelo, um teste mudaria o que outro lê
+  // (o F14 renomeia a Telha Certa enquanto o F09 a procura no seletor)
+  workers: 1,
   retries: CI ? 1 : 0,
   reporter: CI ? "github" : "list",
   use: {

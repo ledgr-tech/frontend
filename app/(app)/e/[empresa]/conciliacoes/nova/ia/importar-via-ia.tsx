@@ -10,6 +10,7 @@ import { PromptIa } from "./prompt-ia";
 import { Guia, type Passo } from "../guia";
 import { importarViaIa, type ErroDeCampo, type PromptDaIa } from "./acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { AvisoDeContaInativa, useContaInativa } from "../../../conta";
 
 const PASSOS: Passo[] = [
   { titulo: "Copie o prompt", texto: "É o texto que ensina a IA a devolver o arquivo no formato do Ledgr." },
@@ -30,6 +31,7 @@ function tamanho(bytes: number): string {
  */
 export function ImportarViaIa({ prompt }: { prompt: PromptDaIa }) {
   const roteador = useRoteador();
+  const inativa = useContaInativa();
   const [copiado, setCopiado] = useState(false);
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [arrastando, setArrastando] = useState(false);
@@ -50,7 +52,7 @@ export function ImportarViaIa({ prompt }: { prompt: PromptDaIa }) {
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
-    if (!arquivo || grandeDemais || trava.current) return;
+    if (inativa || !arquivo || grandeDemais || trava.current) return;
     trava.current = true;
     setEnviando(true);
     setErro(null);
@@ -92,6 +94,7 @@ export function ImportarViaIa({ prompt }: { prompt: PromptDaIa }) {
           data-arrastando={arrastando ? "" : undefined}
           onDragOver={(event) => {
             event.preventDefault();
+            if (inativa) return;
             setArrastando(true);
           }}
           onDragLeave={(event) => {
@@ -100,6 +103,7 @@ export function ImportarViaIa({ prompt }: { prompt: PromptDaIa }) {
           onDrop={(event) => {
             event.preventDefault();
             setArrastando(false);
+            if (inativa) return;
             const solto = event.dataTransfer.files[0];
             if (!solto) return;
             if (!/\.(json|txt)$/i.test(solto.name)) return setErro("O arquivo da IA precisa ser JSON ou TXT.");
@@ -130,6 +134,7 @@ export function ImportarViaIa({ prompt }: { prompt: PromptDaIa }) {
             type="file"
             accept=".json,.txt"
             aria-label="Arquivo da IA"
+            disabled={inativa}
             onChange={(e) => {
               // cancelar a janela de escolha não apaga o arquivo que já estava
               const escolhido = e.target.files?.[0];
@@ -165,13 +170,14 @@ export function ImportarViaIa({ prompt }: { prompt: PromptDaIa }) {
           <button
             type="submit"
             className="btn nova-conciliar"
-            disabled={!arquivo || grandeDemais || enviando}
+            disabled={!arquivo || grandeDemais || enviando || inativa}
             aria-describedby={aviso ? "erro-importacao-ia" : undefined}
           >
             {enviando ? "Lendo o arquivo…" : "Importar e conferir"}
             {!enviando && <ArrowRight aria-hidden="true" />}
           </button>
         </div>
+        <AvisoDeContaInativa />
         {/* embaixo do botão, no painel preso ao topo: debaixo do cartão do arquivo, o aviso caía fora da janela */}
         {aviso && <MensagemErro id="erro-importacao-ia">{aviso}</MensagemErro>}
         <p className="nova-nota">

@@ -39,9 +39,14 @@ vi.mock("../../../../../(auth)/acoes", () => ({ salvarPreferencias: async () => 
 const carregarPrecos = vi.fn(async (): Promise<PrecoDoPlano[] | null> => null);
 vi.mock("../../assinatura/acoes", () => ({ carregarPrecos: () => carregarPrecos() }));
 
-function montarComAssinatura(assinatura: Assinatura | null) {
+function montarComAssinatura(assinatura: Assinatura | null, contaInativa = false) {
   return render(
-    <ProvedorDaConta cobrancaHabilitada preferencias={{ tutoriaisDispensados: [], roteiroDispensado: false }} assinatura={assinatura}>
+    <ProvedorDaConta
+      cobrancaHabilitada
+      preferencias={{ tutoriaisDispensados: [], roteiroDispensado: false }}
+      assinatura={assinatura}
+      contaInativa={contaInativa}
+    >
       <NovaConciliacaoPage />
     </ProvedorDaConta>,
   );
@@ -50,6 +55,16 @@ function montarComAssinatura(assinatura: Assinatura | null) {
 // Um CSV que o backend lê como está; OFX não passa pela checagem, então o
 // conteúdo dele não importa aqui.
 const CSV_PRONTO = "data;valor;descricao\n2026-09-04;-12604.00;Boleto Aço Norte\n";
+
+// CSV cortado no fim do download: a linha 5 tem só 2 de 3 colunas.
+const CSV_CORTADO =
+  [
+    "data;valor;descricao",
+    "2024-03-01;100.00;Receita",
+    "2024-03-04;24.00;Ajuste",
+    "2024-03-12;-0.01;Extra",
+    "2024-03-15;-0.44",
+  ].join("\n") + "\n";
 
 // O layout do design que o backend não lê: débito e crédito separados, vírgula decimal.
 const CSV_CIGAM = [
@@ -223,6 +238,20 @@ describe("NovaConciliacaoPage", () => {
     await user.upload(screen.getByLabelText("Extrato do sistema"), arquivo("sistema.csv"));
     expect(botao).toBeEnabled();
     expect(botao).not.toHaveAccessibleDescription();
+  });
+
+  it("com a conta inativa, desliga a conciliação e mantém a navegação de leitura", async () => {
+    const user = userEvent.setup();
+    montarComAssinatura(null, true);
+
+    await user.upload(screen.getByLabelText("Extrato do banco"), arquivo("banco.ofx"));
+    await user.upload(screen.getByLabelText("Extrato do sistema"), arquivo("sistema.csv"));
+
+    expect(screen.getByRole("button", { name: "Conciliar extratos" })).toBeDisabled();
+    expect(screen.getByText("Conta inativa: você pode consultar e exportar, mas não fazer alterações.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Importar via IA" })).toBeInTheDocument();
+    expect(enviarExtrato).not.toHaveBeenCalled();
+    expect(conciliar).not.toHaveBeenCalled();
   });
 
   it("sobe os dois extratos marcando a origem de cada um", async () => {
@@ -471,6 +500,27 @@ describe("NovaConciliacaoPage", () => {
       );
       expect(enviarExtrato).not.toHaveBeenCalled();
     });
+
+    // o aviso continua sendo anunciado, barra o arquivo cortado e some quando a pessoa troca por um válido (#604)
+    it("avisa sobre o CSV cortado no download, barra o envio e limpa o erro ao trocar por um válido", async () => {
+      const nomeLongo =
+        "extrato-do-sistema-exportado-do-erp-com-um-nome-bem-comprido-e-sem-espacos-marco-2024.csv";
+      const user = await enviarOsDois(arquivo(nomeLongo, 0, CSV_CORTADO));
+
+      const alerta = await screen.findByRole("alert");
+      expect(alerta).toHaveTextContent(
+        `Não foi possível ler "${nomeLongo}": A linha 5 tem menos colunas que o cabeçalho (2 de 3). O arquivo pode ter sido cortado no download: baixe de novo e envie outra vez.`,
+      );
+      expect(alerta).toHaveClass("selo", "selo-risco", "nova-erro");
+      expect(enviarExtrato).not.toHaveBeenCalled();
+
+      await user.upload(screen.getByLabelText("Extrato do sistema"), arquivo("sistema.csv"));
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
+      await waitFor(() => expect(enviarExtrato).toHaveBeenCalledTimes(2));
+      expect(await textoEnviado(1)).toBe(CSV_PRONTO);
+    });
   });
 
   describe("as folhas dos dois extratos", () => {
@@ -676,6 +726,20 @@ describe("NovaConciliacaoPage", () => {
       });
     });
 
+    // em 375 px o erro de CSV incompleto rolava a página de lado (#604) e o jsdom não mede, então a regra é que segura
+    it("quebra linha e palavras longas no erro do envio para caber em 375 px", () => {
+      expect(solto(".nova-erro")).toMatchObject({
+        margin: "24px 0 0",
+        "white-space": "normal",
+        "overflow-wrap": "anywhere",
+      });
+    });
+
+    // só o erro quebra linha, e as pílulas de status seguem numa linha
+    it("mantém os selos de status sem quebra de linha", () => {
+      expect(solto(".selo")["white-space"]).toBe("nowrap");
+    });
+
     // estreito, as folhas quase inteiras, uma descendo menos sob a outra, e o elo no canto que sobra
     // as folhas ficam lado a lado, sem se cobrir, e o elo no centro do vão; no celular empilham
     it("põe as folhas lado a lado, sem sobreposição, e empilha no celular", () => {
@@ -807,6 +871,18 @@ describe("NovaConciliacaoPage", () => {
     await enviarOsDois(undefined, { cobranca: true });
     expect(await screen.findByRole("heading", { name: "Seu teste de 14 dias acabou." })).toBeInTheDocument();
     expect(screen.getByText("O teste acabou. Escolha um plano para conciliar.")).toBeInTheDocument();
+  });
+
+  it("sem plano, o 402 não diz que um teste acabou: a conta nunca teve um (#636)", async () => {
+    conciliar.mockResolvedValue({ ok: false, status: 402, erro: "Escolha um plano para começar a conciliar." });
+    const user = userEvent.setup();
+    montarComAssinatura({ situacao: "sem_plano", plano: null, testeTerminaEm: null, fimDoTeste: null, cobranca: null });
+    await user.upload(screen.getByLabelText("Extrato do banco"), arquivo("banco.ofx"));
+    await user.upload(screen.getByLabelText("Extrato do sistema"), arquivo("sistema.csv"));
+    await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
+    expect(await screen.findByRole("heading", { name: "Sua conta está sem plano." })).toBeInTheDocument();
+    expect(screen.getByText("Escolha um plano para começar a conciliar.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Assinar o Padrão" })).toHaveAttribute("href", "/assinatura#plano-padrao");
   });
 
   it("com a cobrança desligada (backend #202), o 402 é um erro como os outros: sem planos e sem pedir os preços", async () => {

@@ -48,6 +48,12 @@ describe("aprovadaDepois e podeDesfazerAprovacao (backend #164)", () => {
     expect(podeDesfazerAprovacao(aprovadaPorGil, "")).toBe(false);
   });
 
+  it("vale também para o valor do banco aceito (backend #217)", () => {
+    const aceite: Decisao = { ...aprovadaPorGil, tipo: "valor_do_banco_aceito", texto: null };
+    expect(aprovadaDepois(aceite)).toBe(true);
+    expect(aprovadaDepois({ ...aceite, situacao: "pendente" })).toBe(false);
+  });
+
   it("reconhece aprovação em 500 ms quando o backend permite desfazer", () => {
     expect(aprovadaDepois({
       ...aprovadaPorGil,

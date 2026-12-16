@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ProvedorDaConta } from "../conta";
 import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import type { Resultado } from "../conciliacoes/acoes";
 import type { ChaveApi, ChavesDaApi } from "./acoes";
@@ -55,6 +56,20 @@ describe("PainelDeChavesApi", () => {
     expect(lista).toHaveTextContent(/Criada por Ana em .* · nunca usada/);
     expect(screen.getByRole("link", { name: "OpenAPI" })).toHaveAttribute("href", "https://api.ledgr.test/v1/openapi.json");
     expect(screen.getByRole("link", { name: "llms.txt" })).toHaveAttribute("href", "https://api.ledgr.test/llms.txt");
+  });
+
+  it("desliga a criação de chaves na conta inativa e mantém a revogação liberada", async () => {
+    render(
+      <ProvedorDaConta preferencias={null} contaInativa>
+        <ProvedorDaEmpresa ativa={TELHA} empresas={[TELHA, OBRA]}>
+          <PainelDeChavesApi />
+        </ProvedorDaEmpresa>
+      </ProvedorDaConta>,
+    );
+
+    expect(await screen.findByRole("button", { name: "Criar chave" })).toBeDisabled();
+    expect(screen.getByText(/Conta inativa: você pode consultar e exportar/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Revogar" })).toBeEnabled();
   });
 
   it("cria a chave da empresa ativa por padrão e mostra o token uma vez só", async () => {

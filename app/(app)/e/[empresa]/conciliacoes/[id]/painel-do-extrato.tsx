@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from "react";
 import { ArrowRight, ChevronDown } from "lucide-react";
 import type { LinhaComparacao } from "@/lib/mock-data";
 import { useRoteador } from "@/lib/roteador";
@@ -12,6 +12,7 @@ import { useNome } from "../../conta";
 import { explicarDivergencia, type Explicacao, type Indisponibilidade } from "../acoes";
 import { dadosDoLancamento, type ValorDoLado } from "./cartao-lancamento";
 import { acoesDoPainel, ofereceExplicacao } from "./painel-da-comparacao";
+import { pontasDoAceite, ResumoDoAceite } from "./aceite-do-valor";
 import { DetalhesDaLinha, ListaDeDetalhes, useDetalhesDaDivergencia } from "./[linha]/detalhes-da-divergencia";
 import { seloDaLinha, situacaoDaLinha } from "./situacao";
 import { semMovimento, useAvisoDeRolagem } from "../aviso-de-rolagem";
@@ -23,7 +24,7 @@ import type { SomaDasLinhas } from "./selecao";
 /**
  * O painel da direita da comparação (issue #338): o lançamento em que o mouse está, grande, e embaixo o caminho
  * de volta ao topo (o saldo do extrato fica nas colunas da tabela, #474). Substitui o balão do hover onde há margem para ele
- * (a partir de 1100px, ver `.comparacao-grade` em globals.css). A altura do quadro acompanha a
+ * (a partir de 1440px com o menu aberto e 1200px com ele recolhido, `LARGURA_DO_PAINEL` em painel-ativo.ts). A altura do quadro acompanha a
  * janela; dentro da mesma janela só o conteúdo muda quando o ponteiro troca de linha.
  */
 
@@ -36,12 +37,20 @@ const AVISO: Partial<Record<Indisponibilidade, string>> = {
   limite_diario: "O limite diário de explicações automáticas acabou (volta às 21h); este é o texto padrão do Ledgr.",
 };
 
-type Modo = "justificar" | "rejeitar" | "desfazerAprovacao" | null;
+type Modo = "justificar" | "rejeitar" | "desfazerAprovacao" | "aceitarValor" | null;
+
+/** Rascunho de texto aberto no painel antes de ele desmontar numa troca de largura (#602). */
+export type RascunhoDoPainel = { modo: "justificar" | "rejeitar"; texto: string };
 
 export type PropsDoPainel = {
   /** A linha em foco (o ponteiro, ou a que foi fixada com um clique); null enquanto não houve nenhuma. */
   linha: LinhaComparacao | null;
   fixada: boolean;
+  posicao?: number;
+  total?: number;
+  ocupada?: boolean;
+  onAnterior?: () => void;
+  onProxima?: () => void;
   /** A rodada das linhas na tela: diz se uma conferência ainda vale. */
   rodada: number;
   /** Todas as linhas: o lado que falta numa divergência está numa delas. */
@@ -66,20 +75,29 @@ export type PropsDoPainel = {
   onDesfazer: () => Promise<string | null>;
   /** Volta a justificativa aprovada para aguardando; só quem aprovou (backend #164). */
   onDesfazerAprovacao: () => Promise<string | null>;
+  /** Aceita o valor do banco (#607), com o par como no detalhe; sem ela (a vitrine da landing), sem o botão. */
+  onAceitarValor?: (observacao: string) => Promise<string | null>;
   /** A explicação nasceu: quem guarda a conciliação a põe na linha. */
   onExplicada: (linha: LinhaComparacao, explicacao: Explicacao) => void;
   onAbrirDetalhe: () => void;
   /** Escrevendo ou esperando uma resposta: a tabela não troca a linha em foco por baixo da pessoa. */
   onOcupar: (ocupado: boolean) => void;
+  /** Rascunho guardado da linha em foco, restaurado quando o painel volta à tela (#602). */
+  rascunho?: RascunhoDoPainel | null;
+  /** Chamada uma vez quando o quadro de uma linha desmonta, com o campo aberto (ou null); enviando diz que a gravação desse campo ainda espera resposta (#602). */
+  onGuardarRascunho?: (linha: LinhaComparacao, rascunho: RascunhoDoPainel | null, enviando: boolean) => void;
 };
 
 export function PainelDoExtrato(props: PropsDoPainel) {
   const { linha, fixada, soma } = props;
+  // o quadro remonta a cada linha (key): o botão de navegação com o foco some junto, então o quadro novo devolve o
+  // foco ao mesmo botão (ou ao outro, na ponta); sem isso, o teclado caía no body a cada Anterior ou Próxima
+  const navegouPorRef = useRef<"anterior" | "proxima" | null>(null);
   return (
     <aside className="comp-painel conc-previa" aria-label="Detalhe da linha" data-tutorial="painel">
       {/* só avisa leitor de tela quando a linha está fixada: o ponteiro passando mudaria o texto a cada linha */}
       <div aria-live={fixada ? "polite" : "off"}>
-        <QuadroDoLancamento key={linha?.id ?? "vazio"} {...props} />
+        <QuadroDoLancamento key={linha?.id ?? "vazio"} {...props} navegouPorRef={navegouPorRef} />
       </div>
       {soma && <SomaDasSelecionadas soma={soma} />}
       <VoltarAoTopo />
@@ -88,8 +106,14 @@ export function PainelDoExtrato(props: PropsDoPainel) {
 }
 
 function QuadroDoLancamento({
+  navegouPorRef,
   linha,
   fixada,
+  posicao,
+  total,
+  ocupada = false,
+  onAnterior,
+  onProxima,
   rodada,
   linhas,
   real,
@@ -102,19 +126,41 @@ function QuadroDoLancamento({
   onRejeitarLote,
   onDesfazer,
   onDesfazerAprovacao,
+  onAceitarValor,
   onExplicada,
   onAbrirDetalhe,
   onOcupar,
-}: PropsDoPainel) {
+  rascunho = null,
+  onGuardarRascunho,
+}: PropsDoPainel & { navegouPorRef: RefObject<"anterior" | "proxima" | null> }) {
   const router = useRoteador();
   const nome = useNome();
   const idCampo = useId();
   const idErro = useId();
   const idForm = useId();
-  const [modoEscolhido, setModo] = useState<Modo>(null);
-  const [texto, setTexto] = useState("");
+  const acoes = linha ? acoesDoPainel({ linha, rodada, podeDecidir, podeAprovar, nome, real }) : null;
+  // só restaura o rascunho se a ação continua disponível para esta linha (#602)
+  const rascunhoValido =
+    rascunho &&
+    ((rascunho.modo === "justificar" && acoes?.justificar) || (rascunho.modo === "rejeitar" && acoes?.aprovar))
+      ? rascunho
+      : null;
+  const [modoEscolhido, setModo] = useState<Modo>(rascunhoValido?.modo ?? null);
+  const [texto, setTexto] = useState(rascunhoValido?.texto ?? "");
+  const campoTexto = useRef<HTMLTextAreaElement>(null);
+  const restaurouRascunho = useRef(rascunhoValido !== null);
   const [emBranco, setEmBranco] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  // rascunho que chega depois de montar (ex.: falha num envio pendente) entra só sem campo aberto nem envio (#602)
+  const marcaDoRascunho = rascunhoValido ? `${rascunhoValido.modo}:${rascunhoValido.texto}` : null;
+  const [marcaAplicada, setMarcaAplicada] = useState(marcaDoRascunho);
+  if (marcaDoRascunho !== marcaAplicada) {
+    setMarcaAplicada(marcaDoRascunho);
+    if (rascunhoValido && modoEscolhido === null && !enviando) {
+      setModo(rascunhoValido.modo);
+      setTexto(rascunhoValido.texto);
+    }
+  }
   const [erro, setErro] = useState<string | null>(null);
   const [explicando, setExplicando] = useState(false);
   const [falhaDaExplicacao, setFalhaDaExplicacao] = useState<string | null>(null);
@@ -128,19 +174,71 @@ function QuadroDoLancamento({
 
   const dados = linha ? dadosDoLancamento(linha, rodada, linhas) : null;
   const explicacaoNaTela = dados?.explicacao;
+  const botaoAnterior = useRef<HTMLButtonElement>(null);
+  const botaoProxima = useRef<HTMLButtonElement>(null);
+  // montado por uma navegação: o foco volta ao botão usado; na ponta, desligado, vai ao outro
+  useEffect(() => {
+    const usado = navegouPorRef.current;
+    if (!usado) return;
+    navegouPorRef.current = null;
+    const [mesmo, outro] = usado === "proxima" ? [botaoProxima, botaoAnterior] : [botaoAnterior, botaoProxima];
+    (mesmo.current && !mesmo.current.disabled ? mesmo.current : outro.current)?.focus();
+  }, [navegouPorRef]);
+  const podeNavegar =
+    fixada &&
+    linha !== null &&
+    posicao !== undefined &&
+    total !== undefined &&
+    onAnterior !== undefined &&
+    onProxima !== undefined;
   useEffect(() => {
     const caixa = caixaDoDetalhe.current;
     if (!recemExplicada || !explicacaoNaTela || !cartao.current || !caixa) return;
     caixa.scrollTo?.({ top: cartao.current.offsetTop - 4, behavior: semMovimento() ? "auto" : "smooth" });
   }, [recemExplicada, explicacaoNaTela, caixaDoDetalhe]);
   const selo = linha ? seloDaLinha(linha, rodada) : null;
-  const acoes = linha ? acoesDoPainel({ linha, rodada, podeDecidir, podeAprovar, nome }) : null;
   // a linha mudou por baixo (o mês fechou, outra pessoa desfez): a confirmação ou o campo sai, e fica o motivo do backend
   const modo =
     (modoEscolhido === "desfazerAprovacao" && !acoes?.desfazerAprovacao) ||
-    (modoEscolhido === "rejeitar" && !acoes?.aprovar)
+    (modoEscolhido === "rejeitar" && !acoes?.aprovar) ||
+    (modoEscolhido === "aceitarValor" && !acoes?.aceitarValor)
       ? null
       : modoEscolhido;
+
+  // devolve o foco ao campo restaurado só se o foco caiu no body quando o painel saiu (#602)
+  useEffect(() => {
+    if (!restaurouRascunho.current) return;
+    const ativo = document.activeElement;
+    if (ativo !== null && ativo !== document.body) return;
+    const campo = campoTexto.current;
+    if (!campo) return;
+    campo.focus({ preventScroll: true });
+    const fim = campo.value.length;
+    campo.setSelectionRange(fim, fim);
+  }, []);
+
+  // guarda o último campo aberto em refs para subir à página só na desmontagem, sem redesenhá-la a cada tecla (#602)
+  const estadoDoRascunho = useRef<{ linha: LinhaComparacao | null; modo: Modo; texto: string; enviando: boolean }>({
+    linha,
+    modo,
+    texto,
+    enviando,
+  });
+  const guardarRascunhoRef = useRef(onGuardarRascunho);
+  useEffect(() => {
+    estadoDoRascunho.current = { linha, modo, texto, enviando };
+    guardarRascunhoRef.current = onGuardarRascunho;
+  });
+  useEffect(
+    () => () => {
+      const atual = estadoDoRascunho.current;
+      if (!atual.linha) return;
+      const salvo: RascunhoDoPainel | null =
+        atual.modo === "justificar" || atual.modo === "rejeitar" ? { modo: atual.modo, texto: atual.texto } : null;
+      guardarRascunhoRef.current?.(atual.linha, salvo, atual.enviando);
+    },
+    [],
+  );
 
   const ocupado = modo !== null || enviando || explicando;
   useEffect(() => {
@@ -187,6 +285,15 @@ function QuadroDoLancamento({
   async function rejeitarOLote() {
     if (enviando || !onRejeitarLote) return;
     if ((await enviar(() => onRejeitarLote(texto.trim()))) === null) {
+      setTexto("");
+      setModo(null);
+    }
+  }
+
+  async function aceitar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    if (enviando || !onAceitarValor) return;
+    if ((await enviar(() => onAceitarValor(texto.trim()))) === null) {
       setTexto("");
       setModo(null);
     }
@@ -251,6 +358,35 @@ function QuadroDoLancamento({
         <span className="rotulo comp-ao-vivo">{!linha ? "Lançamento em foco" : fixada ? "Fixado" : "Em foco"}</span>
         {selo && <span className={`selo selo-${selo.tom}`} title={dados?.rotulo}>{selo.rotulo}</span>}
       </div>
+      {podeNavegar && (
+        <div className="comp-foco-topo" role="group" aria-label="Navegação entre lançamentos">
+          <button
+            ref={botaoAnterior}
+            type="button"
+            className="btn btn-ghost"
+            disabled={ocupada || posicao === 1}
+            onClick={() => {
+              navegouPorRef.current = "anterior";
+              onAnterior();
+            }}
+          >
+            Anterior
+          </button>
+          <span className="tabela-progresso">{`${posicao} de ${total}`}</span>
+          <button
+            ref={botaoProxima}
+            type="button"
+            className="btn btn-ghost"
+            disabled={ocupada || posicao === total}
+            onClick={() => {
+              navegouPorRef.current = "proxima";
+              onProxima();
+            }}
+          >
+            Próxima
+          </button>
+        </div>
+      )}
 
       {/* o quadro rola inteiro, sem barra, e as ações ficam no pé: com uma justificativa longa, os dois lados
           sobem e o texto ganha a altura toda. A borda esfuma e o "Mais abaixo" dizem que há mais */}
@@ -293,15 +429,34 @@ function QuadroDoLancamento({
         {linha && modo === "desfazerAprovacao" ? (
           <div className="comp-form" role="group" aria-label="Desfazer a aprovação">
             <p className="espia-aviso">
-              A justificativa volta a aguardar aprovação, e o mês só fecha depois que ela for aprovada de novo.
+              {`${linha.decisao?.tipo === "valor_do_banco_aceito" ? "O valor do banco aceito volta" : "A justificativa volta"} a aguardar aprovação, e o mês só fecha depois que for aprovado de novo.`}
             </p>
             {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
           </div>
+        ) : linha && modo === "aceitarValor" ? (
+          <form id={idForm} className="comp-form" onSubmit={aceitar} noValidate aria-label="Aceitar o valor do banco">
+            <ResumoDoAceite pontas={pontasDoAceite(linha, linhas)} />
+            <div className="field">
+              <label htmlFor={idCampo}>Observação (opcional)</label>
+              <textarea
+                id={idCampo}
+                className="input"
+                rows={3}
+                maxLength={1000}
+                value={texto}
+                disabled={enviando}
+                aria-describedby={erro ? idErro : undefined}
+                onChange={(evento) => setTexto(evento.target.value)}
+              />
+            </div>
+            {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
+          </form>
         ) : linha && modo ? (
           <form id={idForm} className="comp-form" onSubmit={modo === "justificar" ? justificar : rejeitar} noValidate>
             <div className="field">
               <label htmlFor={idCampo}>{modo === "justificar" ? "Justificativa" : "Motivo da rejeição (opcional)"}</label>
               <textarea
+                ref={campoTexto}
                 id={idCampo}
                 className="input"
                 rows={modo === "justificar" ? 5 : 4}
@@ -394,6 +549,7 @@ function QuadroDoLancamento({
           aria-hidden="true"
           tabIndex={-1}
           data-visivel={abaixo || undefined}
+          onMouseDown={(evento) => evento.preventDefault()}
           onClick={descer}
         >
           Mais abaixo <ChevronDown size={14} aria-hidden="true" />
@@ -450,6 +606,21 @@ function QuadroDoLancamento({
               Voltar
             </button>
           </>
+        )}
+        {modo === "aceitarValor" && (
+          <>
+            <button type="submit" form={idForm} className="btn btn-secondary" disabled={enviando} aria-busy={enviando || undefined}>
+              Confirmar
+            </button>
+            <button type="button" className="btn btn-secondary" disabled={enviando} onClick={voltar}>
+              Voltar
+            </button>
+          </>
+        )}
+        {!modo && acoes?.aceitarValor && onAceitarValor && (
+          <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => abrirCampo("aceitarValor")}>
+            Aceitar valor do banco
+          </button>
         )}
         {!modo && acoes?.justificar && (
           <>

@@ -4,7 +4,9 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { formatarDiaCurto, NOME_DO_PLANO } from "@/lib/assinatura";
 import { useRoteador } from "@/lib/roteador";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
 import { resgatarCodigo } from "./acoes";
+import { AvisoDeContaInativa, useContaInativa } from "../conta";
 
 /**
  * "Tenho um código de ativação", das empresas piloto: o código libera um plano por um prazo. Quem mostra o
@@ -13,6 +15,7 @@ import { resgatarCodigo } from "./acoes";
  * nada dele vai para a URL nem para o navegador.
  */
 export function CodigoDeAtivacao({ aoLiberar }: { aoLiberar: (aviso: string | null) => void }) {
+  const inativa = useContaInativa();
   const idCampo = useId();
   const { refresh } = useRoteador();
   const travado = useRef(false);
@@ -44,6 +47,8 @@ export function CodigoDeAtivacao({ aoLiberar }: { aoLiberar: (aviso: string | nu
     refresh();
   }
 
+  // resgatar grava (POST /assinatura/codigo): a conta inativa recusa, e o código não a reativa
+  if (inativa) return <AvisoDeContaInativa />;
   return (
     <details className="ass-codigo">
       <summary>Tenho um código de ativação</summary>
@@ -65,11 +70,7 @@ export function CodigoDeAtivacao({ aoLiberar }: { aoLiberar: (aviso: string | nu
             {enviando ? "Ativando…" : "Ativar"}
           </button>
         </div>
-        {erro && (
-          <p id={`${idCampo}-erro`} role="alert" className="ass-plano-erro">
-            {erro}
-          </p>
-        )}
+        {erro && <MensagemErro id={`${idCampo}-erro`}>{erro}</MensagemErro>}
       </form>
     </details>
   );

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ImportarViaIa } from "./importar-via-ia";
+import { ProvedorDaConta } from "../../../conta";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
@@ -39,6 +40,20 @@ describe("ImportarViaIa", () => {
     await user.upload(screen.getByLabelText("Arquivo da IA"), new File(["{}"], "menor.json", { type: "application/json" }));
     expect(botao).toBeEnabled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("com a conta inativa, desliga a importação e mantém a leitura/cópia do prompt", () => {
+    render(
+      <ProvedorDaConta preferencias={null} contaInativa>
+        <ImportarViaIa prompt={PROMPT} />
+      </ProvedorDaConta>,
+    );
+
+    expect(screen.getByLabelText("Arquivo da IA")).toBeDisabled();
+    expect(within(painel()).getByRole("button", { name: /Importar e conferir/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Copiar prompt" })).toBeEnabled();
+    expect(within(painel()).getByText("Conta inativa: você pode consultar e exportar, mas não fazer alterações.")).toBeInTheDocument();
+    expect(importarViaIa).not.toHaveBeenCalled();
   });
 
   it("envia arquivo de exatamente 4 MB", async () => {

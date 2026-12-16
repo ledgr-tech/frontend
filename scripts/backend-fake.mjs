@@ -26,6 +26,12 @@ const INTEGRACAO_SISTEMA = process.env.INTEGRACAO_SISTEMA_HABILITADA !== "0";
 const OPERADORES = new Set((process.env.OPERADORES ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
 // o pior caso (break-ui): PIOR_CASO=1 soma duas contas de dados extremos e realistas às de sempre
 const PIOR_CASO = process.env.PIOR_CASO === "1";
+// a resposta que se perde ao desfazer um aceite (#600): CORTAR_DESFAZER=1 fecha a conexão ao desfazer a última ponta de
+// um lote cujo texto começa com QA-CORTE-ANTES (sem gravar), QA-CORTE-DEPOIS (grava) ou QA-CORTE-RELEITURA (grava, e o
+// próximo GET dessa conciliação responde 503); uma vez por lote
+const CORTAR_DESFAZER = process.env.CORTAR_DESFAZER === "1";
+const lotesCortados = new Set();
+const releiturasCortadas = new Set();
 const PASTA_EXEMPLOS = join(import.meta.dirname, "..", "exemplos-extratos");
 const TOLERANCIA_MAXIMA = 5;
 
@@ -36,6 +42,40 @@ const SENHA_PADRAO = "ledgr2026";
 // sessao e as URLs `/e/<empresa>` sobreviverem a um restart do fake.
 /** id -> { id, nome, situacao, plano, teste_termina_em, empresas: [id], convites: [], chaves: [], conexoes: [] } */
 const contas = new Map();
+const promocoes = [];
+
+function promocaoDoPlano(plano, preco) {
+  const p = promocoes.find(p => p.plano === plano && p.exibir_nos_precos && !p.encerrada_em && Date.parse(p.fim) > Date.now());
+  if (!p) return null;
+  return { codigo: p.codigo, descricao: p.desconto, valido_ate: p.fim,
+    valor_com_desconto_centavos: Math.max(0, preco - (p.amount_off ?? Math.round(preco * p.percent_off / 100))) };
+}
+
+function situacaoAcesso(a) {
+  return a.revogado_em ? "revogado" : a.expira_em && Date.parse(a.expira_em) <= Date.now() ? "expirado" : "ativo";
+}
+
+function vencimento(prazo, inicio = Date.now()) {
+  if (prazo.sem_prazo) return null;
+  const dia = new Date(inicio - 3 * 3600000).toISOString().slice(0, 10);
+  return new Date(Date.parse(dia + "T23:59:59-03:00") + prazo.prazo_dias * 86400000).toISOString();
+}
+
+function conceder(u, selecao, nome) {
+  for (const id of selecao.empresa_ids) {
+    const anterior = u.acessos.find(a => a.empresa.id === id && !a.revogado_em);
+    const acesso = { empresa: empresaDoMe(empresas.get(id)), concedido_em: agora(), concedido_por: { nome },
+      expira_em: vencimento(selecao), revogado_em: null, revogado_por: null };
+    if (anterior) Object.assign(anterior, acesso);
+    else u.acessos.unshift({ id: randomUUID(), ...acesso });
+  }
+}
+
+function camposDeAcesso(u) {
+  const ativos = u.acessos.filter(a => situacaoAcesso(a) === "ativo");
+  return { acesso_restrito: u.restrito && u.papel === "analista", acessos_ativos: ativos.length,
+    acesso_vence_em: ativos.map(a => a.expira_em).filter(Boolean).sort()[0] ?? null };
+}
 /** id -> empresa + a base dela: extratos, execucoes, itens, fechamentos, configuracoes, decisoes */
 const empresas = new Map();
 /** email -> { id, conta_id, nome, email, senha, papel, criado_em, preferencias } */
@@ -71,7 +111,7 @@ function novaEmpresa(conta, id, razao_social, cnpj) {
 }
 
 function novoUsuario(conta, id, nome, email, papel, senha = SENHA_PADRAO) {
-  const usuario = { id, conta_id: conta.id, nome, email, senha, papel, criado_em: agora(), preferencias: null };
+  const usuario = { acessos: [], restrito: false, id, conta_id: conta.id, nome, email, senha, papel, criado_em: agora(), preferencias: null };
   usuarios.set(email, usuario);
   return usuario;
 }
@@ -339,18 +379,37 @@ const fechamentoAtivo = (b, competencia) => {
 };
 const respostaFechamento = (f) => ({ ...f, estado: f.reaberto_em ? "reaberto" : "fechado" });
 
-/** Justificadas que valem e as que esperam aprovacao, entre as linhas que nao bateram. */
+/**
+ * Justificadas que valem e as que esperam aprovacao, entre as linhas que nao bateram; e o valor do banco aceito
+ * (backend #217): linhas que valem, os pares (lotes de 2) que formam, e as que esperam aprovacao (tambem em
+ * `aguardando_aprovacao`, que segura o fechamento).
+ */
 function contarDecisoes(b, bancoId, lista = []) {
   let justificadas = 0;
   let aguardando = 0;
+  let aceitos = 0;
+  let aceitosAguardando = 0;
+  const pares = new Set();
   for (const item of lista) {
     if (item.status.startsWith("match_")) continue;
     const d = b.decisoes.get(`${bancoId}|${item.chave}`)?.decisao;
+    if (d?.tipo === "valor_do_banco_aceito") {
+      if (d.situacao === "pendente") {
+        aguardando++;
+        aceitosAguardando++;
+      } else {
+        aceitos++;
+        // como pares_de_valor_aceito do backend: o lote conta 1, e a linha aceita sozinha também
+        pares.add(d.lote_id ?? item.chave);
+      }
+      continue;
+    }
     if (d?.tipo !== "justificada") continue;
     if (d.situacao === "pendente") aguardando++;
     else justificadas++;
   }
-  return { justificadas, aguardando_aprovacao: aguardando };
+  return { justificadas, aguardando_aprovacao: aguardando, valores_aceitos: aceitos, valores_aceitos_pares: pares.size,
+    valores_aceitos_aguardando: aceitosAguardando };
 }
 
 // a frase de cada tipo de divergência, no tom do backend #196 (o texto dele vem do motor, sem IA)
@@ -373,10 +432,12 @@ const detalhesDaDivergencia = (item) => {
   return linhas;
 };
 
-const comDecisoes = (b, e) => ({
-  ...e,
-  contagens: { ...e.contagens, ...contarDecisoes(b, e.extrato_banco_id, b.itens.get(`${e.extrato_banco_id}|${e.extrato_sistema_id}`)) },
-});
+const comDecisoes = (b, e) => {
+  const decisoes = contarDecisoes(b, e.extrato_banco_id, b.itens.get(`${e.extrato_banco_id}|${e.extrato_sistema_id}`));
+  // `valores_aceitos_aguardando` e so do fake (a mensagem do 409): nao sai na resposta
+  delete decisoes.valores_aceitos_aguardando;
+  return { ...e, contagens: { ...e.contagens, ...decisoes } };
+};
 
 function resumoDoMes(b, competencia) {
   const { execucoes, extratos } = b;
@@ -388,7 +449,9 @@ function resumoDoMes(b, competencia) {
   for (const e of atuais) for (const c of Object.keys(contagens)) contagens[c] += e.contagens[c];
   const justificadas = atuais.reduce((n, e) => n + e.contagens.justificadas, 0);
   const aguardando = atuais.reduce((n, e) => n + e.contagens.aguardando_aprovacao, 0);
-  const pendentes = contagens.total - contagens.match_exato - contagens.match_tolerancia - justificadas;
+  const valoresAceitos = atuais.reduce((n, e) => n + e.contagens.valores_aceitos, 0);
+  const valoresAceitosPares = atuais.reduce((n, e) => n + e.contagens.valores_aceitos_pares, 0);
+  const pendentes = contagens.total - contagens.match_exato - contagens.match_tolerancia - justificadas - valoresAceitos;
   const linhasNaoLidas = atuais.reduce(
     (n, e) => n + extratos.get(e.extrato_banco_id).erros.length + extratos.get(e.extrato_sistema_id).erros.length, 0);
   return {
@@ -403,6 +466,8 @@ function resumoDoMes(b, competencia) {
     contagens,
     justificadas,
     aguardando_aprovacao: aguardando,
+    valores_aceitos: valoresAceitos,
+    valores_aceitos_pares: valoresAceitosPares,
     pendentes,
     linhas_nao_lidas: linhasNaoLidas,
     valor_em_aberto: "0.00",
@@ -516,13 +581,32 @@ function chaveApi(conta, c) {
     criada_por: c.criada_por, criado_em: c.criado_em, ultimo_uso_em: c.ultimo_uso_em, revogada_em: c.revogada_em };
 }
 
-const conexao = (c) => ({ ...c, empresa: { id: c.empresa_id, razao_social: empresas.get(c.empresa_id)?.razao_social ?? "" }, empresa_id: undefined });
+// backend #281: `empresas` são as que a conexão lê agora (as removidas saem); `empresa`, a primeira, fica por uma
+// release. Sem nenhuma empresa viva a conexão sai da lista, como no backend; a revogada pela remoção da última
+// guarda as dela, e volta à lista (revogada) se a empresa for restaurada
+const daConexao = (e) => ({ id: e.id, razao_social: e.razao_social, ...comNome(e) });
+// backend #323: a conexão com assistentes de IA vem com a cobrança desligada, no teste, no piloto e no Padrão ou
+// Avançado ativo (ou com pagamento pendente). Fora disso o aprovar dá 402 e as conexões ativas param, sem revogar
+const mcpLiberado = (conta) => !COBRANCA || ["teste", "piloto"].includes(conta.situacao)
+  || (["ativo", "pagamento_pendente"].includes(conta.situacao) && ["padrao", "avancado"].includes(conta.plano));
+const conexao = (c, conta) => {
+  const lista = c.empresa_ids.filter((id) => conta.empresas.includes(id)).map((id) => empresas.get(id)).filter(Boolean).map(daConexao);
+  return lista.length
+    ? { ...c, empresa_ids: undefined, empresa: lista[0], empresas: lista, bloqueada_por_plano: !c.revogada_em && !mcpLiberado(conta) }
+    : null;
+};
 
 // ---------- decisoes por linha (backend #83 e #132, com a aprovacao ligada) ----------
 
 /** As linhas da rodada atual de um extrato do banco (a mais recente de cada par). */
 function linhasDoBanco(b, bancoId) {
   return [...b.itens.entries()].filter(([k]) => k.startsWith(`${bancoId}|`)).flatMap(([, lista]) => lista);
+}
+
+/** As linhas da rodada que vale de um extrato do banco: a execucao mais recente dele (`execucoes` vem da mais nova). */
+function linhasDaRodadaAtual(b, bancoId) {
+  const atual = b.execucoes.find((e) => e.extrato_banco_id === bancoId);
+  return atual ? (b.itens.get(`${bancoId}|${atual.extrato_sistema_id}`) ?? []) : [];
 }
 
 const rodadaDe = (b, bancoId) => b.execucoes.filter((e) => e.extrato_banco_id === bancoId).length;
@@ -549,7 +633,7 @@ function decidir(b, eu, bancoId, chave, tipo, texto, em = agora(), lote = null) 
 
   if (tipo === "justificativa_aprovada" || tipo === "justificativa_rejeitada") {
     if (!gestao) return { status: 403, corpo: { detail: "Só o admin ou o gestor aprovam justificativas." } };
-    if (atual?.tipo !== "justificada" || atual.situacao !== "pendente") {
+    if ((atual?.tipo !== "justificada" && atual?.tipo !== "valor_do_banco_aceito") || atual.situacao !== "pendente") {
       return { status: 409, corpo: { detail: "Esta justificativa não está aguardando aprovação." } };
     }
     registro.decisao = tipo === "justificativa_aprovada" ? { ...atual, situacao: "aprovada", aprovada_por: eu.nome, aprovada_em: em } : null;
@@ -564,6 +648,21 @@ function decidir(b, eu, bancoId, chave, tipo, texto, em = agora(), lote = null) 
       : gestao
       ? { ...base, situacao: "aprovada", aprovada_por: eu.nome, aprovada_em: em }
       : { ...base, situacao: "pendente" };
+  } else if (tipo === "valor_do_banco_aceito") {
+    // backend #217: so em "Valor diverge" que ainda nao foi decidido assim; o par chega pelo `lote`
+    const item = linhasDaRodadaAtual(b, bancoId).find((i) => i.chave === chave);
+    if (item?.status !== "divergente_valor") {
+      return { status: 422, corpo: { detail: "Só dá para aceitar o valor do banco numa linha \"Valor diverge\"." } };
+    }
+    if (atual?.tipo === "valor_do_banco_aceito") return { status: 422, corpo: { detail: "Esta linha já está conciliada." } };
+    if (typeof texto === "string" && texto.trim().length > 1000) return { status: 422, corpo: { detail: "A observação pode ter até 1.000 caracteres." } };
+    const base = { tipo, texto: texto_, autor: eu.nome, em, rodada, valor_aceito: item.lancamento_banco?.valor ?? null,
+      lote_id: lote?.id ?? null, lote_tamanho: lote?.tamanho ?? null };
+    // com a aprovacao ligada, nasce pendente para todos os papeis; desligada, vale na hora
+    registro.decisao = APROVACAO ? { ...base, situacao: "pendente" } : base;
+  } else if (tipo === "valor_do_banco_desfeito") {
+    if (atual?.tipo !== "valor_do_banco_aceito") return { status: 422, corpo: { detail: "Esta linha não tem o valor do banco aceito." } };
+    registro.decisao = null;
   } else if (tipo === "conferencia_desfeita" || tipo === "justificativa_desfeita") {
     registro.decisao = null;
   } else {
@@ -678,7 +777,7 @@ const servidor = createServer(async (req, res) => {
       ["padrao", 29900, 10, 5, 50],
       ["avancado", 59900, 25, 10, 125],
     ].map(([plano, valor_centavos, empresas, usuarios, conciliacoes_por_mes]) => ({
-      plano, periodo: "mensal", valor_centavos, moeda: "brl", limites: { empresas, usuarios, conciliacoes_por_mes },
+      plano, periodo: "mensal", valor_centavos, promocao: promocaoDoPlano(plano, valor_centavos), moeda: "brl", limites: { empresas, usuarios, conciliacoes_por_mes },
     })));
   }
 
@@ -698,7 +797,7 @@ const servidor = createServer(async (req, res) => {
     const cnpj = String(corpo.cnpj ?? "").replace(/[.\-/\s]/g, "").toUpperCase();
     if (usuarios.has(email)) return json(res, 409, { detail: "E-mail já cadastrado." });
     if ([...empresas.values()].some((e) => e.cnpj === cnpj)) return json(res, 409, { detail: "CNPJ já cadastrado." });
-    // como o backend: a conta nasce sem plano e o app manda escolher um em /plano
+    // como o backend: a conta nasce sem plano (TESTE_NO_CADASTRO_HABILITADO desligada) e assina na Assinatura
     const conta = novaConta(randomUUID(), corpo.razao_social ?? corpo.nome, "sem_plano", null);
     novaEmpresa(conta, randomUUID(), corpo.razao_social ?? corpo.nome, cnpj);
     const u = novoUsuario(conta, randomUUID(), corpo.nome, email, "admin", corpo.senha);
@@ -737,6 +836,11 @@ const servidor = createServer(async (req, res) => {
     }
     if (usuarios.has(convite.email)) return json(res, 409, { detail: "Este e-mail já tem conta." });
     const u = novoUsuario(conta, randomUUID(), String(corpo.nome ?? "").trim(), convite.email, convite.papel, corpo.senha);
+    if (convite.acesso?.tipo === "empresas") {
+      u.restrito = true;
+      const empresa_ids = convite.acesso.empresa_ids.filter(id => conta.empresas.includes(id));
+      conceder(u, { ...convite.acesso, empresa_ids }, "Gestor");
+    }
     conta.convites = conta.convites.filter((c) => c !== convite);
     tokensDeConvite.delete(corpo.token);
     return json(res, 200, respostaDeLogin(u));
@@ -755,6 +859,31 @@ const servidor = createServer(async (req, res) => {
     return json(res, 200, { email: pedido.emailNovo });
   }
 
+  // Cada cenário de aceite recebe uma conta nova. A primeira empresa nunca foi delegada.
+  if (rota("POST", "/dev/convite-prazo")) {
+    const c = novaConta(randomUUID(), "Escritório de teste", "ativo", "padrao");
+    c.acessoPorEmpresa = true;
+    novaEmpresa(c, randomUUID(), "Matriz de teste", "11222333000181");
+    const filial = novaEmpresa(c, randomUUID(), "Filial de teste", "55666777000190");
+    const token = randomUUID();
+    const convite = { id: randomUUID(), email: randomUUID() + "@prazo.test", papel: "analista",
+      criado_em: agora(), expira_em: new Date(Date.now() + 7 * 86400000).toISOString(),
+      acesso: { tipo: "empresas", empresa_ids: [filial.id], prazo_dias: 1 } };
+    c.convites.push(convite);
+    tokensDeConvite.set(token, { conta_id: c.id, convite_id: convite.id });
+    if (q.get("removida") === "1") {
+      filial.removida_em = agora();
+      c.empresas = c.empresas.filter(id => id !== filial.id);
+    }
+    return json(res, 201, { token, empresa: filial.id });
+  }
+
+  // O relógio do Playwright controla o navegador. Aqui avança o prazo só da conta sintética do teste.
+  if (rota("POST", "/dev/vencimento-na-aba")) {
+    naAba.acessos[0].expira_em = new Date(Date.now() + (q.get("vencido") === "1" ? -1000 : 60000)).toISOString();
+    return json(res, 200, { ok: true });
+  }
+
   // atalho so do fake: um pedido de conexao MCP novo, para testar /autorizar-conexao
   if (rota("GET", "/dev/pedido-mcp")) {
     const id = novoPedidoMcp(q.get("cliente") ?? "Claude", q.get("redirect") ?? undefined);
@@ -768,9 +897,35 @@ const servidor = createServer(async (req, res) => {
   if (!eu) return json(res, 401, { detail: "Usuário não encontrado. Entre de novo." });
 
   // o painel interno (app/api/admin.py): quem não é operador leva 403, antes da empresa ativa e da conta
-  // inativa, que o /admin ignora. Ao operador, só a lista de contas; o resto do painel dá 404 aqui.
+  // inativa, que o /admin ignora. Aqui o operador tem a lista de contas e as promoções.
   if (caminho.startsWith("/admin/")) {
     if (!OPERADORES.has(eu.email)) return json(res, 403, { detail: "Acesso restrito à equipe do Ledgr." });
+    if (rota("GET", "/admin/promocoes")) {
+      const offset = Number(q.get("offset") ?? 0);
+      const limit = Number(q.get("limit") ?? 20);
+      return json(res, 200, { total: promocoes.length, itens: promocoes.slice(offset, offset + limit) });
+    }
+    if (rota("POST", "/admin/promocoes")) {
+      const dados = await corpoJson(req);
+      const codigo = dados.codigo ?? "LEDGR-" + randomUUID().slice(0, 8).toUpperCase();
+      if (promocoes.some(p => !p.encerrada_em && p.codigo === codigo))
+        return json(res, 409, { detail: "Já existe.", codigo: "codigo_em_uso" });
+      if (dados.exibir_nos_precos && promocaoDoPlano(dados.plano, 100))
+        return json(res, 409, { detail: "Já existe.", codigo: "promocao_visivel_ja_existe" });
+      const promocao = { ...dados, codigo, id: randomUUID(), operador: eu.nome, criada_em: agora(), situacao: "vigente",
+        resgates: 0, max_resgates: dados.max_resgates ?? null, fim: new Date(dados.fim + "T23:59:59-03:00").toISOString(),
+        desconto: (dados.percent_off ? dados.percent_off + "%" : "R$ " + dados.amount_off / 100) +
+          (dados.duracao === "repeating" ? " por " + dados.duracao_em_meses + " meses" : "") };
+      promocoes.unshift(promocao);
+      return json(res, 201, promocao);
+    }
+    const fim = rota("POST", /^\/admin\/promocoes\/([^/]+)\/encerrar$/);
+    if (fim) {
+      const p = promocoes.find(p => p.id === fim[1]);
+      if (!p) return json(res, 404, { detail: "Não encontrada." });
+      if (!p.encerrada_em) Object.assign(p, { encerrada_em: agora(), encerrada_por: eu.nome, situacao: "encerrada" });
+      return json(res, 200, p);
+    }
     if (!rota("GET", "/admin/contas")) return json(res, 404, { detail: "Conta não encontrada." });
     const busca = (q.get("busca") ?? "").toLowerCase();
     const situacao = q.get("situacao");
@@ -789,7 +944,11 @@ const servidor = createServer(async (req, res) => {
   const proibido = (detail = "Seu papel na conta não permite fazer isso.") => json(res, 403, { detail });
   const pedida = req.headers["x-ledgr-empresa"];
   const rotaDaConta = caminho === "/me" || caminho === "/empresas" || caminho.startsWith("/empresas/");
-  if (pedida && !conta.empresas.includes(pedida) && !rotaDaConta) return json(res, 404, { detail: "Empresa não encontrada." });
+  const habilitado = conta.acessoPorEmpresa || process.env.ACESSO_POR_EMPRESA_HABILITADO === "1";
+  const restrito = habilitado && eu.restrito && !gestao;
+  const ativo = id => eu.acessos.find(a => a.empresa.id === id && situacaoAcesso(a) === "ativo");
+  const visiveis = restrito ? conta.empresas.filter(ativo) : conta.empresas;
+  if (pedida && !visiveis.includes(pedida) && !rotaDaConta) return json(res, 404, { detail: "Empresa não encontrada." });
   // a conta inativa do backend #156, para todas as contas com CONTA_INATIVA=1: escrita dá 403 com o código,
   // menos as da própria pessoa, o checkout e as revogações (app/core/conta_inativa.py, LIBERADAS)
   const liberadas = [
@@ -797,7 +956,9 @@ const servidor = createServer(async (req, res) => {
     /^PATCH \/me\/preferencias$/,
     /^DELETE \/me$/,
     /^(PUT|DELETE) \/empresas\/[^/]+\/favorita$/,
-    /^POST \/assinatura\/checkout$/,
+    /^POST \/assinatura\/(checkout|portal)$/,
+    /^POST \/logout$/,
+    /^DELETE \/empresa\/integracao-sistema$/,
     /^DELETE \/(chaves-api|conexoes-mcp|empresa\/usuarios)\/[^/]+$/,
     /^DELETE \/fechamentos\/[^/]+\/links\/[^/]+$/,
   ];
@@ -822,7 +983,8 @@ const servidor = createServer(async (req, res) => {
       razao_social: b.razao_social, cnpj: b.cnpj,
       metodos_login: ["senha"],
       papel: eu.papel,
-      empresas: conta.empresas.map((id) => empresaDoMe(empresas.get(id))),
+      acesso_por_empresa_habilitado: !!habilitado, acesso_restrito: !!restrito,
+      empresas: visiveis.map(id => ({ ...empresaDoMe(empresas.get(id)), acesso_expira_em: restrito ? ativo(id).expira_em : null })),
       preferencias: eu.preferencias,
       situacao: conta.situacao,
       plano: conta.plano,
@@ -830,7 +992,11 @@ const servidor = createServer(async (req, res) => {
       // a assinatura na Stripe (backend #180): só a conta que assina pelo cartão tem
       assinatura: conta.assinatura ?? null,
       cobranca_habilitada: COBRANCA,
+      mcp_liberado: mcpLiberado(conta),
       integracao_sistema_habilitada: INTEGRACAO_SISTEMA,
+      // backend #214: com CONTA_INATIVA=1 toda conta do fake está inativa
+      conta_inativa: process.env.CONTA_INATIVA === "1",
+      conta_inativada_em: process.env.CONTA_INATIVA === "1" ? "2026-12-01T12:00:00+00:00" : null,
       limites: {
         empresas: { usadas: conta.empresas.length, maximo: plano.empresas },
         usuarios: { usados: pessoasDaConta(conta.id).length, maximo: plano.usuarios },
@@ -904,15 +1070,6 @@ const servidor = createServer(async (req, res) => {
     return json(res, 200, { plano: conta.plano, teste_termina_em: conta.teste_termina_em, situacao: conta.situacao });
   }
 
-  if (rota("POST", "/empresa/plano")) {
-    const { plano } = await corpoJson(req);
-    if (!(plano in MAXIMOS)) return json(res, 422, { detail: "Plano desconhecido." });
-    if (eu.papel !== "admin") return proibido("Só o admin escolhe o plano.");
-    Object.assign(conta, { plano, situacao: conta.situacao === "sem_plano" ? "teste" : conta.situacao,
-      teste_termina_em: conta.teste_termina_em ?? emDias(14) });
-    return json(res, 200, { situacao: conta.situacao, plano, teste_termina_em: conta.teste_termina_em });
-  }
-
   // ----- empresas da conta -----
 
   const respostaRemovida = (e) => ({ id: e.id, razao_social: e.razao_social, ...comNome(e), cnpj: e.cnpj,
@@ -932,8 +1089,14 @@ const servidor = createServer(async (req, res) => {
     if (conta.empresas.length <= 1) return json(res, 409, { codigo: "ultima_empresa", detail: "A última empresa ativa não pode ser removida." });
     Object.assign(alvo, { removida_em: agora(), removida_por_nome: eu.nome, apagar_em: emDias(30) });
     conta.empresas = conta.empresas.filter((id) => id !== alvo.id);
-    for (const credencial of [...conta.chaves, ...conta.conexoes]) {
-      if (credencial.empresa_id === alvo.id) credencial.revogada_em ??= agora();
+    for (const chave of conta.chaves) {
+      if (chave.empresa_id === alvo.id) chave.revogada_em ??= agora();
+    }
+    // a empresa sai da conexão; só a última a revoga, e a lista dela fica guardada (#281)
+    for (const c of conta.conexoes) {
+      if (!c.empresa_ids.includes(alvo.id)) continue;
+      if (c.empresa_ids.some((id) => id !== alvo.id && conta.empresas.includes(id))) c.empresa_ids = c.empresa_ids.filter((id) => id !== alvo.id);
+      else c.revogada_em ??= agora();
     }
     return json(res, 200, respostaRemovida(alvo));
   }
@@ -949,7 +1112,7 @@ const servidor = createServer(async (req, res) => {
     return json(res, 200, empresaCliente(alvo));
   }
 
-  if (rota("GET", "/empresas")) return json(res, 200, { itens: conta.empresas.map((id) => empresas.get(id)).sort(porNome).map(empresaCliente) });
+  if (rota("GET", "/empresas")) return json(res, 200, { itens: visiveis.map((id) => empresas.get(id)).sort(porNome).map(empresaCliente) });
 
   const editarEmpresa = NOME_DE_EXIBICAO && rota("PATCH", /^\/empresas\/([0-9a-f-]{36})$/i);
   if (editarEmpresa) {
@@ -990,7 +1153,30 @@ const servidor = createServer(async (req, res) => {
 
   // ----- equipe e convites -----
 
-  if (rota("GET", "/empresa/usuarios")) return json(res, 200, { itens: pessoasDaConta(conta.id).map(pessoa) });
+  if (rota("GET", "/empresa/usuarios")) return json(res, 200, {
+    itens: pessoasDaConta(conta.id).map(u => ({ ...pessoa(u), ...(habilitado && gestao && camposDeAcesso(u)) })),
+  });
+
+  const acesso = caminho.match(/^\/empresa\/usuarios\/([^/]+)\/(acessos?)(?:\/([^/]+)\/(estender|revogar))?$/);
+  if (acesso) {
+    if (!gestao) return proibido();
+    const u = pessoasDaConta(conta.id).find(u => u.id === acesso[1]);
+    if (!habilitado || !u) return json(res, 404, { detail: "Indisponível." });
+    if (metodo === "GET") return json(res, 200, { restrito: u.restrito,
+      itens: u.acessos.map(a => ({ ...a, situacao: situacaoAcesso(a) })) });
+    if (metodo === "PATCH") u.restrito = (await corpoJson(req)).restrito;
+    else if (!acesso[3]) {
+      const selecao = await corpoJson(req);
+      if (selecao.empresa_ids.some(id => !conta.empresas.includes(id))) return json(res, 404, { detail: "Empresa não encontrada." });
+      conceder(u, selecao, eu.nome);
+    } else {
+      const a = u.acessos.find(a => a.id === acesso[3]);
+      if (!a) return json(res, 404, { detail: "Acesso não encontrado." });
+      if (acesso[4] === "estender") a.expira_em = vencimento(await corpoJson(req), Math.max(Date.now(), Date.parse(a.expira_em)));
+      else Object.assign(a, { revogado_em: agora(), revogado_por: { nome: eu.nome } });
+    }
+    return json(res, 200, camposDeAcesso(u));
+  }
 
   const umaPessoa = rota("PATCH", /^\/empresa\/usuarios\/([^/]+)$/) || rota("DELETE", /^\/empresa\/usuarios\/([^/]+)$/);
   if (umaPessoa) {
@@ -1027,13 +1213,17 @@ const servidor = createServer(async (req, res) => {
 
   if (rota("POST", "/empresa/convites")) {
     if (!gestao) return proibido();
-    const { email, papel } = await corpoJson(req);
+    const { email, papel, acesso } = await corpoJson(req);
+    if ((papel === "gestor" && acesso) || (papel === "analista" && habilitado && !acesso))
+      return json(res, 422, { detail: "Confira o acesso." });
+    if (acesso?.tipo === "empresas" && !habilitado)
+      return json(res, 409, { detail: "Indisponível.", codigo: "acesso_por_empresa_desligado" });
     const alvo = String(email ?? "").trim().toLowerCase();
     if (papel !== "gestor" && papel !== "analista") return json(res, 422, { detail: "Papel inválido." });
     if (eu.papel === "gestor" && papel !== "analista") return proibido("O gestor convida só analistas.");
     if (usuarios.has(alvo)) return json(res, 409, { detail: "Este e-mail já tem conta." });
     if (conta.convites.some((c) => c.email === alvo)) return json(res, 409, { detail: "Já há um convite pendente para este e-mail." });
-    const convite = { id: randomUUID(), email: alvo, papel, criado_em: agora(), expira_em: new Date(Date.now() + 7 * 86400000).toISOString() };
+    const convite = { id: randomUUID(), email: alvo, papel, acesso, criado_em: agora(), expira_em: new Date(Date.now() + 7 * 86400000).toISOString() };
     conta.convites.push(convite);
     const token = randomUUID();
     tokensDeConvite.set(token, { conta_id: conta.id, convite_id: convite.id });
@@ -1264,20 +1454,32 @@ const servidor = createServer(async (req, res) => {
     if (!p || Date.parse(p.expira_em) < Date.now()) return json(res, 404, { detail: "Pedido não encontrado ou expirado." });
     if (metodo === "GET") {
       return json(res, 200, { cliente: p.cliente, origem: { host: p.host, loopback: p.loopback }, escopo: "leitura",
-        descricao_escopo: "Ler extratos, conciliações e fechamentos da empresa escolhida. Não altera nada.", expira_em: p.expira_em,
-        empresas: conta.empresas.map((id) => empresaDoMe(empresas.get(id))) });
+        descricao_escopo: "Ler extratos, conciliações e fechamentos das empresas que você escolher. Não altera nada.", expira_em: p.expira_em,
+        empresas: visiveis.map((id) => empresaDoMe(empresas.get(id))), mcp_liberado: mcpLiberado(conta) });
     }
-    pedidosMcp.delete(pedido[1]);
-    if (pedido[2] === "/recusar") return json(res, 200, { redirecionar_para: `${p.redirect}?error=access_denied&state=${p.state}` });
+    if (pedido[2] === "/recusar") {
+      pedidosMcp.delete(pedido[1]);
+      return json(res, 200, { redirecionar_para: `${p.redirect}?error=access_denied&state=${p.state}` });
+    }
     if (!gestao) return proibido("Só o admin ou o gestor autorizam conexões.");
-    const { empresa_id } = await corpoJson(req);
-    if (!conta.empresas.includes(empresa_id)) return json(res, 422, { detail: "Escolha uma empresa da conta." });
+    // backend #323: sem a conexão no plano, 402 com o código; o pedido não é gasto
+    if (!mcpLiberado(conta)) {
+      return json(res, 402, { detail: "O plano da sua conta não inclui a conexão com assistentes de IA.", codigo: "plano_sem_mcp" });
+    }
+    const corpo = await corpoJson(req);
+    // como no backend, o pedido só é gasto quando a conexão nasce: um 422, 404 ou 409 deixa tentar de novo
+    if (corpo.empresa_id !== undefined && corpo.empresa_ids !== undefined) return json(res, 422, { detail: "Mande `empresa_ids` ou `empresa_id`, não os dois." });
+    if (corpo.empresa_id === undefined && corpo.empresa_ids === undefined) return json(res, 422, { detail: "Mande `empresa_ids`, com pelo menos uma empresa." });
+    const empresa_ids = corpo.empresa_ids ?? [corpo.empresa_id];
+    if (!Array.isArray(empresa_ids) || !empresa_ids.length || new Set(empresa_ids).size !== empresa_ids.length) return json(res, 422, { detail: "`empresa_ids` precisa de pelo menos uma empresa, sem repetir." });
+    if (!empresa_ids.every((id) => conta.empresas.includes(id))) return json(res, 404, { detail: "Empresa não encontrada." });
     if (conta.conexoes.filter((c) => !c.revogada_em).length >= 10) return json(res, 409, { detail: "A conta já tem 10 conexões ativas." });
-    conta.conexoes.unshift({ id: randomUUID(), cliente: p.cliente, empresa_id, criada_por: eu.nome, criado_em: agora(), ultimo_uso_em: null, revogada_em: null });
+    pedidosMcp.delete(pedido[1]);
+    conta.conexoes.unshift({ id: randomUUID(), cliente: p.cliente, empresa_ids, criada_por: eu.nome, criado_em: agora(), ultimo_uso_em: null, revogada_em: null });
     return json(res, 200, { redirecionar_para: `${p.redirect}?code=${randomUUID()}&state=${p.state}` });
   }
   if (caminho.startsWith("/conexoes-mcp") && !gestao) return proibido("Só o admin ou o gestor veem as conexões.");
-  if (rota("GET", "/conexoes-mcp")) return json(res, 200, { itens: conta.conexoes.map(conexao) });
+  if (rota("GET", "/conexoes-mcp")) return json(res, 200, { itens: conta.conexoes.map((c) => conexao(c, conta)).filter(Boolean) });
   const umaConexao = rota("DELETE", /^\/conexoes-mcp\/([^/]+)$/);
   if (umaConexao) {
     const c = conta.conexoes.find((x) => x.id === umaConexao[1]);
@@ -1417,7 +1619,52 @@ const servidor = createServer(async (req, res) => {
 
   const decisao = rota("POST", /^\/conciliacoes\/([0-9a-f-]{36})\/decisoes$/i);
   if (decisao) {
-    const { chave, tipo, texto } = await corpoJson(req);
+    const { chave, tipo, texto, outra_chave } = await corpoJson(req);
+    // backend #217: com `outra_chave`, uma ponta do banco e outra do sistema, mesmo sentido, gravadas juntas (tudo ou nada)
+    if (tipo === "valor_do_banco_aceito" && outra_chave !== undefined && outra_chave !== null) {
+      const bancoId = decisao[1];
+      if (!b.extratos.get(bancoId)) return json(res, 404, { detail: "Conciliação não encontrada." });
+      const linhas = linhasDaRodadaAtual(b, bancoId);
+      const uma = linhas.find((i) => i.chave === chave);
+      const outra = linhas.find((i) => i.chave === outra_chave);
+      if (!uma || !outra) return json(res, 404, { detail: "Linha não encontrada." });
+      const lados = [uma, outra];
+      const doBanco = lados.filter((i) => i.lancamento_banco && !i.lancamento_sistema);
+      const doSistema = lados.filter((i) => i.lancamento_sistema && !i.lancamento_banco);
+      if (doBanco.length !== 1 || doSistema.length !== 1) {
+        return json(res, 422, { detail: "As duas linhas precisam ser uma só do banco e outra só do sistema." });
+      }
+      if (Math.sign(Number(doBanco[0].lancamento_banco.valor)) !== Math.sign(Number(doSistema[0].lancamento_sistema.valor))) {
+        return json(res, 422, { detail: "As duas linhas precisam ter o mesmo sentido (crédito com crédito, débito com débito)." });
+      }
+      for (const linha of lados) {
+        if (linha.status !== "divergente_valor") return json(res, 422, { detail: "Só dá para aceitar o valor do banco numa linha \"Valor diverge\"." });
+        if (b.decisoes.get(`${bancoId}|${linha.chave}`)?.decisao?.tipo === "valor_do_banco_aceito") return json(res, 422, { detail: "Esta linha já está conciliada." });
+      }
+      const lote = { id: randomUUID(), tamanho: 2 };
+      const em = agora();
+      const r = decidir(b, eu, bancoId, uma.chave, tipo, texto, em, lote);
+      if (r.status !== 200) return json(res, r.status, r.corpo);
+      decidir(b, eu, bancoId, outra.chave, tipo, texto, em, lote);
+      return json(res, 200, r.corpo);
+    }
+    if (CORTAR_DESFAZER && tipo === "valor_do_banco_desfeito") {
+      const k = `${decisao[1]}|${chave}`;
+      const atual = b.decisoes.get(k)?.decisao;
+      const corte = atual?.tipo === "valor_do_banco_aceito" && atual.lote_id && !lotesCortados.has(atual.lote_id)
+        ? /^QA-CORTE-(ANTES|DEPOIS|RELEITURA)/.exec(atual.texto ?? "")?.[1]
+        : undefined;
+      const ultima = corte && ![...b.decisoes.entries()].some(([outra, registro]) =>
+        outra !== k && registro.decisao?.tipo === "valor_do_banco_aceito" && registro.decisao.lote_id === atual.lote_id);
+      if (ultima) {
+        lotesCortados.add(atual.lote_id);
+        if (corte !== "ANTES") decidir(b, eu, decisao[1], chave, tipo, texto);
+        if (corte === "RELEITURA") releiturasCortadas.add(decisao[1]);
+        console.log(`[CORTAR_DESFAZER] ${corte}: conexão fechada sem resposta (${chave})`);
+        req.socket.destroy();
+        return;
+      }
+    }
     const r = decidir(b, eu, decisao[1], chave, tipo, texto);
     return json(res, r.status, r.corpo);
   }
@@ -1481,6 +1728,10 @@ const servidor = createServer(async (req, res) => {
   const conciliacao = rota("GET", /^\/conciliacoes\/([0-9a-f-]{36})(\/exportar)?$/i);
   if (conciliacao) {
     const [, bancoId, exportar] = conciliacao;
+    if (!exportar && releiturasCortadas.delete(bancoId)) {
+      console.log(`[CORTAR_DESFAZER] RELEITURA: 503 na conciliação ${bancoId}`);
+      return json(res, 503, { detail: "Serviço indisponível." });
+    }
     const sistemaId = q.get("extrato_sistema_id");
     const status = q.get("status");
     const encontradas = [...b.itens.entries()]
@@ -1505,6 +1756,7 @@ const servidor = createServer(async (req, res) => {
     return json(res, 200, { extrato_id: bancoId, total: encontradas.length, limit: lim, offset, ...b.extratos.get(bancoId)?.saldo,
       ...saldoDoSistema(b, bancoId, sistemaId),
       aguardando_aprovacao: encontradas.filter((i) => i.decisao?.situacao === "pendente").length,
+      ...(({ valores_aceitos, valores_aceitos_pares }) => ({ valores_aceitos, valores_aceitos_pares }))(contarDecisoes(b, bancoId, encontradas)),
       itens: encontradas.slice(offset, offset + lim) });
   }
 
@@ -1596,6 +1848,12 @@ const servidor = createServer(async (req, res) => {
     if (fechamentoAtivo(b, competencia)) return json(res, 409, { detail: "Esta competência já está fechada." });
     const resumo = resumoDoMes(b, competencia);
     if (!resumo.pares.length) return json(res, 422, { detail: "Não há conciliação nesta competência." });
+    // backend #217: o valor do banco aceito que espera aprovacao tambem segura o mes, com a contagem na mensagem
+    const aceitosAguardando = resumo.pares.reduce((n, par) => n + contarDecisoes(b, par.extrato_banco_id,
+      b.itens.get(`${par.extrato_banco_id}|${par.extrato_sistema_id}`)).valores_aceitos_aguardando, 0);
+    if (aceitosAguardando) {
+      return json(res, 409, { detail: `Há ${aceitosAguardando} ${aceitosAguardando === 1 ? "linha" : "linhas"} com o valor do banco aceito aguardando aprovação. Aprove ou rejeite antes de fechar.` });
+    }
     if (resumo.aguardando_aprovacao) {
       return json(res, 409, { detail: `Há ${resumo.aguardando_aprovacao} justificativa(s) aguardando aprovação. Aprove ou rejeite antes de fechar.` });
     }
@@ -1680,6 +1938,27 @@ function semearDecisoes(b, mes, quem) {
   });
 }
 
+// Conta isolada para os cenários de promoções e de acesso com prazo.
+const prazos = novaConta("c1000000-0000-4000-8000-000000000001", "Escritório Prazo", "sem_plano", null);
+prazos.acessoPorEmpresa = true;
+const sol = novaEmpresa(prazos, "e1000000-0000-4000-8000-000000000001", "Sol Ltda", "11222333000181");
+novaEmpresa(prazos, "e1000000-0000-4000-8000-000000000002", "Lua Ltda", "55666777000190");
+novoUsuario(prazos, randomUUID(), "Operador", "operador@prazo.test", "admin");
+OPERADORES.add("operador@prazo.test");
+novoUsuario(prazos, randomUUID(), "Bia Prazo", "bia@prazo.test", "analista");
+const vencido = novoUsuario(prazos, randomUUID(), "Caio Prazo", "caio@prazo.test", "analista");
+vencido.restrito = true;
+conceder(vencido, { empresa_ids: [sol.id], prazo_dias: 1 }, "Operador");
+vencido.acessos[0].expira_em = new Date(Date.now() - 60000).toISOString();
+
+const naAba = novoUsuario(prazos, randomUUID(), "Eva Prazo", "eva@prazo.test", "analista");
+naAba.restrito = true;
+conceder(naAba, { empresa_ids: [sol.id], prazo_dias: 1 }, "Operador");
+
+const dina = novoUsuario(prazos, randomUUID(), "Dina Prazo", "dina@prazo.test", "analista");
+dina.restrito = true;
+conceder(dina, { empresa_ids: [sol.id], prazo_dias: 1 }, "Operador");
+
 // Conta 1 (plano Padrao, ativa): o escritorio da Telha Certa, com tres empresas clientes e os tres papeis.
 const escritorio = novaConta("c0000000-0000-4000-8000-000000000001", "Telha Certa", "ativo", "padrao");
 const telha = novaEmpresa(escritorio, "e0000000-0000-4000-8000-000000000001", "Telha Certa Materiais de Construção Ltda", "12345678000195");
@@ -1704,7 +1983,7 @@ escritorio.chaves.push(
   { id: randomUUID(), nome: "Teste antigo", prefixo: "9f8e7d6c", empresa_id: null, criada_por: quem.gestor.nome,
     criado_em: "2026-09-02T10:00:00Z", ultimo_uso_em: null, revogada_em: "2026-09-20T18:30:00Z" },
 );
-escritorio.conexoes.push({ id: randomUUID(), cliente: "ChatGPT", empresa_id: telha.id, criada_por: quem.admin.nome,
+escritorio.conexoes.push({ id: randomUUID(), cliente: "ChatGPT", empresa_ids: [telha.id, horizonte.id], criada_por: quem.admin.nome,
   criado_em: "2026-10-12T16:40:00Z", ultimo_uso_em: "2026-10-24T11:05:00Z", revogada_em: null });
 
 // Conta 2 (teste gratis acabando): uma empresa so, vazia, para o primeiro uso e a faixa do teste.
@@ -1724,10 +2003,23 @@ carregarExemplos(novaEmpresa(apertada, "e0000000-0000-4000-8000-000000000006", "
 novaEmpresa(apertada, "e0000000-0000-4000-8000-000000000007", "Rota Oficina Mecânica ME", "66777888000123");
 novoUsuario(apertada, "d0000000-0000-4000-8000-000000000006", "Marta", "limite@autopecasrota.com.br", "admin");
 novoUsuario(apertada, "d0000000-0000-4000-8000-000000000007", "Paulo", "paulo@autopecasrota.com.br", "analista");
-// e uma recem-cadastrada, sem plano: o app manda escolher em /plano
+// o Essencial não inclui a conexão com assistentes de IA (backend #323): a do Claude está parada pelo plano, e a do
+// ChatGPT, revogada, não conta como parada
+apertada.conexoes.push(
+  { id: randomUUID(), cliente: "Claude", empresa_ids: ["e0000000-0000-4000-8000-000000000006"], criada_por: "Marta",
+    criado_em: "2026-11-03T10:20:00Z", ultimo_uso_em: "2026-11-20T15:42:00Z", revogada_em: null },
+  { id: randomUUID(), cliente: "ChatGPT", empresa_ids: ["e0000000-0000-4000-8000-000000000006"], criada_por: "Marta",
+    criado_em: "2026-10-28T09:00:00Z", ultimo_uso_em: "2026-11-01T08:15:00Z", revogada_em: "2026-11-10T09:00:00Z" },
+);
+// e uma recem-cadastrada, sem plano: entra no app e assina na Assinatura
 const semPlano = novaConta("c0000000-0000-4000-8000-000000000005", "Café Aroma", "sem_plano", null);
 novaEmpresa(semPlano, "e0000000-0000-4000-8000-000000000008", "Café Aroma Ltda", "77888999000145");
 novoUsuario(semPlano, "d0000000-0000-4000-8000-000000000008", "Lia", "semplano@cafearoma.com.br", "admin");
+// outro teste acabado, só para o e2e que espera os planos na nova conciliação: o da Bom Preço resgata
+// um código de ativação no assinatura.spec e deixa de estar encerrado no mesmo fake
+const vila = novaConta("c0000000-0000-4000-8000-000000000006", "Mercado Vila", "teste_encerrado", "essencial", emDias(-5));
+novaEmpresa(vila, "e0000000-0000-4000-8000-000000000009", "Mercado Vila Nova Ltda", "88999000000117");
+novoUsuario(vila, "d0000000-0000-4000-8000-000000000009", "Rita", "acabou@mercadovila.com.br", "admin");
 
 if (PIOR_CASO) semearPiorCaso();
 
@@ -1775,7 +2067,8 @@ function semearPiorCaso() {
     { id: randomUUID(), nome: "x", prefixo: "0badf00d", empresa_id: null, criada_por: analista.nome,
       criado_em: "2026-09-02T10:00:00Z", ultimo_uso_em: null, revogada_em: "2026-09-20T18:30:00Z" },
   );
-  grande.conexoes.push({ id: randomUUID(), cliente: "Claude", empresa_id: principal.id, criada_por: admin.nome,
+  // seis empresas: a lista resume ("…, … e mais 4") sem estourar no celular
+  grande.conexoes.push({ id: randomUUID(), cliente: "Claude", empresa_ids: [1, 2, 3, 4, 5, 6].map(ids), criada_por: admin.nome,
     criado_em: "2026-10-12T16:40:00Z", ultimo_uso_em: agora(), revogada_em: null });
 
   // agosto e setembro em escala de milhões, a partir dos exemplos de sempre; agosto fechado

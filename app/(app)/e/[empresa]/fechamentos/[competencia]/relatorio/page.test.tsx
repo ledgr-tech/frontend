@@ -171,6 +171,77 @@ describe("relatório do fechamento", () => {
     expect(within(pendentes).getByText("Tarifa avulsa")).toBeInTheDocument();
   });
 
+  it("mostra os saldos finais do banco e do sistema e se batem (#606)", async () => {
+    const resposta = fechado();
+    if (resposta.ok && resposta.dados.fechamento) {
+      resposta.dados.conciliacoes = [
+        {
+          conciliacao: {
+            ...CONCILIACAO,
+            saldo: { inicial: 1000, final: 4250.1, data: "2026-09-30" },
+            saldoSistema: null,
+            diferencaSaldo: { valor: null, motivo: "sem_saldo_sistema" },
+          },
+          truncada: false,
+        },
+      ];
+    }
+    carregarRelatorioDoFechamento.mockResolvedValue(resposta);
+
+    await abrir();
+
+    expect(screen.getByText("Saldo final do banco").nextElementSibling).toHaveTextContent("R$ 4.250,10em 30/09/2026");
+    expect(screen.getByText("Saldo final do sistema").nextElementSibling).toHaveTextContent("Saldo não informado no arquivo");
+    // sem o saldo do sistema não há diferença: a célula dele já diz o porquê
+    expect(screen.queryByText("Saldos finais")).not.toBeInTheDocument();
+  });
+
+  it("saldos que batem dizem isso, pela diferença do backend", async () => {
+    const resposta = fechado();
+    if (resposta.ok && resposta.dados.fechamento) {
+      resposta.dados.conciliacoes = [
+        {
+          conciliacao: {
+            ...CONCILIACAO,
+            saldo: { inicial: null, final: 10, data: "2026-09-30" },
+            saldoSistema: { inicial: null, final: 10, data: "2026-09-30" },
+            diferencaSaldo: { valor: 0, motivo: null },
+          },
+          truncada: false,
+        },
+      ];
+    }
+    carregarRelatorioDoFechamento.mockResolvedValue(resposta);
+    await abrir();
+    expect(screen.getByText("Saldos finais").nextElementSibling).toHaveTextContent(/^Batem$/);
+  });
+
+  it("saldos que não batem dizem a diferença", async () => {
+    const resposta = fechado();
+    if (resposta.ok && resposta.dados.fechamento) {
+      resposta.dados.conciliacoes = [
+        {
+          conciliacao: {
+            ...CONCILIACAO,
+            saldo: { inicial: null, final: 100, data: "2026-09-30" },
+            saldoSistema: { inicial: null, final: 64, data: "2026-09-30" },
+            diferencaSaldo: { valor: 36, motivo: null },
+          },
+          truncada: false,
+        },
+      ];
+    }
+    carregarRelatorioDoFechamento.mockResolvedValue(resposta);
+    await abrir();
+    expect(screen.getByText("Saldos finais").nextElementSibling).toHaveTextContent("Não batemDiferença de R$ 36,00");
+  });
+
+  it("sem saldo do backend, o relatório não fala de saldo", async () => {
+    carregarRelatorioDoFechamento.mockResolvedValue(fechado());
+    await abrir();
+    expect(screen.queryByText("Saldo final do banco")).not.toBeInTheDocument();
+  });
+
   it("par que não carregou diz isso, em vez de parecer sem linhas", async () => {
     const resposta = fechado();
     if (resposta.ok && resposta.dados.fechamento) resposta.dados.conciliacoes = [null];

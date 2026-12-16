@@ -59,7 +59,15 @@ export function PromptIa({ prompt, onCopiado }: { prompt: string; onCopiado?: ()
           </div>
         </div>
         {/* atalho do ponteiro: o teclado e o leitor de tela já rolam a caixa */}
-        <button type="button" className="comp-mais" aria-hidden="true" tabIndex={-1} data-visivel={abaixo || undefined} onClick={descer}>
+        <button
+          type="button"
+          className="comp-mais"
+          aria-hidden="true"
+          tabIndex={-1}
+          data-visivel={abaixo || undefined}
+          onMouseDown={(evento) => evento.preventDefault()}
+          onClick={descer}
+        >
           Mais abaixo <ChevronDown size={14} aria-hidden="true" />
         </button>
       </div>

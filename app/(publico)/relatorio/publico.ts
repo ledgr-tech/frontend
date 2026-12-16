@@ -33,12 +33,17 @@ export type RelatorioPublicoAPI = {
     categorias: Partial<Record<Divergencia, number>>;
     /** Lotes conciliados por soma (backend #131); 0 nos fechamentos de antes, ausente antes dele. */
     agrupamentos?: number;
+    /** Backend #217: linhas aceitas e pares (lote ou linha sozinha). Ausentes nos fechamentos de antes. */
+    valores_aceitos?: number;
+    valores_aceitos_pares?: number;
   };
   pares: {
     arquivo_banco: string;
     arquivo_sistema: string;
     rodada: number;
     justificadas: LinhaAPI[];
+    /** Aceites do par com os mesmos campos das justificadas. Ausentes nos fechamentos de antes. */
+    valores_aceitos?: LinhaAPI[];
     pendentes: LinhaAPI[];
     truncada: boolean;
   }[];
@@ -66,6 +71,13 @@ function linha(item: LinhaAPI): LinhaDoRelatorio {
   };
 }
 
+function linhaAceita(item: LinhaAPI): LinhaDoRelatorio {
+  return {
+    ...linha(item),
+    justificativa: `Valor do banco aceito${item.justificativa ? `: ${item.justificativa}` : ""}`,
+  };
+}
+
 /** O relatório do link no mesmo formato do da página do app, para as duas folhas serem a mesma. */
 export function adaptarRelatorioPublico(r: RelatorioPublicoAPI): RelatorioDoFechamento {
   return {
@@ -78,7 +90,8 @@ export function adaptarRelatorioPublico(r: RelatorioPublicoAPI): RelatorioDoFech
     fechadoEm: r.fechado_em,
     ressalva: r.ressalva,
     total: r.resumo.total,
-    conciliadas: r.resumo.conciliadas,
+    // Cada par aceito conta 1. Somar valores_aceitos contaria as duas pontas como 2.
+    conciliadas: r.resumo.conciliadas + (r.resumo.valores_aceitos_pares ?? 0),
     agrupamentos: r.resumo.agrupamentos ?? 0,
     justificadas: r.resumo.justificadas,
     pendentes: r.resumo.pendentes,
@@ -93,7 +106,7 @@ export function adaptarRelatorioPublico(r: RelatorioPublicoAPI): RelatorioDoFech
       arquivoBanco: par.arquivo_banco,
       arquivoSistema: par.arquivo_sistema,
       rodada: par.rodada,
-      justificadas: par.justificadas.map(linha),
+      justificadas: [...par.justificadas.map(linha), ...(par.valores_aceitos ?? []).map(linhaAceita)],
       pendentes: par.pendentes.map(linha),
       truncada: par.truncada,
     })),

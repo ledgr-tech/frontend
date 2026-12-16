@@ -727,6 +727,8 @@ export type ResumoDaRodada = {
   acerto: number | null;
   divergencias: number;
   justificadas: number;
+  /** Linhas com o valor do banco aceito e valendo (backend #217): saem das pendências, como as justificadas. */
+  valoresAceitos?: number;
   toleranciaDias: number;
 };
 
@@ -745,6 +747,7 @@ function rodadaDoArquivo(execucoes: Execucao[], id: string, origem: "banco" | "s
     acerto: execucao.acerto,
     divergencias: Object.values(execucao.divergencias).reduce((soma, n) => soma + (n ?? 0), 0),
     justificadas: execucao.justificadas,
+    valoresAceitos: execucao.valoresAceitos ?? 0,
     toleranciaDias: execucao.toleranciaDias,
   };
 }
@@ -1094,6 +1097,8 @@ export async function fecharMes(competencia: string, ressalva?: string): Promise
     });
     return { ok: true, dados: adaptarFechamento(fechamento) };
   } catch (erro) {
+    // o 409 traz o que falta em texto, inclusive o valor do banco aceito aguardando aprovação (backend #217).
+    // Um texto nosso aqui casaria com o /aguardando aprovação/ da mesa e tiraria a ressalva de todo 409 sem texto.
     return traduzirDoFechamento(erro, SO_O_GESTOR_FECHA);
   }
 }
@@ -1166,6 +1171,15 @@ export async function carregarDetalhesDaDivergencia(conciliacaoId: string): Prom
 // numa chamada real de teste levou 6,6 s. 30 s dá folga sem prender a tela.
 const PRAZO_DA_EXPLICACAO_MS = 30_000;
 
+// Limite por minuto da explicação (backend #319): 30 por usuário, e o cache também conta.
+// O texto do 429 do upload ("Muitos envios seguidos") não serve aqui.
+function limiteDaExplicacao(segundos: number | undefined): string {
+  if (segundos === undefined) return "Muitas explicações em pouco tempo. Espere um minuto e tente de novo.";
+  if (segundos < 60) return `Muitas explicações em pouco tempo. Tente de novo em ${segundos} ${segundos === 1 ? "segundo" : "segundos"}.`;
+  const minutos = Math.ceil(segundos / 60);
+  return `Muitas explicações em pouco tempo. Tente de novo em ${minutos} ${minutos === 1 ? "minuto" : "minutos"}.`;
+}
+
 /**
  * Por que uma linha é divergência, em linguagem natural (`POST /explicacoes`).
  * Só as cinco categorias de divergência são elegíveis; a tela nem oferece o
@@ -1205,6 +1219,7 @@ export async function explicarDivergencia(conciliacaoId: string): Promise<Result
     if (erro instanceof ErroBackend && erro.status === 404) {
       return { ok: false, status: 404, erro: LINHA_MUDOU };
     }
+    if (erro instanceof ErroBackend && erro.status === 429) return { ok: false, status: 429, erro: limiteDaExplicacao(erro.segundosParaTentar) };
     if (erro instanceof DOMException && erro.name === "TimeoutError") {
       return {
         ok: false,
@@ -1230,19 +1245,45 @@ const TIPOS_DE_EVENTO = Object.keys({
   justificativa_aprovada: 1,
   justificativa_rejeitada: 1,
   aprovacao_desfeita: 1,
+  valor_do_banco_aceito: 1,
+  valor_do_banco_desfeito: 1,
 } satisfies Record<TipoEvento, 1>);
+
+const TIPOS_DO_VALOR_ACEITO: readonly TipoEvento[] = ["valor_do_banco_aceito", "valor_do_banco_desfeito"];
+
+/** O texto que o `lib/backend` monta quando o FastAPI não manda `detail` em texto (o 422 de validação, por exemplo). */
+const DETALHE_GENERICO = /^O servidor respondeu \d+\.$/;
+
+/**
+ * Os erros de aceitar e desfazer o valor do banco (backend #217) com texto nosso quando o backend não explica:
+ * o 422 de validação do FastAPI chega como lista e vira "O servidor respondeu 422.".
+ */
+function traduzirDoValorAceito(erro: unknown): Falha {
+  const falha = traduzir(erro);
+  if (!(erro instanceof ErroBackend) || ehContaInativa(erro) || !DETALHE_GENERICO.test(erro.detalhe)) return falha;
+  const texto: Record<number, string> = {
+    403: "Seu papel não permite mudar esta decisão.",
+    409: "Este mês está fechado. Reabra o mês para mudar as decisões.",
+    422: "Só dá para aceitar o valor do banco em “Valor diverge” ainda não conciliado, juntando uma linha do banco e uma do sistema no mesmo sentido.",
+  };
+  return texto[erro.status] ? { ...falha, erro: texto[erro.status] } : falha;
+}
 
 /**
  * Conferir, justificar ou desfazer numa linha (spec 2026-10-02-conciliacao-em-rodadas), e aprovar,
  * rejeitar ou desfazer a aprovação de uma justificativa (`texto` é o motivo da rejeição, opcional). A rota é a proposta ao
  * backend; a tela só chega aqui quando os itens trazem o campo `decisao`, sinal de que ela existe.
  * Devolve a decisão em vigor, ou null depois de desfazer ou rejeitar: a linha volta a divergente.
+ *
+ * Aceitar o valor do banco (backend #217) vai com a ponta do banco em `chave` e, com o par à vista, a do sistema em
+ * `outraChave`: o backend grava as duas juntas, no mesmo lote. Desfazer é uma chamada por ponta.
  */
 export async function registrarDecisao(
   extratoBancoId: string,
   chave: string,
   tipo: TipoEvento,
   texto?: string,
+  outraChave?: string,
 ): Promise<Resultado<Decisao | null>> {
   if (!pareceUuid(extratoBancoId)) return { ok: false, status: 404, erro: "Conciliação não encontrada." };
   // Server Action é endpoint público: um `tipo` em lista daria falso no includes abaixo e pularia a
@@ -1251,8 +1292,19 @@ export async function registrarDecisao(
     typeof chave === "string" &&
     typeof tipo === "string" &&
     TIPOS_DE_EVENTO.includes(tipo) &&
-    (texto === undefined || typeof texto === "string");
+    (texto === undefined || typeof texto === "string") &&
+    // a outra ponta só existe ao aceitar, e no formato da chave
+    (outraChave === undefined ||
+      (tipo === "valor_do_banco_aceito" &&
+        typeof outraChave === "string" &&
+        outraChave.length >= 1 &&
+        outraChave.length <= 64 &&
+        outraChave !== chave));
   if (!formatoValido) return { ok: false, status: 422, erro: "Ação inválida." };
+  const valorAceito = TIPOS_DO_VALOR_ACEITO.includes(tipo);
+  if (valorAceito && texto !== undefined && texto.trim().length > TAMANHO_MAXIMO_DO_MOTIVO) {
+    return { ok: false, status: 422, erro: "A observação pode ter até 1.000 caracteres." };
+  }
   // conferir e justificar são de todos os papéis (decisão de 21/10); aprovar e rejeitar, do admin e do gestor
   const aprovacao = TIPOS_DA_APROVACAO.includes(tipo);
   if (aprovacao) {
@@ -1262,7 +1314,9 @@ export async function registrarDecisao(
   try {
     const decisao = await chamarBackend<DecisaoAPI | null>(`/conciliacoes/${extratoBancoId}/decisoes`, {
       method: "POST",
-      corpo: { chave, tipo, texto },
+      corpo: valorAceito
+        ? { chave, tipo, texto: texto?.trim() || undefined, ...(outraChave !== undefined && { outra_chave: outraChave }) }
+        : { chave, tipo, texto },
     });
     return { ok: true, dados: decisao ? adaptarDecisao(decisao) : null };
   } catch (erro) {
@@ -1270,6 +1324,7 @@ export async function registrarDecisao(
     if (erro instanceof ErroBackend && erro.status === 404) {
       return { ok: false, status: 404, erro: LINHA_MUDOU };
     }
+    if (valorAceito) return traduzirDoValorAceito(erro);
     // o analista já parou acima: o 403 de desfazer a aprovação é o de quem não aprovou
     if (tipo === "aprovacao_desfeita") return traduzirDoFechamento(erro, SO_QUEM_APROVOU);
     return aprovacao ? traduzirDoFechamento(erro, SO_O_GESTOR_APROVA) : traduzir(erro);

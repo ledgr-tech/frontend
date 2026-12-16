@@ -296,26 +296,28 @@ describe("aceite do convite pelo Google (backend #69/#73)", () => {
   });
 
   it.each([
-    [409, "O e-mail da conta Google é diferente do e-mail convidado.", "/aceitar-convite?google=email_diferente", false],
-    [409, "E-mail já cadastrado.", "/aceitar-convite?google=email_cadastrado", true],
-    [409, "Já existe uma conta no Ledgr para esta conta Google.", "/aceitar-convite?google=google_de_outra_conta", false],
-    [400, "Convite inválido ou expirado. Peça um novo convite.", "/aceitar-convite?google=convite_invalido", true],
-    [429, "Rate limit exceeded", "/aceitar-convite?google=muitas_tentativas", false],
-    [500, "x", "/aceitar-convite?google=falha", false],
-  ])("recusa %i (%s) volta para %s", async (status, detail, destino, apagaCookie) => {
+    [409, "O e-mail da conta Google é diferente do e-mail convidado.", "/aceitar-convite?google=email_diferente"],
+    [409, "E-mail já cadastrado.", "/aceitar-convite?google=email_cadastrado"],
+    [409, "Já existe uma conta no Ledgr para esta conta Google.", "/aceitar-convite?google=google_de_outra_conta"],
+    [400, "Convite inválido ou expirado. Peça um novo convite.", "/aceitar-convite?google=convite_invalido"],
+    [403, { detail: "Conta inativa.", codigo: "conta_inativa" }, "/aceitar-convite?google=conta_inativa"],
+    [429, "Rate limit exceeded", "/aceitar-convite?google=muitas_tentativas"],
+    [500, "x", "/aceitar-convite?google=falha"],
+  ])("recusa %i (%o) volta para %s e apaga o cookie do convite (#592)", async (status, detail, destino) => {
     cookiesExistentes.set("ledgr-convite-google", "tok");
-    respostaDoBackend(status, { detail });
+    respostaDoBackend(status, typeof detail === "string" ? { detail } : detail);
 
     expect(await aoVoltarDoGoogle({ contaId: "" }, "id-tok")).toBe(destino);
-    if (apagaCookie) expect(cookiesApagados).toHaveBeenCalledWith("ledgr-convite-google");
-    else expect(cookiesApagados).not.toHaveBeenCalled();
+    // tentar de novo exige o link do e-mail: o convite não fica no navegador para quem vier depois
+    expect(cookiesApagados).toHaveBeenCalledWith("ledgr-convite-google");
   });
 
-  it("com o cookie do convite e sem id_token, volta ao convite com falha", async () => {
+  it("com o cookie do convite e sem id_token, volta ao convite com falha e apaga o cookie", async () => {
     cookiesExistentes.set("ledgr-convite-google", "tok");
 
     expect(await aoVoltarDoGoogle({ contaId: "" }, undefined)).toBe("/aceitar-convite?google=falha");
     expect(fetch).not.toHaveBeenCalled();
+    expect(cookiesApagados).toHaveBeenCalledWith("ledgr-convite-google");
   });
 
   it("sem o cookie do convite, segue o login pelo Google de hoje", async () => {

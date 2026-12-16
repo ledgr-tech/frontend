@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CredentialsSignin } from "next-auth";
-import { GoogleEmOutraConta, MuitasEntradas } from "@/lib/login";
+import { aoVoltarDoGoogle, GoogleEmOutraConta, MuitasEntradas } from "@/lib/login";
+import UrlSemEmpresa from "../(sem-empresa)/[secao]/[[...resto]]/page";
 import {
   aceitarConvite,
   aceitarConviteComGoogle,
@@ -11,12 +12,10 @@ import {
   entrarLigandoGoogle,
   voltarDaIdaAoGoogle,
   entrarNaDemonstracao,
-  escolherPlano,
   desativarConta,
   pedirRecuperacaoSenha,
   consultarConvite,
   contaDaSessao,
-  conviteDoCookie,
   redefinirSenha,
   sair,
   sairParaAceitarConvite,
@@ -774,10 +773,37 @@ describe("contaDaSessao", () => {
     cookiesExistentes.set("authjs.session-token", "jwt-da-sessao");
   });
 
+  it.each([true, false])("no retorno do convite Google, usa só as empresas liberadas em /me (filial ativa: %s)", async (ativa) => {
+    const matriz = "e1000000-0000-4000-8000-000000000001";
+    const filial = "e1000000-0000-4000-8000-000000000002";
+    const usuario = { email: EU.email, contaId: "" };
+    cookiesExistentes.delete("authjs.session-token");
+    cookiesExistentes.set("ledgr-convite-google", "convite-teste");
+    fetch.mockResolvedValueOnce(Response.json({
+      ...EU, conta_id: matriz, empresa_id: matriz, auth_time: 1791374400,
+    }, { status: 201 }));
+    expect(await aoVoltarDoGoogle(usuario, "google-teste")).toBe(true);
+    expect(fetch.mock.calls[0][0]).toMatch(/\/convites\/aceitar\/google$/);
+    expect(cookiesApagados).toHaveBeenCalledWith("ledgr-convite-google");
+
+    auth.mockResolvedValue({ user: usuario });
+    cookiesExistentes.set("authjs.session-token", "jwt-da-sessao");
+    fetch.mockResolvedValueOnce(Response.json({
+      ...EU, papel: "analista", acesso_por_empresa_habilitado: true, acesso_restrito: true,
+      empresas: ativa ? [{ id: filial, razao_social: "Filial", acesso_expira_em: "2027-01-10T02:59:59Z" }] : [],
+    }));
+    await expect(UrlSemEmpresa({
+      params: Promise.resolve({ secao: "visao-geral" }),
+      searchParams: Promise.resolve({}),
+    })).rejects.toThrow("NEXT_REDIRECT");
+    expect(fetch.mock.calls[1][0]).toMatch(/\/me$/);
+    expect(redirect).toHaveBeenCalledWith(ativa ? `/e/${filial}/visao-geral` : "/acesso-empresas");
+  });
+
   it("lê a razão social de GET /me, e que a conta tem senha para trocar", async () => {
     fetch.mockResolvedValue(Response.json(EU));
 
-    expect(await contaDaSessao()).toEqual({ empresa: "Telha Certa Ltda", nome: "Ana", temSenha: true, papel: "admin", empresas: [], preferencias: null, assinatura: null, cobrancaHabilitada: false, limites: null, guardaArquivoOriginal: false, integracaoSistemaHabilitada: false });
+    expect(await contaDaSessao()).toEqual({ empresa: "Telha Certa Ltda", nome: "Ana", temSenha: true, papel: "admin", empresas: [], preferencias: null, assinatura: null, cobrancaHabilitada: false, mcpLiberado: true, limites: null, guardaArquivoOriginal: false, integracaoSistemaHabilitada: false, contaInativa: false });
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0][0]).toBe("http://localhost:8000/me");
   });
@@ -807,6 +833,30 @@ describe("contaDaSessao", () => {
     expect((await contaDaSessao()).guardaArquivoOriginal).toBe(true);
   });
 
+  it("lê conta_inativa do /me (backend #214, #594); ausente ou não-true é falso", async () => {
+    fetch.mockResolvedValue(Response.json({ ...EU, conta_inativa: true, conta_inativada_em: "2026-12-01T12:00:00Z" }));
+    expect((await contaDaSessao()).contaInativa).toBe(true);
+    fetch.mockResolvedValue(Response.json({ ...EU, conta_inativa: "true" }));
+    expect((await contaDaSessao()).contaInativa).toBe(false);
+    fetch.mockResolvedValue(Response.json(EU));
+    expect((await contaDaSessao()).contaInativa).toBe(false);
+  });
+
+  it("omite o total do escritório só para analista restrito e preserva as outras franquias", async () => {
+    const eu = {
+      ...EU, papel: "analista", acesso_por_empresa_habilitado: true, acesso_restrito: true,
+      limites: { empresas: { usadas: 4, maximo: 5 }, conciliacoes: { usadas: 3, maximo: 20 } },
+    };
+    fetch.mockResolvedValueOnce(Response.json(eu));
+    expect((await contaDaSessao()).limites).toEqual({
+      empresas: null, usuarios: null, conciliacoes: { usadas: 3, maximo: 20 },
+    });
+    for (const ajuste of [{ papel: "gestor" }, { acesso_restrito: false }, { acesso_por_empresa_habilitado: false }]) {
+      fetch.mockResolvedValueOnce(Response.json({ ...eu, ...ajuste }));
+      expect((await contaDaSessao()).limites?.empresas).toEqual(eu.limites.empresas);
+    }
+  });
+
   it("lê os limites do plano (backend #133); sem o campo, limites é null", async () => {
     fetch.mockResolvedValue(
       Response.json({ ...EU, limites: { empresas: { usadas: 2, maximo: 3 }, usuarios: { usados: 1, maximo: null } } }),
@@ -822,7 +872,7 @@ describe("contaDaSessao", () => {
     // para ela, POST /me/senha responde 409
     fetch.mockResolvedValue(Response.json({ ...EU, metodos_login: ["google"] }));
 
-    expect(await contaDaSessao()).toEqual({ empresa: "Telha Certa Ltda", nome: "Ana", temSenha: false, papel: "admin", empresas: [], preferencias: null, assinatura: null, cobrancaHabilitada: false, limites: null, guardaArquivoOriginal: false, integracaoSistemaHabilitada: false });
+    expect(await contaDaSessao()).toEqual({ empresa: "Telha Certa Ltda", nome: "Ana", temSenha: false, papel: "admin", empresas: [], preferencias: null, assinatura: null, cobrancaHabilitada: false, mcpLiberado: true, limites: null, guardaArquivoOriginal: false, integracaoSistemaHabilitada: false, contaInativa: false });
   });
 
   it("sem resposta, esconde a empresa, deixa a troca de senha à mostra e dá o papel menor (D2)", async () => {
@@ -878,6 +928,11 @@ describe("contaDaSessao", () => {
     fetch.mockResolvedValue(Response.json(EU));
 
     expect((await contaDaSessao()).papel).toBe("admin");
+  });
+
+  it("preserva a restrição de MCP do plano no /me", async () => {
+    fetch.mockResolvedValue(Response.json({ ...EU, cobranca_habilitada: true, mcp_liberado: false }));
+    expect((await contaDaSessao()).mcpLiberado).toBe(false);
   });
 
   it("lê o plano e o teste de 14 dias", async () => {
@@ -1104,43 +1159,6 @@ describe("confirmarEmail", () => {
   });
 });
 
-describe("escolherPlano", () => {
-  beforeEach(() => {
-    cookiesExistentes.set("authjs.session-token", "jwt-da-sessao");
-  });
-
-  it("começa o teste pelo POST /empresa/plano", async () => {
-    fetch.mockResolvedValue(Response.json({}));
-
-    await expect(escolherPlano("padrao")).resolves.toEqual({ ok: true });
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe("http://localhost:8000/empresa/plano");
-    expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body)).toEqual({ plano: "padrao" });
-  });
-
-  it("sem a rota no backend, diz que ainda não está disponível", async () => {
-    fetch.mockResolvedValue(Response.json({ detail: "Not Found" }, { status: 404 }));
-
-    await expect(escolherPlano("essencial")).resolves.toEqual({
-      ok: false,
-      erro: "Ainda não disponível: o servidor do Ledgr ainda não tem esta função.",
-    });
-  });
-
-  it("a conta de demonstração não escolhe plano", async () => {
-    vi.stubEnv("LEDGR_CONTA_TESTE_EMAIL", "ana@telhacerta.com.br");
-
-    await expect(escolherPlano("padrao")).resolves.toEqual({ ok: false, erro: "A conta de demonstração não pode ser alterada." });
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it("recusa um plano que não existe sem chamar o backend", async () => {
-    await expect(escolherPlano("ouro" as "padrao")).resolves.toMatchObject({ ok: false });
-    expect(fetch).not.toHaveBeenCalled();
-  });
-});
-
 describe("consultarConvite", () => {
   it("consulta o convite pelo corpo, sem sessão", async () => {
     fetch.mockResolvedValue(
@@ -1278,18 +1296,9 @@ describe("aceitarConviteComGoogle", () => {
     expect(signIn).toHaveBeenCalledWith("google", { redirectTo: "/visao-geral" });
   });
 
-  it("sem token, tenta de novo com o cookie que já existe", async () => {
+  it("sem o token do link não vai ao Google, nem com um convite que sobrou no cookie (#592)", async () => {
     vi.stubEnv("AUTH_GOOGLE_ID", "client-id");
-    cookiesExistentes.set("ledgr-convite-google", "tok");
-
-    await aceitarConviteComGoogle("");
-
-    expect(cookiesGravados).not.toHaveBeenCalled();
-    expect(signIn).toHaveBeenCalledWith("google", { redirectTo: "/visao-geral" });
-  });
-
-  it("sem token e sem cookie, ou sem o provider, não vai ao Google", async () => {
-    vi.stubEnv("AUTH_GOOGLE_ID", "client-id");
+    cookiesExistentes.set("ledgr-convite-google", "tok-de-outra-pessoa");
     expect(await aceitarConviteComGoogle("")).toBe(false);
 
     vi.stubEnv("AUTH_GOOGLE_ID", "");
@@ -1299,46 +1308,10 @@ describe("aceitarConviteComGoogle", () => {
   });
 });
 
-describe("conviteDoCookie", () => {
-  it("sem cookie não chama o backend", async () => {
-    expect(await conviteDoCookie()).toBeNull();
-    expect(fetch).not.toHaveBeenCalled();
-  });
+describe("aceitarConvite sem o link do e-mail (#592)", () => {
+  it("não usa o convite que sobrou no cookie de uma ida ao Google", async () => {
+    cookiesExistentes.set("ledgr-convite-google", "tok-de-outra-pessoa");
 
-  it("consulta o convite do cookie", async () => {
-    cookiesExistentes.set("ledgr-convite-google", "tok");
-    fetch.mockResolvedValue(
-      Response.json({ email: "ana@x.com", razao_social: "Padaria Ltda", expira_em: "2026-10-23T12:00:00Z" }),
-    );
-
-    expect(await conviteDoCookie()).toEqual({ email: "ana@x.com", razaoSocial: "Padaria Ltda", valeAte: "23/10/2026" });
-    expect(JSON.parse(String((fetch.mock.calls[0] as [string, RequestInit])[1].body))).toEqual({ token: "tok" });
-  });
-
-  it("convite inválido devolve null sem apagar o cookie, porque roda no render da página", async () => {
-    cookiesExistentes.set("ledgr-convite-google", "tok");
-    fetch.mockResolvedValue(Response.json({ detail: "x" }, { status: 400 }));
-
-    expect(await conviteDoCookie()).toBeNull();
-    expect(cookiesApagados).not.toHaveBeenCalled();
-  });
-});
-
-describe("aceitarConvite depois de uma recusa do Google", () => {
-  it("sem token na página, usa o do cookie do convite", async () => {
-    cookiesExistentes.set("ledgr-convite-google", "tok-do-cookie");
-    fetch.mockResolvedValue(Response.json({ id: "u", empresa_id: "e", nome: "Ana", email: "ana@x.com" }, { status: 201 }));
-
-    expect(await aceitarConvite("", "ana@x.com", "Ana", "senha-boa-1")).toEqual({ ok: true, entrou: true });
-    expect(JSON.parse(String((fetch.mock.calls[0] as [string, RequestInit])[1].body))).toEqual({
-      token: "tok-do-cookie",
-      nome: "Ana",
-      senha: "senha-boa-1",
-    });
-    expect(cookiesApagados).toHaveBeenCalledWith("ledgr-convite-google");
-  });
-
-  it("sem token e sem cookie, é convite inválido sem chamar o backend", async () => {
     expect(await aceitarConvite("", "ana@x.com", "Ana", "senha-boa-1")).toEqual({ ok: false, erro: "convite_invalido" });
     expect(fetch).not.toHaveBeenCalled();
   });

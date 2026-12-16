@@ -1,4 +1,11 @@
-import { DIVERGENCIAS, type Divergencia, type Fechamento, type ResumoDoFechamento } from "@/lib/adaptadores";
+import {
+  DIVERGENCIAS,
+  type DiferencaDoSaldo,
+  type Divergencia,
+  type Fechamento,
+  type ResumoDoFechamento,
+  type SaldoDoExtrato,
+} from "@/lib/adaptadores";
 import type { Conciliacao, LinhaComparacao } from "@/lib/mock-data";
 import { estaResolvida, pedeDecisao, rotuloCurto, seloDoStatus } from "../dashboard/resumo";
 import { formatarCnpj } from "../../../../(auth)/cadastro/passos";
@@ -35,6 +42,14 @@ export type ParDoRelatorio = {
   pendentes: LinhaDoRelatorio[] | null;
   /** O backend não mandou todas as linhas: o relatório avisa que a lista está incompleta. */
   truncada: boolean;
+  /**
+   * Os saldos finais dos dois extratos e a diferença que o backend calculou (#606, backend #238),
+   * como `Conciliacao` os traz: `undefined` é o backend sem o campo (ou o link público, que não os
+   * manda), e aí o relatório não fala deles; `null` é o arquivo sem saldo.
+   */
+  saldoBanco?: SaldoDoExtrato | null;
+  saldoSistema?: SaldoDoExtrato | null;
+  diferencaSaldo?: DiferencaDoSaldo;
 };
 
 export type RelatorioDoFechamento = {
@@ -70,8 +85,14 @@ function dataCompleta(linha: LinhaComparacao): string {
   return ano && mes && dia ? `${dia}/${mes}/${ano}` : linha.data;
 }
 
+/** A decisão que fica no relatório: a justificativa ou o valor do banco aceito (backend #217). */
+function decididaNoMes(linha: LinhaComparacao): boolean {
+  return !estaResolvida(linha.status) && (linha.decisao?.tipo === "justificada" || linha.decisao?.tipo === "valor_do_banco_aceito");
+}
+
 function paraRelatorio(linha: LinhaComparacao): LinhaDoRelatorio {
-  const decisao = linha.decisao?.tipo === "justificada" ? linha.decisao : null;
+  const decisao = decididaNoMes(linha) ? linha.decisao : null;
+  const aceito = decisao?.tipo === "valor_do_banco_aceito";
   return {
     data: dataCompleta(linha),
     // a linha que só existe no sistema não tem descrição do banco
@@ -79,7 +100,7 @@ function paraRelatorio(linha: LinhaComparacao): LinhaDoRelatorio {
     valorBanco: linha.valorBanco,
     valorSistema: linha.valorSistema,
     status: rotuloCurto(linha),
-    justificativa: decisao?.texto ?? null,
+    justificativa: aceito ? `Valor do banco aceito${decisao?.texto ? `: ${decisao.texto}` : ""}` : (decisao?.texto ?? null),
     decididoPor: decisao?.autor ?? null,
     decididoEm: decisao?.em ?? null,
   };
@@ -107,7 +128,12 @@ export function montarRelatorio({
     fechadoEm: fechamento.fechadoEm,
     ressalva: fechamento.ressalva,
     total: contagens.total ?? 0,
-    conciliadas: (contagens.match_exato ?? 0) + (contagens.match_tolerancia ?? 0) + (contagens.match_agrupado ?? 0),
+    // os pares com o valor do banco aceito (backend #217) entram como um, nunca as linhas
+    conciliadas:
+      (contagens.match_exato ?? 0) +
+      (contagens.match_tolerancia ?? 0) +
+      (contagens.match_agrupado ?? 0) +
+      (resumo.valoresAceitosPares ?? 0),
     agrupamentos: resumo.agrupamentos ?? 0,
     justificadas: resumo.justificadas,
     pendentes: resumo.pendentes,
@@ -127,10 +153,13 @@ export function montarRelatorio({
         rodada: par.rodada,
         justificadas:
           linhas
-            ?.filter((linha) => !estaResolvida(linha.status) && linha.decisao?.tipo === "justificada")
+            ?.filter(decididaNoMes)
             .map(paraRelatorio) ?? null,
         pendentes: linhas?.filter(pedeDecisao).map(paraRelatorio) ?? null,
         truncada: lida?.truncada ?? false,
+        ...(lida?.conciliacao.saldo !== undefined && { saldoBanco: lida.conciliacao.saldo }),
+        ...(lida?.conciliacao.saldoSistema !== undefined && { saldoSistema: lida.conciliacao.saldoSistema }),
+        ...(lida?.conciliacao.diferencaSaldo !== undefined && { diferencaSaldo: lida.conciliacao.diferencaSaldo }),
       };
     }),
   };

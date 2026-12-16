@@ -77,12 +77,12 @@ let TUTORIAL_JA_VISTO: { tutoriaisDispensados: "configuracoes"[]; roteiroDispens
   roteiroDispensado: false,
 };
 
-function abrir(props: Partial<Parameters<typeof Configuracoes>[0]> = {}) {
+function abrir(props: Partial<Parameters<typeof Configuracoes>[0]> = {}, contaInativa = false) {
   const onFechar = vi.fn();
   const onSair = vi.fn();
   const onTema = vi.fn();
   render(
-    <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO}>
+    <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO} contaInativa={contaInativa}>
       <Configuracoes aberta email={EMAIL} temSenha onFechar={onFechar} onSair={onSair} onTema={onTema} {...props} />
     </ProvedorDaConta>,
   );
@@ -161,6 +161,20 @@ describe("Configuracoes", () => {
     async function campo() {
       return screen.findByRole("spinbutton", { name: "Tolerância de data, em dias para mais ou para menos" });
     }
+
+    it("desliga a tolerância na conta inativa sem bloquear senha ou pedido por e-mail", async () => {
+      const user = userEvent.setup();
+      abrir({}, true);
+      await user.click(secao("Conciliação"));
+      expect(await campo()).toBeDisabled();
+      const tolerancia = linhaDe("Tolerância de data");
+      expect(within(tolerancia).getByRole("button", { name: "Um dia a mais" })).toBeDisabled();
+      expect(within(tolerancia).getByText(/Conta inativa: você pode consultar e exportar/)).toBeInTheDocument();
+
+      await user.click(secao("Conta"));
+      expect(screen.getByRole("button", { name: "Trocar senha" })).toBeEnabled();
+      expect(within(linhaDe("Excluir os dados da empresa")).getByRole("link", { name: "Pedir por e-mail" })).toBeInTheDocument();
+    });
 
     it("na primeira visita à seção, o mascote explica a tolerância e a destaca", async () => {
       TUTORIAL_JA_VISTO = null;
@@ -356,6 +370,35 @@ describe("Configuracoes", () => {
     expect(trocarSenha).toHaveBeenCalledWith("s3nha-velha", "s3nha-nova");
     expect(await screen.findByRole("status")).toHaveTextContent("Senha trocada.");
     expect(screen.queryByRole("form", { name: "Trocar senha" })).not.toBeInTheDocument();
+  });
+
+  it("warns before changing the password that API keys and AI connections will be turned off", async () => {
+    const user = userEvent.setup();
+    abrir();
+    await user.click(secao("Conta"));
+    await user.click(screen.getByRole("button", { name: "Trocar senha" }));
+
+    const formulario = screen.getByRole("form", { name: "Trocar senha" });
+    expect(
+      within(formulario).getByText(
+        "Ao trocar a senha, as chaves de API e as conexões com o ChatGPT e o Claude que você criou são desligadas. Depois é só criar de novo.",
+      ),
+    ).toBeInTheDocument();
+    expect(trocarSenha).not.toHaveBeenCalled();
+  });
+
+  it("does not mention API keys in the change email or deactivate account forms", async () => {
+    const user = userEvent.setup();
+    abrir();
+    await user.click(secao("Conta"));
+
+    await user.click(screen.getByRole("button", { name: "Trocar e-mail" }));
+    expect(screen.getByRole("form", { name: "Trocar e-mail" })).not.toHaveTextContent("chaves de API");
+
+    await user.click(screen.getByRole("button", { name: "Desativar conta" }));
+    const desativar = screen.getByRole("form", { name: "Desativar conta" });
+    expect(desativar).toHaveTextContent("Você sai na hora");
+    expect(desativar).not.toHaveTextContent("chaves de API");
   });
 
   it("asks for a reload when the account action never reaches the server", async () => {

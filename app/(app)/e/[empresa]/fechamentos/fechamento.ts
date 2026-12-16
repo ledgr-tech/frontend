@@ -43,6 +43,8 @@ export type MesDeFechamento = {
    * fora das `justificadas`, e o mês não fecha com elas: nem a ressalva as libera.
    */
   aguardandoAprovacao: number;
+  /** Das divergências, as linhas com o valor do banco aceito e valendo (backend #217): decididas, como as justificadas. */
+  valoresAceitos: number;
   /** As divergências do mês por categoria do motor, da mais grave para a mais leve. */
   pendencias: Pendencia[];
   naoLidas: { nome: string; linhas: number }[];
@@ -115,6 +117,9 @@ function montarMes(chave: string, pares: ParDoFechamento[], naoLidasIndisponivel
   // a contagem do backend não diz a categoria da justificada: ela desconta do total, não de cada uma
   const justificadas = pares.reduce((soma, par) => soma + par.execucao.justificadas, 0);
   const aguardandoAprovacao = pares.reduce((soma, par) => soma + (par.execucao.aguardandoAprovacao ?? 0), 0);
+  // o valor do banco aceito (backend #217): as linhas saem das divergências; os pares entram nas conciliadas
+  const valoresAceitos = pares.reduce((soma, par) => soma + (par.execucao.valoresAceitos ?? 0), 0);
+  const valoresAceitosPares = pares.reduce((soma, par) => soma + (par.execucao.valoresAceitosPares ?? 0), 0);
   const naoLidas = pares.flatMap((par) => par.naoLidas);
 
   return {
@@ -125,13 +130,14 @@ function montarMes(chave: string, pares: ParDoFechamento[], naoLidasIndisponivel
     proximo: proximoDaCompetencia(chave),
     pares,
     lancamentos,
-    conciliados: lancamentos - divergentes,
+    conciliados: lancamentos - divergentes + valoresAceitosPares,
     divergentes,
     justificadas,
     aguardandoAprovacao,
+    valoresAceitos,
     pendencias,
     naoLidas,
-    pronto: !naoLidasIndisponivel && divergentes - justificadas === 0 && naoLidas.length === 0,
+    pronto: !naoLidasIndisponivel && divergentes - justificadas - valoresAceitos === 0 && naoLidas.length === 0,
   };
 }
 

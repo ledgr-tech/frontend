@@ -319,7 +319,7 @@ export function BarraSuperior({ contaInativa = false }: { contaInativa?: boolean
       {assinatura && assinatura.situacao in SELOS_DE_RISCO && (
         <SeloDoTeste href="/assinatura" risco {...SELOS_DE_RISCO[assinatura.situacao as keyof typeof SELOS_DE_RISCO]} />
       )}
-      {/* a conta inativa (backend #156): só depois de uma escrita recusada, que é quando a tela sabe */}
+      {/* a conta inativa (backend #156), que o GET /me diz (backend #214) */}
       {contaInativa && (
         <a
           href="mailto:ledgrtech@gmail.com?subject=Reativar%20a%20conta"

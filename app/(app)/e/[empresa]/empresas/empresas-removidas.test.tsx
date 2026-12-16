@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { EmpresaCliente } from "@/lib/adaptadores";
+import { CONTA_INATIVA_SO_LEITURA, ProvedorDaConta } from "../conta";
 import { ConfirmarRemocao, EmpresasRemovidas } from "./empresas-removidas";
 import type { EmpresaRemovida } from "./remocao-acoes";
 
@@ -71,6 +72,22 @@ describe("ConfirmarRemocao", () => {
 });
 
 describe("EmpresasRemovidas", () => {
+  it("conta inativa mantém a lista e desliga Restaurar", async () => {
+    carregarEmpresasRemovidas.mockResolvedValue({ ok: true, dados: [REMOVIDA] });
+    const aoFechar = vi.fn();
+    render(
+      <ProvedorDaConta preferencias={null} contaInativa>
+        <EmpresasRemovidas aoFechar={aoFechar} aoRestaurar={vi.fn()} />
+      </ProvedorDaConta>,
+    );
+
+    const dialogo = screen.getByRole("dialog", { name: "Empresas removidas" });
+    expect(await within(dialogo).findByRole("heading", { name: REMOVIDA.nome })).toBeInTheDocument();
+    expect(within(dialogo).getByRole("button", { name: `Restaurar ${REMOVIDA.nome}` })).toBeDisabled();
+    expect(within(dialogo).getByRole("button", { name: "Fechar" })).toBeEnabled();
+    expect(within(dialogo).getByText(CONTA_INATIVA_SO_LEITURA)).toBeInTheDocument();
+  });
+
   it("mostra o nome da empresa como título h3 e mantém Restaurar empresa como btn-secondary", async () => {
     carregarEmpresasRemovidas.mockResolvedValue({ ok: true, dados: [REMOVIDA] });
     restaurarEmpresa.mockResolvedValue({ ok: true, dados: EMPRESA });
