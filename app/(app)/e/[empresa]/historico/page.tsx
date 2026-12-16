@@ -35,6 +35,8 @@ export default async function HistoricoPage({ searchParams }: PageProps<"/e/[emp
   const pagina = lerPagina((await searchParams).pagina);
   const resposta = await listarExecucoes(pagina);
   if (!resposta.ok && resposta.status === 401) await redirecionarNoApp("/login");
+  // O total é de execuções. Mesmo a primeira página pode cortar um mês ou uma rodada.
+  const parcial = pagina > 0 || (resposta.ok && resposta.dados.total > resposta.dados.execucoes.length);
 
   return (
     <div>
@@ -48,7 +50,7 @@ export default async function HistoricoPage({ searchParams }: PageProps<"/e/[emp
         ]}
         acoes={
           resposta.ok &&
-          resposta.dados.execucoes.length > 0 && <ExportarHistorico execucoes={resposta.dados.execucoes} />
+          resposta.dados.execucoes.length > 0 && <ExportarHistorico execucoes={resposta.dados.execucoes} pagina={parcial ? pagina : undefined} />
         }
       />
 
@@ -61,6 +63,7 @@ export default async function HistoricoPage({ searchParams }: PageProps<"/e/[emp
           execucoes={resposta.dados.execucoes}
           total={resposta.dados.total}
           pagina={pagina}
+          parcial={parcial}
           porPagina={resposta.dados.porPagina}
         />
       )}
@@ -92,11 +95,13 @@ function Historico({
   execucoes,
   total,
   pagina,
+  parcial,
   porPagina,
 }: {
   execucoes: Execucao[];
   total: number;
   pagina: number;
+  parcial: boolean;
   porPagina: number;
 }) {
   const inicio = pagina * porPagina;
@@ -107,11 +112,17 @@ function Historico({
   return (
     <div className="hist-corpo">
       <Reveal>
-        <GraficoDeMatch execucoes={vigentes} />
+        {parcial && (
+          <p className="vg-nota" role="note">
+            O histórico e o CSV incluem apenas esta página. Outras páginas podem conter mais rodadas
+            da mesma conciliação. Abra a comparação para conferir a rodada vigente.
+          </p>
+        )}
+        <GraficoDeMatch execucoes={vigentes} parcial={parcial} />
       </Reveal>
 
       <Reveal delay={0.08}>
-        <HistoricoPorConciliacao execucoes={execucoes} />
+        <HistoricoPorConciliacao execucoes={execucoes} parcial={parcial} />
 
         {(temAnterior || temProxima) && (
           <nav className="paginacao" aria-label="Páginas do histórico">

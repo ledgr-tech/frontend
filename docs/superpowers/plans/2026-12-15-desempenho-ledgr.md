@@ -361,3 +361,26 @@ No build local, com o backend simulado e 120.000 linhas com D/C (4.080.026 bytes
 **Pendências.** Se a gravação ocorrer e a resposta com o ID se perder, ou a tela for recarregada, o cliente sozinho não garante idempotência. Acompanhar [backend #339](https://github.com/ledgr-tech/backend/issues/339). A revisão de linhas da IA e a correção do Histórico seguem para a 6D.
 
 **Validação.** Passaram 499 testes em 12 arquivos, lint dos arquivos alterados na 6C, TypeScript, build e 12 cenários do Chrome (fluxos principais, integração, comparação e papéis). Em prova adicional, o backend simulado respondeu 503 ao segundo envio. Após nova tentativa do usuário, o histórico de uploads foi banco, sistema, sistema, e a comparação abriu. Não houve validação em produção nem em aparelho físico.
+
+## Rodada 6D — Histórico e revisão das importações por IA
+
+Em `codex/5b-conciliacao`, sobre `b664358` com 5C e 6C locais. O formulário de edição mantém os campos na linha ativa. A digitação não executa a formatação das outras linhas nem dos totais. Datas, valores e descrições só seguem para a ação ao salvar. O resumo continua vindo do servidor, inclusive depois de excluir uma linha.
+
+Na tela de Histórico, os grupos e as contagens dos filtros são reutilizados ao selecionar uma folha. O formatador de datas de Brasília é compartilhado. Se houver mais páginas, o gráfico identifica taxas parciais e não infere tendência. A tela e o CSV omitem números de rodada que a página sozinha não consegue garantir, preservam substituições conhecidas e indicam vigência não confirmada para as demais execuções. O botão e o nome do arquivo identificam a exportação de uma página. O CSV continua incluindo todas as execuções da página, independentemente do filtro visual.
+
+### Tempo de resposta da digitação na revisão por IA
+
+Chrome local em build de produção, tela de 1440 × 900, movimento reduzido e dados sintéticos. Mediana de 11 eventos de entrada na primeira descrição, até o segundo quadro de animação após cada evento. A automação conferiu o foco e salvou o texto no servidor simulado. O intervalo inclui a espera pelos quadros e não equivale ao INP de produção.
+
+| Linhas | CPU | Antes | Depois |
+| ---: | :--- | ---: | ---: |
+| 100 | normal | 33 ms | 33 ms |
+| 100 | 4× mais lenta | 50 ms | 33 ms |
+| 1.000 | normal | 34 ms | 33 ms |
+| 1.000 | 4× mais lenta | 200 ms | 67 ms |
+
+### Validação e dependências
+
+Com 53 execuções simuladas, incluindo versões do mesmo banco em páginas distintas, o Chrome exportou 50 e 3 registros, respectivamente. As duas páginas foram verificadas em 375 e 1440 px, incluindo nomes de arquivo, coluna de rodada, situação e ausência de rolagem horizontal da página. A suíte selecionada passou em 380 testes. Passaram também o build, a verificação de tipos, o lint dos arquivos da rodada e 13 testes no Chrome de fluxos principais, integração, navegação e papéis. O aviso de gráfico parcial foi aplicado ao Histórico. A Visão Geral continua com sua regra anterior.
+
+Os contratos para vigência e numeração globais ([#341](https://github.com/ledgr-tech/backend/issues/341)), taxas mensais completas ([#342](https://github.com/ledgr-tech/backend/issues/342)) e resumo na remoção ([#343](https://github.com/ledgr-tech/backend/issues/343)) continuam pendentes. Não buscar cada extrato individualmente para completar esses dados.

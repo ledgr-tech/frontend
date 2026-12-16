@@ -22,6 +22,15 @@ function execucao(parcial: Partial<Execucao>): Execucao {
 }
 
 describe("csvDoHistorico", () => {
+  it("deixa o número em branco no CSV parcial e preserva o que já foi substituído", () => {
+    const csv = csvDoHistorico([execucao({}), execucao({ id: "e0", atual: false })], true);
+    const [, atual, antiga] = csv.split("\r\n");
+    expect(atual).toContain(";sicredi.ofx;;erp.csv;");
+    expect(atual).toMatch(/;Vigência não confirmada$/);
+    expect(antiga).toMatch(/;Substituída$/);
+    expect(csv).not.toContain(";Vale");
+  });
+
   it("sai no padrão do Excel em português: BOM, ponto e vírgula, CRLF e vírgula decimal", () => {
     const csv = csvDoHistorico([
       execucao({ justificadas: 5 }),

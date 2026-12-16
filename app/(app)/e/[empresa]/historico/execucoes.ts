@@ -138,7 +138,9 @@ export type MesDoHistorico = { chave: string; titulo: string; conciliacoes: Conc
 export function porMes(conciliacoes: ConciliacaoNoHistorico[]): MesDoHistorico[] {
   const meses = new Map<string, ConciliacaoNoHistorico[]>();
   for (const conciliacao of conciliacoes) {
-    meses.set(conciliacao.competencia, [...(meses.get(conciliacao.competencia) ?? []), conciliacao]);
+    const grupo = meses.get(conciliacao.competencia);
+    if (grupo) grupo.push(conciliacao);
+    else meses.set(conciliacao.competencia, [conciliacao]);
   }
   // AAAA-MM ordena como texto
   return [...meses]

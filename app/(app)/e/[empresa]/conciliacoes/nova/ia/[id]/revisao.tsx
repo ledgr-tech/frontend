@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useRef, useState } from "react";
+import { memo, useCallback, useRef, useState } from "react";
 import { ArrowRight, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useRoteador } from "@/lib/roteador";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
@@ -53,7 +53,6 @@ export function Revisao({
   const [resumo, setResumo] = useState<ResumoDoRascunho>(inicial.resumo);
   const [resumoDesatualizado, setResumoDesatualizado] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
-  const [campos, setCampos] = useState<Campos>(VAZIA);
   const [nova, setNova] = useState(false);
   const [confirmandoDescarte, setConfirmandoDescarte] = useState(false);
   // a linha em que "Remover" espera a confirmação: um clique no ícone ao lado do lápis não apaga nada
@@ -82,7 +81,7 @@ export function Revisao({
     }
   }
 
-  const salvar = () =>
+  const salvar = (campos: Campos) =>
     executar(async () => {
       if (editando) {
         const r = await corrigirLinhaDoRascunho(inicial.id, editando, campos);
@@ -96,7 +95,6 @@ export function Revisao({
         setLinhas((atual) => [...atual, r.dados.linha]);
         setResumo(r.dados.resumo);
         setNova(false);
-        setCampos(VAZIA);
       }
       return null;
     });
@@ -182,37 +180,16 @@ export function Revisao({
       return null;
     });
 
-  function formulario(titulo: string) {
-    return (
-      <tr>
-        <td />
-        <td>
-          <input className="input" type="date" aria-label={`Data (${titulo})`} value={campos.data} disabled={inativa} onChange={(e) => setCampos({ ...campos, data: e.target.value })} />
-        </td>
-        <td>
-          <input className="input" aria-label={`Descrição (${titulo})`} value={campos.descricao} maxLength={500} disabled={inativa} onChange={(e) => setCampos({ ...campos, descricao: e.target.value })} />
-        </td>
-        <td>
-          <input className="input" inputMode="decimal" aria-label={`Valor (${titulo})`} placeholder="-120.50" value={campos.valor} disabled={inativa} onChange={(e) => setCampos({ ...campos, valor: e.target.value })} />
-        </td>
-        <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-          <button type="button" className="btn btn-primary" onClick={salvar} disabled={ocupado || inativa}>
-            Salvar
-          </button>{" "}
-          <button
-            type="button"
-            className="btn btn-ghost"
-            disabled={ocupado}
-            onClick={() => {
-              setEditando(null);
-              setNova(false);
-            }}
-          >
-            Cancelar
-          </button>
-        </td>
-      </tr>
-    );
+  const editar = useCallback((id: string) => {
+    setEditando(id);
+    setNova(false);
+    setRemovendo(null);
+    setErro(null);
+  }, []);
+
+  function cancelar() {
+    setEditando(null);
+    setNova(false);
   }
 
   const maisLinhasQueAsMostradas = resumo.quantidade > linhas.length;
@@ -256,51 +233,34 @@ export function Revisao({
             <tbody>
               {linhas.map((linha) =>
                 editando === linha.id ? (
-                  <Fragment key={linha.id}>{formulario(`linha ${linha.numero}`)}</Fragment>
+                  <FormularioDaLinha
+                    key={linha.id}
+                    titulo={`linha ${linha.numero}`}
+                    inicial={{ data: linha.data, valor: linha.valor, descricao: linha.descricao }}
+                    ocupado={ocupado}
+                    inativa={inativa}
+                    salvar={salvar}
+                    cancelar={cancelar}
+                  />
                 ) : (
-                  <tr key={linha.id}>
-                    <td className="nova-apagado">{linha.numero}</td>
-                    <td>{linha.data.split("-").reverse().join("/")}</td>
-                    <td>{linha.descricao}</td>
-                    <td className="rel-num">{formatarMoeda(Number(linha.valor))}</td>
-                    <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                      {removendo === linha.id ? (
-                        <>
-                          <button type="button" className="btn btn-perigo" aria-label={`Remover de vez a linha ${linha.numero}`} disabled={ocupado || inativa} onClick={() => remover(linha)}>
-                            Remover
-                          </button>{" "}
-                          {/* o ícone que trouxe até aqui sumiu: o foco vem para o que não apaga nada */}
-                          <button type="button" className="btn btn-ghost" aria-label={`Manter linha ${linha.numero}`} disabled={ocupado} autoFocus onClick={() => setRemovendo(null)}>
-                            Manter
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            className="btn btn-ghost"
-                            aria-label={`Corrigir linha ${linha.numero}`}
-                            disabled={ocupado || resumoDesatualizado || inativa}
-                            onClick={() => {
-                              setEditando(linha.id);
-                              setNova(false);
-                              setRemovendo(null);
-                              setCampos({ data: linha.data, valor: linha.valor, descricao: linha.descricao });
-                              setErro(null);
-                            }}
-                          >
-                            <Pencil size={16} aria-hidden="true" />
-                          </button>
-                          <button type="button" className="btn btn-ghost" aria-label={`Remover linha ${linha.numero}`} disabled={ocupado || resumoDesatualizado || inativa} onClick={() => setRemovendo(linha.id)}>
-                            <Trash2 size={16} aria-hidden="true" />
-                          </button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
+                  <LinhaEmLeitura
+                    key={linha.id}
+                    linha={linha}
+                    bloqueada={ocupado || resumoDesatualizado || inativa}
+                    ocupado={ocupado}
+                    inativa={inativa}
+                    editar={editar}
+                    setRemovendo={setRemovendo}
+                    confirmarRemocao={removendo === linha.id ? () => remover(linha) : undefined}
+                  />
                 ),
               )}
-              {nova && formulario("nova linha")}
+              {nova && (
+                <FormularioDaLinha
+                  titulo="nova linha" inicial={VAZIA} ocupado={ocupado}
+                  inativa={inativa} salvar={salvar} cancelar={cancelar}
+                />
+              )}
             </tbody>
           </table>
         </div>
@@ -316,7 +276,6 @@ export function Revisao({
                   onClick={() => {
                     setNova(true);
                     setRemovendo(null);
-                    setCampos(VAZIA);
                     setErro(null);
                   }}
                 >
@@ -409,3 +368,93 @@ export function Revisao({
     </div>
   );
 }
+
+// As teclas só atualizam este formulário. A tela recebe os campos ao salvar.
+function FormularioDaLinha({
+  titulo, inicial, ocupado, inativa, salvar, cancelar,
+}: {
+  titulo: string;
+  inicial: Campos;
+  ocupado: boolean;
+  inativa: boolean;
+  salvar: (campos: Campos) => void;
+  cancelar: () => void;
+}) {
+  const [campos, setCampos] = useState<Campos>(inicial);
+  return (
+    <tr>
+      <td />
+      <td>
+        <input className="input" type="date" aria-label={`Data (${titulo})`} value={campos.data} disabled={inativa} onChange={(e) => setCampos({ ...campos, data: e.target.value })} />
+      </td>
+      <td>
+        <input className="input" aria-label={`Descrição (${titulo})`} value={campos.descricao} maxLength={500} disabled={inativa} onChange={(e) => setCampos({ ...campos, descricao: e.target.value })} />
+      </td>
+      <td>
+        <input className="input" inputMode="decimal" aria-label={`Valor (${titulo})`} placeholder="-120.50" value={campos.valor} disabled={inativa} onChange={(e) => setCampos({ ...campos, valor: e.target.value })} />
+      </td>
+      <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+        <button type="button" className="btn btn-primary" onClick={() => salvar(campos)} disabled={ocupado || inativa}>
+          Salvar
+        </button>{" "}
+        <button
+          type="button"
+          className="btn btn-ghost"
+          disabled={ocupado}
+          onClick={cancelar}
+        >
+          Cancelar
+        </button>
+      </td>
+    </tr>
+  );
+}
+
+const LinhaEmLeitura = memo(function LinhaEmLeitura({
+  linha, bloqueada, ocupado, inativa, confirmarRemocao, setRemovendo, editar,
+}: {
+  linha: LinhaDoRascunho;
+  bloqueada: boolean;
+  ocupado: boolean;
+  inativa: boolean;
+  confirmarRemocao?: () => void;
+  setRemovendo: (id: string | null) => void;
+  editar: (id: string) => void;
+}) {
+  return (
+    <tr>
+      <td className="nova-apagado">{linha.numero}</td>
+      <td>{linha.data.split("-").reverse().join("/")}</td>
+      <td>{linha.descricao}</td>
+      <td className="rel-num">{formatarMoeda(Number(linha.valor))}</td>
+      <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+        {confirmarRemocao ? (
+          <>
+            <button type="button" className="btn btn-perigo" aria-label={`Remover de vez a linha ${linha.numero}`} disabled={ocupado || inativa} onClick={confirmarRemocao}>
+              Remover
+            </button>{" "}
+            {/* o ícone que trouxe até aqui sumiu: o foco vem para o que não apaga nada */}
+            <button type="button" className="btn btn-ghost" aria-label={`Manter linha ${linha.numero}`} disabled={ocupado} autoFocus onClick={() => setRemovendo(null)}>
+              Manter
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              aria-label={`Corrigir linha ${linha.numero}`}
+              disabled={bloqueada}
+              onClick={() => editar(linha.id)}
+            >
+              <Pencil size={16} aria-hidden="true" />
+            </button>
+            <button type="button" className="btn btn-ghost" aria-label={`Remover linha ${linha.numero}`} disabled={bloqueada} onClick={() => setRemovendo(linha.id)}>
+              <Trash2 size={16} aria-hidden="true" />
+            </button>
+          </>
+        )}
+      </td>
+    </tr>
+  );
+});

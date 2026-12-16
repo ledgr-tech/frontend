@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+import { MotionRoot } from "@/app/reveal";
 import userEvent from "@testing-library/user-event";
 import type { Execucao } from "@/lib/adaptadores";
 import type { ListaExecucoes, Resultado } from "../conciliacoes/acoes";
@@ -112,7 +113,8 @@ function props(pagina?: string) {
 }
 
 async function renderizar(pagina?: string) {
-  render(await HistoricoPage(props(pagina)));
+  // O template da empresa já anima a navegação e desativa a animação dos blocos internos.
+  render(<MotionRoot revelar={false}>{await HistoricoPage(props(pagina))}</MotionRoot>);
 }
 
 /** A folha de cada conciliação, na ordem da tela. */
@@ -131,6 +133,46 @@ function titulosDosMeses() {
 }
 
 describe("HistoricoPage", () => {
+  it.each(["0", "1"])("informa o alcance do gráfico e do CSV na página de índice %s", async (pagina) => {
+    com(RODADAS, 54, { B: "2026-09", A: "2026-08" });
+    await renderizar(pagina);
+    expect(screen.getByRole("button", { name: "Exportar esta página" })).toBeEnabled();
+    expect(screen.getByText(/Taxas parciais/)).toBeInTheDocument();
+    expect(screen.queryByText(/pontos desde/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Vale")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Rodada \d/)).not.toBeInTheDocument();
+    expect(screen.getByText("Substituída")).toBeVisible();
+    expect(screen.getAllByText("Vigência não confirmada")).toHaveLength(2);
+    expect(listarExecucoes).toHaveBeenCalledTimes(1);
+  });
+
+  it("uma rodada isolada na página seguinte não aparece como a única ou vigente", async () => {
+    com([RODADAS[2]], 51);
+    await renderizar("1");
+    expect(within(previa()).getByRole("heading", { level: 2 })).toHaveTextContent("Execução nesta página");
+    expect(screen.queryByText(/Rodada 1 de 1/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Abrir a comparação" })).toHaveAttribute("href", "/conciliacoes/B");
+  });
+
+  it("selecionar uma folha não refaz os grupos, e filtrar só redistribui os meses", async ({ onTestFinished }) => {
+    const funcoes = await import("./execucoes");
+    const agrupar = vi.spyOn(funcoes, "porConciliacao");
+    const meses = vi.spyOn(funcoes, "porMes");
+    onTestFinished(() => { agrupar.mockRestore(); meses.mockRestore(); });
+    const user = userEvent.setup();
+    com(RODADAS);
+    await renderizar();
+    expect(agrupar).toHaveBeenCalled();
+    expect(meses).toHaveBeenCalled();
+    agrupar.mockClear();
+    meses.mockClear();
+    await user.click(conciliacoes()[1]);
+    expect(meses).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: /Com pendência/ }));
+    expect(meses).toHaveBeenCalled();
+    expect(agrupar).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => {
     listarExecucoes.mockReset();
     redirect.mockClear();
