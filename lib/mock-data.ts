@@ -403,6 +403,8 @@ export function registrarDecisaoNoMock(
   return atualizada;
 }
 
+const moedaBRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
 export function formatarMoeda(valor: number): string {
-  return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  return moedaBRL.format(valor);
 }

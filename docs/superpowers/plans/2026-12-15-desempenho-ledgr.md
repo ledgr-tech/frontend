@@ -296,3 +296,23 @@ Build de produção local e backend simulado com 40 ms por GET, duas repetiçõe
 **Validação.** Vitest com 3.533 testes em 206 arquivos. Após o ajuste final de texto, também passaram 243 testes nas cinco suítes diretamente afetadas. Build com as mesmas 48 rotas, TypeScript, ESLint nos arquivos alterados e `git diff --check`. No Chrome, passaram os nove testes de avisos, empresas e navegação. Em 24 respostas de duas contas e quatro empresas simuladas, os dados e avisos corresponderam às referências de cada sessão. O cenário de falha na lista e nos detalhes dos extratos mostrou a leitura incompleta no sino e no assistente.
 
 **Continuação.** Revisar o conjunto 4 e 4B antes do commit e seguir para as medições da comparação de conciliações na 5B. As consultas de detalhes da tela Extratos seguem um fluxo separado e ficam para a análise da 6A.
+
+## Rodada 5B — tabela de conciliação (16/12/2026)
+
+Base `ea083fd` na branch isolada `codex/5b-conciliacao`. Os cálculos da tabela foram separados por dependência, com índices para navegar entre linhas e componentes de linha memoizados. O formatador de moeda é reutilizado. O teste de regressão verifica que passar o mouse não refaz busca, ordenação, agrupamento, largura ou soma e que marcar uma linha atualiza a soma sem reordenar.
+
+Tempos locais em ms, antes → depois. Chrome em produção local com backend simulado, 1550 × 900, movimento reduzido, linhas sintéticas sem grupos. Abertura até a quantidade esperada de linhas no DOM. Interações medidas até o segundo quadro de animação após o evento. Foco é a mediana de sete eventos de mouse. As outras colunas têm uma observação por versão e volume.
+
+| Linhas disponíveis | Abertura | Foco | Primeira seleção | Busca sem resultados |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 2003 → 1590 | 119 → 35 | 164 → 71 | 106 → 71 |
+| 1.000 | 1825 → 953 | 603 → 38 | 627 → 309 | 272 → 73 |
+| 5.000 | 3945 → 1639 | 3621 → 127 | 4469 → 1417 | 2865 → 736 |
+| 10.000 | 9597 → 2253 | 8011 → 295 | 10244 → 4015 | 8797 → 4231 |
+| 10.001 | 10856 → 3693 | 10776 → 169 | 10997 → 2509 | 9162 → 3081 |
+
+A máquina teve carga variável, com testes concorrentes em parte da referência. Os números são indicativos. Ambas as versões exibiram apenas 10.000 de 10.001 linhas. A rodada não muda a paginação nem inclui virtualização.
+
+**Pendências para 5C.** Medir em condições controladas a primeira seleção, as seleções seguintes, a remoção de milhares de linhas na busca, a ordenação e os grupos. Separar o tempo de cálculo do custo de atualizar o DOM. Comparar com renderização parcial, preservando foco, navegação pelo teclado, seleção fora dos filtros e totais. Tratar a leitura acima de 10.000 separadamente.
+
+**Validação.** Build de produção com TypeScript, lint dos arquivos de código, 718 testes em 26 arquivos e 15 testes no Chrome passaram. Os testes no navegador cobriram fluxos principais, uso da comparação e painel entre 1.100 e 1.440 px.

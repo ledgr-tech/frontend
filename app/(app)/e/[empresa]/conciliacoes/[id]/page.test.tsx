@@ -2528,6 +2528,33 @@ describe("ConciliacaoPage", () => {
         }
       });
 
+      it("trocar o foco e selecionar preservam os cálculos da lista até a busca mudar", async () => {
+        const ordenar = vi.spyOn(await import("./ordenar"), "ordenarLinhas");
+        const buscar = vi.spyOn(await import("./ordenar"), "buscarLinhas");
+        const agrupar = vi.spyOn(await import("./grupos"), "juntarGrupos");
+        const largura = vi.spyOn(await import("./largura"), "larguraDoValor");
+        const somar = vi.spyOn(await import("./selecao"), "somarLinhas");
+        const calculos = [ordenar, buscar, agrupar, largura, somar];
+        onTestFinished(() => { for (const espiao of calculos) espiao.mockRestore(); });
+        doBackend(comSaldo);
+        render(<ConciliacaoPage />);
+        const linha = (await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" })).closest("tr")!;
+        for (const espiao of calculos) {
+          expect(espiao).toHaveBeenCalled();
+          espiao.mockClear();
+        }
+        fireEvent.mouseEnter(linha);
+        expect(linha).toHaveAttribute("data-foco");
+        for (const espiao of calculos) expect(espiao).not.toHaveBeenCalled();
+        fireEvent.click(within(linha).getByRole("checkbox", { name: /^Selecionar:/ }));
+        expect(somar).toHaveBeenCalled();
+        for (const espiao of [ordenar, buscar, agrupar, largura]) expect(espiao).not.toHaveBeenCalled();
+        fireEvent.change(screen.getByLabelText("Buscar nesta conciliação"), { target: { value: "bobinas" } });
+        expect(buscar).toHaveBeenCalled();
+        expect(ordenar).toHaveBeenCalled();
+        expect(largura).not.toHaveBeenCalled();
+      });
+
       it("o hover preenche o painel, no lugar do balão, e o último fica quando o ponteiro sai", async () => {
         doBackend(comSaldo);
         const user = userEvent.setup();
