@@ -30,3 +30,13 @@ Como o front fala com o backend nesta área, o que está atrás de flag e o que 
 Em `conciliacoes/[id]/page.tsx`, `useBlocosDaTabela` monta blocos de 200 registros e completa o último lote. Ao mudar empresa, extratos, rodada, filtros, busca ou ordenação, a tabela volta ao primeiro bloco. Uma atualização de decisão na mesma vista mantém o limite alcançado. O observador antecipa o próximo bloco a 800 px do botão. Sem observador, o botão continua disponível. A navegação do painel revela o destino antes de rolar. A seleção de todas as divergências abrange o filtro inteiro, inclusive a parte ainda não montada. A soma mantém também seleções anteriores fora do filtro.
 
 A busca interna percorre os dados carregados. Para localizar via navegador no trecho ainda fora do DOM, usar Mostrar todos os lançamentos. Os blocos anteriores permanecem montados para preservar foco e navegação. A paginação da API e o aviso de leitura parcial não mudaram.
+
+## Rodada 6C — nova conciliação e reenvio
+
+`nova/page.tsx` guarda em memória os envios confirmados por lado e identidade do arquivo. Trocar uma folha invalida seu ID. Mudar de empresa, par ou sistema da IA remonta a tela. Voltar para corrigir descarta os IDs locais antes do pedido de descarte. O banco mantido em uma nova versão e o extrato vindo da IA não entram no descarte. As verificações de rodada e fechamento continuam ocorrendo antes do reenvio.
+
+`envio.ts` usa `aguardarProcessamento` tanto na primeira leitura quanto ao validar o ID salvo. Na retomada, só 404 autoriza substituir um ID pelo envio do mesmo arquivo. As consultas toleram duas falhas temporárias consecutivas. A tela não repete POST automaticamente e não dispara o segundo envio após sair. O intervalo mínimo do palco é de 350 ms por etapa. A importação JSON em `nova/ia/acoes.ts` usa prazo de 120 s e avisa quando a gravação é incerta.
+
+O tamanho é conferido na escolha, no envio e no servidor. A conferência positiva de um File fica em um WeakSet local. A partir de 256 KiB, `csv.worker.ts` recebe os bytes por transferência e usa o mesmo analisador do caminho síncrono. No mapeamento acima de 2.000 linhas, `montarEmBlocos` calcula os índices por bloco, mantém a numeração da referência e gera partes de 500 linhas com um único cabeçalho. Mudar o mapa ou sair cancela os blocos seguintes. A confirmação fica desabilitada até o resultado corresponder às colunas atuais.
+
+Limites conhecidos incluem a perda do ID se a resposta não chegar ou a tela for recarregada (backend #339), o processamento síncrono se o navegador bloquear o worker e o prazo externo da hospedagem.

@@ -120,9 +120,13 @@ export async function importarViaIa(
     const r = await chamarBackend<{ importacao_id: string; quantidade_lancamentos: number }>("/importacoes-ia", {
       method: "POST",
       corpo,
+      signal: AbortSignal.timeout(120_000),
     });
     return { ok: true, dados: { importacaoId: r.importacao_id, quantidade: r.quantidade_lancamentos } };
   } catch (erro) {
+    if (erro instanceof DOMException && erro.name === "TimeoutError") {
+      return { ok: false, status: 504, erro: "A resposta demorou. O rascunho pode ter sido criado. Confira antes de reenviar.", erros: [], totalErros: 0 };
+    }
     return {
       ...traduzir(erro),
       erros: erro instanceof ErroBackend ? erro.erros : [],

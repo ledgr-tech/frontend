@@ -366,18 +366,33 @@ export function valorDaLinha(
   tabela: Tabela,
   mapa: Mapa,
   celulas: string[],
+  opcoes: OpcoesValor,
+): { valor: string } | { motivo: string } {
+  return lerValor(tabela, indicesDeValor(tabela, mapa), celulas, opcoes);
+}
+
+function indicesDeValor(tabela: Tabela, mapa: Mapa) {
+  const iValores = mapa.flatMap((papel, indice) => (papel === "valor" ? [indice] : []));
+  const iDebito = iValores.length === 2 ? indiceDoDebito(tabela, iValores) : -1;
+  return { iValores, iDebito, iSentido: mapa.indexOf("sentido") };
+}
+
+function lerValor(
+  tabela: Tabela,
+  { iValores, iDebito, iSentido }: ReturnType<typeof indicesDeValor>,
+  celulas: string[],
   { inverterDebito }: OpcoesValor,
 ): { valor: string } | { motivo: string } {
-  const iValores = mapa.flatMap((papel, indice) => (papel === "valor" ? [indice] : []));
   const brutos = iValores.map((indice) => (celulas[indice] ?? "").trim());
   if (brutos.every((bruto) => bruto === "")) return { motivo: "Linha sem valor." };
-  const ilegivel = brutos.find((bruto) => bruto !== "" && normalizarValor(bruto) === null);
-  if (ilegivel !== undefined) return { motivo: `Valor que não dá para ler: "${ilegivel}".` };
-
-  const valores = brutos.map((bruto) => (bruto === "" ? "0" : (normalizarValor(bruto) as string)));
+  const valores: string[] = [];
+  for (const bruto of brutos) {
+    const normalizado = bruto === "" ? "0" : normalizarValor(bruto);
+    if (normalizado === null) return { motivo: `Valor que não dá para ler: "${bruto}".` };
+    valores.push(normalizado);
+  }
   let valor = valores[0];
   if (valores.length === 2) {
-    const iDebito = indiceDoDebito(tabela, iValores);
     const casas = Math.max(...valores.map(casasDecimais));
     const soma = iValores.reduce((total, indice, i) => {
       const parcela = paraInteiro(valores[i], casas);
@@ -390,7 +405,7 @@ export function valorDaLinha(
     const lidos = brutos.filter((bruto) => bruto !== "").join(" e ");
     return { motivo: `Valor com mais de 2 casas decimais ou mais de 12 dígitos: "${lidos}".` };
   }
-  return aplicarSentido(valor, tabela, mapa.indexOf("sentido"), celulas);
+  return aplicarSentido(valor, tabela, iSentido, celulas);
 }
 
 function aplicarSentido(valor: string, tabela: Tabela, indice: number, celulas: string[]) {
@@ -416,6 +431,7 @@ export function montarLancamentos(
 ): { lancamentos: Lancamento[]; problemas: Problema[] } {
   const iData = mapa.indexOf("data");
   const iHistorico = mapa.indexOf("historico");
+  const indices = indicesDeValor(tabela, mapa);
 
   const lancamentos: Lancamento[] = [];
   const problemas: Problema[] = [];
@@ -426,7 +442,7 @@ export function montarLancamentos(
       problemas.push({ linha, motivo: `Data que não dá para ler: "${(celulas[iData] ?? "").trim()}".` });
       return;
     }
-    const valor = valorDaLinha(tabela, mapa, celulas, opcoes);
+    const valor = lerValor(tabela, indices, celulas, opcoes);
     if ("motivo" in valor) {
       problemas.push({ linha, motivo: valor.motivo });
       return;
@@ -441,16 +457,43 @@ export function montarLancamentos(
   return { lancamentos, problemas };
 }
 
+/** Cede o navegador entre blocos. A troca de mapa cancela o trabalho anterior. */
+export async function montarEmBlocos(tabela: Tabela, mapa: Mapa, opcoes: OpcoesValor, sinal: AbortSignal) {
+  const partes = [CABECALHO_CSV];
+  let quantidade = 0;
+  const problemas: Problema[] = [];
+  const tamanho = 500;
+  for (let i = 0; i < tabela.linhas.length; i += tamanho) {
+    await new Promise<void>((resolver) => setTimeout(resolver, 0));
+    if (sinal.aborted) return null;
+    const bloco = montarLancamentos({ colunas: tabela.colunas, linhas: tabela.linhas.slice(i, i + tamanho) }, mapa, opcoes);
+    // A confirmação só junta as partes. Não retemos uma segunda tabela inteira na memória.
+    partes.push(linhasCsv(bloco.lancamentos));
+    quantidade += bloco.lancamentos.length;
+    for (const problema of bloco.problemas) {
+      problema.linha += i;
+      problemas.push(problema);
+    }
+  }
+  return { quantidade, problemas, partes };
+}
+
+const CABECALHO_CSV = "data;valor;descricao\n";
+
 function campoCsv(texto: string): string {
   return /[;"\r\n]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
 }
 
 /** O CSV que o backend lê: `data;valor;descricao`, data ISO, ponto decimal, UTF-8. */
 export function gerarCsv(lancamentos: Lancamento[]): string {
+  return CABECALHO_CSV + linhasCsv(lancamentos);
+}
+
+function linhasCsv(lancamentos: Lancamento[]): string {
   const linhas = lancamentos.map(
-    (lancamento) => `${lancamento.data};${lancamento.valor};${campoCsv(lancamento.descricao)}`,
+    (lancamento) => `${lancamento.data};${lancamento.valor};${campoCsv(lancamento.descricao)}\n`,
   );
-  return `data;valor;descricao\n${linhas.map((linha) => `${linha}\n`).join("")}`;
+  return linhas.join("");
 }
 
 function ilegivel(mensagem: string): Analise {
@@ -489,7 +532,7 @@ export function analisarCsv(bytes: Uint8Array): Analise {
   if (colunasCertas) {
     // O backend recusa o registro com menos campos que o cabeçalho ("linha incompleta"). No fim do
     // arquivo é o download cortado: o que vinha depois se perdeu, e apontar colunas não traz de volta.
-    const curto = registros.slice(1).find(({ celulas }) => celulas.length < tabela.colunas.length);
+    const curto = registros.find(({ celulas }, i) => i > 0 && celulas.length < tabela.colunas.length);
     if (curto) {
       return ilegivel(
         `A linha ${curto.linha} tem menos colunas que o cabeçalho (${curto.celulas.length} de ${tabela.colunas.length}). O arquivo pode ter sido cortado no download: baixe de novo e envie outra vez.`,

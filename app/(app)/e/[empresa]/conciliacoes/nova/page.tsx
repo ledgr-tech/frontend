@@ -27,11 +27,14 @@ import {
 import {
   aguardarProcessamento,
   conferirCsv,
+  DEMORA_PROCESSAMENTO,
+  type EnvioConfirmado,
   ERRO_SEM_RESPOSTA,
   marcarEtapa,
   motivoDaRecusa,
   segurarEtapa,
-  subir,
+  enviarSeNecessario,
+  type Enviados,
   type Etapa,
   type Origem,
   type Pendente,
@@ -57,7 +60,8 @@ export default function NovaConciliacaoPage() {
   const parametros = useSearchParams();
   // outro par na mesma rota (?banco=&sistemaAnterior=) é outra tela: sem a key, o contexto e os arquivos
   // do par anterior ficariam valendo até a leitura do novo terminar
-  const chave = `${parametros?.get("banco") ?? ""}|${parametros?.get("sistemaAnterior") ?? ""}`;
+  const empresa = useEmpresaAtiva();
+  const chave = JSON.stringify([empresa?.id, parametros?.get("banco"), parametros?.get("sistemaAnterior"), parametros?.get("sistema")]);
   return <NovaConciliacao key={chave} />;
 }
 
@@ -109,6 +113,8 @@ function NovaConciliacao() {
   const vivo = useRef(true);
   // trava também os cliques que chegam antes do próximo render: o envio sobe arquivos e não tem volta
   const emAndamento = useRef(false);
+  const enviados = useRef<Enviados>({});
+  const conferidos = useRef(new WeakSet<File>());
   // quando a etapa do palco começou: cada uma fica um mínimo na tela (segurarEtapa)
   const inicioDaEtapa = useRef(0);
 
@@ -161,6 +167,7 @@ function NovaConciliacao() {
   function escolher(origem: Origem, arquivo: File) {
     setErro(null);
     setErroIa(null);
+    delete enviados.current[origem];
     if (origem === "banco") setArquivoBanco(arquivo);
     else setArquivoSistema(arquivo);
   }
@@ -180,8 +187,13 @@ function NovaConciliacao() {
    * subir como está; senão abre a importação interrompida ou mostra o erro.
    */
   async function conferir(arquivo: File, origem: Origem): Promise<boolean> {
+    if (conferidos.current.has(arquivo)) return true;
     const conferido = await conferirCsv(arquivo, origem);
-    if (conferido.pronto) return true;
+    if (!vivo.current) return false;
+    if (conferido.pronto) {
+      conferidos.current.add(arquivo);
+      return true;
+    }
     if ("erro" in conferido) setErro(conferido.erro);
     else setPendente(conferido.pendente);
     return false;
@@ -273,27 +285,30 @@ function NovaConciliacao() {
   }
 
   async function enviarEConciliar(arquivoBanco: File | null, arquivoSistema: File | null) {
-    const banco = arquivoBanco
-      ? await subir(arquivoBanco, "banco")
+    const banco: Resultado<EnvioConfirmado> | null = arquivoBanco
+      ? await enviarSeNecessario(arquivoBanco, "banco", enviados.current, () => vivo.current)
       : { ok: true as const, dados: { extratoId: reenvio?.banco ?? "" } };
+    if (!vivo.current || !banco) return;
     if (!banco.ok) return falhar(banco);
     // o sistema da importação via IA já é um extrato lido: só o banco sobe e espera
-    const sistema = arquivoSistema
-      ? await subir(arquivoSistema, "sistema")
+    const sistema: Resultado<EnvioConfirmado> | null = arquivoSistema
+      ? await enviarSeNecessario(arquivoSistema, "sistema", enviados.current, () => vivo.current)
       : { ok: true as const, dados: { extratoId: sistemaDaIa ?? "" } };
+    if (!vivo.current || !sistema) return;
     if (!sistema.ok) return falhar(sistema);
 
     if (!(await passarPara("processando"))) return;
     const situacoes = await Promise.all([
-      ...(arquivoBanco ? [aguardarProcessamento(banco.dados.extratoId, () => vivo.current)] : []),
-      ...(arquivoSistema ? [aguardarProcessamento(sistema.dados.extratoId, () => vivo.current)] : []),
+      ...(arquivoBanco ? [banco.dados.leitura ?? aguardarProcessamento(banco.dados.extratoId, () => vivo.current)] : []),
+      ...(arquivoSistema ? [sistema.dados.leitura ?? aguardarProcessamento(sistema.dados.extratoId, () => vivo.current)] : []),
     ]);
 
+    if (!vivo.current) return;
     const lidosEmParte: SituacaoExtrato[] = [];
     for (const situacao of situacoes) {
       if (situacao === null) {
         setEtapa("ocioso");
-        setErro("O processamento demorou mais que o esperado. Tente de novo em instantes.");
+        setErro(DEMORA_PROCESSAMENTO);
         return;
       }
       if ("ok" in situacao) return falhar(situacao);
@@ -322,6 +337,7 @@ function NovaConciliacao() {
   async function concluir(bancoId: string, sistemaId: string) {
     if (!(await passarPara("conciliando"))) return;
     const resultado = await conciliar(bancoId, sistemaId);
+    if (!vivo.current) return;
     // com a cobrança desligada não há planos a oferecer: o 402 (um limite) é um erro como os outros
     if (!resultado.ok && resultado.status === 402 && cobranca) {
       setEtapa("ocioso");
@@ -358,6 +374,7 @@ function NovaConciliacao() {
     // o arquivo lido em parte sai da folha, à espera do corrigido; o outro fica, e a próxima tentativa
     // sobe os dois de novo: os desta tentativa saem de Extratos (backend #185). Sem esperar e sem erro na
     // tela: se o descarte falha, o extrato só fica em Extratos, como antes
+    enviados.current = {};
     for (const id of parcial.enviados) void descartarExtrato(id).catch(() => undefined);
     for (const { origem } of parcial.lidosEmParte) {
       if (origem === "banco") setArquivoBanco(null);
@@ -369,11 +386,14 @@ function NovaConciliacao() {
 
   const sistemaPronto = arquivoSistema !== null || sistemaDaIa !== null;
   const bancoPronto = arquivoBanco !== null || reenvio !== null;
-  const podeConciliar = bancoPronto && sistemaPronto;
+  const excedente = [arquivoBanco, arquivoSistema].find((a) => a && a.size > TAMANHO_MAXIMO_UPLOAD_BYTES);
+  const aviso = excedente ? extratoGrandeDemais(excedente.name) : erro;
+  const podeConciliar = bancoPronto && sistemaPronto && !excedente;
   const ocupado = etapa !== "ocioso";
   const prontos = (bancoPronto ? 1 : 0) + (sistemaPronto ? 1 : 0);
-  const falta =
-    !bancoPronto && !sistemaPronto
+  const falta = excedente
+    ? "Troque o arquivo acima de 4 MB."
+    : !bancoPronto && !sistemaPronto
       ? "Envie os dois extratos para conciliar."
       : !bancoPronto
         ? "Falta o extrato do banco."
@@ -496,9 +516,9 @@ function NovaConciliacao() {
       />
 
       {/* em cima de tudo, perto de onde a pessoa acabou de soltar ou clicar */}
-      {erro && (
+      {aviso && (
         <p role="alert" className="selo selo-risco nova-erro">
-          {erro}
+          {aviso}
         </p>
       )}
 

@@ -336,3 +336,28 @@ Com 100 linhas, os três tempos aumentaram nesta amostra e, com 1.000, a busca t
 **Pendências.** A leitura do frontend ainda cobre no máximo dez páginas de mil. A API já aceita `limit` e `offset`. Planejar separadamente uma busca paginada que preserve grupos, ordenação, somas e transparência sobre resultados parciais. Medir uma sessão longa até o último bloco, inclusive ordenação e agrupamento em dados variados.
 
 O build e os 15 cenários do Chrome passaram. Em uma prova de 600 registros a 375 e 1550 px, as 32 divergências fora do primeiro bloco também foram selecionadas. No painel de desktop, Próxima levou da linha 200 à 201. A auditoria independente da 6B-1 em cópia separada passou no build, 3.599 testes e 49 cenários do Chrome. Pendências do backend registradas em ledgr-tech/backend #339 a #343.
+
+## Rodada 6C — retomada do envio e processamento de CSV
+
+Base `b664358` em `codex/5b-conciliacao`, com a 5C local. A 6B-E3 de Extratos está separada. O trabalho não altera a paginação da lista nem o contrato do backend.
+
+- A tela conserva o ID confirmado de cada arquivo por origem. Ao repetir, consulta o ID salvo e só o substitui se houver 404 ou troca de arquivo. Troca de empresa, par ou extrato da IA remonta a tela. Voltar para corrigir limpa os IDs destinados ao descarte. Uma saída impede iniciar o próximo envio. Um POST que já chegou ao servidor pode terminar.
+- A consulta de processamento admite duas novas tentativas seguidas para erros temporários, respeitando a janela de 90 s para iniciar consultas. Não repete automaticamente os envios. Ao importar JSON da IA, o prazo da chamada ao backend passa a 120 s e um timeout avisa da possível criação do rascunho. A hospedagem pode impor prazo menor.
+- A escolha de arquivo acima de 4 MiB já exibe erro e bloqueia a ação. As quatro etapas do palco mantêm 350 ms cada, contra 2.200 ms antes. A soma dos mínimos cai de 8,8 para 1,4 s com respostas rápidas. Não é uma medida da duração de uma conciliação real.
+- Um arquivo já validado com sucesso na tela dispensa repetir a conferência. CSV a partir de 256 KiB usa um Web Worker local, com alternativa síncrona se indisponível. O mapeamento só roda na etapa de apontar as colunas. Acima de 2.000 linhas, processa e escreve partes de 500, interrompendo resultados obsoletos. A confirmação junta as partes sem gerar uma segunda tabela inteira.
+
+**Medições exploratórias no Chrome local.** A referência síncrona usou CSV canônico. Os números abaixo são durações totais das funções em ms, numa execução por volume e velocidade de CPU.
+
+| Linhas | Análise | Mapeamento | Análise CPU 4× | Mapeamento CPU 4× |
+| ---: | ---: | ---: | ---: | ---: |
+| 1.000 | 10 | 7 | 15 | 16 |
+| 5.000 | 12 | 11 | 39 | 83 |
+| 10.000 | 20 | 21 | 122 | 165 |
+| 50.000 | 81 | 128 | 419 | 445 |
+| 100.000 | 136 | 197 | 650 | 1371 |
+
+No build local, com o backend simulado e 120.000 linhas com D/C (4.080.026 bytes), a primeira versão ainda juntava o CSV inteiro na confirmação. Com CPU 4× mais lenta a maior tarefa nessa etapa levou 477 ms. Depois de escrever em blocos, a maior tarefa da confirmação foi 74 ms. Na análise o máximo observado foi de 108 ms e no mapeamento o observador não registrou tarefa de 50 ms ou mais. Sem desaceleração, nenhuma das três etapas registrou tarefa longa nessa execução. O Chrome abriu o worker sob a política de conteúdo da aplicação. Essas medidas são das tarefas da interface, em uma amostra distinta do teste das funções acima. Não medem o tempo total nem garantem o resultado em aparelho físico.
+
+**Pendências.** Se a gravação ocorrer e a resposta com o ID se perder, ou a tela for recarregada, o cliente sozinho não garante idempotência. Acompanhar [backend #339](https://github.com/ledgr-tech/backend/issues/339). A revisão de linhas da IA e a correção do Histórico seguem para a 6D.
+
+**Validação.** Passaram 499 testes em 12 arquivos, lint dos arquivos alterados na 6C, TypeScript, build e 12 cenários do Chrome (fluxos principais, integração, comparação e papéis). Em prova adicional, o backend simulado respondeu 503 ao segundo envio. Após nova tentativa do usuário, o histórico de uploads foi banco, sistema, sistema, e a comparação abriu. Não houve validação em produção nem em aparelho físico.

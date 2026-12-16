@@ -280,6 +280,67 @@ describe("NovaConciliacaoPage", () => {
     );
   });
 
+  it("retoma só o segundo arquivo se o primeiro já foi recebido", async () => {
+    enviarExtrato.mockReset()
+      .mockResolvedValueOnce({ ok: true, dados: { extratoId: "extrato-banco" } })
+      .mockResolvedValueOnce({ ok: false, status: 503, erro: "Sistema indisponível" })
+      .mockResolvedValueOnce({ ok: true, dados: { extratoId: "extrato-sistema" } });
+    const user = await enviarOsDois();
+    await screen.findByText("Sistema indisponível");
+    await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(enviarExtrato.mock.calls.map(([dados]) => dados.get("origem"))).toEqual(["banco", "sistema", "sistema"]);
+    expect(conciliar).toHaveBeenCalledWith("extrato-banco", "extrato-sistema");
+  });
+
+  it("reaproveita ambos após recusa ao conciliar e dispensa nova leitura do CSV", async () => {
+    const leitura = vi.spyOn(FileReader.prototype, "readAsArrayBuffer");
+    try {
+      conciliar.mockResolvedValueOnce({ ok: false, status: 409, erro: "Tente novamente" });
+      const user = await enviarOsDois();
+      await screen.findByText("Tente novamente");
+      await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
+      await waitFor(() => expect(push).toHaveBeenCalled());
+      expect(enviarExtrato).toHaveBeenCalledTimes(2);
+      expect(leitura).toHaveBeenCalledTimes(1);
+    } finally {
+      leitura.mockRestore();
+    }
+  });
+
+  it("ao retomar, só recria o extrato cuja consulta devolveu 404", async () => {
+    conciliar.mockResolvedValueOnce({ ok: false, status: 409, erro: "Rever par" });
+    const user = await enviarOsDois();
+    await screen.findByText("Rever par");
+    situacaoDoExtrato.mockResolvedValueOnce({ ok: false, status: 404, erro: "Ausente" });
+    enviarExtrato.mockResolvedValueOnce({ ok: true, dados: { extratoId: "novo-banco" } });
+    await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
+    await waitFor(() => expect(conciliar).toHaveBeenCalledWith("novo-banco", "extrato-sistema"));
+    expect(enviarExtrato).toHaveBeenCalledTimes(3);
+  });
+
+  it("trocar o arquivo mesmo com o mesmo nome invalida apenas esse envio", async () => {
+    conciliar.mockResolvedValueOnce({ ok: false, status: 409, erro: "Rever par" });
+    const user = await enviarOsDois();
+    await screen.findByText("Rever par");
+    enviarExtrato.mockResolvedValueOnce({ ok: true, dados: { extratoId: "novo-sistema" } });
+    await user.upload(screen.getByLabelText("Extrato do sistema"), arquivo("sistema.csv"));
+    await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
+    await waitFor(() => expect(conciliar).toHaveBeenCalledWith("extrato-banco", "novo-sistema"));
+    expect(enviarExtrato).toHaveBeenCalledTimes(3);
+  });
+
+  it("sair enquanto o banco sobe impede o envio do sistema", async () => {
+    const banco = Promise.withResolvers<unknown>();
+    enviarExtrato.mockReset().mockReturnValueOnce(banco.promise);
+    await enviarOsDois();
+    await waitFor(() => expect(enviarExtrato).toHaveBeenCalledTimes(1));
+    cleanup();
+    await act(async () => banco.resolve({ ok: true, dados: { extratoId: "extrato-banco" } }));
+    expect(enviarExtrato).toHaveBeenCalledTimes(1);
+    expect(conciliar).not.toHaveBeenCalled();
+  });
+
   it("não concilia quando o upload falha, e mostra o motivo", async () => {
     enviarExtrato.mockReset();
     enviarExtrato.mockResolvedValue({
@@ -403,6 +464,7 @@ describe("NovaConciliacaoPage", () => {
       screen.getByLabelText("Extrato do banco"),
       arquivo("gigante.ofx", 4 * 1024 * 1024 + 1),
     );
+    expect(screen.getByRole("alert")).toHaveTextContent("passa de 4 MB");
     await user.upload(screen.getByLabelText("Extrato do sistema"), arquivo("sistema.csv"));
     await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
 
@@ -429,10 +491,11 @@ describe("NovaConciliacaoPage", () => {
     await enviarOsDois();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Não foi possível enviar agora. Recarregue a página e tente de novo.",
+      "Confira em Extratos se ele já chegou antes de reenviar.",
     );
     expect(screen.getByRole("button", { name: "Conciliar extratos" })).toBeEnabled();
     expect(push).not.toHaveBeenCalled();
+    expect(enviarExtrato).toHaveBeenCalledTimes(1);
   });
 
   it("também se recupera quando a conciliação lança no meio do caminho", async () => {
@@ -916,6 +979,18 @@ describe("a empresa para a qual se concilia (#169)", () => {
     montarComEmpresas([A, B], B);
 
     expect(screen.getByText(/Conciliando para/)).toHaveTextContent("Conciliando para Mercadinho");
+  });
+
+  it("mudar de empresa limpa os arquivos escolhidos", async () => {
+    const tela = (ativa: typeof A) => (
+      <ProvedorDaEmpresa ativa={ativa} empresas={[A, B]}><NovaConciliacaoPage /></ProvedorDaEmpresa>
+    );
+    const user = userEvent.setup();
+    const { rerender } = render(tela(A));
+    await user.upload(screen.getByLabelText("Extrato do banco"), arquivo("banco.ofx"));
+    expect(screen.getByText("banco.ofx")).toBeInTheDocument();
+    rerender(tela(B));
+    expect(screen.queryByText("banco.ofx")).not.toBeInTheDocument();
   });
 
   it("com uma empresa só, não diz nada", () => {
