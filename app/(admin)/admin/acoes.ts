@@ -1,5 +1,6 @@
 "use server";
 
+import { dadosDaPromocao, type Promocao } from "./promocao";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { pareceUuid } from "@/lib/adaptadores";
@@ -255,6 +256,8 @@ function detalhe(d: DetalheAPI): DetalheDaConta {
  * no main f3bbcba): só eles chegam à tela (#333). Um texto novo do backend aparece como o genérico até entrar aqui.
  */
 const ERROS_DO_PAINEL = new Set([
+  "A assinatura já tem um desconto, e só vale um por assinatura.",
+  "Esse plano não está disponível no momento.",
   "Acesso restrito à equipe do Ledgr.",
   "Conta não encontrada.",
   "A conta já está inativa.",
@@ -588,5 +591,48 @@ export async function agirNaConta(id: string, acao: AcaoDaConta, motivo: string)
     return { ok: true, dados: detalhe(await chamarBackend<DetalheAPI>(`/admin/contas/${id}/${rota}`, { method: "POST", corpo })) };
   } catch (erro) {
     return traduzir(erro);
+  }
+}
+
+function erroPromocao(erro: unknown): Falha {
+  if (erro instanceof ErroBackend) {
+    const { status, codigo } = erro;
+    if (status === 404) return { ok: false, status, erro: "Promoções indisponíveis ou código não encontrado. Atualize a página." };
+    if (status === 422) return { ok: false, status, erro: "Confira os dados e a validade da promoção." };
+    if (status === 409 && codigo === "codigo_em_uso") return { ok: false, status, erro: "Esse código já está em uso. Escolha outro." };
+    if (status === 409 && codigo === "promocao_visivel_ja_existe")
+      return { ok: false, status, erro: "Esse plano já tem uma promoção visível. Encerre a anterior ou desmarque a exibição nos preços." };
+  }
+  return traduzir(erro);
+}
+
+export async function listarPromocoes(n: number): Promise<Resultado<{ total: number; itens: Promocao[] }>> {
+  try {
+    const offset = (pagina(n) - 1) * POR_PAGINA;
+    const dados = await chamarBackend<{ total: number; itens: Promocao[] }>(`/admin/promocoes?limit=${POR_PAGINA}&offset=${offset}`);
+    return { ok: true, dados };
+  } catch (erro) {
+    return erroPromocao(erro);
+  }
+}
+
+export async function criarPromocao(form: FormData): Promise<Resultado<Promocao>> {
+  const corpo = dadosDaPromocao(form, new Date());
+  if (typeof corpo === "string") return { ok: false, status: 422, erro: corpo };
+  try {
+    const dados = await chamarBackend<Promocao>("/admin/promocoes", { method: "POST", corpo });
+    return { ok: true, dados };
+  } catch (erro) {
+    return erroPromocao(erro);
+  }
+}
+
+export async function encerrarPromocao(id: string): Promise<Resultado<Promocao>> {
+  if (!pareceUuid(id)) return { ok: false, status: 422, erro: "Promoção inválida." };
+  try {
+    const dados = await chamarBackend<Promocao>(`/admin/promocoes/${id}/encerrar`, { method: "POST" });
+    return { ok: true, dados };
+  } catch (erro) {
+    return erroPromocao(erro);
   }
 }

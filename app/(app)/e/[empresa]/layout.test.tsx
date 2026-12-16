@@ -50,6 +50,16 @@ describe("AppLayout", () => {
     contaDaSessao.mockResolvedValue({ empresa: "", temSenha: true, empresas: [], preferencias: null, assinatura: null });
   });
 
+  it("quando a empresa deixa de aparecer para o analista restrito, abre a seleção sem usar o fallback legado", async () => {
+    auth.mockResolvedValue({ user: { email: "analista@prazo.test" } });
+    for (const empresas of [[], EMPRESAS.filter(e => e.id !== A)]) {
+      contaDaSessao.mockResolvedValue({ empresas, acessoRestrito: true });
+      await expect(AppLayout({ children: "conteúdo", params })).rejects.toThrow("NEXT_REDIRECT");
+      expect(redirect).toHaveBeenCalledWith("/acesso-empresas");
+      expect(notFound).not.toHaveBeenCalled();
+    }
+  });
+
   it("a conta inativa vem do GET /me (backend #214): o shell avisa desde a entrada (#594)", async () => {
     auth.mockResolvedValue({ user: { email: "financeiro@telhacerta.com.br" } });
     expect(shell(await AppLayout({ children: "conteúdo", params })).contaInativa).toBe(false);

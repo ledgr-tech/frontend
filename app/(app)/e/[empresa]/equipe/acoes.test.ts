@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConviteAPI, PessoaAPI } from "@/lib/adaptadores";
 import { ErroBackend } from "@/lib/backend";
-import { cancelarConvite, carregarEquipe, convidar, removerPessoa, transferirAdmin, trocarPapel } from "./acoes";
+import { alterarAcesso, listarAcessos, cancelarConvite, carregarEquipe, convidar, removerPessoa, transferirAdmin, trocarPapel } from "./acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 // a rede é a fronteira; ErroBackend e a tradução dos erros rodam de verdade
@@ -32,7 +32,7 @@ afterEach(() => {
 describe("na conta de demonstração", () => {
   // um visitante da demo mandaria convite do Ledgr para qualquer endereço, ou tiraria gente da empresa dos outros
   it.each([
-    ["convidar", () => convidar("bia@x.com", "analista")],
+    ["convidar", () => convidar("bia@x.com", "analista", { tipo: "todas" })],
     ["cancelarConvite", () => cancelarConvite(CONVITE)],
     ["removerPessoa", () => removerPessoa(PESSOA)],
   ])("%s recusa sem chamar o backend", async (_, acao) => {
@@ -101,10 +101,10 @@ describe("convidar", () => {
   it("apara o e-mail antes de convidar", async () => {
     chamarBackend.mockResolvedValueOnce(conviteApi);
 
-    expect(await convidar("  Bia@X.com ", "analista")).toEqual({ ok: true, dados: convite });
+    expect(await convidar("  Bia@X.com ", "analista", { tipo: "todas" })).toEqual({ ok: true, dados: convite });
     expect(chamarBackend).toHaveBeenCalledWith("/empresa/convites", {
       method: "POST",
-      corpo: { email: "Bia@X.com", papel: "analista" },
+      corpo: { email: "Bia@X.com", papel: "analista", acesso: { tipo: "todas" } },
     });
   });
 
@@ -120,13 +120,13 @@ describe("convidar", () => {
   ])("com %i (Retry-After %s) vira o texto certo", async (status, segundos, texto) => {
     chamarBackend.mockRejectedValueOnce(new ErroBackend(status, "x", [], {}, segundos));
 
-    expect(await convidar("ana@x.com", "analista")).toEqual({ ok: false, status, erro: texto });
+    expect(await convidar("ana@x.com", "analista", { tipo: "todas" })).toEqual({ ok: false, status, erro: texto });
   });
 
   it("o 403 da conta inativa (backend #156) chega com o texto do backend, não com o de papel", async () => {
     chamarBackend.mockRejectedValueOnce(new ErroBackend(403, "Esta conta está inativa.", [], {}, undefined, [], "conta_inativa"));
 
-    expect(await convidar("ana@x.com", "analista")).toEqual({ ok: false, status: 403, erro: "Esta conta está inativa." });
+    expect(await convidar("ana@x.com", "analista", { tipo: "todas" })).toEqual({ ok: false, status: 403, erro: "Esta conta está inativa." });
   });
 
   it("não manda ao backend um papel que não existe", async () => {
@@ -143,7 +143,7 @@ describe("convidar", () => {
   it("sem conseguir falar com o servidor, diz isso", async () => {
     chamarBackend.mockRejectedValueOnce(new TypeError("fetch failed"));
 
-    expect(await convidar("ana@x.com", "analista")).toEqual({ ok: false, status: 0, erro: SEM_SERVIDOR });
+    expect(await convidar("ana@x.com", "analista", { tipo: "todas" })).toEqual({ ok: false, status: 0, erro: SEM_SERVIDOR });
   });
 });
 
@@ -271,5 +271,41 @@ describe.each([
     chamarBackend.mockRejectedValue(new TypeError("fetch failed"));
 
     expect(await acao()).toEqual({ ok: false, status: 0, erro: SEM_SERVIDOR });
+  });
+});
+
+describe("acesso por empresa", () => {
+  it("não aceita acesso implícito, seleção vazia ou prazos conflitantes", async () => {
+    expect(await convidar("bia@x.com", "analista")).toMatchObject({ status: 422 });
+    for (const dados of [{ empresa_ids: [], prazo_dias: 7 }, { empresa_ids: [PESSOA], prazo_dias: 31 },
+      { empresa_ids: [PESSOA], prazo_dias: 1, sem_prazo: true as const }]) {
+      expect(await convidar("bia@x.com", "analista", { tipo: "empresas", ...dados })).toMatchObject({ status: 422 });
+    }
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
+  it("envia empresas sem prazo e nunca amplia o acesso se a flag desligar", async () => {
+    const acesso = { tipo: "empresas", empresa_ids: [PESSOA], sem_prazo: true } as const;
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(409, "Indisponível", [], {}, undefined, [], "acesso_por_empresa_desligado"));
+    expect(await convidar("bia@x.com", "analista", { ...acesso, empresa_ids: [PESSOA] })).toMatchObject({ status: 409, erro: expect.stringContaining("desativado") });
+    expect(chamarBackend).toHaveBeenCalledTimes(1);
+    expect(chamarBackend).toHaveBeenCalledWith("/empresa/convites", { method: "POST", corpo: { email: "bia@x.com", papel: "analista", acesso } });
+  });
+
+  it("usa as cinco rotas de gestão com o corpo do contrato", async () => {
+    const base = "/empresa/usuarios/" + PESSOA;
+    const selecao = { empresa_ids: [CONVITE], prazo_dias: 5 };
+    await listarAcessos(PESSOA);
+    await alterarAcesso(PESSOA, { acao: "conceder", selecao });
+    await alterarAcesso(PESSOA, { acao: "restringir", restrito: true });
+    await alterarAcesso(PESSOA, { acao: "estender", id: CONVITE, prazo: { sem_prazo: true } });
+    await alterarAcesso(PESSOA, { acao: "revogar", id: CONVITE });
+    expect(chamarBackend.mock.calls).toEqual([
+      [base + "/acessos"],
+      [base + "/acessos", { method: "POST", corpo: selecao }],
+      [base + "/acesso", { method: "PATCH", corpo: { restrito: true } }],
+      [base + "/acessos/" + CONVITE + "/estender", { method: "POST", corpo: { sem_prazo: true } }],
+      [base + "/acessos/" + CONVITE + "/revogar", { method: "POST" }],
+    ]);
   });
 });

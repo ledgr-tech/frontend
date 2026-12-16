@@ -34,6 +34,9 @@ export default async function AppLayout({
   if (!ehUuid(empresa)) notFound();
 
   const conta = await contaDaSessao();
+  if (conta.acessoRestrito && !conta.empresas.some(c => c.id === empresa)) {
+    return redirecionarNoApp("/acesso-empresas");
+  }
   if (conta.empresas.length > 0 && !conta.empresas.some((candidata) => candidata.id === empresa)) notFound();
 
   const ativa = conta.empresas.find((candidata) => candidata.id === empresa) ?? {
@@ -43,7 +46,7 @@ export default async function AppLayout({
     cnpj: "",
   };
   return (
-    <ProvedorDaEmpresa ativa={ativa} empresas={conta.empresas.length > 0 ? conta.empresas : [ativa]}>
+    <ProvedorDaEmpresa acessoPorEmpresa={conta.acessoPorEmpresa} restrito={conta.acessoRestrito} ativa={ativa} empresas={conta.empresas.length > 0 ? conta.empresas : [ativa]}>
       <Shell
         email={sessao.user.email}
         nome={conta.nome}

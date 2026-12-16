@@ -3,6 +3,9 @@
 import Image from "next/image";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { Convite, Pessoa } from "@/lib/adaptadores";
+import { useAcessoPorEmpresa } from "@/lib/empresa-ativa";
+import { dataDeAcesso, prazoValido, type Selecao } from "@/lib/acesso-empresa";
+import { EscolherEmpresas, GerenciarAcessos } from "./acessos";
 import { iniciais } from "@/lib/iniciais";
 import { situacaoDoLimite, textoDoLimite } from "@/lib/limites";
 import { papeisQueConvida, podeConvidar, ROTULO_DO_PAPEL, type Papel } from "@/lib/papel";
@@ -95,6 +98,9 @@ export function PainelDaEquipe({
   const [menuAberto, setMenuAberto] = useState<string | null>(null);
   const [erroDaPessoa, setErroDaPessoa] = useState<{ id: string; texto: string } | null>(null);
   // a pessoa que vai receber a administração (a janela de confirmação) e o aviso de que ela já a tem
+  const habilitado = useAcessoPorEmpresa();
+  const [acessos, gerenciar] = useState<Pessoa>();
+  const [avisoPapel, avisar] = useState("");
   const [paraTransferir, setParaTransferir] = useState<{ id: string; nome: string } | null>(null);
   const [avisoDaTransferencia, setAvisoDaTransferencia] = useState("");
   // a pessoa ou o convite escolhido na lista, que o painel ao lado mostra
@@ -142,6 +148,7 @@ export function PainelDaEquipe({
     );
     setEmCurso(null);
     if (resposta.ok) {
+      avisar(resposta.dados.aviso ?? "");
       aplicar((equipe) => ({ ...equipe, pessoas: equipe.pessoas.map((p) => (p.id === pessoa.id ? resposta.dados : p)) }));
       router.refresh();
       return;
@@ -201,6 +208,13 @@ export function PainelDaEquipe({
 
   return (
     <div>
+      {avisoPapel && <p role="status">{avisoPapel}</p>}
+      {gerencia && habilitado && acessos && (
+        <GerenciarAcessos usuario={acessos} aoFechar={alterado => {
+          gerenciar(undefined);
+          if (alterado) recarregar();
+        }} />
+      )}
       {gerencia && conviteAberto && (
         <ModalDaTela titulo="Convidar pessoa" aoFechar={aoFecharConvite}>
           <ConvidarPessoa
@@ -309,6 +323,12 @@ export function PainelDaEquipe({
                         </td>
                         <td>
                           {emCurso === pessoa.id ? "Salvando…" : ROTULO_DO_PAPEL[pessoa.papel]}
+                          {gerencia && habilitado && pessoa.papel === "analista" && (
+                            <div className="acesso-resumo">
+                              {pessoa.acessoRestrito ? `${pessoa.acessosAtivos} ${pessoa.acessosAtivos === 1 ? "empresa" : "empresas"}` : "Todas as empresas"}
+                              {pessoa.acessoRestrito && pessoa.acessoVenceEm && ` · Próximo vencimento em ${dataDeAcesso(pessoa.acessoVenceEm)}`}
+                            </div>
+                          )}
                         </td>
                       </tr>
                     );
@@ -355,6 +375,8 @@ export function PainelDaEquipe({
                                   <EmailQuebravel email={convite.email} />
                                 </button>
                               </span>
+                              {habilitado && convite.acesso && <span>{convite.acesso.tipo === "todas" ? "Todas as empresas" :
+                                `${convite.acesso.empresa_ids.length} empresa(s) · ${"sem_prazo" in convite.acesso ? "Sem prazo" : convite.acesso.prazo_dias + " dias"}`}</span>}
                               <span>{`${convite.papel ? `${ROTULO_DO_PAPEL[convite.papel]} · ` : ""}Enviado em ${convite.enviadoEm} · vale até ${convite.valeAte}`}</span>
                             </span>
                           </span>
@@ -390,6 +412,7 @@ export function PainelDaEquipe({
           <PainelDaPessoa
             ref={painel}
             pessoa={atual}
+            aoGerenciar={gerencia && habilitado && atual.papel === "analista" ? () => gerenciar(atual) : undefined}
             eu={atual.email.toLowerCase() === email.toLowerCase()}
             papelDeQuemVe={papel}
             emCurso={emCurso}
@@ -464,6 +487,7 @@ export function PainelDaEquipe({
 
 /** A pessoa escolhida, ao lado da lista: o papel explicado e o que o admin pode fazer com ela. */
 function PainelDaPessoa({
+  aoGerenciar,
   ref,
   pessoa,
   eu,
@@ -481,6 +505,7 @@ function PainelDaPessoa({
   aoRemover,
 }: {
   ref: React.Ref<HTMLElement>;
+  aoGerenciar?: () => void;
   pessoa: Pessoa;
   eu: boolean;
   papelDeQuemVe: Papel;
@@ -518,6 +543,7 @@ function PainelDaPessoa({
           <EmailQuebravel email={pessoa.email} />
         </dd>
       </dl>
+      {aoGerenciar && <button type="button" className="btn btn-secondary" disabled={inativa || !!emCurso} onClick={aoGerenciar}>Gerenciar acesso</button>}
       {gerenciavel && confirmando ? (
         <div className="equipe-confirma">
           <span>
@@ -579,6 +605,9 @@ function ConvidarPessoa({
   const inativa = useContaInativa();
   const [email, setEmail] = useState("");
   // o padrão é o papel de menos poder: o último da lista (analista)
+  const habilitado = useAcessoPorEmpresa();
+  const [tipo, escolher] = useState<"todas" | "empresas">();
+  const [selecao, selecionar] = useState<Selecao>({ empresa_ids: [], prazo_dias: 7 });
   const [escolhido, setEscolhido] = useState<Papel>(papeis[papeis.length - 1]);
   const [enviando, setEnviando] = useState(false);
   const [retorno, setRetorno] = useState<{ ok: boolean; texto: string } | null>(null);
@@ -592,14 +621,24 @@ function ConvidarPessoa({
       setRetorno({ ok: false, texto: MENSAGEM_EMAIL_INCOMPLETO });
       return;
     }
+    if (habilitado && escolhido === "analista" && (!tipo || (tipo === "empresas" &&
+        (!selecao.empresa_ids.length || !prazoValido(selecao))))) {
+      setRetorno({ ok: false, texto: "Escolha o acesso e confira as empresas e o prazo." });
+      return;
+    }
     setEnviando(true);
     setRetorno(null);
-    const resposta = await convidar(email, escolhido).catch(
+    const pedido = escolhido === "analista"
+      ? convidar(email, escolhido, habilitado && tipo === "empresas" ? { tipo, ...selecao } : { tipo: "todas" })
+      : convidar(email, escolhido);
+    const resposta = await pedido.catch(
       (): Resultado<Convite> => ({ ok: false, status: 0, erro: SEM_SERVIDOR }),
     );
     setEnviando(false);
     if (resposta.ok) {
       setEmail("");
+      escolher(undefined);
+      selecionar({ empresa_ids: [], prazo_dias: 7 });
       setRetorno({ ok: true, texto: `Convite enviado para ${resposta.dados.email}. O link vale até ${resposta.dados.valeAte}.` });
       aoConvidar(resposta.dados);
       return;
@@ -638,13 +677,24 @@ function ConvidarPessoa({
             className="equipe-papel-opcao"
             aria-pressed={escolhido === papel}
             disabled={papeis.length === 1 || inativa}
-            onClick={() => setEscolhido(papel)}
+            onClick={() => { setEscolhido(papel); escolher(undefined); }}
           >
             <b>{ROTULO_DO_PAPEL[papel]}</b>
             <span>{DESCRICAO_DO_PAPEL[papel]}</span>
           </button>
         ))}
       </div>
+      {habilitado && escolhido === "analista" && (
+        <fieldset className="acesso-pilha" disabled={inativa || enviando}>
+          <legend>Empresas que o analista poderá acessar</legend>
+          <label className="acesso-linha"><input type="radio" name="acesso" checked={tipo === "todas"} onChange={() => escolher("todas")} />Todas as empresas</label>
+          <label className="acesso-linha"><input type="radio" name="acesso" checked={tipo === "empresas"} onChange={() => escolher("empresas")} />Só estas empresas</label>
+          {tipo === "empresas" && <>
+            <EscolherEmpresas valor={selecao} mudar={selecionar} />
+            <small>O prazo começa quando a pessoa aceita o convite.</small>
+          </>}
+        </fieldset>
+      )}
       {retorno &&
         (retorno.ok ? (
           <p id={retornoId} className="equipe-feito" role="status" style={{ display: "flex", alignItems: "center", gap: 12 }}>

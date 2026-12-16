@@ -420,3 +420,25 @@ describe("a conta inativa (backend #156)", () => {
     expect(aviso.set).not.toHaveBeenCalled();
   });
 });
+
+describe("empresa indisponível durante uma ação", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    requisicao.cabecalhos = null;
+    vi.doUnmock("next/cache");
+  });
+
+  it("relê o layout apenas no 404 de empresa, preservando o erro da ação", async () => {
+    const refresh = vi.fn();
+    vi.doMock("next/cache", () => ({ refresh }));
+    cookie.valor = "jwt-de-teste";
+    requisicao.cabecalhos = { "x-ledgr-empresa": "e1000000-0000-4000-8000-000000000001" };
+    vi.stubGlobal("fetch", fetch);
+    fetch.mockReset();
+    for (const detail of ["Extrato não encontrado.", "Empresa não encontrada."]) {
+      fetch.mockResolvedValueOnce(Response.json({ detail }, { status: 404 }));
+      await expect(chamarBackend("/extratos")).rejects.toMatchObject({ status: 404, detalhe: detail });
+    }
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+});

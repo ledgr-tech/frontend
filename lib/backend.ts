@@ -204,7 +204,17 @@ async function requisitar(caminho: string, init: Opcoes = {}): Promise<Response>
   });
 
   if (!resposta.ok) {
-    throw await erroDaResposta(resposta);
+    const erro = await erroDaResposta(resposta);
+    if (erro.status === 404 && (erro.codigo === "sem_empresa_liberada" ||
+        (cabecalhos.has("X-Ledgr-Empresa") && erro.detalhe === "Empresa não encontrada."))) {
+      // Uma action pode ter começado antes da revogação. Relê /me no layout, que decide se a empresa sumiu.
+      // Em renderização ou Route Handler não há action para atualizar.
+      try {
+        const { refresh } = await import("next/cache");
+        refresh();
+      } catch { /* preserva o 404 original */ }
+    }
+    throw erro;
   }
   return resposta;
 }

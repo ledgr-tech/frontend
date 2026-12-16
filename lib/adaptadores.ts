@@ -709,11 +709,29 @@ export function formatarDia(iso: string): string {
 }
 
 /** Uma pessoa da empresa (`GET /empresa/usuarios`, backend #69; o `papel` veio com o #133). */
-export type PessoaAPI = { id: string; nome: string; email: string; papel?: string; administrador?: boolean; criado_em: string };
-export type Pessoa = { id: string; nome: string; email: string; papel: Papel };
+export type PessoaAPI = {
+  acesso_restrito?: boolean | null;
+  acessos_ativos?: number | null;
+  acesso_vence_em?: string | null;
+  aviso?: string | null;
+  id: string; nome: string; email: string; papel?: string; administrador?: boolean; criado_em: string };
+export type Pessoa = {
+  acessoRestrito?: boolean;
+  acessosAtivos?: number;
+  acessoVenceEm?: string | null;
+  aviso?: string;
+  id: string; nome: string; email: string; papel: Papel };
 
 export function adaptarPessoa(api: PessoaAPI): Pessoa {
-  return { id: api.id, nome: api.nome, email: api.email, papel: lerPapel(api) };
+  return {
+    id: api.id, nome: api.nome, email: api.email, papel: lerPapel(api),
+    ...(typeof api.acesso_restrito === "boolean" && {
+      acessoRestrito: api.acesso_restrito,
+      acessosAtivos: api.acessos_ativos ?? 0,
+      acessoVenceEm: api.acesso_vence_em ?? null,
+    }),
+    ...(api.aviso && { aviso: api.aviso }),
+  };
 }
 
 /** Uma empresa cliente da conta (`GET`/`POST /empresas`, backend #133); `cnpj_verificado_em` é a data da consulta à Receita, nula sem ela. */
@@ -771,14 +789,15 @@ export function adaptarEmpresaCliente(api: EmpresaClienteAPI): EmpresaCliente {
 }
 
 /** Um convite pendente (`GET`/`POST /empresa/convites`); o `papel` é o dado no convite (#133), ausente antes dele. */
-export type ConviteAPI = { id: string; email: string; papel?: string; criado_em: string; expira_em: string };
-export type Convite = { id: string; email: string; papel: Papel | null; enviadoEm: string; valeAte: string };
+export type ConviteAPI = { acesso?: import("./acesso-empresa").AcessoConvite | null; id: string; email: string; papel?: string; criado_em: string; expira_em: string };
+export type Convite = { acesso?: import("./acesso-empresa").AcessoConvite | null; id: string; email: string; papel: Papel | null; enviadoEm: string; valeAte: string };
 
 export function adaptarConvite(api: ConviteAPI): Convite {
   return {
     id: api.id,
     email: api.email,
     papel: ehPapel(api.papel) ? api.papel : null,
+    ...(api.acesso && { acesso: api.acesso }),
     enviadoEm: formatarDia(api.criado_em),
     valeAte: formatarDia(api.expira_em),
   };

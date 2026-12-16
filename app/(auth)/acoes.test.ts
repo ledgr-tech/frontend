@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CredentialsSignin } from "next-auth";
-import { GoogleEmOutraConta, MuitasEntradas } from "@/lib/login";
+import { aoVoltarDoGoogle, GoogleEmOutraConta, MuitasEntradas } from "@/lib/login";
+import UrlSemEmpresa from "../(sem-empresa)/[secao]/[[...resto]]/page";
 import {
   aceitarConvite,
   aceitarConviteComGoogle,
@@ -772,6 +773,33 @@ describe("contaDaSessao", () => {
     cookiesExistentes.set("authjs.session-token", "jwt-da-sessao");
   });
 
+  it.each([true, false])("no retorno do convite Google, usa só as empresas liberadas em /me (filial ativa: %s)", async (ativa) => {
+    const matriz = "e1000000-0000-4000-8000-000000000001";
+    const filial = "e1000000-0000-4000-8000-000000000002";
+    const usuario = { email: EU.email, contaId: "" };
+    cookiesExistentes.delete("authjs.session-token");
+    cookiesExistentes.set("ledgr-convite-google", "convite-teste");
+    fetch.mockResolvedValueOnce(Response.json({
+      ...EU, conta_id: matriz, empresa_id: matriz, auth_time: 1791374400,
+    }, { status: 201 }));
+    expect(await aoVoltarDoGoogle(usuario, "google-teste")).toBe(true);
+    expect(fetch.mock.calls[0][0]).toMatch(/\/convites\/aceitar\/google$/);
+    expect(cookiesApagados).toHaveBeenCalledWith("ledgr-convite-google");
+
+    auth.mockResolvedValue({ user: usuario });
+    cookiesExistentes.set("authjs.session-token", "jwt-da-sessao");
+    fetch.mockResolvedValueOnce(Response.json({
+      ...EU, papel: "analista", acesso_por_empresa_habilitado: true, acesso_restrito: true,
+      empresas: ativa ? [{ id: filial, razao_social: "Filial", acesso_expira_em: "2027-01-10T02:59:59Z" }] : [],
+    }));
+    await expect(UrlSemEmpresa({
+      params: Promise.resolve({ secao: "visao-geral" }),
+      searchParams: Promise.resolve({}),
+    })).rejects.toThrow("NEXT_REDIRECT");
+    expect(fetch.mock.calls[1][0]).toMatch(/\/me$/);
+    expect(redirect).toHaveBeenCalledWith(ativa ? `/e/${filial}/visao-geral` : "/acesso-empresas");
+  });
+
   it("lê a razão social de GET /me, e que a conta tem senha para trocar", async () => {
     fetch.mockResolvedValue(Response.json(EU));
 
@@ -812,6 +840,21 @@ describe("contaDaSessao", () => {
     expect((await contaDaSessao()).contaInativa).toBe(false);
     fetch.mockResolvedValue(Response.json(EU));
     expect((await contaDaSessao()).contaInativa).toBe(false);
+  });
+
+  it("omite o total do escritório só para analista restrito e preserva as outras franquias", async () => {
+    const eu = {
+      ...EU, papel: "analista", acesso_por_empresa_habilitado: true, acesso_restrito: true,
+      limites: { empresas: { usadas: 4, maximo: 5 }, conciliacoes: { usadas: 3, maximo: 20 } },
+    };
+    fetch.mockResolvedValueOnce(Response.json(eu));
+    expect((await contaDaSessao()).limites).toEqual({
+      empresas: null, usuarios: null, conciliacoes: { usadas: 3, maximo: 20 },
+    });
+    for (const ajuste of [{ papel: "gestor" }, { acesso_restrito: false }, { acesso_por_empresa_habilitado: false }]) {
+      fetch.mockResolvedValueOnce(Response.json({ ...eu, ...ajuste }));
+      expect((await contaDaSessao()).limites?.empresas).toEqual(eu.limites.empresas);
+    }
   });
 
   it("lê os limites do plano (backend #133); sem o campo, limites é null", async () => {

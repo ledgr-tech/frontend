@@ -42,6 +42,40 @@ const SENHA_PADRAO = "ledgr2026";
 // sessao e as URLs `/e/<empresa>` sobreviverem a um restart do fake.
 /** id -> { id, nome, situacao, plano, teste_termina_em, empresas: [id], convites: [], chaves: [], conexoes: [] } */
 const contas = new Map();
+const promocoes = [];
+
+function promocaoDoPlano(plano, preco) {
+  const p = promocoes.find(p => p.plano === plano && p.exibir_nos_precos && !p.encerrada_em && Date.parse(p.fim) > Date.now());
+  if (!p) return null;
+  return { codigo: p.codigo, descricao: p.desconto, valido_ate: p.fim,
+    valor_com_desconto_centavos: Math.max(0, preco - (p.amount_off ?? Math.round(preco * p.percent_off / 100))) };
+}
+
+function situacaoAcesso(a) {
+  return a.revogado_em ? "revogado" : a.expira_em && Date.parse(a.expira_em) <= Date.now() ? "expirado" : "ativo";
+}
+
+function vencimento(prazo, inicio = Date.now()) {
+  if (prazo.sem_prazo) return null;
+  const dia = new Date(inicio - 3 * 3600000).toISOString().slice(0, 10);
+  return new Date(Date.parse(dia + "T23:59:59-03:00") + prazo.prazo_dias * 86400000).toISOString();
+}
+
+function conceder(u, selecao, nome) {
+  for (const id of selecao.empresa_ids) {
+    const anterior = u.acessos.find(a => a.empresa.id === id && !a.revogado_em);
+    const acesso = { empresa: empresaDoMe(empresas.get(id)), concedido_em: agora(), concedido_por: { nome },
+      expira_em: vencimento(selecao), revogado_em: null, revogado_por: null };
+    if (anterior) Object.assign(anterior, acesso);
+    else u.acessos.unshift({ id: randomUUID(), ...acesso });
+  }
+}
+
+function camposDeAcesso(u) {
+  const ativos = u.acessos.filter(a => situacaoAcesso(a) === "ativo");
+  return { acesso_restrito: u.restrito && u.papel === "analista", acessos_ativos: ativos.length,
+    acesso_vence_em: ativos.map(a => a.expira_em).filter(Boolean).sort()[0] ?? null };
+}
 /** id -> empresa + a base dela: extratos, execucoes, itens, fechamentos, configuracoes, decisoes */
 const empresas = new Map();
 /** email -> { id, conta_id, nome, email, senha, papel, criado_em, preferencias } */
@@ -77,7 +111,7 @@ function novaEmpresa(conta, id, razao_social, cnpj) {
 }
 
 function novoUsuario(conta, id, nome, email, papel, senha = SENHA_PADRAO) {
-  const usuario = { id, conta_id: conta.id, nome, email, senha, papel, criado_em: agora(), preferencias: null };
+  const usuario = { acessos: [], restrito: false, id, conta_id: conta.id, nome, email, senha, papel, criado_em: agora(), preferencias: null };
   usuarios.set(email, usuario);
   return usuario;
 }
@@ -743,7 +777,7 @@ const servidor = createServer(async (req, res) => {
       ["padrao", 29900, 10, 5, 50],
       ["avancado", 59900, 25, 10, 125],
     ].map(([plano, valor_centavos, empresas, usuarios, conciliacoes_por_mes]) => ({
-      plano, periodo: "mensal", valor_centavos, moeda: "brl", limites: { empresas, usuarios, conciliacoes_por_mes },
+      plano, periodo: "mensal", valor_centavos, promocao: promocaoDoPlano(plano, valor_centavos), moeda: "brl", limites: { empresas, usuarios, conciliacoes_por_mes },
     })));
   }
 
@@ -802,6 +836,11 @@ const servidor = createServer(async (req, res) => {
     }
     if (usuarios.has(convite.email)) return json(res, 409, { detail: "Este e-mail já tem conta." });
     const u = novoUsuario(conta, randomUUID(), String(corpo.nome ?? "").trim(), convite.email, convite.papel, corpo.senha);
+    if (convite.acesso?.tipo === "empresas") {
+      u.restrito = true;
+      const empresa_ids = convite.acesso.empresa_ids.filter(id => conta.empresas.includes(id));
+      conceder(u, { ...convite.acesso, empresa_ids }, "Gestor");
+    }
     conta.convites = conta.convites.filter((c) => c !== convite);
     tokensDeConvite.delete(corpo.token);
     return json(res, 200, respostaDeLogin(u));
@@ -820,6 +859,31 @@ const servidor = createServer(async (req, res) => {
     return json(res, 200, { email: pedido.emailNovo });
   }
 
+  // Cada cenário de aceite recebe uma conta nova. A primeira empresa nunca foi delegada.
+  if (rota("POST", "/dev/convite-prazo")) {
+    const c = novaConta(randomUUID(), "Escritório de teste", "ativo", "padrao");
+    c.acessoPorEmpresa = true;
+    novaEmpresa(c, randomUUID(), "Matriz de teste", "11222333000181");
+    const filial = novaEmpresa(c, randomUUID(), "Filial de teste", "55666777000190");
+    const token = randomUUID();
+    const convite = { id: randomUUID(), email: randomUUID() + "@prazo.test", papel: "analista",
+      criado_em: agora(), expira_em: new Date(Date.now() + 7 * 86400000).toISOString(),
+      acesso: { tipo: "empresas", empresa_ids: [filial.id], prazo_dias: 1 } };
+    c.convites.push(convite);
+    tokensDeConvite.set(token, { conta_id: c.id, convite_id: convite.id });
+    if (q.get("removida") === "1") {
+      filial.removida_em = agora();
+      c.empresas = c.empresas.filter(id => id !== filial.id);
+    }
+    return json(res, 201, { token, empresa: filial.id });
+  }
+
+  // O relógio do Playwright controla o navegador. Aqui avança o prazo só da conta sintética do teste.
+  if (rota("POST", "/dev/vencimento-na-aba")) {
+    naAba.acessos[0].expira_em = new Date(Date.now() + (q.get("vencido") === "1" ? -1000 : 60000)).toISOString();
+    return json(res, 200, { ok: true });
+  }
+
   // atalho so do fake: um pedido de conexao MCP novo, para testar /autorizar-conexao
   if (rota("GET", "/dev/pedido-mcp")) {
     const id = novoPedidoMcp(q.get("cliente") ?? "Claude", q.get("redirect") ?? undefined);
@@ -833,9 +897,35 @@ const servidor = createServer(async (req, res) => {
   if (!eu) return json(res, 401, { detail: "Usuário não encontrado. Entre de novo." });
 
   // o painel interno (app/api/admin.py): quem não é operador leva 403, antes da empresa ativa e da conta
-  // inativa, que o /admin ignora. Ao operador, só a lista de contas; o resto do painel dá 404 aqui.
+  // inativa, que o /admin ignora. Aqui o operador tem a lista de contas e as promoções.
   if (caminho.startsWith("/admin/")) {
     if (!OPERADORES.has(eu.email)) return json(res, 403, { detail: "Acesso restrito à equipe do Ledgr." });
+    if (rota("GET", "/admin/promocoes")) {
+      const offset = Number(q.get("offset") ?? 0);
+      const limit = Number(q.get("limit") ?? 20);
+      return json(res, 200, { total: promocoes.length, itens: promocoes.slice(offset, offset + limit) });
+    }
+    if (rota("POST", "/admin/promocoes")) {
+      const dados = await corpoJson(req);
+      const codigo = dados.codigo ?? "LEDGR-" + randomUUID().slice(0, 8).toUpperCase();
+      if (promocoes.some(p => !p.encerrada_em && p.codigo === codigo))
+        return json(res, 409, { detail: "Já existe.", codigo: "codigo_em_uso" });
+      if (dados.exibir_nos_precos && promocaoDoPlano(dados.plano, 100))
+        return json(res, 409, { detail: "Já existe.", codigo: "promocao_visivel_ja_existe" });
+      const promocao = { ...dados, codigo, id: randomUUID(), operador: eu.nome, criada_em: agora(), situacao: "vigente",
+        resgates: 0, max_resgates: dados.max_resgates ?? null, fim: new Date(dados.fim + "T23:59:59-03:00").toISOString(),
+        desconto: (dados.percent_off ? dados.percent_off + "%" : "R$ " + dados.amount_off / 100) +
+          (dados.duracao === "repeating" ? " por " + dados.duracao_em_meses + " meses" : "") };
+      promocoes.unshift(promocao);
+      return json(res, 201, promocao);
+    }
+    const fim = rota("POST", /^\/admin\/promocoes\/([^/]+)\/encerrar$/);
+    if (fim) {
+      const p = promocoes.find(p => p.id === fim[1]);
+      if (!p) return json(res, 404, { detail: "Não encontrada." });
+      if (!p.encerrada_em) Object.assign(p, { encerrada_em: agora(), encerrada_por: eu.nome, situacao: "encerrada" });
+      return json(res, 200, p);
+    }
     if (!rota("GET", "/admin/contas")) return json(res, 404, { detail: "Conta não encontrada." });
     const busca = (q.get("busca") ?? "").toLowerCase();
     const situacao = q.get("situacao");
@@ -854,7 +944,11 @@ const servidor = createServer(async (req, res) => {
   const proibido = (detail = "Seu papel na conta não permite fazer isso.") => json(res, 403, { detail });
   const pedida = req.headers["x-ledgr-empresa"];
   const rotaDaConta = caminho === "/me" || caminho === "/empresas" || caminho.startsWith("/empresas/");
-  if (pedida && !conta.empresas.includes(pedida) && !rotaDaConta) return json(res, 404, { detail: "Empresa não encontrada." });
+  const habilitado = conta.acessoPorEmpresa || process.env.ACESSO_POR_EMPRESA_HABILITADO === "1";
+  const restrito = habilitado && eu.restrito && !gestao;
+  const ativo = id => eu.acessos.find(a => a.empresa.id === id && situacaoAcesso(a) === "ativo");
+  const visiveis = restrito ? conta.empresas.filter(ativo) : conta.empresas;
+  if (pedida && !visiveis.includes(pedida) && !rotaDaConta) return json(res, 404, { detail: "Empresa não encontrada." });
   // a conta inativa do backend #156, para todas as contas com CONTA_INATIVA=1: escrita dá 403 com o código,
   // menos as da própria pessoa, o checkout e as revogações (app/core/conta_inativa.py, LIBERADAS)
   const liberadas = [
@@ -889,7 +983,8 @@ const servidor = createServer(async (req, res) => {
       razao_social: b.razao_social, cnpj: b.cnpj,
       metodos_login: ["senha"],
       papel: eu.papel,
-      empresas: conta.empresas.map((id) => empresaDoMe(empresas.get(id))),
+      acesso_por_empresa_habilitado: !!habilitado, acesso_restrito: !!restrito,
+      empresas: visiveis.map(id => ({ ...empresaDoMe(empresas.get(id)), acesso_expira_em: restrito ? ativo(id).expira_em : null })),
       preferencias: eu.preferencias,
       situacao: conta.situacao,
       plano: conta.plano,
@@ -1017,7 +1112,7 @@ const servidor = createServer(async (req, res) => {
     return json(res, 200, empresaCliente(alvo));
   }
 
-  if (rota("GET", "/empresas")) return json(res, 200, { itens: conta.empresas.map((id) => empresas.get(id)).sort(porNome).map(empresaCliente) });
+  if (rota("GET", "/empresas")) return json(res, 200, { itens: visiveis.map((id) => empresas.get(id)).sort(porNome).map(empresaCliente) });
 
   const editarEmpresa = NOME_DE_EXIBICAO && rota("PATCH", /^\/empresas\/([0-9a-f-]{36})$/i);
   if (editarEmpresa) {
@@ -1058,7 +1153,30 @@ const servidor = createServer(async (req, res) => {
 
   // ----- equipe e convites -----
 
-  if (rota("GET", "/empresa/usuarios")) return json(res, 200, { itens: pessoasDaConta(conta.id).map(pessoa) });
+  if (rota("GET", "/empresa/usuarios")) return json(res, 200, {
+    itens: pessoasDaConta(conta.id).map(u => ({ ...pessoa(u), ...(habilitado && gestao && camposDeAcesso(u)) })),
+  });
+
+  const acesso = caminho.match(/^\/empresa\/usuarios\/([^/]+)\/(acessos?)(?:\/([^/]+)\/(estender|revogar))?$/);
+  if (acesso) {
+    if (!gestao) return proibido();
+    const u = pessoasDaConta(conta.id).find(u => u.id === acesso[1]);
+    if (!habilitado || !u) return json(res, 404, { detail: "Indisponível." });
+    if (metodo === "GET") return json(res, 200, { restrito: u.restrito,
+      itens: u.acessos.map(a => ({ ...a, situacao: situacaoAcesso(a) })) });
+    if (metodo === "PATCH") u.restrito = (await corpoJson(req)).restrito;
+    else if (!acesso[3]) {
+      const selecao = await corpoJson(req);
+      if (selecao.empresa_ids.some(id => !conta.empresas.includes(id))) return json(res, 404, { detail: "Empresa não encontrada." });
+      conceder(u, selecao, eu.nome);
+    } else {
+      const a = u.acessos.find(a => a.id === acesso[3]);
+      if (!a) return json(res, 404, { detail: "Acesso não encontrado." });
+      if (acesso[4] === "estender") a.expira_em = vencimento(await corpoJson(req), Math.max(Date.now(), Date.parse(a.expira_em)));
+      else Object.assign(a, { revogado_em: agora(), revogado_por: { nome: eu.nome } });
+    }
+    return json(res, 200, camposDeAcesso(u));
+  }
 
   const umaPessoa = rota("PATCH", /^\/empresa\/usuarios\/([^/]+)$/) || rota("DELETE", /^\/empresa\/usuarios\/([^/]+)$/);
   if (umaPessoa) {
@@ -1095,13 +1213,17 @@ const servidor = createServer(async (req, res) => {
 
   if (rota("POST", "/empresa/convites")) {
     if (!gestao) return proibido();
-    const { email, papel } = await corpoJson(req);
+    const { email, papel, acesso } = await corpoJson(req);
+    if ((papel === "gestor" && acesso) || (papel === "analista" && habilitado && !acesso))
+      return json(res, 422, { detail: "Confira o acesso." });
+    if (acesso?.tipo === "empresas" && !habilitado)
+      return json(res, 409, { detail: "Indisponível.", codigo: "acesso_por_empresa_desligado" });
     const alvo = String(email ?? "").trim().toLowerCase();
     if (papel !== "gestor" && papel !== "analista") return json(res, 422, { detail: "Papel inválido." });
     if (eu.papel === "gestor" && papel !== "analista") return proibido("O gestor convida só analistas.");
     if (usuarios.has(alvo)) return json(res, 409, { detail: "Este e-mail já tem conta." });
     if (conta.convites.some((c) => c.email === alvo)) return json(res, 409, { detail: "Já há um convite pendente para este e-mail." });
-    const convite = { id: randomUUID(), email: alvo, papel, criado_em: agora(), expira_em: new Date(Date.now() + 7 * 86400000).toISOString() };
+    const convite = { id: randomUUID(), email: alvo, papel, acesso, criado_em: agora(), expira_em: new Date(Date.now() + 7 * 86400000).toISOString() };
     conta.convites.push(convite);
     const token = randomUUID();
     tokensDeConvite.set(token, { conta_id: conta.id, convite_id: convite.id });
@@ -1333,7 +1455,7 @@ const servidor = createServer(async (req, res) => {
     if (metodo === "GET") {
       return json(res, 200, { cliente: p.cliente, origem: { host: p.host, loopback: p.loopback }, escopo: "leitura",
         descricao_escopo: "Ler extratos, conciliações e fechamentos das empresas que você escolher. Não altera nada.", expira_em: p.expira_em,
-        empresas: conta.empresas.map((id) => empresaDoMe(empresas.get(id))), mcp_liberado: mcpLiberado(conta) });
+        empresas: visiveis.map((id) => empresaDoMe(empresas.get(id))), mcp_liberado: mcpLiberado(conta) });
     }
     if (pedido[2] === "/recusar") {
       pedidosMcp.delete(pedido[1]);
@@ -1815,6 +1937,27 @@ function semearDecisoes(b, mes, quem) {
     if (divergentes[i]) decidir(b, autor, exec.extrato_banco_id, divergentes[i].chave, tipo, texto, isoSemMs(Date.parse(exec.executada_em) + (i + 1) * 3600000));
   });
 }
+
+// Conta isolada para os cenários de promoções e de acesso com prazo.
+const prazos = novaConta("c1000000-0000-4000-8000-000000000001", "Escritório Prazo", "sem_plano", null);
+prazos.acessoPorEmpresa = true;
+const sol = novaEmpresa(prazos, "e1000000-0000-4000-8000-000000000001", "Sol Ltda", "11222333000181");
+novaEmpresa(prazos, "e1000000-0000-4000-8000-000000000002", "Lua Ltda", "55666777000190");
+novoUsuario(prazos, randomUUID(), "Operador", "operador@prazo.test", "admin");
+OPERADORES.add("operador@prazo.test");
+novoUsuario(prazos, randomUUID(), "Bia Prazo", "bia@prazo.test", "analista");
+const vencido = novoUsuario(prazos, randomUUID(), "Caio Prazo", "caio@prazo.test", "analista");
+vencido.restrito = true;
+conceder(vencido, { empresa_ids: [sol.id], prazo_dias: 1 }, "Operador");
+vencido.acessos[0].expira_em = new Date(Date.now() - 60000).toISOString();
+
+const naAba = novoUsuario(prazos, randomUUID(), "Eva Prazo", "eva@prazo.test", "analista");
+naAba.restrito = true;
+conceder(naAba, { empresa_ids: [sol.id], prazo_dias: 1 }, "Operador");
+
+const dina = novoUsuario(prazos, randomUUID(), "Dina Prazo", "dina@prazo.test", "analista");
+dina.restrito = true;
+conceder(dina, { empresa_ids: [sol.id], prazo_dias: 1 }, "Operador");
 
 // Conta 1 (plano Padrao, ativa): o escritorio da Telha Certa, com tres empresas clientes e os tres papeis.
 const escritorio = novaConta("c0000000-0000-4000-8000-000000000001", "Telha Certa", "ativo", "padrao");

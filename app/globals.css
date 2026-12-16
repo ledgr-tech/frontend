@@ -7598,3 +7598,17 @@ html .ajd-sistema .selo.nov-origem { padding-block: 3px; }
   :is(.nov-link, .nov-cta):hover { gap: 6px; transform: none; }
   .nov-cta:hover { gap: 8px; }
 }
+
+/* Acessos por empresa e convites */
+.acesso-pilha { display: grid; gap: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+fieldset.acesso-pilha { border: 0; padding: 0; margin: 0; }
+.acesso-pilha legend, .acesso-pilha summary { font-weight: 600; padding-block: var(--space-2); }
+.acesso-pilha summary { cursor: pointer; }
+.acesso-linha { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.acesso-opcoes { display: grid; max-height: 12rem; overflow: auto; gap: var(--space-2); }
+.acesso-item { display: grid; gap: var(--space-2); padding-block: var(--space-3); border-top: 1px solid var(--color-divider); }
+.acesso-resumo, .acesso-item small { font-size: var(--texto-nota); color: var(--texto-apagado); white-space: normal; }
+.acesso-modal.espia { width: min(36rem, calc(100vw - 2rem)); }
+.acesso-escolha.app-shell { display: grid; place-items: center; padding: var(--space-4); }
+.acesso-escolha .card { width: min(100%, 32rem); padding: var(--space-5); max-height: 88dvh; overflow: auto; }
+.acesso-escolha .btn { white-space: normal; }
