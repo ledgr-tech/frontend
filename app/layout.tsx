@@ -47,7 +47,7 @@ const cormorantGaramond = localFont({
   ],
   variable: "--font-display-family",
   // sem preload: nenhuma primeira tela usa (o hero da landing é Inter, Mono e o itálico de
-  // destaque, outra fonte; no app só a escolha de plano). Pré-carregada, ia junto em toda página
+  // destaque, outra fonte). Pré-carregada, ia junto em toda página
   preload: false,
   declarations: [
     {

@@ -6,6 +6,7 @@ import AdminPage from "./page";
 import EstadosPage from "./estados/page";
 import PagamentosPage from "./pagamentos/page";
 import CancelamentosPage from "./cancelamentos/page";
+import PromocoesPage from "./promocoes/page";
 import VencimentosPage from "./vencimentos/page";
 import ContaPage from "./[conta]/page";
 import PagamentosDaContaPage from "./[conta]/pagamentos/page";
@@ -37,6 +38,7 @@ const PAGINAS = [
   { nome: "/admin/estados", abrir: () => EstadosPage() },
   { nome: "/admin/pagamentos", abrir: () => PagamentosPage({ searchParams: Promise.resolve({}) }) },
   { nome: "/admin/cancelamentos", abrir: () => CancelamentosPage({ searchParams: Promise.resolve({}) }) },
+  { nome: "/admin/promocoes", abrir: () => PromocoesPage({ searchParams: Promise.resolve({}) }) },
   { nome: "/admin/vencimentos", abrir: () => VencimentosPage({ searchParams: Promise.resolve({}) }) },
   { nome: "/admin/[conta]", abrir: () => ContaPage({ params: Promise.resolve({ conta: ID }) }) },
   { nome: "/admin/[conta]/pagamentos", abrir: () => PagamentosDaContaPage({ params: Promise.resolve({ conta: ID }), searchParams: Promise.resolve({}) }) },
@@ -50,6 +52,12 @@ beforeEach(() => {
 });
 
 describe("acesso às páginas do painel", () => {
+  it("avisa quando o backend ainda não tem promoções", async () => {
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(404, "Not Found"));
+    const pagina = await PromocoesPage({ searchParams: Promise.resolve({}) });
+    expect(JSON.stringify(pagina)).toContain("As promoções ainda não estão disponíveis");
+  });
+
   it.each(PAGINAS)("$nome responde 404 ao 403 do backend", async ({ abrir }) => {
     chamarBackend.mockRejectedValue(new ErroBackend(403, "Acesso restrito à equipe do Ledgr."));
     await expect(abrir()).rejects.toThrow("NEXT_NOT_FOUND");

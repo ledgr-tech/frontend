@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErroBackend } from "@/lib/backend";
+import { PLANO_SEM_MCP } from "@/lib/conexao-ia";
 import type { Papel } from "@/lib/papel";
 import { autorizarConexao, carregarConexoesMcp, carregarPedidoDeConexao, recusarConexao, revogarConexaoMcp } from "./acoes";
 
@@ -49,9 +50,25 @@ describe("carregarPedidoDeConexao", () => {
         descricaoEscopo: "Ler o status das conciliações.",
         expiraEm: "2026-10-23T13:10:00Z",
         empresas: [{ id: EMPRESA, razaoSocial: "Telha Certa Ltda", cnpj: "11222333000181" }],
+        mcpLiberado: true,
       },
     });
     expect(chamarBackend).toHaveBeenCalledWith(`/conexoes-mcp/pedidos/${PEDIDO}`);
+  });
+
+  it("o pedido de uma conta cujo plano não inclui a conexão (backend #323) chega com mcpLiberado falso", async () => {
+    chamarBackend.mockResolvedValueOnce({
+      cliente: "ChatGPT",
+      origem: { host: "chatgpt.com", loopback: false },
+      escopo: "ledgr.leitura",
+      descricao_escopo: "Ler o status das conciliações.",
+      expira_em: "2026-10-23T13:10:00Z",
+      empresas: [{ id: EMPRESA, razao_social: "Telha Certa Ltda", cnpj: "11222333000181" }],
+      mcp_liberado: false,
+    });
+
+    const resposta = await carregarPedidoDeConexao(PEDIDO);
+    expect(resposta.ok && resposta.dados.mcpLiberado).toBe(false);
   });
 
   it("pedido vencido ou já usado (404) diz para conectar de novo", async () => {
@@ -111,6 +128,20 @@ describe("autorizarConexao", () => {
     chamarBackend.mockRejectedValueOnce(new ErroBackend(409, "Limite de conexões ativas."));
 
     expect(await autorizarConexao(PEDIDO, [EMPRESA])).toMatchObject({ status: 409, erro: expect.stringContaining("Configurações › Conexões") });
+  });
+
+  it("o plano sem a conexão (402 plano_sem_mcp, backend #323) diz que ela vem no Padrão e no Avançado", async () => {
+    chamarBackend.mockRejectedValueOnce(
+      new ErroBackend(402, "O plano da sua conta não inclui a conexão com assistentes de IA.", [], {}, undefined, [], "plano_sem_mcp"),
+    );
+
+    expect(await autorizarConexao(PEDIDO, [EMPRESA])).toEqual({ ok: false, status: 402, codigo: "plano_sem_mcp", erro: PLANO_SEM_MCP });
+  });
+
+  it("um 402 sem esse código (outro limite de plano) segue com o texto do backend", async () => {
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(402, "O plano chegou ao limite de empresas."));
+
+    expect(await autorizarConexao(PEDIDO, [EMPRESA])).toEqual({ ok: false, status: 402, erro: "O plano chegou ao limite de empresas." });
   });
 
   it("o analista e a demonstração não autorizam, sem chamar o backend", async () => {
@@ -187,6 +218,7 @@ describe("carregarConexoesMcp", () => {
             criadoEm: "2026-10-22T12:00:00Z",
             ultimoUsoEm: null,
             revogadaEm: null,
+            bloqueadaPorPlano: false,
           },
         ],
         endereco: "https://api.ledgr.test/mcp",
@@ -203,6 +235,22 @@ describe("carregarConexoesMcp", () => {
 
     const resposta = await carregarConexoesMcp();
     expect(resposta.ok && resposta.dados.itens[0].empresas).toEqual([{ id: EMPRESA, nome: "Telha Certa Ltda" }]);
+  });
+
+  it("a conexão parada pelo plano (backend #323) chega com bloqueadaPorPlano; sem o campo, não está parada", async () => {
+    const OUTRA = "4b6d8f0a-2c4e-4a6b-9d1f-3e5a7c9b1d2f";
+    const conexao = { cliente: "Claude", empresas: [], criada_por: null, criado_em: "2026-10-22T12:00:00Z", ultimo_uso_em: null, revogada_em: null };
+    chamarBackend.mockImplementation(async (caminho: string) =>
+      caminho === "/conexoes-mcp"
+        ? { itens: [{ ...conexao, id: CONEXAO, bloqueada_por_plano: true }, { ...conexao, id: OUTRA }] }
+        : {},
+    );
+
+    const resposta = await carregarConexoesMcp();
+    expect(resposta.ok && resposta.dados.itens.map((item) => [item.id, item.bloqueadaPorPlano])).toEqual([
+      [CONEXAO, true],
+      [OUTRA, false],
+    ]);
   });
 
   it("com a conexão desligada no backend (404), o 404 chega à tela", async () => {

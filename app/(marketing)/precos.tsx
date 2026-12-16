@@ -219,7 +219,7 @@ async function ReguaQuandoChegar({ precos }: { precos: Promise<Precificados> }) 
   return <ReguaQueMede precos={await precos} />;
 }
 
-/** Onde o fio termina: os planos, como a escolha guiada do /plano (regua-que-mede.tsx). */
+/** Onde o fio termina: os planos, como uma escolha guiada (regua-que-mede.tsx). */
 function ReguaDePlanos({ precos }: { precos: Precificados | Promise<Precificados> }) {
   return (
     <Reveal viewport={NA_PONTA_DO_FIO} className="preco-regua">

@@ -12,7 +12,7 @@ import type { EmpresaDaConta } from "@/lib/empresa-ativa";
 import { lerPapel, type Papel } from "@/lib/papel";
 import { destinoDepoisDoLogin } from "@/lib/rotas";
 import { ehTela, TELAS_NO_BACKEND, type Preferencias } from "@/lib/preferencias";
-import { adaptarAssinatura, cobrancaLigada, type Assinatura, type PlanoId } from "@/lib/assinatura";
+import { adaptarAssinatura, cobrancaLigada, type Assinatura } from "@/lib/assinatura";
 import { adaptarLimites, type LimitesDaConta } from "@/lib/limites";
 import { ehUf } from "@/lib/uf";
 import {
@@ -561,6 +561,9 @@ export type ContaDaSessao = {
   assinatura: Assinatura | null;
   /** `cobranca_habilitada` do `GET /me` (backend #202). Falso (ou sem o campo): `assinatura` é null e as telas escondem planos e assinatura. */
   cobrancaHabilitada: boolean;
+  mcpLiberado?: boolean;
+  acessoPorEmpresa?: boolean;
+  acessoRestrito?: boolean;
   /** Quanto do plano a conta já usa (empresas e pessoas); null quando o `GET /me` ainda não manda `limites`: nada é mostrado. */
   limites: LimitesDaConta | null;
   /** A conta guarda o original de cada extrato (backend #139, plano avançado); false com a flag desligada ou sem o campo. */
@@ -590,6 +593,7 @@ function adaptarEmpresas(
         nome_exibicao?: unknown;
         cnpj?: unknown;
         integracao_sistema_configurada?: unknown;
+        acesso_expira_em?: unknown;
       }[]
     | undefined,
   demonstracao = false,
@@ -600,6 +604,7 @@ function adaptarEmpresas(
       ? [
           {
             id: empresa.id,
+            ...(typeof empresa.acesso_expira_em === "string" && { acessoExpiraEm: empresa.acesso_expira_em }),
             razaoSocial: typeof empresa.razao_social === "string" ? empresa.razao_social.trim() : "",
             nome: nomeDaEmpresa(empresa.razao_social, empresa.nome_exibicao).nome,
             cnpj: typeof empresa.cnpj === "string" ? empresa.cnpj : "",
@@ -635,6 +640,7 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
           nome_exibicao?: unknown;
           cnpj?: unknown;
           integracao_sistema_configurada?: unknown;
+          acesso_expira_em?: unknown;
         }[];
         administrador?: boolean;
         preferencias?: PreferenciasAPI;
@@ -642,6 +648,9 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
         plano?: unknown;
         teste_termina_em?: unknown;
         cobranca_habilitada?: unknown;
+        mcp_liberado?: unknown;
+        acesso_por_empresa_habilitado?: boolean;
+        acesso_restrito?: boolean;
         limites?: unknown;
         guarda_arquivo_original?: unknown;
         integracao_sistema_habilitada?: unknown;
@@ -649,6 +658,9 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
       }
     >("/me");
     const cobrancaHabilitada = cobrancaLigada(eu);
+    const papel = lerPapel(eu);
+    const acessoRestrito = eu.acesso_por_empresa_habilitado === true && eu.acesso_restrito === true && papel === "analista";
+    const limites = adaptarLimites(eu.limites);
     // na conta de demonstração a integração com sistema nunca aparece nem chama o backend
     const demonstracao =
       ehContaDeDemonstracao(eu.email ?? null) ||
@@ -657,13 +669,19 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
       empresa: eu.razao_social?.trim() ?? "",
       nome: eu.nome?.trim() ?? "",
       temSenha: eu.metodos_login?.includes("senha") ?? true,
-      papel: lerPapel(eu),
+      papel,
       empresas: adaptarEmpresas(eu.empresas, demonstracao),
       preferencias: adaptarPreferencias(eu.preferencias),
       // com a cobrança desligada, a situação (sem_plano, teste_encerrado…) não vale nada na tela
       assinatura: cobrancaHabilitada ? adaptarAssinatura(eu) : null,
       cobrancaHabilitada,
-      limites: adaptarLimites(eu.limites),
+      mcpLiberado: eu.mcp_liberado !== false,
+      ...(eu.acesso_por_empresa_habilitado === true && {
+        acessoPorEmpresa: true,
+        acessoRestrito,
+      }),
+      // A franquia soma todas as empresas do escritório, inclusive as que o analista não vê.
+      limites: acessoRestrito && limites ? { ...limites, empresas: null } : limites,
       guardaArquivoOriginal: eu.guarda_arquivo_original === true,
       integracaoSistemaHabilitada: !demonstracao && integracaoSistemaLigada(eu),
       contaInativa: eu.conta_inativa === true,
@@ -829,13 +847,4 @@ export async function desativarConta(senhaAtual: string | null): Promise<Resulta
   if (!conta.ok) return conta;
   await signOut({ redirectTo: "/" });
   return { ok: true };
-}
-
-/** Começa o teste de 14 dias no plano escolhido (`POST /empresa/plano`, spec 2026-10-15-primeiro-uso). */
-export async function escolherPlano(plano: PlanoId): Promise<{ ok: true } | { ok: false; erro: string }> {
-  // Server Action é endpoint público: só os três ids chegam ao backend
-  if (!["essencial", "padrao", "avancado"].includes(plano)) return { ok: false, erro: FALHA_CONTA };
-  // pela naConta: a conta de demonstração não escolhe plano
-  const resposta = await naConta(() => chamarBackend("/empresa/plano", { method: "POST", corpo: { plano } }));
-  return resposta.ok ? { ok: true } : resposta;
 }

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { Circle, CircleCheck } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefObject, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefObject, type CSSProperties } from "react";
 import {
   cobrancaImediata,
   diasRestantes,
@@ -389,13 +389,26 @@ function ParaAssinar({
   const { situacao, testeTerminaEm } = assinatura;
   const emTeste = situacao === "teste";
   const agora = new Date();
+  const router = useRoteador();
+  const fim = preco?.promocao?.fim;
+  useEffect(() => {
+    if (!fim || fim <= Date.now()) return;
+    let timer: ReturnType<typeof setTimeout>;
+    function conferir() {
+      const resta = fim! - Date.now();
+      if (resta <= 0) return router.refresh();
+      timer = setTimeout(conferir, Math.min(2_000_000_000, resta));
+    }
+    conferir();
+    return () => clearTimeout(timer);
+  }, [fim, router]);
   const imediata = cobrancaImediata(assinatura, agora);
   const dias = emTeste && testeTerminaEm ? diasRestantes(testeTerminaEm, agora) : null;
   const avisoDoUso = uso && textoDoLimite("conciliacoes", uso);
 
   return (
     <>
-      <h6 style={{ margin: 0 }}>{emTeste ? "Para assinar" : "Para conciliar de novo"}</h6>
+      <h6 style={{ margin: 0 }}>{emTeste || situacao === "sem_plano" ? "Para assinar" : "Para conciliar de novo"}</h6>
       <div className="extrato-painel-topo">
         <h3 className="extrato-painel-nome">{NOME_DO_PLANO[plano]}</h3>
         {emTeste && <Image src="/mascotes/mascote-explicando.png" alt="" width={1000} height={1000} sizes="56px" className="ass-painel-mascote" />}
@@ -423,6 +436,15 @@ function ParaAssinar({
                 <span className="fech-passo-texto">Extratos, conciliações e fechamentos.</span>
               </Passo>
             )}
+        {preco?.promocao && preco.promocao.fim > agora.getTime() && (
+          <Passo feito={false} titulo={`Com o código ${preco.promocao.codigo}`}>
+            <span className="fech-passo-texto">
+              <b>{preco.promocao.valor} na primeira cobrança</b> · {preco.promocao.descricao}.
+              {" "}Até {preco.promocao.validade}, digite <strong>{preco.promocao.codigo}</strong> em
+              {" "}“Adicionar código promocional” na Stripe.
+            </span>
+          </Passo>
+        )}
         <Passo feito={false} titulo="Primeira cobrança">
           <span className="fech-passo-texto">
             {imediata || !testeTerminaEm ? (

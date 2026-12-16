@@ -10,6 +10,7 @@ import {
   useIntegracaoSistemaConfigurada,
   useIntegracaoSistemaHabilitada,
   useLimites,
+  useMcpForaDoPlano,
   usePreferencias,
   useTemSenha,
 } from "./conta";
@@ -127,6 +128,44 @@ describe("integração com o sistema de gestão (#253)", () => {
     expect(screen.getByText("h=false;c=false;j=false/false")).toBeInTheDocument();
     render(<SondaIntegracao />);
     expect(screen.getAllByText("h=false;c=false;j=false/false")).toHaveLength(2);
+  });
+});
+
+describe("conexão com assistentes de IA fora do plano (#393)", () => {
+  function SondaDoMcp() {
+    return <span>{useMcpForaDoPlano() ? "fora do plano" : "no plano"}</span>;
+  }
+
+  it("só com a cobrança ligada e o mcpLiberado falso a conexão está fora do plano", () => {
+    render(
+      <ProvedorDaConta preferencias={null} cobrancaHabilitada mcpLiberado={false}>
+        <SondaDoMcp />
+      </ProvedorDaConta>,
+    );
+    expect(screen.getByText("fora do plano")).toBeInTheDocument();
+  });
+
+  it("com a cobrança desligada, o mcpLiberado falso não tira a conexão do plano", () => {
+    render(
+      <ProvedorDaConta preferencias={null} mcpLiberado={false}>
+        <SondaDoMcp />
+      </ProvedorDaConta>,
+    );
+    expect(screen.getByText("no plano")).toBeInTheDocument();
+  });
+
+  it("com a cobrança ligada e sem o campo (backend antigo), a conexão está no plano", () => {
+    render(
+      <ProvedorDaConta preferencias={null} cobrancaHabilitada>
+        <SondaDoMcp />
+      </ProvedorDaConta>,
+    );
+    expect(screen.getByText("no plano")).toBeInTheDocument();
+  });
+
+  it("fora do provedor, a conexão está no plano", () => {
+    render(<SondaDoMcp />);
+    expect(screen.getByText("no plano")).toBeInTheDocument();
   });
 });
 

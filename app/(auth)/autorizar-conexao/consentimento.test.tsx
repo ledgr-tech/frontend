@@ -6,7 +6,7 @@ import type { PedidoDeConexao } from "../../(app)/e/[empresa]/conexoes-mcp/acoes
 import { Consentimento } from "./consentimento";
 
 const carregarPedidoDeConexao = vi.fn<(pedido: string) => Promise<Resultado<PedidoDeConexao>>>();
-const autorizarConexao = vi.fn<(pedido: string, empresas: string[]) => Promise<Resultado<{ destino: string }>>>();
+const autorizarConexao = vi.fn<typeof import("../../(app)/e/[empresa]/conexoes-mcp/acoes").autorizarConexao>();
 const recusarConexao = vi.fn<(pedido: string) => Promise<Resultado<{ destino: string }>>>();
 vi.mock("../../(app)/e/[empresa]/conexoes-mcp/acoes", () => ({
   carregarPedidoDeConexao: (pedido: string) => carregarPedidoDeConexao(pedido),
@@ -236,4 +236,19 @@ describe("Consentimento", () => {
     expect(carregarPedidoDeConexao).not.toHaveBeenCalled();
     expect(document.querySelector('img[src*="mascote-relogio"]')).toBeNull();
   });
+});
+
+it.each(["pedido", "aprovação"])("mantém a recusa disponível quando o plano bloqueia na etapa de %s", async (etapa) => {
+  const user = userEvent.setup();
+  carregarPedidoDeConexao.mockResolvedValue({ ok: true, dados: pedido({ mcpLiberado: etapa !== "pedido" }) });
+  autorizarConexao.mockResolvedValue({ ok: false, status: 402, codigo: "plano_sem_mcp", erro: "Plano alterado" });
+  recusarConexao.mockResolvedValue({ ok: true, dados: { destino: "https://claude.ai/" } });
+  abrir();
+  const autorizar = await screen.findByRole("button", { name: /Autorizar a leitura/ });
+  if (etapa === "aprovação") await user.click(autorizar);
+  expect(autorizar).toBeDisabled();
+  expect(screen.getByRole("alert")).toHaveTextContent("O plano da conta não inclui");
+  expect(screen.getByRole("link", { name: "Ver planos" })).toHaveAttribute("href", "/assinatura");
+  await user.click(screen.getByRole("button", { name: "Recusar" }));
+  expect(recusarConexao).toHaveBeenCalledWith("Xy_9");
 });

@@ -7,13 +7,12 @@ const MERCADO_VILA = "acabou@mercadovila.com.br";
 
 const DENTRO_DA_EMPRESA = /\/e\/[0-9a-f-]{36}\//;
 
-// `destino`: a conta sem plano nunca chega a /e/<uuid>/ (o layout da empresa a manda direto a /plano)
-async function entrar(page: Page, email: string, destino: RegExp = DENTRO_DA_EMPRESA, senha = SENHA) {
+async function entrar(page: Page, email: string, senha = SENHA) {
   await page.goto("/login");
   await page.getByLabel(/e-?mail/i).first().fill(email);
   await page.getByLabel(/^senha$/i).fill(senha);
   await page.getByRole("button", { name: /^entrar$/i }).click();
-  await page.waitForURL(destino);
+  await page.waitForURL(DENTRO_DA_EMPRESA);
 }
 
 async function pularTutorial(page: Page) {
@@ -57,8 +56,16 @@ test("F17 Esqueci a senha confirma o envio para qualquer e-mail", async ({ page 
   await expect(confirmacao.getByRole("button", { name: "Voltar ao login", exact: true })).toBeVisible();
 });
 
-test("F18 semplano@cafearoma.com.br cai em /plano", async ({ page }) => {
-  await entrar(page, CAFE_AROMA, /\/plano(?:[/?#]|$)/);
+test("F18 semplano@cafearoma.com.br entra e chega à Assinatura, também pelo endereço antigo /plano", async ({ page }) => {
+  await entrar(page, CAFE_AROMA);
+
+  await page.goto("/plano");
+  await page.waitForURL(/\/e\/[0-9a-f-]{36}\/assinatura/);
+  await pularTutorial(page);
+
+  await expect(page.getByRole("heading", { name: "Assinatura", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Assinar o Padrão" })).toBeEnabled();
+  await expect(page.getByText("Tenho um código de ativação")).toBeVisible();
 });
 
 test("F19 acabou@mercadovila.com.br vê os planos no lugar da nova conciliação", async ({ page }) => {

@@ -54,9 +54,9 @@ function quandoVisivel(no: Element | null, acao: () => void): () => void {
 }
 
 /**
- * Os planos do Cap. V como a escolha guiada do /plano: a pergunta, o medidor sobre a régua (o traço
+ * Os planos do Cap. V como uma escolha guiada: a pergunta, o medidor sobre a régua (o traço
  * é o controle, a marca do plano indicado acende) e o plano numa folha de papel, como os cards de "Em
- * todo plano" no hover. "Começar com o …" guarda o plano para o /plano abrir nele depois do cadastro.
+ * todo plano" no hover. "Começar com o …" guarda o plano para a Assinatura abrir nele depois do cadastro.
  *
  * O preço e os limites vêm de GET /assinatura/precos (`precos`, lido pela landing no servidor), nunca
  * escritos aqui: a landing só mostra preço quando o backend tem a cobrança ligada e o catálogo. Sem

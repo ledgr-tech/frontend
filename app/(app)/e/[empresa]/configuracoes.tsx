@@ -799,7 +799,7 @@ export function Configuracoes({
                   "Pergunte ao ChatGPT ou ao Claude sobre os meses de uma empresa, em português. Abaixo, o que a conexão lê e como ligar em quatro passos.",
               },
             ],
-            conteudo: <PainelDeConexoes itens={conexoes.itens} endereco={conexoes.endereco} />,
+            conteudo: <PainelDeConexoes itens={conexoes.itens} endereco={conexoes.endereco} onFechar={onFechar} />,
           },
         ]
       : []),

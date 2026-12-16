@@ -17,10 +17,10 @@ function usePassos(todos: PassoDoRoteiro[] | null): PassoDoRoteiro[] | null {
   // não espera ler o navegador: os passos já vêm no HTML, sem a coluna surgir depois. O preço é
   // quem dispensou só neste navegador (o PATCH falhou) vê os passos por um instante
   const { roteiroDispensado } = usePreferencias();
-  // sem a situação da conta no /me (o backend de hoje), não há teste começado para mostrar
+  // sem a situação da conta no /me, ou sem plano, não há teste começado para mostrar
   const assinatura = useAssinatura();
   if (!todos || roteiroDispensado) return null;
-  return assinatura ? todos : todos.filter((passo) => passo.id !== "plano");
+  return assinatura && assinatura.situacao !== "sem_plano" ? todos : todos.filter((passo) => passo.id !== "plano");
 }
 
 /** O passo de agora, se for `id`, com o número dele na conta. */

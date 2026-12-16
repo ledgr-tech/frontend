@@ -66,3 +66,20 @@ test("o código de ativação: o 422, os dois 409 e o código válido, com os te
   // nada do código ficou na URL
   expect(page.url()).not.toMatch(/abcd/i);
 });
+
+test("o plano Essencial bloqueia apenas a autorização e oferece o link para os planos", async ({ page, request }) => {
+  await entrarNaAssinatura(page, ASSINANTE);
+  const pedido = await request.get("http://localhost:8000/dev/pedido-mcp");
+  const url = new URL((await pedido.json()).url);
+  await page.goto(url.pathname + url.search);
+  await expect(page.getByRole("button", { name: "Autorizar a leitura" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Recusar" })).toBeEnabled();
+  await expect(page.getByRole("link", { name: "Ver planos" })).toHaveAttribute("href", "/assinatura");
+});
+
+test("a Central publica a ajuda de Assinatura", async ({ page }) => {
+  await entrarNaAssinatura(page, ASSINANTE);
+  await page.goto("/ajuda/assinatura");
+  await expect(page.getByRole("heading", { name: "Usar um código de ativação" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cancelar a assinatura" })).toBeVisible();
+});

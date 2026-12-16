@@ -724,6 +724,8 @@ section:has(.janela-conciliacao[data-explorado]) .hover-hint-icone::after { anim
 }
 .tag-accent { background: var(--color-accent-100); color: var(--color-accent-800); }
 .tag-outline { border: 1px solid var(--color-accent); color: var(--color-accent-700); }
+/* a conexão parada pelo plano (#393): um aviso, não um erro; ela volta sozinha */
+.tag-pausada { border: 1px solid var(--color-risco-600); color: var(--color-risco-700); }
 
 .nav {
   display: flex; align-items: center; gap: var(--space-4);
@@ -2062,7 +2064,7 @@ html[data-abrindo="topo"]:not(:has(:target)) .landing > :is(section:nth-of-type(
 }
 .preco-regua-topo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-bottom: 34px; }
 .preco-regua-nota { font-size: var(--texto-corpo); color: var(--color-neutral-400); }
-/* os planos como a escolha guiada do /plano (regua-que-mede.tsx): a pergunta e o medidor sobre a
+/* os planos como uma escolha guiada (regua-que-mede.tsx): a pergunta e o medidor sobre a
    régua à esquerda, o plano indicado numa folha de papel à direita, como os cards de "Em todo plano"
    no hover. Na faixa escura: traço e marcas em neutro, a marca do plano indicado em dourado */
 .regua-mede { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: clamp(24px, 4vw, 52px); align-items: center; }
@@ -3494,6 +3496,11 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
   content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--color-ok);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-ok) 30%, transparent);
 }
+/* parada pelo plano (#393): a mesma pílula no tom de risco, sem o halo de "no ar" */
+.vg-conexao-ativas[data-pausada] {
+  background: color-mix(in srgb, var(--color-risco) 22%, transparent); color: color-mix(in srgb, var(--color-risco) 45%, var(--color-bg));
+}
+.vg-conexao-ativas[data-pausada]::before { background: var(--color-risco); box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .vg-conexao-botao, .vg-conexao-botao:hover { transition: none; transform: none; } }
 .vg-conexao-botao:focus-visible { outline: 2px solid var(--color-bg); outline-offset: 2px; }
 /* o livro ligando o ChatGPT e o Claude: no pé do cartão, longe do texto, e quase transparente */
@@ -6558,99 +6565,6 @@ html[data-tema="escuro"] .ajd-barra-menu {
 .vg-atencao > .btn { align-self: flex-start; margin-top: 14px; }
 .vg-blocos-topo:not(:has(> .vg-blocos-lado)) { grid-template-columns: minmax(0, 1fr); }
 
-/* ── A escolha do plano (/plano, primeiro uso): a pergunta à esquerda, com o medidor que é a própria
-   régua de Preços da landing (100 · 200 · 350 · 5.000+), e o plano indicado à direita, numa folha com o
-   grão de papel. O título usa as duas vozes da landing (.titulo-misto), com o itálico carregado só
-   nesta página (fonteDestaque em plano/page.tsx) ── */
-.plano-tela {
-  --plano-apagado: color-mix(in srgb, var(--color-text) 68%, transparent);
-  --plano-suave: color-mix(in srgb, var(--color-text) 74%, transparent);
-  --plano-linha: color-mix(in srgb, var(--color-text) 15%, transparent);
-  width: 100%; max-width: 1080px;
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(28px, 5vw, 64px); align-items: center;
-}
-.plano-rotulo { margin: 0; font-size: var(--texto-legenda); font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-accent-700); }
-.plano-titulo { margin: 16px 0 0; font-size: clamp(34px, 4vw, 50px); text-wrap: balance; }
-/* a pergunta é longa e quebra: o trecho em itálico ganha altura de linha própria para não encavalar */
-.plano-titulo em { line-height: 1; }
-.plano-traco { width: 68px; height: 1px; margin: 12px 0 0; border: 0; background: var(--color-accent); transform-origin: left; }
-.plano-texto { margin: 18px 0 0; max-width: 52ch; font-size: var(--texto-grande); line-height: 1.65; color: var(--plano-suave); }
-
-/* o medidor: o trilho é o traço da régua, o polegar é a marca dourada */
-.plano-medidor { margin-top: 34px; }
-.plano-valor { display: flex; align-items: baseline; gap: 10px; margin: 0 0 14px; cursor: pointer; }
-.plano-valor output { font-family: var(--font-display); font-size: clamp(52px, 6vw, 76px); font-weight: 500; line-height: 1; font-variant-numeric: lining-nums tabular-nums; color: var(--color-accent); }
-.plano-valor span { font-size: var(--texto-destaque); color: var(--plano-suave); }
-.plano-medidor input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; margin: 0; background: none; cursor: pointer; }
-.plano-medidor input[type="range"]::-webkit-slider-runnable-track { height: 2px; background: linear-gradient(90deg, var(--color-accent) var(--cheio, 33%), var(--plano-linha) var(--cheio, 33%)); }
-.plano-medidor input[type="range"]::-moz-range-track { height: 2px; background: var(--plano-linha); }
-.plano-medidor input[type="range"]::-moz-range-progress { height: 2px; background: var(--color-accent); }
-.plano-medidor input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none; width: 4px; height: 26px; margin-top: -12px; border-radius: var(--radius-xs); background: var(--color-accent);
-  box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-accent) 18%, transparent);
-}
-.plano-medidor input[type="range"]::-moz-range-thumb { width: 4px; height: 26px; border: 0; border-radius: var(--radius-xs); background: var(--color-accent); }
-.plano-medidor input[type="range"]:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 6px; border-radius: var(--radius-xs); }
-.plano-marcas { position: relative; height: 34px; margin-top: 4px; }
-.plano-marcas span { position: absolute; left: var(--p); transform: translateX(-50%); padding-top: 12px; font-family: var(--font-mono); font-size: var(--texto-legenda); color: var(--plano-apagado); }
-.plano-marcas span::before { content: ""; position: absolute; top: 0; left: 50%; width: 1px; height: 8px; background: var(--plano-apagado); }
-
-/* o plano indicado: a folha clara com o grão de papel da marca, e o mascote apoiado na borda */
-/* a caixa que desliza de altura (escolher-plano.tsx); a folga dos lados deixa o anel de foco do
-   botão aparecer, e o flow-root não deixa a margem do título escapar da altura medida */
-.plano-corpo { overflow: hidden; margin: 0 -6px; padding: 0 6px 6px; }
-.plano-indicacao { display: flow-root; }
-.plano-resposta {
-  position: relative; padding: clamp(24px, 3vw, 34px);
-  border: 1px solid color-mix(in srgb, var(--color-accent) 45%, transparent); border-radius: var(--radius-md);
-  background-color: #fbfaf8;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .4 0 0 0 0 .25 0 0 0 .14 -.04'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
-}
-.plano-mascote { position: absolute; right: 18px; top: -62px; width: 104px; height: auto; }
-.plano-nome { margin: 10px 0 0; font-size: clamp(30px, 3.4vw, 40px); }
-.plano-nome em { color: var(--color-accent); }
-.plano-selo { display: inline-block; margin-top: 10px; }
-.plano-para { margin: 8px 0 0; font-size: var(--texto-destaque); color: var(--plano-suave); max-width: 40ch; }
-.plano-itens { list-style: none; margin: 20px 0 0; padding: 16px 0 0; border-top: 1px solid var(--plano-linha); display: flex; flex-direction: column; gap: 8px; font-size: var(--texto-corpo); }
-.plano-itens li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 9px; }
-.plano-itens svg { margin-top: 3px; color: var(--color-ok-700); }
-/* o que ainda não existe fala baixo: um ponto e a palavra */
-.plano-itens li[data-depois] { color: var(--plano-apagado); }
-.plano-itens li[data-depois] svg { color: var(--color-accent); }
-.plano-em-breve { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; font-size: var(--texto-nota); color: var(--color-accent-700); white-space: nowrap; }
-.plano-em-breve::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--color-accent); }
-.plano-acao { width: 100%; margin-top: 24px; }
-.plano-erro { margin: 14px 0 0; font-size: var(--texto-corpo); color: var(--color-erro, var(--color-risco-700)); }
-.plano-outros { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 20px; font-size: var(--texto-corpo); color: var(--plano-apagado); }
-.plano-outros button {
-  border: 1px solid var(--plano-linha); border-radius: 999px; padding: 4px 12px; background: none;
-  font: 500 13px var(--font-body); color: var(--plano-suave); cursor: pointer; transition: background-color var(--dur-rapida) var(--ease-out);
-}
-.plano-outros button:hover { background: color-mix(in srgb, var(--color-text) 6%, transparent); }
-
-@media (prefers-reduced-motion: no-preference) {
-  .plano-pergunta { animation: plano-sobe var(--dur-entrada) var(--ease-out) both; }
-  .plano-traco { animation: plano-estica 0.7s var(--ease-out) 0.25s both; }
-  .plano-resposta { animation: plano-sobe var(--dur-entrada) var(--ease-out) 0.12s both; }
-  /* a cada plano indicado, o cartão desliza até a nova altura e o miolo entra de novo, os itens em
-     cascata (as mesmas medidas da régua da landing) */
-  .plano-corpo { transition: height var(--dur-entrada) var(--ease-out); }
-  .plano-indicacao { animation: plano-troca var(--dur-entrada) var(--ease-out); }
-  .plano-itens li { animation: plano-troca var(--dur-entrada) var(--ease-out) backwards; }
-  .plano-itens li:nth-child(2) { animation-delay: 60ms; }
-  .plano-itens li:nth-child(3) { animation-delay: 120ms; }
-  .plano-itens li:nth-child(4) { animation-delay: 180ms; }
-  .plano-itens li:nth-child(5) { animation-delay: 240ms; }
-  @keyframes plano-sobe { from { opacity: 0; transform: translateY(12px); } }
-  @keyframes plano-troca { from { opacity: 0; transform: translateY(14px); filter: blur(3px); } }
-  @keyframes plano-estica { from { transform: scaleX(0); } }
-}
-
-@media (max-width: 900px) {
-  .plano-tela { grid-template-columns: minmax(0, 1fr); }
-  .plano-resposta { margin-top: 56px; }
-}
-
 /* ── Teste acabado: planos no lugar da nova conciliação (primeiro uso, 15/10) ── */
 .app-teste {
   text-decoration: none;
@@ -7821,3 +7735,17 @@ html .ajd-sistema .selo.nov-origem { padding-block: 3px; }
   :is(.nov-link, .nov-cta):hover { gap: 6px; transform: none; }
   .nov-cta:hover { gap: 8px; }
 }
+
+/* Acessos por empresa e convites */
+.acesso-pilha { display: grid; gap: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+fieldset.acesso-pilha { border: 0; padding: 0; margin: 0; }
+.acesso-pilha legend, .acesso-pilha summary { font-weight: 600; padding-block: var(--space-2); }
+.acesso-pilha summary { cursor: pointer; }
+.acesso-linha { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.acesso-opcoes { display: grid; max-height: 12rem; overflow: auto; gap: var(--space-2); }
+.acesso-item { display: grid; gap: var(--space-2); padding-block: var(--space-3); border-top: 1px solid var(--color-divider); }
+.acesso-resumo, .acesso-item small { font-size: var(--texto-nota); color: var(--texto-apagado); white-space: normal; }
+.acesso-modal.espia { width: min(36rem, calc(100vw - 2rem)); }
+.acesso-escolha.app-shell { display: grid; place-items: center; padding: var(--space-4); }
+.acesso-escolha .card { width: min(100%, 32rem); padding: var(--space-5); max-height: 88dvh; overflow: auto; }
+.acesso-escolha .btn { white-space: normal; }

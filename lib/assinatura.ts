@@ -130,8 +130,20 @@ export function planosDoTeste(): (Plano & { id: PlanoId })[] {
 
 export const NOME_DO_PLANO = NOMES;
 
-/** Um preço do catálogo da Stripe, pronto para o cartão do plano. `desconto` é a % contra o mensal, null sem ganho. */
+/** A oferta só muda a primeira cobrança indicada pela Stripe. */
+function promocaoDoPreco(bruto: unknown) {
+  if (!bruto || typeof bruto !== "object") return;
+  const { codigo, descricao, valido_ate, valor_com_desconto_centavos: valor } = bruto as Record<string, unknown>;
+  if (typeof codigo !== "string" || !codigo.trim() || typeof descricao !== "string" || !descricao.trim() ||
+      typeof valor !== "number" || !Number.isSafeInteger(valor) || valor < 0 || typeof valido_ate !== "string") return;
+  const dia = diaEmSaoPaulo(valido_ate);
+  if (!dia || !Number.isFinite(Date.parse(valido_ate))) return;
+  return { codigo, descricao, validade: dia.split("-").reverse().join("/"), fim: Date.parse(valido_ate), valor: emReais(valor) };
+}
+
+/** O desconto do período é calculado contra o mensal, separado da promoção. */
 export type PrecoDoPlano = {
+  promocao?: ReturnType<typeof promocaoDoPreco>;
   plano: PlanoId;
   periodo: Periodo;
   centavos: number;
@@ -160,6 +172,7 @@ export function adaptarPrecos(bruto: unknown): PrecoDoPlano[] | null {
       plano: PlanoId;
       periodo: Periodo;
       valor_centavos: number;
+      promocao?: unknown;
       limites?: { conciliacoes_por_mes?: unknown; empresas?: unknown; usuarios?: unknown };
     } =>
       !!item &&
@@ -169,7 +182,7 @@ export function adaptarPrecos(bruto: unknown): PrecoDoPlano[] | null {
       item.valor_centavos > 0,
   );
   if (validos.length === 0) return null;
-  return validos.map(({ plano, periodo, valor_centavos: centavos, limites }) => {
+  return validos.map(({ plano, periodo, valor_centavos: centavos, limites, promocao }) => {
     const meses = MESES_DO_PERIODO[periodo];
     const mensal = validos.find((item) => item.plano === plano && item.periodo === "mensal")?.valor_centavos;
     const desconto = mensal && meses > 1 ? Math.round((1 - centavos / (mensal * meses)) * 100) : 0;
@@ -178,6 +191,7 @@ export function adaptarPrecos(bruto: unknown): PrecoDoPlano[] | null {
       periodo,
       centavos,
       valor: emReais(centavos),
+      promocao: promocaoDoPreco(promocao),
       porMes: meses > 1 ? emReais(Math.round(centavos / meses)) : null,
       desconto: desconto > 0 ? desconto : null,
       conciliacoesPorMes: limite(limites?.conciliacoes_por_mes),

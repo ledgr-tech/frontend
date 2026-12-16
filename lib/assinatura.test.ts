@@ -179,3 +179,14 @@ describe("assinatura", () => {
     });
   });
 });
+
+it("lê a primeira cobrança da promoção sem substituir o preço e respeita a data de São Paulo", () => {
+  const preco = { plano: "essencial", periodo: "mensal", valor_centavos: 9900 };
+  const promo = { codigo: "SOL-20", descricao: "20% por 3 meses", valido_ate: "2027-02-01T02:59:59Z", valor_com_desconto_centavos: 7920 };
+  expect(adaptarPrecos([{ ...preco, promocao: promo }])?.[0]).toMatchObject({
+    valor: "R$ 99,00", promocao: { valor: "R$ 79,20", codigo: "SOL-20", validade: "31/01/2027" },
+  });
+  for (const promocao of [null, undefined, {}, { ...promo, valor_com_desconto_centavos: -1 }]) {
+    expect(adaptarPrecos([{ ...preco, promocao }])?.[0].promocao).toBeUndefined();
+  }
+});
