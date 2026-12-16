@@ -343,6 +343,10 @@ export default function ConciliacaoPage() {
     chavesSelecionadas, soma, todasSelecionadas, paraAprovar, paraJustificar, quantidadeJustificadas,
   } = useLinhas(linhas, rodadaDasLinhas, filtro, termoAtivo, direcaoAtiva, mesmaRodada && ocultarConferidas, ordem, selecionadas);
   const termoLimpo = termoAtivo.trim();
+  const { montadas, corpo, proximoBloco, mostrarMais, revelar } = useBlocosDaTabela(
+    ordenadas, JSON.stringify([rodadaAberta, filtro, termoAtivo, direcaoAtiva, ocultarAtivo, ordem]),
+  );
+  const parcial = montadas.length < ordenadas.length;
 
   // Só os eventos consultam esta referência. Uma linha que não redesenhou também usa a decisão,
   // a seleção e o destino da última tela confirmada pelo React.
@@ -639,6 +643,7 @@ export default function ConciliacaoPage() {
     if (!fixada || ocupada || indice < 0 || indice >= ordenadas.length) return;
     const linha = ordenadas[indice];
     const chave = chaveDaLinha(linha);
+    revelar(indice);
     chaveParaRolar.current = chave;
     const grupoId = linha.grupoId;
     if (grupoId && lotesFechados.has(grupoId)) {
@@ -965,6 +970,15 @@ export default function ConciliacaoPage() {
           )}
         </Reveal>
 
+        {parcial && (
+          <p className="tabela-progresso">
+            Exibindo {formatarInteiro(montadas.length)} de {formatarInteiro(ordenadas.length)} lançamentos.
+            A busca e a seleção de todas as divergências incluem todo o filtro.{" "}
+            <button type="button" className="btn btn-secondary" onClick={() => revelar(ordenadas.length)}>
+              Mostrar todos os lançamentos
+            </button>
+          </p>
+        )}
         {ordenadas.length > 0 && (
           <div className="comparacao-controles-cartoes">
             <label className="field">
@@ -989,7 +1003,7 @@ export default function ConciliacaoPage() {
             {selecionaveisAVista.length > 0 && (
               <label className="selecionar-todas">
                 <input ref={caixaDosCartoes} type="checkbox" checked={todasSelecionadas} onChange={alternarTodasSelecao} />
-                Selecionar todas
+                {parcial ? "Selecionar todas as divergências do filtro" : "Selecionar todas"}
               </label>
             )}
           </div>
@@ -1102,7 +1116,7 @@ export default function ConciliacaoPage() {
                     <input
                       ref={caixaDoCabecalho}
                       type="checkbox"
-                      aria-label="Selecionar todas as divergências à vista"
+                      aria-label={parcial ? "Selecionar todas as divergências do filtro" : "Selecionar todas as divergências à vista"}
                       checked={todasSelecionadas}
                       disabled={selecionaveisAVista.length === 0}
                       onChange={alternarTodasSelecao}
@@ -1151,8 +1165,8 @@ export default function ConciliacaoPage() {
               </thead>
               {/* contínua, sem páginas: num extrato grande, folhear de 25 em 25 escondia o resto do mês.
                   ponytail: tudo no DOM; se arquivos de milhares de linhas pesarem, virtualizar aqui */}
-              <tbody role="rowgroup">
-                {ordenadas.map((linha) => {
+              <tbody ref={corpo} role="rowgroup">
+                {montadas.map((linha) => {
                   const chave = chaveDaLinha(linha);
                   const focada = painel && foco === chave;
                   return (
@@ -1194,6 +1208,15 @@ export default function ConciliacaoPage() {
               )}
             </table>
           </div>
+
+          {parcial && (
+            <div className="tabela-progresso">
+              <button ref={proximoBloco} type="button" className="btn btn-secondary" onClick={mostrarMais}>
+                Mostrar mais lançamentos
+              </button>{" "}
+              {formatarInteiro(montadas.length)} de {formatarInteiro(ordenadas.length)} no filtro
+            </div>
+          )}
 
           {cartao && (
             <CartaoLancamento
@@ -1906,6 +1929,71 @@ function Fechamento({
   );
 }
 
+
+// A busca, a ordenação, a soma e a seleção continuam sobre a lista inteira.
+// Acrescentar blocos mantém as linhas anteriores no DOM, inclusive o foco de teclado.
+const TAMANHO_DO_BLOCO = 200;
+
+function useBlocosDaTabela(ordenadas: LinhaComparacao[], vista: string) {
+  // Uma decisão atualiza as linhas sem mudar a vista. Não desmontar o trecho em que o usuário trabalha.
+  const corpo = useRef<HTMLTableSectionElement>(null);
+  const [janela, setJanela] = useState({ vista, limite: TAMANHO_DO_BLOCO });
+  const proximoBloco = useRef<HTMLButtonElement>(null);
+  const focarNova = useRef<number | null>(null);
+  if (janela.vista !== vista) {
+    setJanela({ vista, limite: TAMANHO_DO_BLOCO });
+  }
+  const montadas = useMemo(() => {
+    let fim = janela.limite;
+    if (fim >= ordenadas.length) return ordenadas;
+    // Não cortar um lote entre a ponta única e os seus membros.
+    const grupo = ordenadas[fim - 1].grupoId;
+    if (grupo) while (ordenadas[fim]?.grupoId === grupo) fim++;
+    return ordenadas.slice(0, fim);
+  }, [ordenadas, janela.limite]);
+
+  const revelar = useCallback((indice: number) => {
+    if (indice < montadas.length) return;
+    setJanela({ vista, limite: indice + TAMANHO_DO_BLOCO });
+  }, [montadas.length, vista]);
+
+  useEffect(() => {
+    const botao = proximoBloco.current;
+    if (!botao || typeof IntersectionObserver === "undefined") return;
+    let ativo = true;
+    const observador = new IntersectionObserver(([entrada]) => {
+      if (ativo && entrada.isIntersecting && document.activeElement !== botao) revelar(montadas.length);
+    }, { rootMargin: "800px 0px" });
+    observador.observe(botao);
+    return () => {
+      ativo = false;
+      observador.disconnect();
+    };
+  }, [revelar, montadas.length]);
+
+  useLayoutEffect(() => {
+    const indice = focarNova.current;
+    if (indice === null) return;
+    focarNova.current = null;
+    const novas = corpo.current?.rows;
+    if (!novas) return;
+    for (let i = indice; i < novas.length; i++) {
+      const controle = novas[i].querySelector<HTMLElement>("input:enabled, button:enabled, a[href]");
+      if (controle) {
+        controle.focus();
+        break;
+      }
+    }
+  }, [montadas]);
+
+  function mostrarMais() {
+    // Um lote recolhido ocupa menos linhas no DOM que no resultado.
+    focarNova.current = corpo.current?.rows.length ?? null;
+    revelar(montadas.length);
+  }
+
+  return { montadas, corpo, proximoBloco, mostrarMais, revelar };
+}
 
 /** Mantém os cálculos independentes de foco, painel e abertura do cartão. */
 function useLinhas(

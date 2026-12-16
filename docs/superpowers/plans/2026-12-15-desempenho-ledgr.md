@@ -316,3 +316,23 @@ A máquina teve carga variável, com testes concorrentes em parte da referência
 **Pendências para 5C.** Medir em condições controladas a primeira seleção, as seleções seguintes, a remoção de milhares de linhas na busca, a ordenação e os grupos. Separar o tempo de cálculo do custo de atualizar o DOM. Comparar com renderização parcial, preservando foco, navegação pelo teclado, seleção fora dos filtros e totais. Tratar a leitura acima de 10.000 separadamente.
 
 **Validação.** Build de produção com TypeScript, lint dos arquivos de código, 718 testes em 26 arquivos e 15 testes no Chrome passaram. Os testes no navegador cobriram fluxos principais, uso da comparação e painel entre 1.100 e 1.440 px.
+
+## Rodada 5C — montagem progressiva da comparação
+
+Na worktree `codex/5b-conciliacao`, a partir de `b664358`. O navegador monta até 200 linhas inicialmente e acrescenta blocos ao se aproximar do fim. Um grupo que cruza o limite entra por inteiro. A navegação pelo painel também revela a linha de destino. A busca do app, a ordenação e o cálculo da seleção usam todo o resultado carregado. Há controles para mostrar mais ou tudo, inclusive para usar a busca nativa do navegador.
+
+Medição exploratória em produção local com Chrome, 1550 × 900, dados sintéticos sem grupos, máquina compartilhada com testes. Tempos em ms até o segundo quadro de animação após cada evento. Foco é a mediana de sete eventos, seleção e busca têm uma observação por volume. A abertura da 5C mede até o primeiro bloco, a da 5B media até a montagem da tabela inteira. Por isso os tempos de abertura não são diretamente comparáveis.
+
+| Registros disponíveis | Montados inicialmente | Abertura 5C | Foco 5B → 5C | Primeira seleção 5B → 5C | Busca sem resultados 5B → 5C |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 100 | 1818 | 35 → 39 | 71 → 106 | 71 → 107 |
+| 1.000 | 200 | 1164 | 38 → 35 | 309 → 108 | 73 → 90 |
+| 5.000 | 200 | 2019 | 127 → 41 | 1417 → 111 | 736 → 88 |
+| 10.000 | 200 | 1859 | 295 → 49 | 4015 → 200 | 4231 → 194 |
+| 10.001 | 200 | 3148 | 169 → 48 | 2509 → 175 | 3081 → 256 |
+
+Com 100 linhas, os três tempos aumentaram nesta amostra e, com 1.000, a busca também. Repetir com carga controlada antes de atribuir causa. A rolagem acrescentou o segundo bloco em todos os volumes acima de 200. Os blocos anteriores permanecem no DOM. O custo pode voltar a crescer ao chegar ao fim ou escolher mostrar tudo.
+
+**Pendências.** A leitura do frontend ainda cobre no máximo dez páginas de mil. A API já aceita `limit` e `offset`. Planejar separadamente uma busca paginada que preserve grupos, ordenação, somas e transparência sobre resultados parciais. Medir uma sessão longa até o último bloco, inclusive ordenação e agrupamento em dados variados.
+
+O build e os 15 cenários do Chrome passaram. Em uma prova de 600 registros a 375 e 1550 px, as 32 divergências fora do primeiro bloco também foram selecionadas. No painel de desktop, Próxima levou da linha 200 à 201. A auditoria independente da 6B-1 em cópia separada passou no build, 3.599 testes e 49 cenários do Chrome. Pendências do backend registradas em ledgr-tech/backend #339 a #343.
