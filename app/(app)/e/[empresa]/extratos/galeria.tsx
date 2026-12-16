@@ -5,6 +5,7 @@ import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
 import { caminhoDaConciliacao, caminhoDoOriginal } from "@/lib/caminhos";
+import { avisarConciliacaoMudou } from "@/lib/eventos";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { useCobranca, useGuardaArquivoOriginal, usePodeFechar } from "../conta";
 import { salvar } from "../conciliacoes/[id]/exportar-csv";
@@ -548,6 +549,7 @@ function ConciliarArquivo({ arquivo, arquivos }: { arquivo: ArquivoExtrato; arqu
       resposta = { ok: false, status: 0, erro: SEM_SERVIDOR };
     }
     if (resposta.ok) {
+      avisarConciliacaoMudou();
       router.push(caminhoDaConciliacao(banco, sistema));
       return;
     }

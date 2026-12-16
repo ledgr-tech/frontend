@@ -8,6 +8,7 @@ import { MensagemErro } from "../../../../../../../(auth)/_compartilhado/mensage
 import type { Falha } from "../../../acoes";
 import { AvisoDeContaInativa, useCobranca, useContaInativa } from "../../../../conta";
 import { concluirNovaVersaoIa, type ContextoNovaVersaoIa } from "../acoes";
+import { avisarConciliacaoMudou } from "@/lib/eventos";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 export function RetomarNovaVersao({
@@ -37,6 +38,7 @@ export function RetomarNovaVersao({
     try {
       const r = await concluirNovaVersaoIa(contexto, importacaoId, true);
       if (r.ok) {
+        avisarConciliacaoMudou();
         roteador.replace(caminhoDaConciliacao(banco, r.dados.extratoId));
         navegando = true;
       } else if (r.status === 401) {

@@ -24,7 +24,7 @@ function visao(linhas: LinhaComparacao[], naoLidas: VisaoGeral["arquivosComLinha
 
 describe("avisosDoMes", () => {
   it("has nothing to say before the first conciliation", () => {
-    expect(avisosDoMes({ execucoes: [], total: 0, recente: null, arquivosComLinhasNaoLidas: [] })).toEqual([]);
+    expect(avisosDoMes({ recente: null, arquivosComLinhasNaoLidas: [] })).toEqual([]);
   });
 
   it("has nothing to say when everything matched and every line was read", () => {

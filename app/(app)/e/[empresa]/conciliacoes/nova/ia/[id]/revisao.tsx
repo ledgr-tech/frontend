@@ -26,6 +26,7 @@ import {
   type Rascunho,
   type ResumoDoRascunho,
 } from "../acoes";
+import { avisarConciliacaoMudou } from "@/lib/eventos";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 type Campos = { data: string; valor: string; descricao: string };
@@ -130,6 +131,7 @@ export function Revisao({
         const r = await concluirNovaVersaoIa(contexto, inicial.id);
         if (r.ok) {
           setSaindo(true);
+          avisarConciliacaoMudou();
           roteador.replace(caminhoDaConciliacao(contexto.banco, r.dados.extratoId));
           return null;
         }

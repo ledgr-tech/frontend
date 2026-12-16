@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { ehUuid } from "./rotas";
 import { empresaDaRequisicao } from "./rotas-servidor";
@@ -209,10 +210,25 @@ async function requisitar(caminho: string, init: Opcoes = {}): Promise<Response>
   return resposta;
 }
 
-export async function chamarBackend<T>(caminho: string, init: Opcoes = {}): Promise<T> {
+async function lerResposta(caminho: string, init: Opcoes): Promise<unknown> {
   const resposta = await requisitar(caminho, init);
-  if (resposta.status === 204) return undefined as T;
-  return (await resposta.json()) as T;
+  return resposta.status === 204 ? undefined : resposta.json();
+}
+
+/**
+ * A mesma leitura uma vez por render. O Next já faria isso com o `fetch`, mas o prazo (`signal`) de
+ * `requisitar` desliga a memoização dele. O `cache` do React vale só dentro de um render de Server
+ * Components: acaba com o pedido, então nada passa de uma pessoa, sessão ou empresa para outra, e numa
+ * Server Action ou Route Handler ele não guarda nada (reler depois de gravar vai ao backend).
+ */
+const lerUmaVez = cache((caminho: string) => lerResposta(caminho, {}));
+
+/**
+ * Sem `init` é uma leitura (GET com a sessão e a empresa do pedido), repetida de graça no mesmo render: quem
+ * a recebe divide o objeto com os outros e não o altera. Com `init`, cada chamada vai ao backend.
+ */
+export async function chamarBackend<T>(caminho: string, init?: Opcoes): Promise<T> {
+  return (init ? lerResposta(caminho, init) : lerUmaVez(caminho)) as Promise<T>;
 }
 
 /**

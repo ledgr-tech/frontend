@@ -10,10 +10,12 @@ import {
   decidirLinhas,
   justificarLinhas,
   rejeitarPendentes,
+  carregarAvisos,
   carregarConciliacao,
   carregarConciliacaoEmRodadas,
   carregarFechamentos,
   carregarConciliacoes,
+  carregarContextoDoAssistente,
   carregarContextoDoReenvio,
   carregarRegras,
   carregarRoteiro,
@@ -31,6 +33,9 @@ import {
   salvarToleranciaDias,
   situacaoDoExtrato,
 } from "./acoes";
+
+import { avisosDoMes } from "../avisos";
+import { montarContexto, responder, saudacao, sugestoes } from "../assistente/respostas";
 
 // A rede é a fronteira: o que se testa é o caminho pedido e o que as actions
 // fazem com a resposta. ErroBackend e a tradução de erro rodam de verdade.
@@ -990,6 +995,180 @@ describe("carregarVisaoGeral", () => {
     // 49 de setembro com período (uma só do filtro) e a sem período, uma vez só; agosto e julho ficam de fora
     expect(resultado.dados.mes?.conciliacoes).toHaveLength(50);
     expect(chamarBackend.mock.calls.filter(([caminho]) => caminho.startsWith(`/conciliacoes/${BANCO_RECENTE}`))).toHaveLength(1);
+  });
+});
+
+describe("as leituras do mês em foco", () => {
+  const id = (prefixo: string, n: number) => `${prefixo}0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const pares = (quantos: number): ExecucaoAPI[] =>
+    Array.from({ length: quantos }, (_, n) => ({
+      ...execucao(`e${n}`, id("b", n)),
+      extrato_sistema_id: id("5", n),
+      executada_em: `2026-09-24T17:${String(59 - n).padStart(2, "0")}:00Z`,
+    }));
+  const daLista = (n: string, naoLidas = 0) => ({ extrato_id: n, linhas_nao_lidas: naoLidas }) as ItemExtratoAPI;
+  let emCurso = 0;
+  let pico = 0;
+
+  /** `lista` são todos os extratos da empresa; null: GET /extratos fora do ar. */
+  function backend(execucoes: ExecucaoAPI[], lista: ItemExtratoAPI[] | null, errosPorId = 0) {
+    emCurso = pico = 0;
+    chamarBackend.mockReset().mockImplementation(async (caminho: string) => {
+      pico = Math.max(pico, ++emCurso);
+      await new Promise((resolver) => setTimeout(resolver, 1));
+      emCurso--;
+      const url = new URL(caminho, "http://x");
+      if (url.pathname === "/execucoes") return { itens: execucoes, total: execucoes.length };
+      if (url.pathname === "/fechamentos") return { itens: [], total: 0 };
+      if (url.pathname === "/extratos") {
+        if (!lista) throw new ErroBackend(500, "fora");
+        const de = Number(url.searchParams.get("offset"));
+        return { itens: lista.slice(de, de + 100), total: lista.length };
+      }
+      if (url.pathname.startsWith("/extratos/")) return { erros: Array.from({ length: errosPorId }, () => ({})) };
+      if (url.pathname.startsWith("/conciliacoes/")) return { itens: [itemConciliacao], total: 1 };
+      throw new Error(`caminho inesperado: ${caminho}`);
+    });
+  }
+  const pedidas = (inicio: string) => chamarBackend.mock.calls.map(([caminho]) => caminho as string).filter((caminho) => caminho.startsWith(inicio));
+  const arquivosDe = (execucoes: ExecucaoAPI[]) => execucoes.flatMap((e) => [e.extrato_banco_id, e.extrato_sistema_id]);
+
+  it("a visão geral conta as linhas não lidas pela lista e compartilha as oito vagas com os pares", async () => {
+    const execucoes = pares(30);
+    backend(execucoes, arquivosDe(execucoes).map((arquivo, i) => daLista(arquivo, i === 1 ? 3 : 0)));
+    const visao = await carregarVisaoGeral();
+    expect(visao).toMatchObject({ ok: true, dados: { arquivosComLinhasNaoLidas: [{ nome: "e0-sistema.csv", linhas: 3 }] } });
+    expect(visao.ok && visao.dados.leituraIncompleta).toBeUndefined();
+    expect(visao.ok && visao.dados.mes?.conciliacoes).toHaveLength(30);
+    expect(pedidas("/extratos/")).toEqual([]);
+    expect(pedidas("/conciliacoes/")).toHaveLength(30);
+    expect(pico).toBe(8);
+  });
+
+  it("o arquivo que a lista não traz é lido pelo id", async () => {
+    const execucoes = pares(2);
+    backend(execucoes, arquivosDe(execucoes).slice(1).map((arquivo) => daLista(arquivo)), 2);
+    expect(await carregarVisaoGeral()).toMatchObject({
+      dados: { arquivosComLinhasNaoLidas: [{ nome: "e0-banco.ofx", linhas: 2 }] },
+    });
+    expect(pedidas("/extratos/")).toEqual([`/extratos/${id("b", 0)}`]);
+  });
+
+  it("sem a lista, lê todos pelo id sem somar outro lote de oito aos pares", async () => {
+    const execucoes = pares(30);
+    backend(execucoes, null, 1);
+    const visao = await carregarVisaoGeral();
+    expect(visao.ok && visao.dados.arquivosComLinhasNaoLidas).toHaveLength(60);
+    expect(pedidas("/extratos/")).toHaveLength(60);
+    expect(pedidas("/conciliacoes/")).toHaveLength(30);
+    expect(pico).toBe(8);
+  });
+
+  it("os arquivos além da primeira página vêm das outras páginas quando isso custa menos", async () => {
+    const execucoes = pares(30);
+    const antigos = Array.from({ length: 950 }, (_, n) => daLista(id("a", n)));
+    backend(execucoes, [...antigos, ...arquivosDe(execucoes).map((arquivo) => daLista(arquivo, 1))]);
+    const visao = await carregarVisaoGeral();
+    expect(visao.ok && visao.dados.arquivosComLinhasNaoLidas).toHaveLength(60);
+    expect(pedidas("/extratos?")).toHaveLength(11);
+    expect(pedidas("/extratos/")).toEqual([]);
+    expect(pico).toBe(8);
+  });
+
+  it("os avisos leem as linhas só do par mais recente e devolvem só o aviso pronto", async () => {
+    const execucoes = pares(10);
+    const lista = arquivosDe(execucoes).map((arquivo, i) => daLista(arquivo, i === 19 ? 2 : 0));
+    backend(execucoes, lista);
+    const visao = await carregarVisaoGeral();
+    const contexto = await carregarContextoDoAssistente();
+    backend(execucoes, lista);
+    const avisos = await carregarAvisos();
+    expect(chamarBackend).toHaveBeenCalledTimes(4);
+    expect(pedidas("/conciliacoes/")).toHaveLength(1);
+    if (!visao.ok || !avisos.ok || !contexto.ok) throw new Error("não leu");
+    // Além dos avisos de antes, um só para as outras nove conciliações, sem buscar as linhas delas.
+    expect(avisos.dados).toEqual(expect.arrayContaining(avisosDoMes(visao.dados)));
+    expect(avisos.dados).toHaveLength(3);
+    expect(avisos.dados).toContainEqual(expect.objectContaining({ titulo: "9 pendências nas demais conciliações", href: "/dashboard" }));
+    expect(avisos.dados.map((aviso) => aviso.titulo)).toContain("2 linhas não lidas em e9-sistema.csv");
+    expect(contexto.dados).toEqual({ ...montarContexto(visao.dados), pendenciasEmOutras: 9, aguardandoAprovacao: 0 });
+  });
+
+  function ultimaSemPendencias(cenario: "inteiro" | "outra" | "linhas" | "extratos" | "fechamentos" | "execucoes" | "divergencia") {
+    const execucoes = pares(cenario === "outra" ? 2 : 1);
+    const recente = execucoes[0];
+    if (cenario !== "divergencia") recente.contagens = { ...recente.contagens, total: 1, sem_correspondencia: 0 };
+    if (execucoes[1]) {
+      execucoes[1].contagens = { ...execucoes[1].contagens, total: 42, match_exato: 36, match_tolerancia: 1, sem_correspondencia: 5 };
+    }
+    const casada = { ...itemConciliacao, status: "match_exato", lancamento_sistema: itemConciliacao.lancamento_banco };
+    chamarBackend.mockReset().mockImplementation(async (caminho: string) => {
+      const url = new URL(caminho, "http://x");
+      if (url.pathname === "/execucoes") {
+        if (url.searchParams.has("competencia")) throw new ErroBackend(503, "fora");
+        return { itens: execucoes, total: cenario === "execucoes" ? 51 : execucoes.length };
+      }
+      if (url.pathname === "/fechamentos" && cenario !== "fechamentos") return { itens: [] };
+      if (url.pathname === "/extratos" && cenario !== "extratos") {
+        return { itens: arquivosDe(execucoes).map((id) => daLista(id)), total: execucoes.length * 2 };
+      }
+      if (url.pathname === `/conciliacoes/${recente.extrato_banco_id}`) {
+        if (cenario === "linhas") return { itens: Array(1000).fill(casada), total: 10_001 };
+        return { itens: [casada], total: 1 };
+      }
+      throw new ErroBackend(503, "fora");
+    });
+  }
+
+  it("uma única conciliação completa e sem pendências continua pronta", async () => {
+    ultimaSemPendencias("inteiro");
+    const contexto = await carregarContextoDoAssistente();
+    if (!contexto.ok || !contexto.dados) throw new Error("não leu");
+    expect(responder("O que falta para fechar?", contexto.dados)?.texto).toContain("pronto para fechar");
+    expect(await carregarAvisos()).toEqual({ ok: true, dados: [] });
+  });
+
+  it("a mais recente está resolvida, mas o sino e o assistente encontram as cinco pendências da outra", async () => {
+    ultimaSemPendencias("outra");
+    const contexto = await carregarContextoDoAssistente();
+    if (!contexto.ok || !contexto.dados) throw new Error("não leu");
+    expect(saudacao(contexto.dados)).toContain("5 pendências");
+    for (const pergunta of ["O que falta para fechar?", "Resumo de setembro", "Pendências"]) {
+      const resposta = responder(pergunta, contexto.dados)!;
+      expect(resposta.texto).toContain("5 pendências");
+      expect(resposta.texto).not.toMatch(/pronto para fechar|nenhuma pendência|nada ficou em aberto/i);
+    }
+    expect(await carregarAvisos()).toMatchObject({ ok: true, dados: [{ titulo: "5 pendências nas demais conciliações" }] });
+    expect(pedidas("/conciliacoes/")).toHaveLength(2); // uma por ação
+  });
+
+  it.each([
+    ["linhas", "apenas em parte"],
+    ["extratos", "linhas não lidas"],
+    ["fechamentos", "meses estão fechados"],
+    ["execucoes", "todas as conciliações"],
+    ["divergencia", "não coincidem"],
+  ] as const)("leitura incompleta de %s não vira mês pronto ou zero avisos", async (cenario, explicacao) => {
+    ultimaSemPendencias(cenario);
+    const contexto = await carregarContextoDoAssistente();
+    if (!contexto.ok || !contexto.dados) throw new Error("não leu");
+    expect(saudacao(contexto.dados)).toContain(explicacao);
+    expect(sugestoes(contexto.dados)).toEqual(["O que falta para fechar?"]);
+    for (const pergunta of ["O que falta para fechar?", "Resumo do mês", "Pendências", "Tarifas", "Explique a maior divergência"]) {
+      expect(responder(pergunta, contexto.dados)).toMatchObject({ texto: expect.stringContaining(explicacao), link: { href: "/fechamentos" } });
+    }
+    expect(await carregarAvisos()).toMatchObject({
+      ok: true, dados: [{ titulo: "Leitura do mês incompleta", texto: expect.stringContaining(explicacao) }],
+    });
+  });
+
+  it("sem conciliação não há aviso nem outra leitura; falha ao ler o mês é falha, não zero avisos", async () => {
+    backend([], []);
+    expect(await carregarAvisos()).toEqual({ ok: true, dados: [] });
+    expect(await carregarContextoDoAssistente()).toEqual({ ok: true, dados: null });
+    expect(chamarBackend).toHaveBeenCalledTimes(4);
+    chamarBackend.mockReset().mockRejectedValue(new ErroBackend(500, "fora"));
+    expect((await carregarAvisos()).ok).toBe(false);
   });
 });
 

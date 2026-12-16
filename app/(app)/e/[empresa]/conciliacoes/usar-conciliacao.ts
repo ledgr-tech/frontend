@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRoteador } from "@/lib/roteador";
 import { pareceUuid, type Fechamento } from "@/lib/adaptadores";
+import { avisarConciliacaoMudou } from "@/lib/eventos";
 import { buscarConciliacao, type Conciliacao } from "@/lib/mock-data";
 import type { Mudancas } from "@/lib/rodadas";
 import { carregarConciliacaoEmRodadas, type RodadaVista } from "./acoes";
@@ -159,6 +160,9 @@ export function useConciliacao(
   return {
     estado,
     substituir,
-    recarregar: () => window.dispatchEvent(new CustomEvent(CONCILIACAO_RELIDA, { detail: id })),
+    recarregar: () => {
+      window.dispatchEvent(new CustomEvent(CONCILIACAO_RELIDA, { detail: id }));
+      avisarConciliacaoMudou();
+    },
   };
 }

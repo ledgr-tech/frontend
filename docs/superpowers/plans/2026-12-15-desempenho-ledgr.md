@@ -18,7 +18,7 @@ Plano de 15/12/2026 para retomar em sessões independentes. Rodadas autorizadas 
 - [x] **Demonstração na landing.** Conferir limpeza dos eventos de cancelamento em `mockup-demo.tsx` após dez ciclos simulados. Testar o controle, a apresentação com a vareta, a tela fixa, Escape, navegação por teclado e toque.
 - [ ] **Carga inicial da landing.** Medir CSS compartilhado, fontes locais, imagens, preços e hidratação do topo. Validar fluidez em aparelhos físicos e a reutilização da demonstração pela Ajuda. *Feito em 16/12, menos o aparelho físico e a tarefa de hidratação no celular (rodada 3B).*
 - [x] **Login.** Retirar a espera artificial de 700 ms do caminho da autenticação e manter feedback em paralelo. Proteger contra envio duplo, respeitar bloqueio por tentativas e preservar demonstração, erros e privacidade dos campos.
-- [ ] **Visão Geral e avisos.** Medir leitura de `carregarVisaoGeral` na página e na barra. Contar requisições por par e arquivo, bytes e latência. Testar resumo de avisos no servidor, reutilização de leitura e concorrência limitada. Preservar mês incompleto, atualização após mutações, isolamento de sessão e empresa. Registrar necessidades de backend à parte.
+- [x] **Visão Geral e avisos.** Medir leitura de `carregarVisaoGeral` na página e na barra. Contar requisições por par e arquivo, bytes e latência. Testar resumo de avisos no servidor, reutilização de leitura e concorrência limitada. Preservar mês incompleto, atualização após mutações, isolamento de sessão e empresa. Registrar necessidades de backend à parte. *Feito em 16/12 (rodada 4); o endpoint de resumo do mês depende do backend.*
 - [ ] **Conciliação.** Medir busca, ordenação, agrupamento, seleção, painel e somas com 100, 1.000, 5.000 e 10.000 linhas sintéticas e paginação acima do limite. Evitar recálculos e renderizações completas. Virtualizar somente se necessário. Validar centavos, totais, foco, teclado, seleção filtrada, justificativas, aprovações e fechamento.
 - [ ] **Demais módulos.** Revisar upload, extratos, histórico, fechamentos, empresas, equipe, configurações, assinaturas, cobrança, Ajuda, IA, conexões, administração e relatórios públicos. Priorizar gargalos medidos. Avaliar carregamento sob demanda de painéis e divisão de CSS/JS por rota. Respeitar CSP, permissões, dados privados e regras de cache.
 - [ ] **Regressões.** Rodar lint, Vitest, build e Playwright com backend falso. Adicionar cenários com animações ativas, pois a configuração padrão reduz movimento. Definir limites por rota com base nas medições estáveis e registrar no CI. Documentar mudanças na arquitetura da área e entregar comparativo antes/depois.
@@ -203,3 +203,96 @@ O Lighthouse deu 76, 80 e 78 na 3B e 88, 84 e 87 na 3C. A primeira carga da 3B t
 **Validação.** Build de produção, TypeScript, 245 testes de marketing, login, CSS e pacotes e 11 testes de navegador. Nas larguras de 320, 390, 412, 680, 681 e 1.440 px, as capturas da primeira tela com movimento reduzido foram idênticas às da 3B. O salto ao fim chegou ao rodapé em todas elas. O último ajuste foi na estimativa para larguras até 380 px, após as medições de desempenho em 412 px. O menu levou aos preços com margem de 72 px. Também foram exercitados a troca de largura, a rolagem até o fim, Pular, a pausa do mascote e o formulário do login.
 
 **Limites.** A meta de 90 permanece aberta. O teste de abertura mede o topo da página. Parte do trabalho passou para a aproximação das seções ou para a navegação por âncora. O próximo passo é medir a resposta ao toque, o salto até Preços e a rolagem em um celular real antes de considerar mudanças adicionais. O ADB não detectou aparelho conectado.
+
+## Rodada 4 — Visão Geral, dashboard, barra superior e avisos (16/12/2026)
+
+Na worktree `teste/mascote-na-landing`, sobre `8c34544`, sem commit. O estúdio e o backend ficaram intactos.
+
+**Diagnóstico.** Abrir qualquer tela do app custava cerca de 12 + 6N chamadas ao backend, com N conciliações no mês. Quatro causas:
+
+1. A deduplicação do Next estava desligada. O `fetch` com `signal` sai da memoização do React (`next/dist/server/lib/dedupe-fetch.js`), e `lib/backend.ts` sempre passa o prazo. `/execucoes`, `/fechamentos` e `/me` iam mais de uma vez no mesmo render.
+2. A barra de cima repetia a Visão Geral inteira. Depois de cada carga, em qualquer tela, uma Server Action lia as linhas de todos os pares do mês e as mandava ao navegador só para contar os avisos.
+3. N+1 nos arquivos. Cada extrato do mês era aberto em `GET /extratos/{id}` só para contar `erros`, número que `GET /extratos` já traz em `linhas_nao_lidas`.
+4. Sem teto de concorrência. Com 100 conciliações, 300 chamadas de uma vez para um backend com 20 conexões ao banco.
+
+Os avisos também só mudavam ao recarregar a página.
+
+**Implementação.** `chamarBackend` sem opções passa pelo `cache` do React, por render. `carregarVisaoGeral` foi dividida em "mês em foco" e linhas. `carregarAvisos` e `carregarContextoDoAssistente` leem só o par mais recente e devolvem o resultado pronto. O layout começa a ler os avisos junto com o `GET /me` e passa a promessa à barra. As linhas não lidas vêm da lista, com a leitura por arquivo de reserva. As leituras por par têm teto de 8. Decisões, lotes, aceites e conciliações novas avisam a barra, que relê só os avisos 2 s depois da última mudança. As regras de manutenção estão em `arquitetura/desempenho.md` e `arquitetura/conciliacao.md`.
+
+**Método.** Dois builds de produção lado a lado (`8c34544` e a rodada 4), o mesmo Chrome aquecido, versões alternadas, backend falso com dados sintéticos atrás de um proxy que conta chamadas, soma 40 ms de latência e simula as 20 vagas do banco. Cinco repetições por cenário, mediana e faixa. i5-1235U na tomada, plano Equilibrado. "Conteúdo" é o título do estado do mês visível; "avisos", o contador na barra.
+
+| Visão Geral | Chamadas | Pico simultâneo | KB do backend | Conteúdo (ms) | Avisos (ms) | Memória JS (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 conciliações | 12 → 7 | 8 → 5 | 4 → 2 | 166 (139–220) → 178 (134–203) | 499 (479–610) → 417 (378–458) | 5,3 → 5,2 |
+| 1 | 18 → 8 | 8 → 5 | 121 → 60 | 208 (149–209) → 182 (163–214) | 649 (577–709) → 449 (426–500) | 5,5 → 5,4 |
+| 10 | 72 → 17 | 32 → 10 | 1.180 → 586 | 291 (264–308) → 285 (232–322) | 720 (704–753) → 451 (368–476) | 6,1 → 5,3 |
+| 50 | 312 → 57 | 152 → 10 | 5.900 → 2.929 | 535 (496–676) → 521 (496–566) | 1.106 (1.053–1.242) → 373 (350–430) | 9,0 → 5,3 |
+| 100 | 614 → 109 | 300 → 9 | 11.803 → 5.890 | 1.088 (960–1.176) → 897 (882–926) | 2.231 (2.028–2.380) → 372 (350–459) | 12,5 → 5,2 |
+| 120 em 12 meses | 74 → 18 | 30 → 8 | 845 → 417 | 305 (261–325) → 292 (261–315) | 719 (648–763) → 438 (400–461) | 5,8 → 5,3 |
+| 3 de 3.000 linhas | 48 → 19 | 11 → 5 | 10.309 → 5.154 | 464 (400–551) → 441 (418–465) | 1.069 (931–1.315) → 420 (395–575) | 11,7 → 5,3 |
+
+A Server Action da abertura acabou: com 100 conciliações, ela trazia 743 KB comprimidos (6,8 MB abertos). Até 50 conciliações, a diferença no tempo do conteúdo está dentro da dispersão; o ganho ali é dos avisos, das chamadas e da memória.
+
+| Outros cenários (3 repetições, salvo indicação) | Antes | Depois |
+| --- | ---: | ---: |
+| Conciliações, 10 no mês: chamadas / avisos | 36 / 578 ms | 5 / 419 ms |
+| Conciliações, 50 no mês: chamadas / avisos | 156 / 1.102 ms | 5 / 438 ms |
+| Extratos, 50 no mês: chamadas / avisos | 162 / 998 ms | 12 / 470 ms |
+| Backend lento (400 ms), 50: conteúdo / avisos | 3,8 / 7,2 s | 3,4 / 0,9 s |
+| Backend lento (400 ms), 100: conteúdo / avisos | 7,3 / 14,0 s | 6,3 / 1,3 s |
+| Cache frio, 10 (5 repetições): avisos / JS baixado | 759 ms / 370 KB | 460 ms / 369 KB |
+| Celular emulado (CPU 4×, 1,6 Mbps), 100: conteúdo / avisos | 1,2 / 7,0 s | 1,0 / 1,8 s |
+| CPU do servidor Next por abertura, 10 / 100 | 684 / 2.180 ms | 539 / 808 ms |
+| Abrir "Fale com o Ledgr", 50 (1 medição): chamadas / KB / tempo | 152 / 3.469 / 1,1 s | 4 / 1,3 / 0,4 s |
+| 15 voltas Conciliações → Histórico → Extratos → Visão Geral: chamadas por volta | 46 | 24 |
+
+A releitura dos avisos depois de cinco decisões seguidas custou 4 chamadas, 2,4 KB e ~100 ms, uma vez.
+
+**Memória na navegação.** Em 20 voltas disparadas por script dentro da página, nós (609) e ouvintes (395) ficam estáveis nas duas versões, e a memória estabiliza em 7,5 MB antes e 6,8 MB depois. Pelos cliques do Playwright, os nós parecem crescer nas duas: são referências que a automação segura, não vazamento do app.
+
+**Consistência.** Texto idêntico em 22 telas (11 por tamanho, com todos os valores em reais) e 44 de 44 capturas iguais pixel a pixel, em 1440 px e 412 px, com e sem o painel de avisos. Falha de extratos, fechamentos, execuções, linhas e `/me`: mesma tela e mesmo contador nas duas versões. 48 respostas simultâneas de duas contas e quatro empresas sem dado trocado; empresa de outra conta dá 404; a resposta segue `private, no-store`. Troca de empresa, voltar do navegador e vinda da Ajuda mostram os avisos da empresa certa. Os links do menu e da Ajuda não disparam leitura por prefetch.
+
+**Validação.** TypeScript, ESLint e build sem erro; as 48 rotas são as mesmas. 3.522 testes em 206 arquivos. Playwright: 59 de 60 com o build de produção e o backend falso limpo. "Reenviar JSON" falha igual em `8c34544`; o `0eb624e` corrige o próprio teste, que não esperava a troca de rota, e com ele o build desta rodada passa 3 de 3. Na primeira medição a tela quebrava ao hidratar: a promessa do servidor é um thenable do React e `.catch().then()` não funciona nela. Corrigido, com teste. Segunda revisão do diff pelo Copilot, sem achados.
+
+**Descartado.** Cache entre pedidos (dado financeiro privado). Pular a leitura dos pares sem divergência pelas contagens da execução (risco de número diferente das linhas). Mostrar a Visão Geral em pedaços (muda a tela e não reduz trabalho). Teto acima de 8: com o backend lento encurtaria a espera, mas uma só abertura tomaria quase todas as conexões do banco.
+
+**Limites.** Medição local, backend falso e latência simulada; nada foi medido em produção nem em aparelho físico. O custo das consultas no Postgres não aparece aqui. A Visão Geral ainda lê as linhas de todos os pares do mês (N chamadas): o frontend não tem de onde tirar os totais sem elas. Uma mudança feita por outra pessoa só aparece nos avisos na próxima carga.
+
+### Proposta ao backend: resumo do mês
+
+Não existe hoje. Um `GET /resumo-do-mes?competencia=AAAA-MM` (nome a decidir) trocaria as N leituras de linhas por uma. A base está pronta em `app/services/fechamentos.py` (`de34d56`): `pares_do_mes` e `resumo_do_mes`, três consultas cada, qualquer que seja N.
+
+- **Dados:** processados, batidos, pares com valor aceito, valor em aberto, pendências por categoria e lado com quantidade, valor e a linha de maior valor (id do par e da linha), aguardando aprovação, linhas não lidas por arquivo, e do par mais recente a execução, os saldos e as divergências abertas.
+- **Regras a preservar:** rodada vigente de cada extrato do banco; mês em foco (o aberto mais recente, ou o mais recente); execução sem período; decisão vigente e aprovação por gestor; valores em decimal com duas casas; empresa pelo `X-Ledgr-Empresa` e o papel de quem pede; dizer quando algo não pôde ser contado, em vez de mandar zero.
+- **Diferença a resolver antes:** `resumo_do_mes` conta para o fechamento. "Valor em aberto" e "pendentes" da tela saem de `dashboard/resumo.ts`. Os dois precisam dar o mesmo número, com um teste de contrato comparando as duas contas.
+- **Benefício estimado, não medido:** de 109 para ~10 chamadas com 100 conciliações, e de ~5,9 MB para poucos KB entre o backend e o Next.
+
+### Para as próximas rodadas
+
+- **Rodada 5, conciliação.** A comparação lê até 10 páginas de 1.000 linhas em sequência (`todasAsPaginas`). Medir em paralelo, com o teto, antes de pensar em virtualizar. Medir também recálculo de busca, ordenação e somas com 1.000, 5.000 e 10.000 linhas.
+- A busca da barra é uma Server Action e entra na fila das outras ações; um Route Handler com cancelamento resolveria.
+- `GET /extratos/{id}` segue um a um na tela Extratos, só para os arquivos com linha não lida, sem teto.
+- Aparelho físico e INP seguem pendentes.
+
+**Como retomar.** As mudanças estão sem commit na worktree. A bancada (backend falso de volume, proxy e scripts) ficou só na pasta temporária da sessão.
+
+## Rodada 4B — pendências do mês e concorrência (16/12/2026)
+
+Na worktree `teste/mascote-na-landing`, sobre a Rodada 4 ainda sem commit. O estúdio, a API e as regras que efetivam o fechamento permanecem iguais.
+
+**Escopo dos números.** A saudação e as respostas locais do assistente distinguem o par mais recente dos demais. Os detalhes financeiros são do par lido. As outras conciliações vigentes usam a mesma contagem de pendências da lista, sem buscar suas linhas. O sino reúne as pendências das outras conciliações em um aviso. O cabeçalho identifica quantas conciliações têm pendência e o cartão mantém o número de linhas pendentes.
+
+Com duas conciliações de outubro, a mais recente resolvida e a anterior com cinco pendências, o assistente dizia que outubro estava 100% conciliado. No Chrome, a saudação e a resposta local agora identificam as cinco pendências, e o sino mostra um aviso que leva a Conciliações. Com vários pares, a confirmação fica em Fechamentos. Aprovação pendente, linha não lida ou leitura parcial impedem que o roteiro declare o mês pronto. O teste de 10.001 linhas exercita o corte depois da página 10.
+
+**Concorrência.** Uma fila por render divide oito vagas entre as conciliações, as páginas da lista de extratos e as consultas individuais de recuperação. O layout e a página compartilham a primeira conciliação e a leitura dos extratos. Chamadas de outras funcionalidades e outros pedidos têm orçamento separado.
+
+| Visão Geral, 30 pares | Pico na auditoria | Pico na 4B | GETs na 4B |
+| --- | ---: | ---: | ---: |
+| Lista de extratos disponível | 8 | 8 | 38 |
+| Lista indisponível, detalhes por ID disponíveis | 16 | 8 | 98 |
+
+Build de produção local e backend simulado com 40 ms por GET, duas repetições por cenário. A recuperação ainda lê os 60 arquivos. O ganho é o limite de requisições simultâneas. O uso de conexões no banco real e a latência de produção não foram medidos. O caso paginado com 1.010 extratos foi verificado em teste unitário.
+
+**Validação.** Vitest com 3.533 testes em 206 arquivos. Após o ajuste final de texto, também passaram 243 testes nas cinco suítes diretamente afetadas. Build com as mesmas 48 rotas, TypeScript, ESLint nos arquivos alterados e `git diff --check`. No Chrome, passaram os nove testes de avisos, empresas e navegação. Em 24 respostas de duas contas e quatro empresas simuladas, os dados e avisos corresponderam às referências de cada sessão. O cenário de falha na lista e nos detalhes dos extratos mostrou a leitura incompleta no sino e no assistente.
+
+**Continuação.** Revisar o conjunto 4 e 4B antes do commit e seguir para as medições da comparação de conciliações na 5B. As consultas de detalhes da tela Extratos seguem um fluxo separado e ficam para a análise da 6A.

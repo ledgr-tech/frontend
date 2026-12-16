@@ -17,10 +17,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("./conciliacoes/acoes", () => ({
   toleranciaDaUltimaConciliacao: async () => 1,
   carregarRegras: async () => ({ ok: false, status: 404, erro: "Not Found" }),
-  carregarVisaoGeral: async () => ({
-    ok: true,
-    dados: { execucoes: [], total: 0, recente: null, arquivosComLinhasNaoLidas: [] },
-  }),
+  carregarContextoDoAssistente: async () => ({ ok: true, dados: null }),
   explicarDivergencia: vi.fn(),
 }));
 

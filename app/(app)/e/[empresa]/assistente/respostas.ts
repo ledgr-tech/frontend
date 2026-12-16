@@ -1,5 +1,6 @@
+import { mesPorExtenso } from "@/lib/adaptadores";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
-import type { VisaoGeral } from "../conciliacoes/acoes";
+import type { ConciliacaoRecente } from "../conciliacoes/acoes";
 import {
   formatarInteiro,
   formatarMoedaCurta,
@@ -31,6 +32,9 @@ export type Contexto = {
   taxaDoMotor?: number;
   divergentes: number;
   fechado?: boolean;
+  pendenciasEmOutras?: number;
+  aguardandoAprovacao?: number;
+  limitacao?: string;
   valorAberto: number;
   grupos: Pendencia[];
   naoLidas: { nome: string; linhas: number }[];
@@ -40,11 +44,11 @@ export type Contexto = {
   maior: { id: string; descricao: string; rotulo: string; valor: number; href: string } | null;
 };
 
-export function montarContexto(visao: VisaoGeral): Contexto | null {
+export function montarContexto(visao: ConciliacaoRecente): Contexto | null {
   if (!visao.recente) return null;
   const { conciliacao } = visao.recente;
   const resumo = resumir([conciliacao]);
-  const Mes = conciliacao.mes.split("/")[0];
+  const Mes = (visao.mes ? mesPorExtenso(visao.mes.competencia) : conciliacao.mes).split("/")[0];
 
   // a justificada já tem o porquê: não é "a maior divergência" a explicar
   const emAberto = conciliacao.linhas.filter(pedeDecisao);
@@ -63,6 +67,9 @@ export function montarContexto(visao: VisaoGeral): Contexto | null {
     taxaDoMotor: resumo.taxaDoMotor,
     divergentes: resumo.divergentes,
     fechado: visao.mes?.fechado,
+    pendenciasEmOutras: visao.pendenciasEmOutras,
+    aguardandoAprovacao: visao.aguardandoAprovacao,
+    limitacao: visao.limitacao,
     valorAberto: resumo.valorDivergente,
     grupos: pendencias(conciliacao),
     naoLidas: visao.arquivosComLinhasNaoLidas,
@@ -165,8 +172,26 @@ function respostaDeOutroMes(pergunta: string, contexto: Contexto): Resposta | nu
   };
 }
 
-/** A primeira mensagem, como a do design: o mês em uma frase. */
+const FECHAMENTOS = { href: "/fechamentos", rotulo: "Ir aos fechamentos" };
+
+/** Só a conciliação mais recente tem as linhas para calcular valores e percentuais. */
+function pendenciasDoMes(contexto: Contexto): string {
+  const recentes = plural(contexto.divergentes, "pendência", "pendências");
+  const outras = contexto.pendenciasEmOutras;
+  const ultima = contexto.divergentes ? `tem ${recentes}` : "está sem pendências";
+  const demais = outras ? `Há ${plural(outras, "pendência", "pendências")} nas demais.` : "As demais estão sem pendências.";
+  return `A conciliação mais recente de ${contexto.mes} ${ultima}. ${demais}`;
+}
+
+function aprovacoes(mes: string, quantidade: number): string {
+  return `Em ${mes}, ${plural(quantidade, "decisão aguarda", "decisões aguardam")} aprovação.`;
+}
+
 export function saudacao(contexto: Contexto): string {
+  if (contexto.limitacao) return `${contexto.limitacao} Confira o mês em Fechamentos.`;
+  if (contexto.aguardandoAprovacao) return aprovacoes(contexto.mes, contexto.aguardandoAprovacao);
+  if (contexto.pendenciasEmOutras !== undefined) return pendenciasDoMes(contexto);
+  if (contexto.divergentes === 0 && contexto.naoLidas.length) return naoLidas(contexto).trim();
   if (contexto.divergentes === 0) {
     return `${contexto.Mes} está ${formatarPercentual(contexto.taxa)} conciliado. Nenhuma pendência.`;
   }
@@ -180,6 +205,7 @@ export function saudacao(contexto: Contexto): string {
 
 /** Os atalhos embaixo da conversa, os do design com os números de agora. */
 export function sugestoes(contexto: Contexto): string[] {
+  if (contexto.limitacao) return ["O que falta para fechar?"];
   return [
     contexto.valorAberto > 0 ? `Por que sobrou ${formatarMoedaCurta(contexto.valorAberto)}?` : null,
     `Resumo de ${contexto.mes}`,
@@ -196,35 +222,50 @@ export function responder(pergunta: string, contexto: Contexto, assunto = assunt
   if (assunto === null) return null;
   const outroMes = respostaDeOutroMes(pergunta, contexto);
   if (outroMes) return outroMes;
+  if (contexto.limitacao) {
+    return { texto: `${contexto.limitacao} Confira o mês em Fechamentos antes de fechar.`, link: FECHAMENTOS };
+  }
   const { Mes, mes } = contexto;
+  const varias = contexto.pendenciasEmOutras !== undefined;
+  const onde = varias ? `na conciliação mais recente de ${mes}` : `em ${mes}`;
 
   if (assunto === "explicar") {
-    if (!contexto.maior) return { texto: `Nenhuma divergência em aberto em ${mes}: não há o que explicar.` };
+    if (!contexto.maior) return { texto: `Nenhuma divergência em aberto ${onde}: não há o que explicar.` };
     return { texto: "", explicar: true };
   }
 
   if (assunto === "tarifas") {
     const tarifas = grupo(contexto, "Tarifa bancária");
-    if (!tarifas) return { texto: `Nenhuma tarifa bancária sobrou em ${mes}.` };
+    if (!tarifas) return { texto: `Nenhuma tarifa bancária sobrou ${onde}.` };
     return {
-      texto: `${plural(tarifas.quantidade, "tarifa bancária", "tarifas bancárias")} em ${mes}, somando ${formatarMoedaCurta(tarifas.valor)}. ${tarifas.quantidade === 1 ? "Está" : "Estão"} no extrato do banco e não no sistema de gestão. É a sobra que o Ledgr já sabe explicar, por isso tem categoria própria.`,
+      texto: `${plural(tarifas.quantidade, "tarifa bancária", "tarifas bancárias")} ${onde}, somando ${formatarMoedaCurta(tarifas.valor)}. ${tarifas.quantidade === 1 ? "Está" : "Estão"} no extrato do banco e não no sistema de gestão. É a sobra que o Ledgr já sabe explicar, por isso tem categoria própria.`,
       link: { href: tarifas.href, rotulo: "Ver as tarifas" },
     };
   }
 
   if (assunto === "duplicidades") {
     const duplicadas = grupo(contexto, "Possível duplicidade");
-    if (!duplicadas) return { texto: `Nenhuma possível duplicidade em ${mes}.` };
+    if (!duplicadas) return { texto: `Nenhuma possível duplicidade ${onde}.` };
     return {
-      texto: `${plural(duplicadas.quantidade, "possível duplicidade", "possíveis duplicidades")} em ${mes}. É o lançamento que sobrou de um grupo que já formou par: pagamento repetido custa caro, vale conferir primeiro.`,
+      texto: `${plural(duplicadas.quantidade, "possível duplicidade", "possíveis duplicidades")} ${onde}. É o lançamento que sobrou de um grupo que já formou par: pagamento repetido custa caro, vale conferir primeiro.`,
       link: { href: duplicadas.href, rotulo: "Ver as duplicidades" },
     };
   }
 
   if (assunto === "fechamento") {
-    if (contexto.fechado) return { texto: "Mês fechado.", link: { href: "/fechamentos", rotulo: "Ir aos fechamentos" } };
+    if (contexto.fechado) return { texto: "Mês fechado.", link: FECHAMENTOS };
+    if (contexto.aguardandoAprovacao) {
+      return { texto: aprovacoes(mes, contexto.aguardandoAprovacao) + naoLidas(contexto), link: FECHAMENTOS };
+    }
+    if (contexto.pendenciasEmOutras !== undefined) {
+      const total = contexto.divergentes + contexto.pendenciasEmOutras;
+      const orientacao = total > 0
+        ? `Revise ${plural(total, "pendência", "pendências")} de ${mes} antes de fechar.`
+        : `As conciliações de ${mes} estão sem pendências.`;
+      return { texto: `${orientacao}${naoLidas(contexto)} Confira o mês em Fechamentos.`, link: FECHAMENTOS };
+    }
     if (contexto.divergentes === 0 && contexto.naoLidas.length === 0) {
-      return { texto: `Nada: ${mes} está pronto para fechar.`, link: { href: "/fechamentos", rotulo: "Ir aos fechamentos" } };
+      return { texto: `Nada: ${mes} está pronto para fechar.`, link: FECHAMENTOS };
     }
     if (contexto.divergentes === 0) {
       return { texto: `Nenhuma pendência.${naoLidas(contexto)}`, link: { href: "/extratos", rotulo: "Ver os extratos" } };
@@ -241,6 +282,9 @@ export function responder(pergunta: string, contexto: Contexto, assunto = assunt
   }
 
   if (assunto === "pendencias") {
+    if (varias && contexto.divergentes === 0) {
+      return { texto: pendenciasDoMes(contexto), link: { href: "/dashboard", rotulo: "Ver conciliações" } };
+    }
     if (contexto.divergentes === 0) return { texto: "Nenhuma pendência." };
     const partes = contexto.grupos.map(
       (item) =>
@@ -250,7 +294,8 @@ export function responder(pergunta: string, contexto: Contexto, assunto = assunt
       contexto.valorAberto > 0
         ? `Os ${formatarMoedaCurta(contexto.valorAberto)} em aberto saem de ${plural(contexto.divergentes, "linha", "linhas")}`
         : sobraSemDinheiro(contexto.divergentes);
-    return { texto: `${inicio}. ${lista(partes)}.`, link: { href: contexto.caminho, rotulo: "Abrir a lista" } };
+    const escopo = varias ? `${pendenciasDoMes(contexto)} Detalhes da mais recente. ` : "";
+    return { texto: `${escopo}${inicio}. ${lista(partes)}.`, link: { href: contexto.caminho, rotulo: "Abrir a lista" } };
   }
 
   if (assunto === "resumo") {
@@ -259,9 +304,10 @@ export function responder(pergunta: string, contexto: Contexto, assunto = assunt
         ? ` Ficaram ${formatarMoedaCurta(contexto.valorAberto)} em aberto, em ${plural(contexto.divergentes, "linha", "linhas")}.`
         : contexto.divergentes > 0
           ? ` ${sobraSemDinheiro(contexto.divergentes)}.`
-          : " Nada ficou em aberto.";
+          : varias ? "" : " Nada ficou em aberto.";
+    const escopo = varias ? `${pendenciasDoMes(contexto)} Na mais recente` : Mes;
     return {
-      texto: `${Mes}: ${plural(contexto.processados, "lançamento", "lançamentos")}. ${plural(contexto.batidos, "casou sozinho", "casaram sozinhos")} (${formatarPercentual(contexto.taxaDoMotor ?? contexto.taxa)}).${aberto}${naoLidas(contexto)}`,
+      texto: `${escopo}: ${plural(contexto.processados, "lançamento", "lançamentos")}. ${plural(contexto.batidos, "casou sozinho", "casaram sozinhos")} (${formatarPercentual(contexto.taxaDoMotor ?? contexto.taxa)}).${aberto}${naoLidas(contexto)}`,
       link: { href: contexto.caminho, rotulo: "Abrir a conciliação" },
     };
   }

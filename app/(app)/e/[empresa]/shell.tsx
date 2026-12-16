@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { LucideProvider } from "lucide-react";
 import { sair } from "../../../(auth)/acoes";
 import { MenuLateral } from "./menu-lateral";
-import { BarraSuperior } from "./barra-superior";
+import { BarraSuperior, type LeituraDosAvisos } from "./barra-superior";
 import { EmpresaDaSessao } from "./cabecalho";
 import { TRACO_ICONE } from "./traco-icone";
 import { ProvedorDaConta } from "./conta";
@@ -16,6 +16,7 @@ import type { LimitesDaConta } from "@/lib/limites";
 import type { Papel } from "@/lib/papel";
 
 export function Shell({
+  avisos,
   email,
   nome = "",
   empresa,
@@ -32,6 +33,8 @@ export function Shell({
   contaInativa = false,
   children,
 }: {
+  /** Os avisos, que o layout começa a ler no servidor; a tela não espera por eles. */
+  avisos: LeituraDosAvisos;
   email: string;
   /** O nome de quem está logado, do `GET /me`: diz quem aprovou uma justificativa (backend #164). */
   nome?: string;
@@ -91,7 +94,7 @@ export function Shell({
               onSair={() => void sair()}
             />
             <main className="app-principal">
-              <BarraSuperior contaInativa={contaInativa} />
+              <BarraSuperior avisosDaCarga={avisos} contaInativa={contaInativa} />
               <div id="conteudo" className="app-conteudo" tabIndex={-1}>
                 {children}
               </div>
