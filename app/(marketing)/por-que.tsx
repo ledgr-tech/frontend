@@ -2,12 +2,16 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { m, useScroll, useSpring, useTransform } from "motion/react";
+import { useSpring, useTransform } from "motion/react";
+import { useProgressoDaRolagem } from "./progresso-da-rolagem";
+import * as m from "motion/react-m";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { LogoBarras } from "@/app/(app)/e/[empresa]/logo-barras";
 import { useMovimentoReduzido } from "@/app/reveal";
 import { Cena } from "./cena";
 import { LARGURA_DO_CELULAR } from "./rolagem-lateral";
+import { MascoteVivo } from "./mascote-vivo/mascote-vivo";
+import type { Reacao } from "./mascote-vivo/motor";
 
 // "Por que o Ledgr": as duas saídas que a empresa tem hoje e o Ledgr, cada uma respondendo às
 // mesmas perguntas. Por tipo de solução, sem nome de concorrente: a página não tem como sustentar o
@@ -58,6 +62,9 @@ export const MOTIVOS: Motivo[] = [
 // A onda tem período de 17px: a barra termina num período inteiro, para a curva para baixo sair da ponta.
 const PERIODO_DA_ONDA = 17;
 
+// o que ele faz sozinho ao lado de "Dois arquivos por mês"
+const NO_FIM: Reacao[] = ["pensar", "juntar", "espreguicar"];
+
 /**
  * A seção inteira, porque a faixa precisa medir a própria altura: a seção fica tão alta quanto a
  * faixa é larga, e o miolo fica preso (sticky) enquanto a rolagem empurra os painéis para o lado. Um
@@ -92,6 +99,8 @@ export function PorQueOLedgr() {
       const barra = Math.floor((caixa.clientWidth - 2 * margem) / PERIODO_DA_ONDA) * PERIODO_DA_ONDA;
       setMedidas(cabe && distancia > 0 ? { distancia, extra, altura: altura + distancia + extra, barra } : null);
     };
+    // força o layout na hidratação de propósito: a altura da seção muda em milhares de px, e medida depois ela crescia
+    // com a página já rolando para uma âncora mais abaixo, que parava no lugar errado
     medir();
     const observador = new ResizeObserver(medir);
     if (trilho.current) observador.observe(trilho.current);
@@ -102,7 +111,30 @@ export function PorQueOLedgr() {
     };
   }, [reduzido]);
 
-  const { scrollYProgress } = useScroll({ target: secao, offset: ["start start", "end end"] });
+  useLayoutEffect(() => {
+    if (location.hash !== "#preco") return;
+    // A rolagem suave do navegador começa com as alturas sem JS. Esperar a
+    // primeira medição das réplicas e da faixa antes de realinhar a âncora.
+    const visita = new AbortController();
+    const cancelar = () => visita.abort();
+    for (const evento of ["wheel", "touchstart", "keydown", "pointerdown", "hashchange"]) {
+      window.addEventListener(evento, cancelar, { passive: true, signal: visita.signal });
+    }
+    let quadro = requestAnimationFrame(() => {
+      quadro = requestAnimationFrame(() => {
+        if (!visita.signal.aborted && location.hash === "#preco") {
+          document.getElementById("preco")?.scrollIntoView({ behavior: "instant" });
+        }
+        cancelar();
+      });
+    });
+    return () => {
+      cancelAnimationFrame(quadro);
+      cancelar();
+    };
+  }, []);
+
+  const scrollYProgress = useProgressoDaRolagem(secao, "start start", "end end");
   // até onde a rolagem anda a faixa; o resto é a descida da seta
   const ate = medidas ? medidas.distancia / (medidas.distancia + medidas.extra) : 1;
   const andou = useTransform(scrollYProgress, [0, ate], [0, -(medidas?.distancia ?? 0)]);
@@ -177,6 +209,13 @@ export function PorQueOLedgr() {
             </Cena>
           ))}
           <div className="kin-motivo kin-motivo-fim">
+            <MascoteVivo
+              figura={{ src: "/mascotes/mascote-comparando.webp", alt: "Mascote Ledgr com os dois arquivos do mês" }}
+              className="kin-fim-mascote"
+              cai
+              chegada="juntar"
+              passatempos={NO_FIM}
+            />
             <LogoBarras className="kin-fim-logo" />
             <p className="kin-fim-frase">
               Dois arquivos por mês. <em>O resto fica com o Ledgr.</em>

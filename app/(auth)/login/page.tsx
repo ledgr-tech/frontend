@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { demoAberta } from "@/lib/demo";
 import { destinoDepoisDoLogin } from "@/lib/rotas";
@@ -22,6 +22,7 @@ import { CampoTexto } from "../_compartilhado/campo-texto";
 import { MolduraAuth } from "../_compartilhado/moldura-auth";
 import { MensagemErro } from "../_compartilhado/mensagem-erro";
 import { EMAIL_VALIDO, MENSAGEM_EMAIL_INCOMPLETO } from "../_compartilhado/validacao";
+import { MascoteDoLogin } from "./mascote-do-login";
 import { CHAVE_SAUDACAO, SAUDACOES, escolherSaudacao } from "./saudacoes";
 
 // o card de recuperação (e o motion que ele usa) fica fora do carregamento inicial do login:
@@ -34,12 +35,9 @@ function precarregarRecuperarSenha() {
   void import("./recuperar-senha");
 }
 
-// mesma pausa do Claude Design: dá tempo de ler "Entrando…" antes de trocar de tela
-const ATRASO_ENTRADA_MS = 700;
-
 // a saudação fica sempre em uma linha: a fonte encolhe dentro desse intervalo até caber
 const TITULO_MAX_PX = 44;
-const TITULO_MIN_PX = 22;
+const TITULO_MIN_PX = 18;
 
 // digitação da saudação: o traço dourado acompanha a frase e depois volta ao tamanho de repouso
 const PAUSA_ANTES_DE_DIGITAR_MS = 250;
@@ -93,6 +91,10 @@ export default function LoginPage() {
   // contador por campo: cada erro novo alterna data-tremor entre "a" e "b" para o CSS repetir o tremor
   const [tremor, setTremor] = useState<Record<Campo, number>>({ email: 0, senha: 0 });
   const [entrando, setEntrando] = useState(false);
+  // o que o mascote precisa saber: onde a pessoa está, se a senha está à mostra e se entrou
+  const [campoEmUso, setCampoEmUso] = useState<Campo | null>(null);
+  const [senhaAMostra, setSenhaAMostra] = useState(false);
+  const [entrou, setEntrou] = useState(false);
   const [recuperarAberto, setRecuperarAberto] = useState(false);
   // depois de aberto uma vez o card continua montado, para a animação de saída rodar ao fechar
   const [recuperarCarregado, setRecuperarCarregado] = useState(false);
@@ -104,7 +106,6 @@ export default function LoginPage() {
   const [erroGoogle, setErroGoogle] = useState<string>();
   // o e-mail do Google que voltou com "já tem senha": entrar com esse e-mail e a senha liga os dois (backend #218)
   const [emailDoVinculo, setEmailDoVinculo] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   // o StrictMode roda o efeito duas vezes em dev — sem isso o segundo sorteio podia repetir a visita anterior
   const saudacaoSorteada = useRef(false);
@@ -119,10 +120,6 @@ export default function LoginPage() {
   const digitando = saudacao !== null && !digitacaoCompleta;
   const textoDigitado = saudacao === null ? "" : digitacaoCompleta ? saudacao : saudacao.slice(0, digitados);
   const textoRestante = textoCompleto.slice(textoDigitado.length);
-
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
 
   useEffect(() => {
     const parametros = new URLSearchParams(window.location.search);
@@ -184,7 +181,9 @@ export default function LoginPage() {
   // quem volta do Google pelo Voltar pode receber esta página do bfcache, ainda em "Entrando…"
   useEffect(() => {
     function aoVoltar(evento: PageTransitionEvent) {
-      if (evento.persisted) setEntrando(false);
+      if (!evento.persisted) return;
+      setEntrando(false);
+      setEntrou(false);
     }
     window.addEventListener("pageshow", aoVoltar);
     return () => window.removeEventListener("pageshow", aoVoltar);
@@ -263,7 +262,7 @@ export default function LoginPage() {
     if (erros[campo]) setErros((atual) => ({ ...atual, [campo]: undefined }));
   }
 
-  function entrar() {
+  async function entrar() {
     if (entrando) return;
     const emailLimpo = email.trim();
     const novos: Erros = {};
@@ -277,27 +276,26 @@ export default function LoginPage() {
 
     setErros({});
     setEntrando(true);
-    timer.current = setTimeout(async () => {
-      // quem confere a senha é o servidor; daqui só sai a pausa depois de erros seguidos
-      if (estaBloqueado()) return falhar("muitas_tentativas");
-      let resultado: ResultadoEntrada;
-      try {
-        // com o e-mail do Google que espera o vínculo, a senha também liga o Google à conta
-        resultado = ligandoGoogle
-          ? await entrarLigandoGoogle(emailLimpo, senha, manterSessao)
-          : await abrirSessao(emailLimpo, senha, manterSessao);
-      } catch {
-        // a action nem respondeu (rede, deploy novo no meio): para quem digitou, é a mesma falha
-        return falhar("falha_sessao");
-      }
-      if (resultado.ok) {
-        limparTentativas();
-        router.push(destino());
-        return;
-      }
-      const pausou = resultado.erro === "credenciais_invalidas" && registrarSenhaErrada();
-      falhar(pausou ? "muitas_tentativas" : resultado.erro);
-    }, ATRASO_ENTRADA_MS);
+    // quem confere a senha é o servidor; daqui só sai a pausa depois de erros seguidos
+    if (estaBloqueado()) return falhar("muitas_tentativas");
+    let resultado: ResultadoEntrada;
+    try {
+      // com o e-mail do Google que espera o vínculo, a senha também liga o Google à conta
+      resultado = ligandoGoogle
+        ? await entrarLigandoGoogle(emailLimpo, senha, manterSessao)
+        : await abrirSessao(emailLimpo, senha, manterSessao);
+    } catch {
+      // a action nem respondeu (rede, deploy novo no meio): para quem digitou, é a mesma falha
+      return falhar("falha_sessao");
+    }
+    if (resultado.ok) {
+      limparTentativas();
+      setEntrou(true);
+      router.push(destino());
+      return;
+    }
+    const pausou = resultado.erro === "credenciais_invalidas" && registrarSenhaErrada();
+    falhar(pausou ? "muitas_tentativas" : resultado.erro);
   }
 
   // quem chegou por um pedido de conexão (front #195) volta a ele depois de entrar
@@ -321,7 +319,7 @@ export default function LoginPage() {
 
   // com o Google ligado, leva ao Google (a action sai redirecionando); sem ele, é o atalho que entra na
   // conta de demonstração. Nos dois casos, sem validar os campos do formulário
-  function entrarComGoogle() {
+  async function entrarComGoogle() {
     if (entrando) return;
     setErros({});
     setErroGoogle(undefined);
@@ -339,26 +337,42 @@ export default function LoginPage() {
         });
       return;
     }
-    timer.current = setTimeout(async () => {
-      const entrou = await entrarNaDemonstracao(manterSessao).catch(() => false);
-      if (entrou) {
-        router.push(destino());
-        return;
-      }
-      falhar("falha_sessao");
-    }, ATRASO_ENTRADA_MS);
+    const abriu = await entrarNaDemonstracao(manterSessao).catch(() => false);
+    if (abriu) {
+      setEntrou(true);
+      router.push(destino());
+      return;
+    }
+    falhar("falha_sessao");
   }
 
   const ligandoGoogle = emailDoVinculo !== null && email.trim().toLowerCase() === emailDoVinculo.toLowerCase();
 
+  // o olho da senha conta como a senha: clicar nele não tira as mãos do mascote do rosto
+  function campoDe(alvo: EventTarget | null): Campo | null {
+    if (!(alvo instanceof Element)) return null;
+    if (alvo.id === "login-email") return "email";
+    return alvo.closest(".login-senha-campo") ? "senha" : null;
+  }
+
+  function reacaoDoMascote() {
+    if (entrou) return "entrou";
+    if (erros.email || erros.senha || erroGoogle) return "consolar";
+    if (entrando) return "esperar";
+    // no Safari o clique no olho não dá foco a ele: com a senha à mostra, ele continua espiando
+    if (campoEmUso === "senha" || (!campoEmUso && senhaAMostra && senha)) return senhaAMostra ? "espiar" : "tapar";
+    return "apoiar";
+  }
+
   function enviar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    entrar();
+    void entrar();
   }
 
   return (
     <MolduraAuth
       rotulo="Acesso"
+      larguraConteudo={488}
       depois={
         recuperarCarregado && (
           <RecuperarSenha
@@ -372,7 +386,15 @@ export default function LoginPage() {
         )
       }
     >
-      <form className="login-form" onSubmit={enviar} noValidate>
+      <div className="login-coluna">
+      <MascoteDoLogin reacao={reacaoDoMascote()} letras={campoEmUso === "email" ? email.length : null} />
+      <form
+        className="login-form login-cartao"
+        onSubmit={enviar}
+        onFocus={(evento: FocusEvent) => setCampoEmUso(campoDe(evento.target))}
+        onBlur={(evento: FocusEvent) => setCampoEmUso(campoDe(evento.relatedTarget))}
+        noValidate
+      >
         <div className="login-eyebrow">
           <span className="eyebrow login-eyebrow-texto">
             Entrar na conta
@@ -424,6 +446,7 @@ export default function LoginPage() {
             rotulo="Senha"
             tipo="password"
             alternarSenha
+            aoAlternarSenha={setSenhaAMostra}
             autoComplete="current-password"
             erro={erros.senha}
             tremor={tremorDe("senha")}
@@ -520,6 +543,7 @@ export default function LoginPage() {
           </Link>
         </p>
       </form>
+      </div>
     </MolduraAuth>
   );
 }

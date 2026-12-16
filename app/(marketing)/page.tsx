@@ -5,11 +5,17 @@ import { DIVERGENCIAS } from "@/lib/adaptadores";
 import { carregarPrecos } from "@/app/(app)/e/[empresa]/assinatura/acoes";
 import { depoimentosDaLanding } from "@/lib/depoimentos";
 import { LogoBarras } from "@/app/(app)/e/[empresa]/logo-barras";
+import { AbrirAosPoucos } from "./abrir-aos-poucos";
 import { CabecalhoSite } from "./cabecalho-site";
 import { seloDoStatus } from "@/app/(app)/e/[empresa]/dashboard/resumo";
 import { QUANTAS_CATEGORIAS } from "./categorias";
 import { Cena } from "./cena";
 import { ConexaoIa } from "./conexao-ia";
+import { MascoteVivo } from "./mascote-vivo/mascote-vivo";
+import { MascoteQueClica } from "./mascote-vivo/mascote-que-clica";
+import { MascoteSentado } from "./mascote-vivo/mascote-sentado";
+import type { Reacao } from "./mascote-vivo/motor";
+import { PuxadaDaPagina } from "./mascote-vivo/puxada-da-pagina";
 import { JanelaDaConciliacao, type LinhaExtrato } from "./comparacao";
 import { DIFERENCA_DOS_SALDOS, SALDO_DO_BANCO, SALDO_DO_SISTEMA } from "./saldos-de-agosto";
 import { ConferenciaAMao, type Dor } from "./conferencia-a-mao";
@@ -163,6 +169,10 @@ const DORES: Dor[] = [
 
 // O formato de cada arquivo vai numa etiqueta; no passo III, as categorias vão nos selos do app, com o
 // rótulo e o tom do relatório (seloDoStatus), em vez de uma frase com as cinco por extenso.
+// o que o mascote faz sozinho: no Cap. II, cansado da conferência à mão; no Cap. III, à vontade
+const CANSADO_DE_CONFERIR: Reacao[] = ["linha", "pilha", "relogio", "cansar"];
+const A_VONTADE: Reacao[] = ["pensar", "espreguicar", "disfarcar", "contar", "cansar"];
+
 const PASSOS: { num: string; titulo: string; texto: string; formatos?: string[]; selos?: boolean }[] = [
   {
     num: "I",
@@ -273,10 +283,15 @@ const RODAPE_COLUNAS = [
 export default async function LandingPage() {
   const depoimentos = depoimentosDaLanding();
   // o preço mensal de cada plano, do catálogo da Stripe (10 minutos em cache); null sem cobrança ou com o backend fora
-  const precos = await carregarPrecos(true);
+  // Em cache eles chegam na hora e vão no HTML. Com o cache vazio e o backend lento (até 3 s), a página não espera:
+  // a régua dos planos recebe a promessa e se completa sozinha quando eles chegarem (precos.tsx)
+  const chegando = carregarPrecos(true);
+  const aTempo = await Promise.race([chegando, new Promise<"demorou">((ok) => setTimeout(ok, 100, "demorou"))]);
+  const precos = aTempo === "demorou" ? chegando : aTempo;
   return (
     <main className={`landing ${fonteDestaque.variable}`}>
       <MotionRoot>
+        <AbrirAosPoucos />
         <PausaForaDaTela />
       <CabecalhoSite />
 
@@ -326,11 +341,13 @@ export default async function LandingPage() {
 
       {/* o problema é só a dor: as duas telas de agosto como chegam à mão, as três dores numeradas
           nelas, e uma frase-ponte para o Cap. III, onde o Ledgr aparece conferindo as mesmas telas */}
-      <section id="problema" className="onda onda-escura">
+      {/* overflow-x: clip, e não overflow: o mascote entra de fora da tela, e o da borda passa da seção para baixo */}
+      <section id="problema" className="onda onda-escura" style={{ overflowX: "clip" }}>
         <div style={{ maxWidth: 1600, margin: "0 auto", padding: "clamp(64px, 9vw, 96px) clamp(20px, 4.2vw, 56px)" }}>
           <Reveal>
             {/* título e texto empilhados: um recado só, lido de cima para baixo */}
-            <InkHover style={{ display: "flex", flexDirection: "column", gap: 18, marginBottom: 42 }}>
+            <InkHover clip={false} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "18px 48px", marginBottom: 30 }}>
+              <div style={{ flex: "1 1 360px", minWidth: 0, display: "flex", flexDirection: "column", gap: 18 }}>
               <div>
                 <p className="eyebrow" style={{ margin: "0 0 12px", color: "var(--color-accent-700)" }}>Cap. II · O jeito de hoje</p>
                 <h2 className="titulo-misto" style={{ margin: 0, fontSize: "clamp(30px, 2.8vw, 46px)" }}>
@@ -347,12 +364,22 @@ export default async function LandingPage() {
               >
                 O extrato do banco de um lado, o do sistema do outro, e os olhos indo e voltando entre os dois até o saldo fechar.
               </p>
+              </div>
+              <MascoteVivo
+                figura={{ src: "/mascotes/mascote-lupa.png", alt: "Mascote Ledgr procurando com a lupa" }}
+                className="problema-mascote"
+                antesDaPuxada
+                chegada="cafe"
+                passatempos={CANSADO_DE_CONFERIR}
+              />
             </InkHover>
           </Reveal>
           <Reveal delay={0.1}>
             <ConferenciaAMao banco={EXTRATO_BANCO} sistema={EXTRATO_SISTEMA} total={LANCAMENTOS_DE_AGOSTO} dores={DORES} />
           </Reveal>
         </div>
+        {/* atrás da borda de baixo: ele puxa a folha de "Como funciona" */}
+        <PuxadaDaPagina alvo="#como" />
       </section>
 
       {/* como funciona. overflow: clip, e não hidden: hidden faria da seção o contêiner do sticky, e a faixa da
@@ -373,6 +400,8 @@ export default async function LandingPage() {
         <div style={{ position: "relative", maxWidth: 1600, margin: "0 auto", padding: "clamp(64px, 9vw, 96px) clamp(20px, 4.2vw, 56px)" }}>
           <Reveal>
             <InkHover
+              // o mascote entra andando da borda da tela: aqui dentro ele seria cortado no meio da página
+              clip={false}
               style={{
                 display: "flex",
                 flexWrap: "wrap",
@@ -388,16 +417,11 @@ export default async function LandingPage() {
                   Três passos. A conferência linha por linha fica <em>com o Ledgr.</em>
                 </h2>
               </div>
-              <Image
-                src="/mascotes/mascote-explicando.png"
-                alt="Mascote Ledgr explicando"
-                width={1000}
-                height={1000}
-                // o mesmo sizes da marca d'água desta seção: as duas pegam a mesma largura do srcset,
-                // e a imagem baixa uma vez só
-                sizes="(max-width: 760px) 280px, 480px"
+              <MascoteVivo
+                figura={{ src: "/mascotes/mascote-explicando.png", alt: "Mascote Ledgr explicando" }}
                 className="como-mascote"
-                style={{ flex: "none", width: 240, height: "auto" }}
+                passatempos={A_VONTADE}
+                passos="#como .passos-grade > *"
               />
             </InkHover>
           </Reveal>
@@ -440,7 +464,7 @@ export default async function LandingPage() {
                   </ul>
                 )}
                 {passo.selos && (
-                  <Cena as="ul" className="passo-selos">
+                  <Cena as="ul" className="passo-selos" margem="0px 0px -6% 0px">
                     {DIVERGENCIAS.map((status) => {
                       const selo = seloDoStatus(status);
                       return (
@@ -466,6 +490,7 @@ export default async function LandingPage() {
               linha já vem marcada, e as que não batem vêm com o motivo.
             </p>
           </Reveal>
+          <div className="pratica-janela">
           <Reveal delay={0.1}>
             <JanelaDaConciliacao
               banco={[...EXTRATO_BANCO, ...OUTRAS_BATIDAS]}
@@ -476,6 +501,11 @@ export default async function LandingPage() {
               destaque="Pagamento fornecedor #1082"
             />
           </Reveal>
+          <MascoteQueClica
+            janela="#como .janela-conciliacao"
+            linha="tr[data-situacao]"
+          />
+          </div>
           <Reveal delay={0.15}>
             {/* dica de hover: as linhas da janela levam o lançamento ao painel */}
             <DicaDoMouse style={{ justifyContent: "center", margin: "22px 0 0" }}>
@@ -515,9 +545,11 @@ export default async function LandingPage() {
 
       {/* regra de ouro */}
       <section id="regra" className="onda onda-escura">
-        <div style={{ maxWidth: 1600, margin: "0 auto", padding: "clamp(64px, 9vw, 96px) clamp(20px, 4.2vw, 56px)" }}>
+        {/* o respiro de cima cabe o mascote sentado na borda do cartão */}
+        <div style={{ maxWidth: 1600, margin: "0 auto", padding: "clamp(124px, 13vw, 176px) clamp(20px, 4.2vw, 56px) clamp(64px, 9vw, 96px)" }}>
           <Reveal>
             <Cena className="regra-cena">
+            <MascoteSentado mostra="#regra h2 em" />
             <InkHover
               className="regra-card"
               style={{
@@ -596,18 +628,12 @@ export default async function LandingPage() {
         />
         <div style={{ position: "relative", maxWidth: 1600, margin: "0 auto", padding: "clamp(64px, 9vw, 96px) clamp(20px, 4.2vw, 56px)" }}>
           <div className="perguntas-topo" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "24px 40px", marginBottom: 34 }}>
-            <InkHover style={{ flex: "none" }}>
-              <Image
-                src="/mascotes/mascote-sentado.png"
-                alt="Mascote Ledgr sentado lendo um panfleto"
-                width={1000}
-                height={1000}
-                // o mesmo sizes da marca d'água desta seção, para a imagem baixar uma vez só
-                sizes="(max-width: 760px) 280px, 480px"
-                className="perguntas-mascote"
-                style={{ width: 180, height: "auto", display: "block" }}
-              />
-            </InkHover>
+            <MascoteVivo
+              figura={{ src: "/mascotes/mascote-sentado.png", alt: "Mascote Ledgr sentado lendo um panfleto" }}
+              className="perguntas-mascote"
+              lado="esquerda"
+              perguntas="#perguntas .faq-item"
+            />
             <Reveal
               className="perguntas-titulo"
               style={{ flex: "1 1 320px", minWidth: 0, paddingLeft: 32, borderLeft: "1px solid var(--color-accent)" }}

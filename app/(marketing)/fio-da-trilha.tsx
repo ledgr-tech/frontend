@@ -1,6 +1,8 @@
 "use client";
 
-import { m, useScroll, useTransform } from "motion/react";
+import { useTransform } from "motion/react";
+import { useProgressoDaRolagem } from "./progresso-da-rolagem";
+import * as m from "motion/react-m";
 import { useRef } from "react";
 
 /**
@@ -14,7 +16,7 @@ import { useRef } from "react";
 export function FioDaTrilha({ ponta, className = "por-dentro-fio" }: { ponta: number; className?: string }) {
   const fio = useRef<HTMLSpanElement>(null);
   // 0 quando o topo do fio chega à ponta, 1 quando o fim dele chega
-  const { scrollYProgress } = useScroll({ target: fio, offset: [`start ${ponta}%`, `end ${ponta}%`] });
+  const scrollYProgress = useProgressoDaRolagem(fio, `start ${ponta}%`, `end ${ponta}%`);
   const recorte = useTransform(scrollYProgress, (desenhado) => `inset(0 0 ${(1 - desenhado) * 100}% 0)`);
 
   return <m.span ref={fio} aria-hidden="true" className={className} style={{ clipPath: recorte }} />;

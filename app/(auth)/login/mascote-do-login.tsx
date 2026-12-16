@@ -1,0 +1,82 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
+import { useMovimentoReduzido } from "../../movimento-reduzido";
+import type { Mascote, ReacaoDoLogin } from "../../(marketing)/mascote-vivo/motor";
+import { ligarMascote, seguirOMouse, type Ligado } from "../../(marketing)/mascote-vivo/relogio";
+
+type Props = {
+  reacao: ReacaoDoLogin;
+  /** quantas letras o e-mail tem, só enquanto o campo está em uso: os olhos acompanham a ponta do texto */
+  letras: number | null;
+};
+
+function olhar(mascote: Mascote, { reacao, letras }: Props) {
+  if (reacao === "esperar") mascote.olhar(0, 0.9);
+  else if (letras !== null) mascote.olhar(Math.min(0.9, -0.9 + letras * 0.06), 0.95);
+  else mascote.olhar();
+}
+
+/**
+ * O mascote atrás do cartão do login. Recebe só a reação e a quantidade de letras do e-mail: nem o e-mail nem a
+ * senha chegam aqui. É enfeite: sem JS, com menos movimento ou sem altura na tela, o cartão fica sozinho.
+ */
+export function MascoteDoLogin({ reacao, letras }: Props) {
+  const palco = useRef<HTMLSpanElement>(null);
+  const frente = useRef<HTMLSpanElement>(null);
+  const ligado = useRef<Ligado | null>(null);
+  const agora = useRef<Props>({ reacao, letras });
+  const parado = useMovimentoReduzido();
+
+  useEffect(() => {
+    const host = palco.current;
+    const borda = frente.current;
+    if (parado || !host || !borda || typeof IntersectionObserver === "undefined") return;
+    let reacaoPausada: ReacaoDoLogin;
+    const esteLigado = ligarMascote({
+      area: host,
+      host,
+      opcoes: { borda },
+      limiar: 0.9,
+      aoAparecer: (mascote, mostrar) => {
+        mascote.espreitar();
+        // quem já começou a digitar não espera o aceno
+        if (agora.current.reacao !== "apoiar") mascote.reagir(agora.current.reacao);
+        olhar(mascote, agora.current);
+        mostrar();
+      },
+      aoPausar: () => {
+        reacaoPausada = agora.current.reacao;
+      },
+      aoRetomar: (mascote) => {
+        if (agora.current.reacao !== reacaoPausada) mascote.reagir(agora.current.reacao);
+        olhar(mascote, agora.current);
+      },
+    });
+    ligado.current = esteLigado;
+    // os olhos só vão atrás do mouse quando não há nada a acompanhar no formulário
+    const livre = () => agora.current.reacao === "apoiar" && agora.current.letras === null;
+    const largar = seguirOMouse(host, { ...esteLigado, atual: () => (livre() ? esteLigado.atual() : null) });
+    return () => {
+      largar();
+      esteLigado.desligar();
+    };
+  }, [parado]);
+
+  useEffect(() => {
+    const mudou = agora.current.reacao !== reacao;
+    agora.current = { reacao, letras };
+    const mascote = ligado.current?.atual();
+    if (!mascote) return;
+    if (mudou) mascote.reagir(reacao);
+    olhar(mascote, agora.current);
+  }, [reacao, letras]);
+
+  return (
+    <div className="login-mascote" aria-hidden="true">
+      <span ref={palco} className="login-mascote-palco" />
+      <span ref={frente} className="login-mascote-frente" />
+    </div>
+  );
+}

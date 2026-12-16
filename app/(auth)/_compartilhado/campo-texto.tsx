@@ -14,6 +14,8 @@ type PropsCampoTexto = {
   exemplo?: string;
   /** botão com o olho do mascote para mostrar ou ocultar a senha */
   alternarSenha?: boolean;
+  /** avisa quando a senha passa a ficar à mostra, ou deixa de ficar */
+  aoAlternarSenha?: (visivel: boolean) => void;
   autoComplete?: string;
   inputMode?: "text" | "numeric" | "email";
   autoCapitalize?: string;
@@ -38,6 +40,7 @@ export function CampoTexto({
   tipo = "text",
   exemplo,
   alternarSenha = false,
+  aoAlternarSenha,
   autoComplete,
   inputMode,
   autoCapitalize,
@@ -87,7 +90,10 @@ export function CampoTexto({
             aria-pressed={verSenha}
             aria-label={verSenha ? "Ocultar senha" : "Mostrar senha"}
             title={verSenha ? "Ocultar senha" : "Mostrar senha"}
-            onClick={() => setVerSenha((atual) => !atual)}
+            onClick={() => {
+              setVerSenha(!verSenha);
+              aoAlternarSenha?.(!verSenha);
+            }}
           >
             {/* o olho mostra o que o mascote vê: fechado com a senha escondida, aberto com ela à mostra;
                 o rótulo continua dizendo a ação, como pede o aria-pressed */}

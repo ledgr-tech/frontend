@@ -901,6 +901,25 @@ dialog::backdrop {
   color: inherit; text-decoration: none; border-bottom: 1px solid transparent;
 }
 .login-form { width: 100%; max-width: 424px; }
+/* o cartão do login e o mascote atrás da borda de cima dele. O mascote ocupa só a altura que sobra: base zero, para
+   nunca empurrar o formulário, e some quando não cabe. A coluna estica para essa sobra existir */
+.login-coluna { align-self: stretch; display: flex; flex-direction: column; justify-content: center; width: 100%; max-width: 488px; }
+.login-cartao {
+  position: relative; max-width: none; padding: clamp(18px, 3.2vh, 32px) clamp(16px, 5vw, 32px); border: 1px solid var(--color-divider);
+  border-radius: var(--radius-lg); background: var(--color-bg);
+}
+.login-mascote { position: relative; flex: 1 1 0; min-height: 0; max-height: 200px; container-type: size; pointer-events: none; }
+.login-mascote-palco, .login-mascote-frente { position: absolute; left: 0; width: 100%; height: 100%; }
+/* corta só embaixo, na borda do cartão: braço e mão levantada passam dos lados */
+.login-mascote-palco { top: 0; clip-path: inset(-400px -400px 0); }
+.login-mascote-frente { top: 100%; z-index: 1; }
+.login-mascote svg { display: block; width: 100%; height: 100%; overflow: visible; }
+/* com largura, ele usa também a altura do topo, vazio no meio: no notebook baixo ainda cabe com a mensagem de erro */
+@media (min-width: 760px) { .login-mascote { margin-top: -48px; } }
+@media (max-width: 480px) { .login-cartao .login-opcoes { column-gap: 6px; } }
+@container (max-height: 71px) { .login-mascote-palco, .login-mascote-frente { display: none; } }
+@media (prefers-reduced-motion: reduce) { .login-mascote { display: none; } }
+@media (scripting: none) { .login-mascote { display: none; } }
 .login-eyebrow { display: flex; align-items: center; gap: 14px; margin-bottom: clamp(10px, 2vh, 20px); }
 .login-eyebrow-texto { font-size: var(--texto-legenda); letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-accent-700); }
 .login-eyebrow-fio { flex: 1; max-width: 110px; height: 1px; background: var(--color-divider); }
@@ -1263,6 +1282,25 @@ button.link-animado { border: 0; background-color: transparent; font: inherit; p
   opacity: 0.05; pointer-events: none;
 }
 
+/* a abertura da landing: o primeiro quadro é só o topo, para ele aparecer logo ("topo", dois quadros e sai); depois, o
+   que está longe da tela fica sem layout nem pintura até o navegador ficar livre ("perto"). Quem põe a marca é o script
+   do layout raiz, e quem a tira é app/(marketing)/abrir-aos-poucos.tsx. A altura só guarda lugar na barra de rolagem,
+   então um clique num link para uma seção (:target) solta tudo antes de a página rolar até ela */
+html[data-abrindo]:not(:has(:target)) .landing > :is(section:nth-of-type(n + 2), footer),
+.landing:not(:has(:target)) > [data-adiada] { content-visibility: auto; contain-intrinsic-size: auto 1500px; }
+/* Estimativas para a barra de rolagem no celular enquanto a seção está longe.
+   Preços é a mais longa. Sem a reserva, um salto ao rodapé parava no meio dos planos.
+   A primeira medida real substitui a estimativa (auto). */
+.landing > #como[data-adiada] { contain-intrinsic-block-size: auto 3000px; }
+.landing > :is(#por-dentro, #para-quem)[data-adiada] { contain-intrinsic-block-size: auto 2300px; }
+.landing > :is(#por-que, #regra)[data-adiada] { contain-intrinsic-block-size: auto 650px; }
+.landing > #preco[data-adiada] { contain-intrinsic-block-size: auto 4800px; }
+@media (max-width: 380px) {
+  /* Mais quebras de linha nos cartões dos planos. */
+  .landing > #preco[data-adiada] { contain-intrinsic-block-size: auto 5400px; }
+}
+html[data-abrindo="topo"]:not(:has(:target)) .landing > :is(section:nth-of-type(n + 2), footer) { content-visibility: hidden; }
+
 /* ---------- landing em telas menores ---------- */
 
 /* cabeçalho: acima de 960px, navegação completa; abaixo, a marca vai para a direita e abre um menu de opções */
@@ -1531,7 +1569,7 @@ button.link-animado { border: 0; background-color: transparent; font: inherit; p
 @keyframes mockup-sobe { from { opacity: 0; transform: translateY(18px); } }
 .mockup-intro-logo { width: 54px; height: auto; }
 .mockup-intro-titulo { margin: 0; font-size: clamp(26px, 4.6vw, 58px); line-height: 1.1; max-width: 18ch; }
-.mockup-intro-sub { margin: 0; font-size: clamp(12px, 1.4vw, 17px); color: var(--color-neutral-300); letter-spacing: 0.02em; }
+.mockup-intro-sub { margin: 0; font-size: clamp(12px, 1.4vw, 17px); color: color-mix(in srgb, var(--color-text) 68%, transparent); letter-spacing: 0.02em; }
 /* Fechamentos: no app o painel do mês é preso e rola por dentro (altura da janela do navegador); no mockup
    ele abre inteiro, e a cena encolhe para caber na janela */
 .mockup-cena .extrato-painel { position: static; max-height: none; overflow: visible; }
@@ -1636,6 +1674,98 @@ button.link-animado { border: 0; background-color: transparent; font: inherit; p
 .numeros-rotulo { font-size: var(--texto-destaque); line-height: 1.6; color: var(--color-neutral-400); }
 .passos-grade { --grade-recuo: 30px; }
 .passos-grade > * { padding-block: 30px; }
+
+/* O mascote desenhado do Cap. III (app/(marketing)/mascote-vivo): a ilustração guarda o lugar, e o desenho
+   entra por cima dela. O SVG transborda de propósito, para ele entrar andando e pular; a seção corta na borda. */
+.mascote-vivo {
+  /* a margem é o alcance do braço aberto, para a mão não ser cortada na borda da tela */
+  position: relative; flex: none; width: 340px; margin-inline: 44px; padding: 0; border: 0; background: none; color: inherit;
+  border-radius: var(--radius-lg, 12px); -webkit-tap-highlight-color: transparent;
+}
+.mascote-vivo:disabled { opacity: 1; cursor: default; }
+.mascote-vivo[data-estado="vivo"] { cursor: pointer; }
+.mascote-vivo[data-estado="vivo"] > img { visibility: hidden; }
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .mascote-vivo[data-estado="esperando"] > img { visibility: hidden; }
+}
+.mascote-vivo > img { aspect-ratio: 1; object-fit: contain; }
+.perguntas-mascote.mascote-vivo { width: 230px; margin-inline: 24px; }
+.problema-mascote.mascote-vivo { width: 230px; margin-inline: 40px 90px; }
+/* ao lado da frase que fecha "Por que o Ledgr": ele junta os dois arquivos do mês */
+.kin-fim-mascote.mascote-vivo { position: absolute; right: 40px; bottom: 6%; width: clamp(200px, min(21vw, 40vh), 320px); margin: 0; }
+/* na borda de baixo da janela do vídeo, com o controle remoto: os pés ficam a 1,029 da largura dele */
+.por-dentro-janela { position: relative; }
+.mascote-do-controle {
+  --controle: clamp(150px, 17vw, 250px); position: absolute; z-index: 2; right: -10px; bottom: 6px;
+  width: var(--controle); height: calc(var(--controle) * 1.04); pointer-events: none;
+}
+.mockup-demo .vitrine-janela { position: relative; }
+/* a janela do vídeo cabe inteira na tela, do cabeçalho fixo (78px) à legenda: além da barra de título (33px),
+   da legenda (35px) e do respiro. Com menos largura, o mascote vai para a margem, ao lado dela */
+@media (min-width: 681px) {
+  .por-dentro-janela { --video: max(480px, calc((100svh - 176px) * 1280 / 860)); }
+  .por-dentro-janela > .mockup-demo { max-width: var(--video); margin-inline: auto; }
+  /* o texto da abertura e do fim acompanha a janela, não a tela: na janela menor, o play caía em cima dele */
+  .mockup-quadro { container-type: inline-size; }
+  .mockup-intro-titulo { font-size: clamp(22px, 5.2cqi, 58px); }
+  .mockup-intro-sub { font-size: clamp(12px, 1.7cqi, 17px); }
+  .mockup-demo .mockup-play { bottom: 11%; }
+  .mascote-do-controle { right: max(-10px, calc((100% - var(--video)) / 2 - var(--controle) * 0.72)); }
+}
+.mockup-play {
+  position: absolute; z-index: 101; left: 50%; bottom: 15%; width: 68px; height: 68px; margin-left: -34px; padding: 0 0 0 2px;
+  display: grid; place-items: center; border-radius: 50%; border: 0; cursor: pointer;
+  background: var(--color-text); color: var(--color-bg);
+  transition: transform var(--dur-painel) cubic-bezier(0.34, 1.56, 0.64, 1), opacity var(--dur-painel) ease, visibility 0s;
+}
+.mockup-play:hover { transform: scale(1.08); }
+.mockup-play:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 4px; }
+.mockup-play:disabled { transform: scale(0.7); opacity: 0; visibility: hidden; transition-delay: 0s, 0.1s, 0.4s; }
+/* sentado na borda de cima de um cartão: a borda passa a 0,549 da largura dele (o assento, no desenho) */
+.regra-cena { position: relative; }
+.mascote-sentado {
+  --sentado: 190px; position: absolute; z-index: 1; right: 46px; top: calc(var(--sentado) * -0.549);
+  width: var(--sentado); height: var(--sentado); cursor: pointer;
+}
+:is(.mascote-sentado, .mascote-que-clica, .mascote-do-controle) > svg { display: block; width: 100%; height: auto; overflow: visible; }
+/* de pé na borda de cima da janela, sobre a coluna "Visto": a vareta desce pelo fim das linhas sem tapar a tabela */
+.pratica-janela { position: relative; }
+.mascote-que-clica {
+  --em-pe: 160px; position: absolute; z-index: 2; left: calc(73% - var(--em-pe) / 2); top: calc(var(--em-pe) * -1.025);
+  width: var(--em-pe); height: calc(var(--em-pe) * 1.03); cursor: pointer;
+}
+.mascote-que-clica[data-apresentando] { cursor: default; }
+.mascote-que-clica > svg { pointer-events: none; }
+/* a saída da apresentação, enquanto a página está parada: acima da janela, no canto livre */
+.mascote-pular {
+  position: absolute; z-index: 3; right: 0; bottom: calc(100% + 14px); min-height: 44px; padding: 0 20px;
+  border: 1px solid color-mix(in srgb, var(--color-text) 24%, transparent); border-radius: 999px; cursor: pointer;
+  background: var(--color-bg); color: var(--color-text); font: 600 var(--texto-destaque) var(--font-heading);
+}
+.mascote-pular:hover { border-color: var(--color-accent); }
+.mascote-pular:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 3px; }
+/* ali ele fica no canto direito */
+@media (max-width: 1080px) { .mascote-pular { right: auto; left: 0; } }
+@media (max-width: 1080px) {
+  /* o texto ocupa a largura toda: ele ganha um respiro acima da janela */
+  .mascote-que-clica { --em-pe: 140px; left: auto; right: 34px; }
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) { .pratica-janela { margin-top: 160px; } }
+}
+.mascote-toque {
+  position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%;
+  border: 2px solid var(--color-accent); animation: mascote-toque 0.6s var(--ease-out) forwards;
+}
+@keyframes mascote-toque { from { transform: scale(0.2); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+.mascote-vivo-palco { position: absolute; inset: 0; pointer-events: none; }
+.mascote-vivo-palco > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+/* O mascote puxando a borda da seção. A marca não tem altura e fica no fim da seção de cima: o corpo pinta
+   antes da seção, que o cobre da borda para baixo, e os dedos pintam por cima. */
+.puxada { position: relative; height: 0; pointer-events: none; --puxada-largura: 340px; }
+.puxada > span { position: absolute; right: clamp(20px, 14vw, 300px); width: var(--puxada-largura); }
+.puxada-atras { bottom: 0; }
+.puxada-frente { top: 0; z-index: 2; }
+.puxada svg { display: block; width: 100%; height: auto; overflow: visible; }
 
 /* Os rótulos das partes, na monoespaçada dos capítulos, menores que o "Cap. II" para não
    disputarem com ele, com um filete até o fim do grupo: o apagado ("Hoje") e o do Ledgr em dourado.
@@ -2114,9 +2244,15 @@ button.link-animado { border: 0; background-color: transparent; font: inherit; p
   /* imagens de fundo e mascotes menores, para acompanharem a coluna */
   .hero-marca { width: 380px; top: -40px; right: -130px; }
   .como-marca, .perguntas-marca { width: 280px !important; }
-  .como-mascote { width: 170px !important; }
+  .como-mascote { width: 230px !important; }
+  .mascote-vivo { margin-inline: auto; }
+  .puxada { --puxada-largura: 230px; }
+  .puxada > span { right: calc(50% - var(--puxada-largura) / 2); }
   .perguntas-topo { justify-content: center; }
-  .perguntas-mascote { width: 140px !important; }
+  .perguntas-mascote, .problema-mascote { width: 190px !important; }
+  .problema-mascote.mascote-vivo { margin-inline: auto; }
+  .mockup-play { left: calc(50% / 2.2 + var(--rolado, 0px)); width: 56px; height: 56px; margin-left: -28px; bottom: 9%; }
+  .mascote-sentado { --sentado: 130px; right: 14px; }
   .perguntas-titulo { flex-basis: 100% !important; padding: 24px 0 0 !important; border-left: none !important; border-top: 1px solid var(--color-accent); }
 }
 
@@ -6934,7 +7070,7 @@ html[data-tema="escuro"] .ajd-barra-menu {
 .kin-motivo-hoje dt { font-size: var(--texto-nota); font-weight: 600; color: color-mix(in srgb, var(--color-text) 72%, transparent); }
 .kin-motivo-hoje dd { margin: 2px 0 0; color: var(--color-text); }
 .kin-motivo-mascote { width: clamp(130px, min(15vw, 26vh), 250px); height: auto; align-self: end; }
-.kin-motivo-fim { width: min(70vw, 760px); display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 26px; }
+.kin-motivo-fim { position: relative; width: min(88vw, 1160px); display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 26px; }
 .kin-fim-logo { width: 84px; height: auto; }
 .kin-fim-frase { margin: 0; font: 500 clamp(36px, 4.6vw, 72px)/1.05 var(--font-body); letter-spacing: -0.04em; max-width: 14ch; }
 .kin-fim-frase em { font-family: var(--font-destaque-family), var(--font-display), serif; font-style: italic; font-size: 1.12em; letter-spacing: -0.01em; }
@@ -6963,6 +7099,7 @@ html[data-tema="escuro"] .ajd-barra-menu {
 @media (max-width: 760px) {
   .kin-motivo { width: 88vw; grid-template-columns: minmax(0, 1fr); }
   .kin-motivo-mascote { display: none; }
+  .kin-fim-mascote.mascote-vivo { position: relative; right: auto; bottom: auto; order: 1; width: 190px; margin: 0 auto; }
   .kin-motivo-hoje div { font-size: var(--texto-destaque); }
 }
 

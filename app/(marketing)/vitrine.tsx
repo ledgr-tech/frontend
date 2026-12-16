@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import Image from "next/image";
 import {
   ArrowLeftRight,
@@ -141,7 +141,9 @@ export function MenuDaVitrine({ ativo, empresa = EMPRESA, conta = "Financeiro", 
     );
 }
 
-export function Vitrine({
+// O hero atualiza a preferência de movimento na hidratação. A tabela, com
+// os mesmos extratos, pode conservar a renderização que acabou de receber.
+export const Vitrine = memo(function Vitrine({
   banco,
   sistema,
   destaque,
@@ -155,20 +157,29 @@ export function Vitrine({
   compacta?: boolean;
 }) {
   const janela = useRef<HTMLDivElement>(null);
-  const [escala, setEscala] = useState<number | null>(null);
+  const tela = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     const elemento = janela.current;
-    if (!elemento || typeof ResizeObserver === "undefined") return;
-    const medir = (largura: number) => largura > 0 && setEscala(largura / (compacta ? LARGURA_COMPACTA : LARGURA));
-    medir(elemento.clientWidth);
-    const observador = new ResizeObserver(([entrada]) => medir(entrada.contentRect.width));
+    const app = tela.current;
+    if (!elemento || !app || typeof ResizeObserver === "undefined") return;
+    // A primeira notificação já traz a largura. Não forçar layout na hidratação
+    // nem renderizar toda a tabela de novo a cada mudança de escala.
+    const base = compacta ? LARGURA_COMPACTA : LARGURA;
+    let anterior = 0;
+    const observador = new ResizeObserver(([entrada]) => {
+      const largura = entrada.contentRect.width;
+      if (largura <= 0 || largura === anterior) return;
+      anterior = largura;
+      app.style.zoom = String(largura / base);
+      elemento.parentElement?.setAttribute("data-medida", "");
+    });
     observador.observe(elemento);
     return () => observador.disconnect();
   }, [compacta]);
 
   return (
-    <figure className={compacta ? "vitrine vitrine-compacta" : "vitrine"} data-medida={escala ? "" : undefined}>
+    <figure className={compacta ? "vitrine vitrine-compacta" : "vitrine"}>
       {/* vitrine: fora do foco, do clique e do leitor de tela; quem descreve é a legenda */}
       <div className="vitrine-janela" ref={janela} inert>
         <div className="vitrine-barra" aria-hidden="true">
@@ -176,7 +187,7 @@ export function Vitrine({
           <span />
           <span />
         </div>
-        <div className="vitrine-app" style={escala ? { zoom: escala, width: compacta ? LARGURA_COMPACTA : undefined } : undefined}>
+        <div ref={tela} className="vitrine-app" style={compacta ? { width: LARGURA_COMPACTA } : undefined}>
           {!compacta && <MenuDaVitrine ativo="Conciliações" />}
 
           <div className="vitrine-principal">
@@ -222,4 +233,4 @@ export function Vitrine({
       </figcaption>
     </figure>
   );
-}
+});

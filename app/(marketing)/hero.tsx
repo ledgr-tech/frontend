@@ -3,16 +3,16 @@
 import Link from "next/link";
 import { Check } from "lucide-react";
 import {
-  m,
   useMotionValue,
-  useScroll,
   useSpring,
   useTransform,
   type MotionValue,
 } from "motion/react";
+import * as m from "motion/react-m";
 import { Fragment, useRef, type CSSProperties, type ReactNode } from "react";
 import { useMovimentoReduzido } from "@/app/reveal";
 import { Cena } from "./cena";
+import { useProgressoDaRolagem } from "./progresso-da-rolagem";
 import type { LinhaExtrato } from "./comparacao";
 import { DicaDeArrastar, LARGURA_DO_CELULAR, usePasseioNoCelular } from "./rolagem-lateral";
 import { Vitrine } from "./vitrine";
@@ -137,11 +137,11 @@ export function Hero({ banco, sistema }: { banco: LinhaExtrato[]; sistema: Linha
   const mouse = useMotionValue(0);
   usePasseioNoCelular(palco, ".vitrine", { reduzido, largura: LARGURA_DO_CELULAR });
 
-  const { scrollYProgress: rolagem } = useScroll({ target: topo, offset: ["start start", "end start"] });
+  const rolagem = useProgressoDaRolagem(topo, "start start", "end start");
   const abreLinha1 = useTransform(rolagem, [0, 0.45], ["0%", "-6%"]);
   const abreLinha2 = useTransform(rolagem, [0, 0.45], ["0%", "5%"]);
 
-  const { scrollYProgress: chegada } = useScroll({ target: palco, offset: ["start end", "start 0.22"] });
+  const chegada = useProgressoDaRolagem(palco, "start end", "start 0.22");
   // endireitada, a janela fica sem transformação nenhuma: um rotateX(0) com perspective continuaria
   // uma camada 3D e faria o navegador reorganizar as camadas da página inteira a cada quadro
   const janela = useTransform(chegada, (v) =>

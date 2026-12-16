@@ -1,3 +1,5 @@
+import "@/app/estilos/telas.css";
+import "@/app/estilos/app.css";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
