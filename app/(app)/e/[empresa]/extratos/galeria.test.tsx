@@ -9,11 +9,26 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 // conciliar um arquivo já enviado chama a action; aqui ela só responde como o backend
 const conciliar = vi.fn();
+// os motivos das linhas não lidas, que o painel pede ao abrir (linhas-nao-lidas.test.tsx)
+const situacaoDoExtrato = vi.fn(async (id: string) => ({ ok: false, status: 503, erro: `sem o detalhe de ${id}` }));
 vi.mock("../conciliacoes/acoes", () => ({
   conciliar: (banco: string, sistema: string) => conciliar(banco, sistema),
+  situacaoDoExtrato: (id: string) => situacaoDoExtrato(id),
 }));
+// o nome na folha é desenhado uma vez a cada render do cartão: por ele se conta quantos cartões redesenharam
+const redesenhados = vi.hoisted(() => [] as string[]);
+vi.mock("../nome-do-arquivo", async (original) => {
+  const { NomeDoArquivo } = await original<typeof import("../nome-do-arquivo")>();
+  return {
+    NomeDoArquivo: (props: { nome: string }) => {
+      redesenhados.push(props.nome);
+      return NomeDoArquivo(props);
+    },
+  };
+});
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const router = { push }; // o do Next é sempre o mesmo objeto
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 function arquivo(parcial: Partial<ArquivoExtrato> & Pick<ArquivoExtrato, "id" | "nome">): ArquivoExtrato {
   return {
@@ -23,7 +38,6 @@ function arquivo(parcial: Partial<ArquivoExtrato> & Pick<ArquivoExtrato, "id" | 
     situacao: "concluido",
     lancamentos: 4218,
     naoLidas: 0,
-    erros: [],
     competencia: "2026-09",
     enviadoEm: "2026-09-24T16:58:00Z",
     conciliado: true,
@@ -41,10 +55,6 @@ const ARQUIVOS: ArquivoExtrato[] = [
     situacao: "concluido_com_erros",
     lancamentos: 4203,
     naoLidas: 2,
-    erros: [
-      { identificador: "linha 14", motivo: "valor ilegível" },
-      { identificador: "linha 98", motivo: "data fora do formato" },
-    ],
   }),
   arquivo({
     id: "b-ago",
@@ -139,12 +149,13 @@ describe("Galeria de extratos", () => {
     const user = userEvent.setup();
     render(
       <Galeria
-        arquivos={[arquivo({ id: "s-set", nome: "erp-setembro.csv", situacao: "concluido_com_erros", naoLidas: 3, erros: [] })]}
+        arquivos={[arquivo({ id: "s-set", nome: "erp-setembro.csv", situacao: "concluido_com_erros", naoLidas: 3 })]}
       />,
     );
 
     expect(screen.getByRole("button", { name: "Com problema (1)" })).toBeInTheDocument();
     await user.click(cartao("erp-setembro.csv"));
+    expect(await painel().findByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
     expect(painel().getByText("3 linhas não lidas")).toBeInTheDocument();
     expect(painel().queryByRole("listitem")).not.toBeInTheDocument();
   });
@@ -337,18 +348,6 @@ describe("Galeria de extratos", () => {
     );
   });
 
-  it("lists the lines the parser could not read", async () => {
-    const user = userEvent.setup();
-    render(<Galeria arquivos={ARQUIVOS} />);
-
-    await user.click(cartao("erp-setembro.csv"));
-
-    expect(painel().getByText("2 linhas não lidas")).toBeInTheDocument();
-    expect(painel().getByText("linha 14")).toBeInTheDocument();
-    expect(painel().getByText("valor ilegível")).toBeInTheDocument();
-    expect(painel().getByText("data fora do formato")).toBeInTheDocument();
-  });
-
   it("filters by origin and keeps the panel on a visible file", async () => {
     const user = userEvent.setup();
     render(<Galeria arquivos={ARQUIVOS} />);
@@ -532,6 +531,83 @@ describe("Galeria de extratos", () => {
       expect(agosto).toHaveAttribute("aria-expanded", "false");
       expect(screen.queryByRole("button", { name: /sicredi-agosto/ })).not.toBeInTheDocument();
       expect(cartao("sicredi-setembro")).toBeInTheDocument();
+    });
+  });
+
+  // com centenas de arquivos, redesenhar todos a cada toque travava a tela no celular (rodada 6B-3 do plano de desempenho)
+  describe("o que redesenha", () => {
+    beforeEach(() => window.localStorage.clear());
+
+    it.each(["Mês", "Ano", "Nenhum"])("agrupado por %s, escolher um arquivo redesenha só o anterior e o novo", async (agrupamento) => {
+      const user = userEvent.setup();
+      render(<Galeria arquivos={ARQUIVOS} />);
+      await user.click(screen.getByRole("button", { name: agrupamento }));
+
+      redesenhados.length = 0;
+      await user.click(cartao("erp-agosto.csv"));
+
+      expect(redesenhados.sort()).toEqual(["erp-agosto.csv", "sicredi-setembro.ofx"]);
+      expect(cartao("erp-agosto.csv")).toHaveAttribute("aria-pressed", "true");
+      expect(cartao("sicredi-setembro.ofx")).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("recolher e abrir um mês não redesenha cartão nenhum", async () => {
+      const user = userEvent.setup();
+      render(<Galeria arquivos={ARQUIVOS} />);
+
+      redesenhados.length = 0;
+      await user.click(screen.getByRole("button", { name: "Agosto de 2026" }));
+      await user.click(screen.getByRole("button", { name: "Agosto de 2026" }));
+
+      expect(redesenhados).toEqual([]);
+      expect(cartao("sicredi-agosto.ofx")).toBeInTheDocument();
+    });
+
+    it("um mês recolhido não trabalha com o filtro, e abre já atualizado", async () => {
+      const user = userEvent.setup();
+      render(<Galeria arquivos={ARQUIVOS} />);
+      const agosto = () => screen.getByRole("button", { name: "Agosto de 2026" });
+      await user.click(screen.getByRole("button", { name: "Do sistema (2)" }));
+      await user.click(agosto());
+
+      redesenhados.length = 0;
+      await user.click(screen.getByRole("button", { name: "Todos (4)" }));
+      expect(redesenhados).not.toContain("sicredi-agosto.ofx");
+      expect(screen.queryByRole("button", { name: /sicredi-agosto/ })).not.toBeInTheDocument();
+
+      await user.click(agosto());
+      expect(cartao("sicredi-agosto.ofx")).toBeInTheDocument();
+      expect(cartao("erp-agosto.csv")).toBeInTheDocument();
+    });
+
+    it("as opções para conciliar chegam todas, na ordem: o mesmo mês, depois a ordem de chegada", async () => {
+      const user = userEvent.setup();
+      const doBanco = ["2026-07", "2026-08", "2026-07", "2026-08"].map((competencia, i) => arquivo({ id: `b-${i}`, nome: `banco-${i}.ofx`, competencia }));
+      render(<Galeria arquivos={[...doBanco, arquivo({ id: "s-novo", nome: "erp-novo.csv", origem: "sistema", conciliado: false, resultado: undefined, competencia: "2026-08" })]} />);
+
+      await user.click(cartao("erp-novo.csv"));
+
+      const escolha = painel().getByRole("combobox", { name: "Com o extrato do banco" });
+      expect(within(escolha).getAllByRole("option").map((opcao) => (opcao as HTMLOptionElement).value)).toEqual(["b-1", "b-3", "b-0", "b-2"]);
+      expect(escolha).toHaveValue("b-1");
+    });
+
+    it("a folha desenha as nove linhas, com as douradas só no arquivo com linha não lida", () => {
+      render(<Galeria arquivos={ARQUIVOS} />);
+      const linhas = (nome: string) => Array.from(cartao(nome).querySelectorAll(".extrato-folha-linha"));
+
+      expect(linhas("erp-setembro.csv").map((linha) => linha.hasAttribute("data-marcada"))).toEqual([3, 6].reduce((l, i) => l.with(i, true), Array<boolean>(9).fill(false)));
+      expect(linhas("sicredi-setembro.ofx").some((linha) => linha.hasAttribute("data-marcada"))).toBe(false);
+      expect(linhas("sicredi-setembro.ofx")).toHaveLength(9);
+    });
+
+    it("uma lista nova redesenha: a situação que mudou aparece", () => {
+      const { rerender } = render(<Galeria arquivos={ARQUIVOS} />);
+
+      rerender(<Galeria arquivos={ARQUIVOS.map((item) => ({ ...item, situacao: "erro" as const }))} />);
+
+      expect(within(cartao("sicredi-agosto.ofx")).getByText("Rejeitado")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Com problema (4)" })).toBeInTheDocument();
     });
   });
 

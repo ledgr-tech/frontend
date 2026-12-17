@@ -1,6 +1,3 @@
-"use client";
-
-import { memo, useLayoutEffect, useRef } from "react";
 import Image from "next/image";
 import {
   ArrowLeftRight,
@@ -14,12 +11,13 @@ import {
   Plus,
   type LucideIcon,
 } from "lucide-react";
-import { Cabecalho, EmpresaDaSessao } from "@/app/(app)/e/[empresa]/cabecalho";
+import { Cabecalho } from "@/app/(app)/e/[empresa]/cabecalho";
 import { Relatorio } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/relatorio";
 import { LogoBarras } from "@/app/(app)/e/[empresa]/logo-barras";
 import type { Divergencia } from "@/lib/adaptadores";
 import type { LinhaComparacao } from "@/lib/mock-data";
 import type { LinhaExtrato } from "./comparacao";
+import { JanelaEmEscala } from "./janela-em-escala";
 import { TabelaFolhas } from "./tabela-folhas";
 
 /**
@@ -35,7 +33,12 @@ import { TabelaFolhas } from "./tabela-folhas";
  * eles têm classes próprias (`vitrine-*`), no mesmo desenho.
  *
  * É desenhada numa largura de desktop e encolhe inteira para caber, como uma
- * imagem: `zoom` na escala da janela, medida com ResizeObserver.
+ * imagem: `zoom` na escala da janela (`janela-em-escala.tsx`, a única parte que
+ * roda no navegador).
+ *
+ * Sem "use client" de propósito: é uma tela parada. Renderizada no navegador, levava junto o
+ * Relatorio e, por ele, `lib/adaptadores`, que monta um Intl.DateTimeFormat ao carregar:
+ * com a CPU 4× mais lenta isso sozinho custava ~100 ms da hidratação (rodada 12A do plano de desempenho).
  */
 
 const LARGURA = 1280;
@@ -141,9 +144,7 @@ export function MenuDaVitrine({ ativo, empresa = EMPRESA, conta = "Financeiro", 
     );
 }
 
-// O hero atualiza a preferência de movimento na hidratação. A tabela, com
-// os mesmos extratos, pode conservar a renderização que acabou de receber.
-export const Vitrine = memo(function Vitrine({
+export function Vitrine({
   banco,
   sistema,
   destaque,
@@ -156,38 +157,16 @@ export const Vitrine = memo(function Vitrine({
   /** sem o menu lateral, para a tabela caber maior (o hero) */
   compacta?: boolean;
 }) {
-  const janela = useRef<HTMLDivElement>(null);
-  const tela = useRef<HTMLDivElement>(null);
-
-  useLayoutEffect(() => {
-    const elemento = janela.current;
-    const app = tela.current;
-    if (!elemento || !app || typeof ResizeObserver === "undefined") return;
-    // A primeira notificação já traz a largura. Não forçar layout na hidratação
-    // nem renderizar toda a tabela de novo a cada mudança de escala.
-    const base = compacta ? LARGURA_COMPACTA : LARGURA;
-    let anterior = 0;
-    const observador = new ResizeObserver(([entrada]) => {
-      const largura = entrada.contentRect.width;
-      if (largura <= 0 || largura === anterior) return;
-      anterior = largura;
-      app.style.zoom = String(largura / base);
-      elemento.parentElement?.setAttribute("data-medida", "");
-    });
-    observador.observe(elemento);
-    return () => observador.disconnect();
-  }, [compacta]);
-
   return (
     <figure className={compacta ? "vitrine vitrine-compacta" : "vitrine"}>
       {/* vitrine: fora do foco, do clique e do leitor de tela; quem descreve é a legenda */}
-      <div className="vitrine-janela" ref={janela} inert>
+      <JanelaEmEscala base={compacta ? LARGURA_COMPACTA : LARGURA}>
         <div className="vitrine-barra" aria-hidden="true">
           <span />
           <span />
           <span />
         </div>
-        <div ref={tela} className="vitrine-app" style={compacta ? { width: LARGURA_COMPACTA } : undefined}>
+        <div className="vitrine-app" style={compacta ? { width: LARGURA_COMPACTA } : undefined}>
           {!compacta && <MenuDaVitrine ativo="Conciliações" />}
 
           <div className="vitrine-principal">
@@ -203,11 +182,9 @@ export const Vitrine = memo(function Vitrine({
             </div>
 
             <div className="vitrine-conteudo">
-              <EmpresaDaSessao value={EMPRESA}>
-                <Cabecalho titulo="Comparação direta" contexto={["competência agosto/2026", "4.218 lançamentos"]} />
-              </EmpresaDaSessao>
+              <Cabecalho titulo="Comparação direta" contexto={[EMPRESA, "competência agosto/2026", "4.218 lançamentos"]} />
               <div className="vitrine-tela">
-                <Relatorio linhas={LINHAS} ativa={null} onEscolher={() => {}} />
+                <Relatorio linhas={LINHAS} ativa={null} onEscolher={null} />
                 <div className="tabela-ferramentas">
                   <div className="pills segmentado">
                     <button type="button" className="pill" aria-pressed="true">
@@ -225,7 +202,7 @@ export const Vitrine = memo(function Vitrine({
             </div>
           </div>
         </div>
-      </div>
+      </JanelaEmEscala>
       <figcaption className="sr-only">
         A tela Comparação direta do Ledgr com uma conciliação de agosto. Em cima ficam as divergências por
         categoria; embaixo, o extrato do banco ao lado do sistema de gestão, com a linha “{destaque}” acesa e
@@ -233,4 +210,4 @@ export const Vitrine = memo(function Vitrine({
       </figcaption>
     </figure>
   );
-});
+}

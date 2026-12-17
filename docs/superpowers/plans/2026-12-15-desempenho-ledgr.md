@@ -336,6 +336,185 @@ Com 100 linhas, os três tempos aumentaram nesta amostra e, com 1.000, a busca t
 **Pendências.** A leitura do frontend ainda cobre no máximo dez páginas de mil. A API já aceita `limit` e `offset`. Planejar separadamente uma busca paginada que preserve grupos, ordenação, somas e transparência sobre resultados parciais. Medir uma sessão longa até o último bloco, inclusive ordenação e agrupamento em dados variados.
 
 O build e os 15 cenários do Chrome passaram. Em uma prova de 600 registros a 375 e 1550 px, as 32 divergências fora do primeiro bloco também foram selecionadas. No painel de desktop, Próxima levou da linha 200 à 201. A auditoria independente da 6B-1 em cópia separada passou no build, 3.599 testes e 49 cenários do Chrome. Pendências do backend registradas em ledgr-tech/backend #339 a #343.
+## Rodadas 6B-0 e 6B-1 — motivos das linhas não lidas em Extratos (16/12/2026)
+
+Na worktree `teste/mascote-na-landing`, sobre `ea083fd`, sem commit. O backend ficou intacto.
+
+**Diagnóstico.** `listarExtratos` abria em `GET /extratos/{id}` cada arquivo com linha não lida, todos de uma vez e sem teto, para o painel mostrar os motivos de um só. Todos os motivos iam ao navegador.
+
+**Implementação.** A galeria usa a contagem que já vem em `GET /extratos`. O painel lê os motivos do arquivo aberto pela `situacaoDoExtrato`, uma leitura por vez, e pula os painéis que já fecharam. O que foi lido vale enquanto a galeria e a lista são as mesmas. Na falha, a contagem fica com "Tentar de novo". Acima de 50 motivos, o resto abre num botão. As regras estão em `arquitetura/conciliacao.md` e `arquitetura/desempenho.md`.
+
+**Método.** Dois builds de produção lado a lado, versões alternadas a cada carga, Chrome aquecido, dados sintéticos com semente fixa, backend falso com 20 vagas. 40 cenários, 5 repetições por versão, 400 cargas sem falha. Mediana e faixa. O i5-1235U estava na tomada, mas limitado pela própria máquina (79% do desempenho): cada carga só começava com um cálculo de controle dentro da faixa normal. A primeira medição, só da referência, confirmou as contagens, mas teve os tempos descartados por essa limitação. Os tempos servem para comparar as versões, não como valores absolutos.
+
+| Extratos, com problema | Chamadas | Detalhes | Pico | KB do backend | HTML (KB) | Galeria utilizável, backend de 5 ms | Galeria utilizável, backend de 200 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10, 10% | 6 → 5 | 1 → 0 | 4 → 4 | 30 → 29 | 78 → 77 | 368 (319–627) → 351 (336–503) | 483 (464–501) → 501 (491–507) |
+| 10, 100% | 15 → 6 | 10 → 1 | 11 → 4 | 37 → 30 | 84 → 79 | 411 (361–570) → 357 (336–373) | 509 (490–541) → 506 (495–524) |
+| 100, 10% | 15 → 5 | 10 → 0 | 11 → 4 | 92 → 84 | 322 → 314 | 390 (370–417) → 412 (369–461) | 540 (527–554) → 570 (557–591) |
+| 100, 100% | 105 → 6 | 100 → 1 | 79 → 4 | 160 → 86 | 376 → 327 | 559 (363–630) → 432 (415–556) | 1.364 (1.349–1.576) → 561 (551–567) |
+| 500, 10% | 60 → 10 | 50 → 0 | 49 → 4 | 264 → 224 | 1.288 → 1.254 | 614 (383–692) → 649 (591–916) | 1.934 (1.907–1.953) → 1.295 (1.276–1.453) |
+| 500, 100% | 510 → 11 | 500 → 1 | 277 → 4 | 610 → 229 | 1.562 → 1.310 | 965 (831–1.119) → 658 (608–681) | 6.676 (6.586–6.807) → 1.305 (1.284–1.478) |
+| 1.000, 10% | 115 → 15 | 100 → 0 | 80 → 4 | 470 → 391 | 2.490 → 2.425 | 650 (632–733) → 579 (556–865) | 3.583 (3.561–3.608) → 2.481 (2.459–2.498) |
+| 1.000, 100% | 1.015 → 16 | 1.000 → 1 | 668 → 4 | 1.159 → 400 | 3.034 → 2.537 | 1.516 (1.493–1.889) → 554 (527–560) | 13.199 (13.064–13.413) → 2.503 (2.486–2.691) |
+
+Tempos em ms; o pico é o do backend de 5 ms. Sem arquivo com problema, as chamadas são as mesmas (5, 5, 10 e 15). O detalhe que resta com 100% é o do arquivo que já abre no painel. As chamadas restantes são do layout, dos avisos, da lista e das execuções.
+
+**Custo.** O painel abre no mesmo tempo, com a contagem. Os motivos, que já estavam na página, agora chegam depois: 52–65 ms → 88–129 ms com 500 e 1.000 arquivos e backend de 5 ms; 6–69 ms → 229–298 ms com 200 ms de latência; até 1,2 s no celular com CPU 4× mais lenta e 1.000 arquivos. Reabrir um arquivo não fez chamada em nenhuma das 400 cargas. Com 4.000 motivos num arquivo, os nós da página com o painel aberto caem de 16.848 para 4.998.
+
+**Em aberto.** Com 100 extratos e CPU 4× mais lenta, as tarefas longas da abertura subiram na mediana (5–6 → 7–8), com faixas que se sobrepõem em parte. O controle com 15 repetições, registrado na 6B-E3, não confirmou a piora com 10% de problema.
+
+**Validação.** TypeScript, ESLint (fora de `test-results/`) e build com as mesmas rotas. 3.599 testes em 208 arquivos e 49 testes no Chrome antes do último ajuste do esqueleto; depois dele, build e 253 testes da área. Não rodaram os e2e que exigem a porta 8000 (assinatura, promoções, janela com rolagem) nem o do mascote. De 16 telas comparadas com a referência, 14 são idênticas e duas diferem em 1 nível de cor em 255.
+
+**Limites.** Medição local e latência simulada; nada em produção nem em aparelho físico. A lista segue lendo até 10 páginas em sequência, e cada cartão custa ~45 nós (44.896 com 1.000 extratos): é o que sobra da espera com backend lento e ficou fora desta rodada.
+
+## Rodada 6B-E3 — páginas da lista de Extratos ao mesmo tempo: testada e não adotada (16/12/2026)
+
+Na worktree `teste/mascote-na-landing`, sobre a 6B-1 ainda sem commit. **A leitura continua em série.** Só entraram testes e documentação.
+
+**Controle da 6B-1 (celular, CPU 4× mais lenta, 200 ms, 100 extratos).** 6B-0 e 6B-1 alternadas, 15 repetições por versão e cenário, 60 cargas sem falha. Uma tentativa anterior, interrompida com 5 e 4 repetições quando outra sessão ocupou a CPU, foi descartada.
+
+| Arquivos com problema | Medida | 6B-0 | 6B-1 | 6B-1 pior em |
+| --- | --- | ---: | ---: | ---: |
+| 0% (mesmas chamadas) | Tarefas longas | 9 (7–11) | 9 (6–11) | 5 de 15 |
+| 0% (mesmas chamadas) | Bloqueio, ms | 1.969 (920–3.539) | 2.159 (1.073–4.538) | 6 de 15 |
+| 10% | Tarefas longas | 7 (5–9) | 8 (6–9) | 9 de 15 |
+| 10% | Bloqueio, ms | 743 (374–1.222) | 715 (308–1.584) | 8 de 15 |
+| 10% | Galeria utilizável, ms | 2.607 (1.781–4.011) | 2.476 (1.736–3.351) | 3 de 15 |
+
+A piora não se confirmou: com 10%, o bloqueio ficou igual e a galeria respondeu antes em 12 de 15 repetições (mediana das diferenças: −217 ms). Versões com as mesmas chamadas variaram tanto quanto o sinal original. O caso de 100% de problema, que também tinha mostrado bloqueio maior na 6B-1, não foi repetido.
+
+**Contrato.** `GET /extratos` (backend, `origin/develop` `de34d56` e `origin/main` `5be74a3`): até 100 por página, ordem fixa por envio e id, total contado com os mesmos filtros. Cada página se lê sozinha.
+
+**O que foi testado.** A primeira página e depois as outras pelo `emParalelo`, com 2 e com 4 ao mesmo tempo, só em `listarExtratos`. Três builds de produção em rodízio, 10% dos arquivos com problema, 7 repetições na primeira passada e 12 na segunda, que repetiu os casos duvidosos. 384 cargas sem falha. Nas três versões: 5, 10 e 15 chamadas com 100, 500 e 1.000 arquivos, nenhuma leitura de detalhe na abertura. O pico total foi de 4 chamadas em série e com 2 páginas, e de 5 com 4 páginas.
+
+Galeria utilizável, em ms: mediana (faixa). A última coluna diz em quantas repetições 2 e 4 páginas ganharam da série. "Celular" é 375 px com CPU 4× mais lenta.
+
+| Arquivos, aparelho, latência | Em série (6B-1) | 2 páginas | 4 páginas | Ganhou (2 e 4) |
+| --- | ---: | ---: | ---: | ---: |
+| 100, computador, 5 ms | 815 (481–1.507) | 744 (575–820) | 641 (450–969) | 4/7 e 5/7 |
+| 100, computador, 200 ms | 627 (610–668) | 639 (620–723) | 686 (608–782) | 4/7 e 2/7 |
+| 500, computador, 5 ms | 635 (408–990) | 639 (414–685) | 656 (414–786) | 3/7 e 4/7 |
+| 500, computador, 200 ms | 1.307 (1.288–1.498) | 906 (870–1.104) | 924 (698–985) | 7/7 e 7/7 |
+| 1.000, computador, 5 ms | 701 (598–1.198) | 842 (786–1.158) | 897 (813–1.293) | 3/12 e 3/12 |
+| 1.000, computador, 50 ms | 1.149 (1.021–1.661) | 938 (818–1.443) | 895 (720–1.306) | 9/12 e 8/12 |
+| 1.000, computador, 100 ms | 1.543 (1.502–1.880) | 1.127 (1.055–2.081) | 936 (845–1.332) | 11/12 e 12/12 |
+| 1.000, computador, 200 ms | 2.521 (2.503–2.907) | 1.722 (1.699–2.052) | 1.288 (1.236–1.628) | 7/7 e 7/7 |
+| 100, celular, 200 ms | 2.165 (1.966–2.900) | 2.156 (2.093–3.011) | 2.634 (1.852–2.780) | 3/7 e 4/7 |
+| 500, celular, 200 ms | 4.291 (3.061–5.583) | 4.763 (3.124–6.352) | 3.901 (3.370–4.907) | 6/12 e 9/12 |
+| 1.000, celular, 50 ms | 6.962 (6.149–8.994) | 5.966 (5.416–7.428) | 6.731 (5.225–7.861) | 9/12 e 8/12 |
+| 1.000, celular, 200 ms | 4.209 (3.867–6.274) | 6.411 (3.573–9.081) | 6.385 (5.350–7.256) | 2/12 e 0/12 |
+
+Com 100 arquivos há uma página só: as três versões fazem o mesmo, e a diferença é ruído.
+
+**Decisão.** Os cartões aparecem antes sempre que há mais de uma página, e o computador ganha a partir de 50 ms. Mas a tela demora mais a responder com 1.000 arquivos no computador com backend de 5 ms e no celular com 200 ms, onde 4 páginas perderam em todas as repetições. Como o ganho não é seguro, ficou o comportamento anterior. Hipótese não comprovada: a lista chega enquanto o navegador ainda prepara o resto da página, e os 44.896 nós disputam a CPU com isso; em série, com 200 ms, ela chega depois.
+
+**Para retomar.** Reduzir antes o custo dos cartões e medir a latência real entre o front e o backend em produção. Aí o teste é este, no lugar de `listarExtratosDoBackend()` em `listarExtratos`:
+
+```ts
+const primeira = await chamarBackend<ListaExtratosAPI>(paginaDeExtratos(0));
+const paginas = Math.min(Math.ceil(primeira.total / EXTRATOS_POR_PAGINA), MAXIMO_DE_PAGINAS);
+const outras = await emParalelo(Array.from({ length: paginas - 1 }, (_, i) => i + 1), 4, (numero) =>
+  chamarBackend<ListaExtratosAPI>(paginaDeExtratos(numero)),
+);
+// um envio no meio da leitura desloca as páginas: o repetido conta uma vez
+const porId = new Map([primeira, ...outras].flatMap(({ itens }) => itens).map((item) => [item.extrato_id, item]));
+```
+
+**Defeito antigo encontrado, não corrigido.** Se um arquivo é enviado entre a leitura de duas páginas, a lista em série repete um arquivo e perde outro. A quantidade bate com o total, então a tela não avisa. Está em `todasAsPaginas`, fora do escopo desta rodada.
+
+**Validação.** Com o código final: TypeScript, ESLint (fora de `test-results/`), build com as mesmas rotas, 3.612 testes unitários em 208 arquivos e 22 testes no Chrome. Os testes novos cobrem ordem, limites de página (0, 1, 100, 101, 200, 999, 1.000 e o teto de 10 páginas), falha no meio (401, 403, 404 e 500) e total alterado por um descarte. Respostas fora de ordem foram testadas na versão paralela; em série não acontecem.
+
+## Rodada 6B-3 — renderização da galeria de Extratos (16 e 17/12/2026)
+
+Na worktree `teste/mascote-na-landing`, sobre a 6B-1 e a 6B-E3 ainda sem commit. Só mudaram `extratos/galeria.tsx`, o teste dela e a documentação. `todasAsPaginas`, `globals.css` e o backend ficaram intactos.
+
+**Diagnóstico (E5, E6 e E7 da 6A).** Cada clique refazia o filtro, as cinco contagens, os grupos e todos os cartões. `agrupar` copiava a lista do grupo a cada arquivo, com custo quadrático. O painel montava de uma vez o seletor com todos os arquivos do outro lado.
+
+**Implementação.**
+
+- `Cartao`, `Grade` e `Painel` memoizados, com funções e listas estáveis. Escolher redesenha o cartão anterior e o novo.
+- Contagens, filtro, ordem e grupos só são refeitos quando a lista, o filtro ou o agrupamento muda. `agrupar` passou a linear.
+- Mês recolhido não acompanha filtro nem seleção; atualiza ao abrir.
+- A pílula de filtro ou agrupamento responde no toque, e os cartões vêm em seguida (`useDeferredValue`).
+- O seletor do painel abre com a opção sugerida e recebe as outras logo depois.
+- As nove linhas decorativas da folha vão em HTML pronto, só com números calculados. Os elementos da página são os mesmos; o React guarda menos.
+
+**Método.** Builds de produção, versões alternadas a cada carga, dados sintéticos, backend simulado, computador em 1440 px e celular em 375 px. Com interações: 144 cargas com 10% de problema (4 por versão e cenário) e 24 com 0% e 100% (3 por versão e cenário). Só abertura: 336 cargas (7 por versão e cenário). Nenhuma falha. Cada carga com interações tem 10 seleções. As cargas feitas na bateria ou com outra sessão ocupando a CPU foram descartadas e refeitas. "Antes" é a 6B-1.
+
+Seleção de um cartão até a tela mudar, em ms, mediana / p95, backend de 5 ms, 10% com problema:
+
+| Arquivos, CPU | Computador, antes | Computador, depois | Celular, antes | Celular, depois |
+| --- | ---: | ---: | ---: | ---: |
+| 100, normal | 21 / 34 | 18 / 24 | 30 / 39 | 25 / 31 |
+| 100, 4× | 126 / 274 | 93 / 142 | 135 / 179 | 101 / 128 |
+| 100, 6× | 281 / 814 | 140 / 259 | 196 / 277 | 168 / 208 |
+| 500, normal | 49 / 71 | 25 / 37 | 78 / 103 | 50 / 67 |
+| **500, 4×** | 230 / 1.030 | **131 / 157** | 352 / 406 | **212 / 258** |
+| 500, 6× | 409 / 662 | 236 / 406 | 581 / 675 | 372 / 483 |
+| 1.000, normal | 92 / 119 | 47 / 70 | 128 / 183 | 81 / 128 |
+| 1.000, 4× | 484 / 1.047 | 235 / 414 | 523 / 641 | 325 / 404 |
+| 1.000, 6× | 609 / 975 | 282 / 616 | 831 / 983 | 492 / 551 |
+
+Com 500 arquivos e CPU 4×, 0% com problema: 225 / 396 → 118 / 172 no computador e 343 / 626 → 195 / 363 no celular. Com 100%: 232 / 472 → 138 / 216 e 320 / 439 → 218 / 368.
+
+**Meta de p95 abaixo de 200 ms com 500 arquivos e CPU 4×.** Cumprida no computador com 10% (157) e 0% (172); com 100% ficou em 216. **Não cumprida no celular**: 258, 363 e 368. Cartões redesenhados por seleção: de todos para 2, em todos os cenários.
+
+**As outras medidas.**
+
+| 500 arquivos, CPU 4× | Computador | Celular |
+| --- | ---: | ---: |
+| Resposta da pílula "Todos" (INP), mediana / p95, ms | 704 / 976 → 56 / 56 | 720 / 1.120 → 40 / 48 |
+| Lista completa depois dela, mediana / p95, ms | 703 / 988 → 790 / 857 | 750 / 1.162 → 811 / 849 |
+| Resposta do agrupamento por ano (INP), ms | 1.136 / 2.376 → 64 / 88 | 1.128 / 1.216 → 56 / 72 |
+| Lista completa depois dele, ms | 1.128 / 2.361 → 1.330 / 1.355 | 1.124 / 1.223 → 1.409 / 1.605 |
+| Recolher um mês, ms | 315 / 387 → 127 / 130 | 347 / 388 → 191 / 207 |
+| Galeria utilizável, mediana, ms | 2.640 → 2.744 | 3.066 → 2.935 |
+| Tarefas longas na abertura, mediana | 6 → 6 | 7 → 7 |
+| Bloqueio total na abertura, mediana, ms | 667 → 709 | 906 → 895 |
+| Memória JS na abertura, MB | 11 → 8 | 10 → 8 |
+| Memória JS depois das interações, MB | 19 → 13 | 19 → 13 |
+
+A lista completa chega um pouco depois na mediana: é o custo de a pílula responder antes. Elementos na página (4.844, 22.646 e 44.896 com 100, 500 e 1.000 arquivos), HTML, chamadas (5, 10 e 15) e pico simultâneo (4) não mudaram. Com 1.000 arquivos, a memória foi de 16 para 11 MB na abertura e de 32 para 19 MB no fim.
+
+**Abertura.** Não piorou, e quase não melhorou. Comparando cada carga com a sua par (razão depois/antes, mediana e intervalo de 95%): 0,96 (0,88–0,98) no computador e 1,02 (0,98–1,04) no celular. Com 1.000 arquivos no celular, 1,04 (0,94–1,18): há muita dispersão e nenhuma conclusão.
+
+**Série × 2 × 4 páginas, com os cartões novos.** Galeria utilizável, mediana / p95 em ms; na última coluna, em quantas das 7 repetições 2 e 4 páginas ganharam da série:
+
+| Arquivos, aparelho, latência | Em série | 2 páginas | 4 páginas | Ganhou (2 e 4) |
+| --- | ---: | ---: | ---: | ---: |
+| 500, computador, 5 ms | 521 / 543 | 517 / 563 | 517 / 548 | 2 e 4 |
+| 500, computador, 200 ms | 1.259 / 1.278 | 844 / 1.059 | 608 / 612 | 7 e 7 |
+| 1.000, computador, 5 ms | 503 / 817 | 680 / 752 | 746 / 762 | 2 e 2 |
+| 1.000, computador, 200 ms | 2.422 / 2.756 | 1.873 / 1.907 | 1.187 / 1.494 | 7 e 7 |
+| 500, celular 4×, 5 ms | 2.607 / 2.778 | 2.639 / 2.729 | 2.539 / 2.619 | 5 e 6 |
+| 500, celular 4×, 200 ms | 2.583 / 2.689 | 2.694 / 2.728 | 2.862 / 3.124 | 0 e 0 |
+| 500, celular 6×, 5 ms | 4.304 / 4.405 | 4.140 / 4.312 | 4.164 / 4.615 | 4 e 4 |
+| 500, celular 6×, 200 ms | 4.186 / 4.408 | 4.150 / 4.365 | 4.288 / 4.443 | 4 e 1 |
+| 1.000, celular 4×, 5 ms | 5.298 / 7.684 | 5.051 / 6.238 | 4.368 / 4.623 | 4 e 5 |
+| 1.000, celular 4×, 200 ms | 4.970 / 6.266 | 5.671 / 7.159 | 5.559 / 6.145 | 2 e 3 |
+| 1.000, celular 6×, 5 ms | 7.218 / 10.011 | 6.918 / 10.290 | 7.521 / 9.835 | 3 e 3 |
+| 1.000, celular 6×, 200 ms | 8.267 / 13.546 | 9.364 / 11.865 | 8.738 / 10.832 | 1 e 2 |
+
+**Decisão: continua em série.** No computador com 200 ms, 4 páginas cortam a espera pela metade. No celular com 200 ms, as duas versões respondem cerca de 7% mais tarde (intervalos de 0–23% e 2–20%), embora os cartões apareçam antes. A condição era o ganho valer também no celular.
+
+**Testado e retirado.** `content-visibility: auto` na folha deixava folhas em branco depois de um salto de rolagem: cerca de 0,7 s com CPU normal e 1,3 s com 4× e 6×. No grupo inteiro, a seleção no celular melhorava (INP de 256 para 152 ms), mas a altura estimada pode fazer a rolagem pular e há corte de contorno e sombra. Renderizar em partes com `Activity` deixou a abertura igual ou pior.
+
+**O que ainda pesa na seleção no celular.** Cerca de metade do que resta vem do cálculo de estilos: o CSS global tem 43 regras com `:has()`, e cada seleção obriga o navegador a reavaliá-las. Num teste sem elas, o INP caiu de 256 para 184 ms. Está em `globals.css`, fora desta rodada.
+
+**Paginação com envio no meio da leitura: proposta, não corrigido.** A lista é lida por posição (`offset`). Um envio entre duas páginas empurra tudo uma posição: um arquivo vem repetido e outro some, e a soma ainda bate com o total.
+
+1. No front, juntar por id. Se os distintos forem menos que o total, reler a lista uma vez; se continuar faltando, mostrar o aviso de lista parcial que já existe. Pega o caso encontrado, sem mudar o contrato. Não pega uma exclusão e um envio que se compensem.
+2. No backend, paginar por cursor (envio e id do último item) no lugar da posição. Um envio novo não desloca mais nada. É a solução definitiva e depende de mudança no contrato.
+
+Recomendação: a 1 agora, dentro de `todasAsPaginas`, com teste do envio no meio da leitura em todas as telas que a usam; a 2 quando o contrato for revisto.
+
+**Validação.** TypeScript, ESLint (fora de `test-results/`) e build com as mesmas rotas; 3.620 testes unitários em 208 arquivos e 28 no Chrome. Comparação com a versão anterior em 78 estados (computador, celular e tema escuro): texto, altura da rolagem e árvore de acessibilidade iguais, e diferença de no máximo 5 níveis de cor em 255. Busca na página, teclado, foco, duplo clique e voltar conferidos. Os testes novos contam os cartões redesenhados.
+
+**Limites.**
+
+- Medição local, com CPU e latência simuladas; nada em produção nem em aparelho físico. Com 3 ou 4 cargas por cenário, o p95 das medidas de uma amostra por carga é o pior valor.
+- O cruzamento não foi completo: as interações só foram medidas com 5 ms, e 0% e 100% só com 500 arquivos e CPU 4×.
+- O tutorial foi conferido no computador, não no celular. Não rodaram os e2e que exigem a porta 8000, nem os do mascote, avisos, empresas, papéis e acesso.
 
 ## Rodada 6C — retomada do envio e processamento de CSV
 
@@ -520,8 +699,137 @@ Passaram os 3.624 testes em 209 arquivos do Vitest, com quatro processos e tempo
 
 O simulador de testes continua restrito a localhost. `LEDGR_FAKE_PORT` permite executar a suíte em uma porta diferente da usada por outra worktree. A porta padrão permanece 8000. O lint e o Vitest ignoram os relatórios gerados pelo Playwright.
 
-### Rodada 11B — integração pendente
+### Escopo previsto para a 11B ao encerrar a 11A
 
 1. Conferir os commits e os arquivos ainda sem commit de cada frente antes da integração. Revisar especialmente as leituras compartilhadas de conciliações, os testes de Extratos, os estilos e as entradas no plano.
 2. Repetir com a galeria final as medições de abertura, troca rápida, falha e nova tentativa, preservando os motivos por arquivo, a empresa, as permissões e o aviso de lista parcial. Conferir a paginação em série com os volumes da 6B.
 3. Rodar a suíte integrada e comparar os tamanhos das cinco rotas antes de aceitar mudanças nos limites. Registrar à parte o que ainda depende de backend, aparelho físico e dados de produção.
+
+## Rodada 11B — integração de Extratos e regressão conjunta (17/12/2026)
+
+Na worktree `codex/5b-conciliacao`, sobre `ceb21bd`, foram incorporadas as alterações locais de Extratos da worktree `teste/mascote-na-landing` em `ea083fd`. O histórico das três etapas 6B está antes da 6C. O código e os testes da galeria foram preservados, assim como o carregamento dos motivos por arquivo. A pasta de origem e o backend real não foram modificados.
+
+### Leitura durante um envio
+
+A reprodução antes da correção falhou em cinco testes novos. Depois da correção, os 194 testes de ações de conciliação passaram. A lista permanece em série. O teto é de dez páginas por tentativa, com uma única repetição quando a leitura de mais de uma página encontra uma sobreposição de IDs ou aumento do total. A nova tentativa ignora a reutilização de GETs do mesmo render. A comparação passa a usar também os saldos e a quantidade de aprovações da leitura mais recente.
+
+| Cenário simulado no Chrome | Cartões | Leituras de página | Detalhes no painel |
+| --- | ---: | ---: | ---: |
+| 100 arquivos, todos lidos | 100 | 1 | 0 |
+| 500 arquivos, 10% com problema, primeiro sem problema | 500 | 5 | 0 |
+| 1.000 arquivos, todos com problema | 1.000 | 10 | 1 |
+| Novo envio entre as páginas, de 101 para 102 | 102 | 4 | 0 |
+| Sobreposição persistente em 201 arquivos | 199 distintos com aviso | 6 | 0 |
+
+A listagem em si não consulta detalhes. O painel pode consultar o primeiro arquivo se ele já abrir com problema. A correção cobre o deslocamento observado. Uma exclusão simultânea a um envio pode manter a contagem sem repetir ID e escapar da verificação. Uma garantia de consistência exigiria suporte do backend à paginação por cursor ou uma versão estável da lista.
+
+### Estilos e navegação
+
+Quatro seletores de `app/globals.css` que dependiam de `:has()` agora usam a ordem dos elementos. As margens para o foco se aplicam aos controles abaixo da faixa de filtros. No celular, a abertura e o fechamento do menu consultam o estado da barra lateral que precede o conteúdo. As demais regras e o desenho das folhas foram preservados.
+
+No Chrome em 375 × 812 px, com 500 arquivos, 10% com problema e CPU 4× mais lenta, alternamos as quatro regras antigas e novas na mesma página de produção. Foram quatro blocos por versão, com dois toques de aquecimento e dez medidos em cada bloco. A duração do evento `click` gerado pelo toque usa a API Event Timing do Chrome. Os cartões selecionados tinham leitura normal. Os resultados não são o INP de campo nem usam o mesmo cronômetro da rodada 6B-3.
+
+| Medida | Antes | Depois |
+| --- | ---: | ---: |
+| Mediana de 40 toques por versão | 212 ms | 168 ms |
+| p95 | 248 ms | 200 ms |
+| Tempo médio de recálculo de estilo por ciclo com rolagem, incluindo aquecimento | 106 ms | 54 ms |
+
+A meta estrita de p95 abaixo de 200 ms ainda não foi demonstrada. O Chrome arredonda as durações em intervalos de 8 ms. Para perseguir o restante, medir em aparelho físico e separar o tempo de rolagem do painel, estilo e pintura antes de adotar outra mudança.
+
+### Validação local e pendências
+
+- Passaram 3.665 testes em 210 arquivos no Vitest padrão, com seis processos e limite de 30 segundos. Na primeira tentativa, herdar a URL local do Playwright quebrou 22 comparações de endereço. O modo alternativo `vmThreads` apresentou falhas na carga de módulos. A execução válida usou o ambiente próprio dos unitários, sem mudar as expectativas nem excluir testes.
+- Os 77 cenários do Chrome passaram em uma execução contra o simulador local, incluindo limites de tamanho, Extratos, login, mascote, foco, painel de comparação, Fechamentos, papéis e troca de empresa. Passaram o ESLint, TypeScript, build de produção e verificação do diff. Permanecem os avisos locais do jsdom sobre navegação e rolagem, do Vite sobre o carregamento da configuração e do Next sobre `metadataBase`.
+- As medições não cobrem aparelho físico ou dados de produção. As pendências de contratos do backend seguem separadas. Não houve push, PR ou execução remota. Antes de publicar, manter a entrega consolidada e respeitar a regra temporária de minutos de CI.
+
+## Rodada 12B — comparação grande e medições no app (17/12/2026)
+
+### Leitura e agrupamento
+
+A tela permite pedir linhas depois das primeiras 10.000. Um clique lê até 4.999 linhas novas, com verificação da borda. A busca, a seleção e as somas continuam no cliente. O aviso delimita a parte carregada e a indicação de fechamento aguarda a lista completa. O detalhe de uma linha ainda fora da lista permite continuar a leitura. O limite da carga automática dos outros consumidores foi mantido. A [arquitetura da conciliação](../arquitetura/conciliacao.md) detalha a proteção contra respostas atrasadas e o limite da paginação por posição.
+
+No Chrome local com build de produção e dados sintéticos, foram necessários um clique para 10.001 linhas e dois para 15.001. Nas duas execuções, a seleção da primeira linha permaneceu ativa e a busca pelo texto exclusivo da última retornou só a linha esperada. No build final, completar a lista levou 348 e 876 ms, respectivamente. São testes funcionais com outras verificações em paralelo, sem pretensão de estabelecer um tempo típico.
+
+Na preparação dos lotes, as listas de membros agora crescem sem copiar as entradas anteriores a cada inclusão. Medição isolada das duas funções de agrupamento no Node, comparando com `ceb21bd`, em um único grupo com uma ponta e muitos membros. Duas repetições de aquecimento e dez amostras por versão, alternando a ordem e validando a identidade e a sequência das linhas a cada vez.
+
+| Membros | Mediana anterior | Mediana na 12B |
+| ---: | ---: | ---: |
+| 1.000 | 2,98 ms | 0,14 ms |
+| 10.000 | 193,14 ms | 0,57 ms |
+
+É um caso extremo de cálculo em memória. O ganho não representa a duração de uma navegação nem o comportamento de muitos lotes pequenos.
+
+### Empresas e Fechamentos
+
+Chrome em 412 × 823, com empresas, equipe e 500 execuções mensais sintéticas. A bancada filtra as execuções pela competência quando solicitada. A primeira versão do simulador devolvia 500 itens também nessa consulta e foi descartada. O atraso foi introduzido apenas nas rotas de execuções, extratos e fechamentos. A abertura foi medida da navegação direta até o primeiro cartão no DOM, sem desacelerar a CPU. Descartamos uma abertura por perfil.
+
+| Atraso por chamada | Três aberturas de Fechamentos em ms | Mediana |
+| ---: | --- | ---: |
+| 0 ms | 334, 375, 385 | 375 ms |
+| 120 ms | 894, 886, 942 | 894 ms |
+| 200 ms | 1.312, 1.318, 1.305 | 1.312 ms |
+
+Com 500 execuções, são cinco páginas sequenciais de cem. O atraso de rede somado é o principal candidato para uma próxima otimização. Antes de alterar a estratégia, medir a latência real entre o Next e a API e comparar com paginação limitada em paralelo no celular. Não extrapolar o resultado de Extratos para esta rota.
+
+Depois da carga, com CPU 4× mais lenta e 200 ms de atraso configurado, a seleção de empresa entre 500 levou 53 ms na mediana. A busca e a seleção da equipe levaram 36 ms cada. A troca de cartão de Fechamentos levou 59 ms. São quinze amostras depois de duas de aquecimento, da ação programática até o segundo quadro de animação. Sem transbordamento horizontal no cenário. Não medimos INP em aparelho físico. As duas telas permanecem sem mudanças nesta rodada.
+
+### Verificação local
+
+Passaram 1.358 testes em 50 arquivos das áreas envolvidas, build de produção, TypeScript, ESLint e verificação do diff. No Chrome passaram os 18 cenários funcionais selecionados. O teste de tamanho de abertura falhou na primeira passagem por falta de registro de um script da landing. Agora a medição fixa as URLs iniciais e espera o tamanho de cada uma. Os limites ficaram iguais e a verificação passou em três repetições separadas. Permanecem os avisos locais de configuração do Vite, navegação do jsdom e `metadataBase` do Next.
+
+A integração com a 12A e a validação da entrega conjunta estão registradas na seção seguinte.
+
+## Integração 12A + 12B — avaliação da landing, login e mascote (17/12/2026)
+
+### Decisão
+
+Manter o personagem na landing e condicionar a liberação ampla da animação a uma validação nos aparelhos mais lentos. A primeira cena tem custo mensurável quando está na tela. A página inicial chegou a 98 no desktop e ficou abaixo da meta móvel de 90. A próxima investigação de desempenho deve separar o trabalho de abertura, a cena em movimento e a montagem no login.
+
+### Entrega integrada
+
+- A réplica da comparação é construída no servidor e passada como conteúdo de `Hero`. `JanelaEmEscala` observa a largura. Substituímos a chamada direta do componente como função e a cópia recursiva de elementos por um uso declarativo de `Relatorio` com filtro inativo somente na réplica inerte. O app mantém a seleção por categoria.
+- A descrição e o botão “Começar agora” passam a aparecer na primeira pintura. A tentativa de antecipar parcialmente a entrada do parágrafo ainda o deixou como maior elemento tardio, com LCP móvel de 5,65 e 5,64 s. Título e adesivos continuam animados. O logo decorativo de fundo usa uma silhueta das três barras em SVG no HTML. No controle inicial a imagem grande do adesivo registrava cerca de 24 KB transferidos e era o maior elemento. A marca original do cabeçalho foi preservada.
+- A borda de cima da janela ficou fixa como origem da rotação e o espaço até a demonstração foi reduzido. No Chrome a 390 px, a distância visual do botão à vitrine caiu de cerca de 147 para 32 px. Conferência da descrição, botão, largura e espaço em 320, 375, 390, 412, 768 e 1.440 px, sem transbordamento. A última mudança posterior às capturas afeta somente o menu após clicar em uma âncora.
+- O menu estreito espera o fim da animação de abertura para adiantar seções por folga. A fila para se a pessoa fechar o menu. Na navegação por âncora o navegador continua fazendo a rolagem nativa. Uma verificação temporária alinha deslocamentos tardios, respeita a margem da seção e é cancelada ao retomar o controle. A [arquitetura de desempenho](../arquitetura/desempenho.md) traz os detalhes.
+
+### Âncora de Preços
+
+No ensaio anterior à integração, um salto em oito chegou ao ponto correto e voltou 10 px após 114 ms. Na primeira integração, uma chegada em 16 se deslocou 8 px depois de 743 ms, fora da primeira janela de verificação. O teste unitário reproduz uma mudança aos 750 ms, confere toque, roda, teclado e expiração da verificação. O teste de navegador também confere a posição após a primeira chegada.
+
+Com a verificação dos deslocamentos tardios, os 16 saltos ficaram alinhados dentro da margem de dois pixels. Chrome em 412 × 823, oito tentativas por perfil com intervalos de 0, 500, 950 e 1.550 ms até o segundo toque. A duração do evento de clique em Assinatura teve mediana de 152 ms com CPU 4× e 228 ms com CPU 6×, contra 232 e 332 ms nas quatro amostras anteriores por perfil. Houve picos de 1.696 e 696 ms na versão integrada. Esta medição representa a resposta ao clique, não o tempo até o fim da rolagem. O medidor leu a posição 3,45 s depois do toque na última rodada e 2,45 s nas anteriores. Os tamanhos das amostras e a janela de observação diferem. Os picos continuam sendo uma pendência de desempenho.
+
+### Abertura em produção local
+
+Três execuções do Lighthouse por linha, Chrome sem interface, perfil novo e backend simulado. Valores centrais são medianas. O controle anterior usa o build da 12B antes da integração da 12A. O modo sem GPU (`--disable-gpu`) é separado para comparação com o protocolo da 3C.
+
+| Tela | Nota | Amostras | LCP | TBT | CLS |
+| --- | ---: | --- | ---: | ---: | ---: |
+| Landing móvel anterior | 82 | 74 · 82 · 83 | 4.514 ms | 141 ms | 0 |
+| Landing móvel final | 75 | 72 · 76 · 75 | 4.371 ms | 389 ms | 0 |
+| Landing desktop | 98 | 98 · 99 · 98 | 980 ms | 36 ms | 0 |
+| Login móvel | 74 | 74 · 72 · 74 | 3.145 ms | 829 ms | 0,005 |
+| Landing móvel sem GPU | 87 | 87 · 88 · 74 | 3.334 ms | 217 ms | 0 |
+
+A abertura móvel não cumpriu as metas de 90 e 200 ms de bloqueio. O LCP mediano caiu 143 ms, enquanto a nota caiu sete pontos e o bloqueio cresceu 248 ms entre as séries anterior e final. Cada série tem três amostras e os builds não foram alternados. Houve variação mesmo em versões quase idênticas. Um build intermediário com o mesmo topo e a primeira correção da âncora marcou 78, 80 e 81. O relatório original da 12A registrou 77 antes e depois no perfil móvel com GPU. Não é possível atribuir a variação de nota a uma alteração isolada. A nota de 87 sem GPU não representa o perfil principal.
+
+Com movimento reduzido e cache desativado, a soma descomprimida dos scripts e estilos iniciais do Next ficou em 776.233 e 213.274 bytes na landing (limites de 831.000 e 225.000). O login ficou em 563.050 e 94.901 bytes (limites de 592.000 e 100.000). Os limites não mudaram.
+
+### Motor e fluidez
+
+O arquivo que contém o motor não aparece na rede na abertura da landing. Ele aparece na abertura do login com animação, onde o personagem está visível de imediato. As maiores tarefas atribuídas pelo Lighthouse ao arquivo no login foram de 488, 551 e 488 ms. A implementação do login permaneceu igual nesta integração.
+
+Comparamos a cena do café com o mesmo build e apenas o pacote do motor bloqueado no Chrome para acionar a imagem de reserva. Três pares por perfil, ordem alternada em cada par, tela de 412 × 823, cache de rede desativado, rede local. O motor tem 244.268 bytes descomprimidos e transferiu 92.664 bytes quando a cena foi solicitada. Foram zero pedidos antes da cena e um após a aproximação em cada execução normal. A medição precedeu a última revisão da correção da âncora, com o menu fechado e o mesmo arquivo do motor.
+
+| CPU simulada | Cadência da página com desenho estático | Com animação | p95 do intervalo entre quadros com animação | Até o SVG montado após salto direto |
+| --- | ---: | ---: | ---: | ---: |
+| 4× | 56 quadros/s | 49 (34 a 52) | 35,9 ms | 914 ms |
+| 6× | 55 quadros/s | 17 (16 a 19) | 141,3 ms | 1.498 ms |
+
+O teste mede a cadência de `requestAnimationFrame` da página por três segundos com a seção visível. A coluna de p95 é a mediana dos três p95. O relógio do personagem tem limite próprio de desenho. As medições de montagem incluem deslocamento, carregamento e espera pelo SVG. Não medem o tempo de processador isolado. Bloquear o motor mantém a imagem e as outras animações do site. Não houve erro de página nos doze cenários.
+
+### Verificações e próximos passos
+
+Passaram 3.681 testes unitários em 210 arquivos, os 77 cenários do Chrome, TypeScript, ESLint e build de produção. A landing com movimento reduzido e a navegação sem JavaScript também foram verificadas. Nos perfis de CPU 4× e 6×, as cinco telas internas testadas abriram sem solicitar o motor. No teste sem JavaScript a 375 e 1.440 px a descrição, o botão, a vitrine e os planos permanecem no HTML. No perfil de 412 × 823, com latência de 150 ms e 1,6 Mbps, a rotação manteve um desenho, e a preferência de movimento reduzido desativou o SVG. Após o login a restrição de rede foi retirada. Visão geral, Empresas, Assinatura, Histórico e Fechamentos foram abertas diretamente com a desaceleração de CPU mantida. Os cenários do Chrome usaram três grupos com instâncias separadas do simulador local (36, 18 e 23). As medições de desempenho ocorreram antes da suíte completa. Permanecem os avisos do jsdom sobre navegação e rolagem, do Vite sobre a configuração e do Next sobre `metadataBase`. Sem push ou execução de CI.
+
+Antes de publicar a animação para toda a base, testar um Android de entrada e um aparelho intermediário, inclusive clique em Assinatura, rolagem, login e teclado. Priorizar a montagem do SVG no login e testar uma versão com menos atualizações quando a cadência cair de forma sustentada. Comparar a imagem estática com o desenho animado sem alterar a preferência de movimento reduzido. Para a nota de abertura da landing, investigar a distribuição de CSS, fontes e trabalho de layout e hidratação em execuções alternadas. Os contratos do backend e as medições em produção continuam independentes dessa validação.

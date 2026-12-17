@@ -3713,7 +3713,7 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 }
 /* o que rola some num degradê da cor da página logo abaixo da faixa, em vez de cortar seco na borda */
 /* acima de 1000px a faixa também gruda, sob a barra: o que vem abaixo dela soma a altura da faixa (#575) */
-.extratos-corpo:has(> .extratos-filtros) > :not(.extratos-filtros) :is(a, button, input, select, textarea, summary, [tabindex]):not(dialog *) {
+.extratos-corpo > .extratos-filtros ~ :not(.extratos-filtros) :is(a, button, input, select, textarea, summary, [tabindex]):not(dialog *) {
   scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px + var(--extratos-filtros-altura, 58px));
 }
 /* e o que mora na faixa grudada já está sempre à vista: com a margem, o foco nele rolava a página */
@@ -3906,7 +3906,7 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 @container tela (max-width: 1000px) {
   .extratos-area { grid-template-columns: 1fr; }
   .extratos-filtros { position: static; }
-  .extratos-corpo:has(> .extratos-filtros) > :not(.extratos-filtros) :is(a, button, input, select, textarea, summary, [tabindex]):not(dialog *) {
+  .extratos-corpo > .extratos-filtros ~ :not(.extratos-filtros) :is(a, button, input, select, textarea, summary, [tabindex]):not(dialog *) {
     scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px);
   }
   .extratos-corpo > .extratos-filtros :is(a, button, input, select, textarea, summary, [tabindex]) {
@@ -5045,7 +5045,7 @@ html:not([data-densidade="padrao"]) .app-shell .selo { padding-block: 1px; }
   .app-topo > .seletor-topo-botao { display: none; }
   .app-aside:not([data-secoes="abertas"]) :is(.app-nav-nova, .app-nav, .app-aside-rodape) { display: none; }
   /* a barra de cima só aparece com o Menu aberto, logo abaixo dele, e não gruda */
-  .app-shell:has(.app-aside:not([data-secoes="abertas"])) .app-topo { display: none; }
+  .app-shell > .app-aside:not([data-secoes="abertas"]) ~ :where(.app-principal) .app-topo { display: none; }
   /* dentro do menu, os painéis de Avisos e Ajuda ocupam a largura da barra, abaixo dela: presos ao
      botão (que fica à esquerda no celular) eles vazavam da tela */
   .app-topo { position: relative; }
@@ -5062,7 +5062,7 @@ html:not([data-densidade="padrao"]) .app-shell .selo { padding-block: 1px; }
   .app-nav-item { min-height: 44px; }
   /* o conteúdo sai de baixo enquanto o menu está aberto: o menu já rolou ao topo, e a tela por baixo
      só alongava a página e confundia onde o menu acabava */
-  .app-shell:has(.app-aside[data-secoes="abertas"]) .app-conteudo { display: none; }
+  .app-shell > .app-aside[data-secoes="abertas"] ~ :where(.app-principal) .app-conteudo { display: none; }
   .app-assistente-envelope { grid-area: assistente; }
   .app-aside:not([data-secoes="abertas"]) .app-assistente-envelope { display: contents; }
   .app-aside:not([data-secoes="abertas"]) .app-assistente { display: none; }
@@ -6749,7 +6749,8 @@ html[data-tema="escuro"] .ajd-barra-menu {
 .kin-flutua { display: inline-flex; align-items: center; gap: 0.4em; }
 .kin-base { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 48px; margin-top: calc(0.62 * var(--t)); padding-top: 28px; border-top: 1px solid var(--color-divider); }
 .kin-texto { margin: 0; max-width: 56ch; font-size: clamp(16px, 1.2vw, 19px); line-height: 1.7; }
-.kin-palco { margin-top: clamp(56px, 8vw, 110px); perspective: 1800px; }
+.kin-palco { margin-top: clamp(32px, 4vw, 64px); perspective: 1800px; }
+.kin-palco > [data-reveal] { transform-origin: 50% 0; }
 .kin-palco .vitrine { max-width: 1100px; margin: 0 auto; transform-origin: 50% 0; }
 /* rolagem lateral (rolagem-lateral.tsx): as janelas do app que no celular ficam mais largas que a tela e rolam
    para o lado com o dedo, com um degradê na borda que ainda tem tela e a dica de arrastar embaixo.
@@ -6855,7 +6856,6 @@ html[data-tema="escuro"] .ajd-barra-menu {
 }
 @keyframes kin-entra-letra { from { opacity: 0; transform: translateY(110%) rotate(var(--giro)); } }
 @keyframes kin-entra-olho { from { opacity: 0; transform: translateY(18px); } }
-@keyframes kin-entra-bloco { from { opacity: 0; transform: translateY(24px); } }
 @keyframes kin-entra-sublinhado { from { transform: scaleX(0); } }
 @keyframes kin-entra-tinta { from { opacity: 0; scale: 2.6; } }
 @keyframes kin-entra-adesivo { from { opacity: 0; scale: 0; rotate: var(--inclinacao-antes); } }
@@ -6863,7 +6863,6 @@ html[data-tema="escuro"] .ajd-barra-menu {
   /* em CSS para começar na primeira pintura, sem esperar o JavaScript (os atrasos vêm do hero.tsx) */
   .kin-l { animation: kin-entra-letra 0.8s cubic-bezier(0.34, 1.3, 0.64, 1) var(--atraso) backwards; }
   .kin-olho { animation: kin-entra-olho var(--dur-entrada) var(--ease-out) backwards; }
-  .kin-sobe-bloco { animation: kin-entra-bloco var(--dur-entrada) var(--ease-out) var(--atraso) backwards; }
   .kin-sublinhado { animation: kin-entra-sublinhado var(--dur-entrada) cubic-bezier(0.65, 0, 0.35, 1) var(--atraso) backwards; }
   .kin-adesivo-tinta { animation: kin-entra-tinta var(--dur-entrada) cubic-bezier(0.34, 2, 0.64, 1) var(--atraso) backwards; }
   /* a mola do adesivo (bounce 0,55), amostrada */

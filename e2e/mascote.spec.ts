@@ -14,6 +14,11 @@ test.describe("Abertura da landing no celular", () => {
     await expect.poll(() => preco.evaluate((el) => {
       return Math.abs(el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).scrollMarginTop));
     })).toBeLessThan(3);
+    // A primeira chegada pode coincidir com o ajuste de altura das seções.
+    await page.waitForTimeout(500);
+    expect(await preco.evaluate((el) =>
+      Math.abs(el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).scrollMarginTop)),
+    )).toBeLessThan(3);
   });
 
   test("o salto ao fim alcança o rodapé", async ({ page }) => {

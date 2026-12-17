@@ -4,7 +4,6 @@ import Link from "next/link";
 import { DIVERGENCIAS } from "@/lib/adaptadores";
 import { carregarPrecos } from "@/app/(app)/e/[empresa]/assinatura/acoes";
 import { depoimentosDaLanding } from "@/lib/depoimentos";
-import { LogoBarras } from "@/app/(app)/e/[empresa]/logo-barras";
 import { AbrirAosPoucos } from "./abrir-aos-poucos";
 import { CabecalhoSite } from "./cabecalho-site";
 import { seloDoStatus } from "@/app/(app)/e/[empresa]/dashboard/resumo";
@@ -30,6 +29,7 @@ import { ParaQuem } from "./para-quem";
 import { PausaForaDaTela } from "./pausa-fora-da-tela";
 import { Precos, type ResumoDoMes } from "./precos";
 import { RedesSociais } from "./redes-sociais";
+import { Vitrine } from "./vitrine";
 
 // O agosto da demonstração, no relatório do último card de Preços
 // quantos lançamentos o extrato do banco tem no agosto do exemplo: a escala do Cap. II e de Preços
@@ -297,9 +297,16 @@ export default async function LandingPage() {
 
       {/* hero */}
       <section style={{ position: "relative", overflow: "hidden" }}>
-        {/* o logo de adesivo, como em todo lugar. É a maior imagem do topo e vira o LCP: eager e com
-            prioridade alta, para baixar antes do resto; no celular ele tem 380px (globals.css) */}
-        <LogoBarras className="hero-marca" sizes="(max-width: 760px) 380px, 640px" loading="eager" fetchPriority="high" />
+        {/* Silhueta do adesivo em escala original, já no HTML. A marca d'água a 5%
+            dispensa a textura e a transferência da imagem grande atrás do título. */}
+        <svg className="hero-marca" viewBox="0 0 1237 998" aria-hidden="true" focusable="false">
+          <path
+            fill="currentColor"
+            d="M190 83 Q405 73 610 75 C750 75 761 281 613 281 Q427 280 244 295 C39 308 35 92 190 83Z
+               M209 391 Q515 405 1047 390 C1196 390 1195 614 1052 611 Q719 599 297 622 C22 643 61 382 209 391Z
+               M194 715 Q538 718 889 713 C1036 712 1043 920 889 918 Q575 913 220 919 C51 921 53 714 194 715Z"
+          />
+        </svg>
         <div
           aria-hidden="true"
           style={{
@@ -312,7 +319,9 @@ export default async function LandingPage() {
             opacity: 0.55,
           }}
         />
-        <Hero banco={EXTRATO_BANCO} sistema={EXTRATO_SISTEMA} />
+        <Hero
+          vitrine={<Vitrine banco={EXTRATO_BANCO} sistema={EXTRATO_SISTEMA} destaque="Pagamento fornecedor #1082" compacta />}
+        />
       </section>
 
       {/* em números: o título diz o assunto e os três números vêm como prova, em lista (modelo I, decidido em 04/11) */}

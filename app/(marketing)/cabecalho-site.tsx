@@ -14,6 +14,46 @@ const SECOES = [
 // mesma largura do globals.css: a partir dela volta a navegação completa, então o menu de opções fecha
 const TELA_LARGA = "(min-width: 961px)";
 
+// A rolagem nativa pode terminar no ponto calculado antes de as seções
+// adiadas ganharem altura. Só corrigir o destino do menu se a pessoa
+// não retomou o controle durante o salto.
+function conferirChegada(id: string) {
+  const visita = new AbortController();
+  const { signal } = visita;
+  const cancelar = () => visita.abort();
+  const conferir = () => {
+    if (location.hash !== id) return cancelar();
+    const secao = document.getElementById(id.slice(1));
+    if (!secao) return cancelar();
+    const margem = parseFloat(getComputedStyle(secao).scrollMarginTop) || 0;
+    if (Math.abs(secao.getBoundingClientRect().top - margem) > 2) {
+      secao.scrollIntoView({ behavior: "instant" });
+    }
+  };
+  for (const evento of ["wheel", "touchstart", "keydown", "pointerdown", "pagehide"]) {
+    window.addEventListener(evento, cancelar, { passive: true, signal });
+  }
+  // O primeiro scrollend pode chegar alinhado e a página se deslocar de novo
+  // com a altura definitiva das seções. Conferir também esses saltos tardios,
+  // por no máximo cinco segundos e somente até a próxima ação da pessoa.
+  const limite = window.setTimeout(cancelar, 5000);
+  let espera = 0;
+  function estabilizar() {
+    window.clearTimeout(espera);
+    espera = window.setTimeout(conferir, 100);
+  }
+  signal.addEventListener("abort", () => {
+    window.clearTimeout(limite);
+    window.clearTimeout(espera);
+  }, { once: true });
+  if ("onscrollend" in document) {
+    document.addEventListener("scrollend", estabilizar, { signal });
+  } else {
+    window.addEventListener("scroll", estabilizar, { passive: true, signal });
+  }
+  return cancelar;
+}
+
 const linkNavegacao = { fontSize: 15, color: "var(--color-text)", textDecoration: "none" } as const;
 
 /**
@@ -100,6 +140,8 @@ export function CabecalhoSite() {
     };
   }, [aberto]);
 
+  const cancelarSalto = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelarSalto.current?.(), []);
   const fechar = () => setAberto(false);
   // o Link para a mesma página só troca o endereço (tira o #secao), sem rolar; a subida é
   // suave pelo scroll-behavior do html, e instantânea com movimento reduzido
@@ -214,7 +256,17 @@ export function CabecalhoSite() {
             <ul>
               {SECOES.map((secao) => (
                 <li key={secao.href}>
-                  <a href={secao.href} className="site-menu-link" onClick={fechar}>
+                  <a
+                    href={secao.href}
+                    className="site-menu-link"
+                    onClick={(evento) => {
+                      fechar();
+                      cancelarSalto.current?.();
+                      if (!evento.ctrlKey && !evento.metaKey && !evento.shiftKey && !evento.altKey) {
+                        cancelarSalto.current = conferirChegada(secao.href);
+                      }
+                    }}
+                  >
                     {secao.rotulo}
                     <span className="site-menu-cap" aria-hidden="true">
                       {secao.capitulo}

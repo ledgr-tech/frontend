@@ -22,6 +22,18 @@ const doBanco = (id: string) => linha(id, { status: "match_agrupado", grupoId: "
 const doSistema = (id: string) => linha(id, { status: "match_agrupado", grupoId: "g1", grupo: LOTE });
 
 describe("juntarGrupos (backend #131)", () => {
+  it("preserva ordem e referências de um lote grande que atravessa o primeiro bloco", () => {
+    const membros = Array.from({ length: 10001 }, (_, i) => doSistema(String(i)));
+    const ponta = doBanco("banco");
+    const linhas = juntarGrupos([...membros, ponta]);
+    expect(linhas[0]).toBe(ponta);
+    expect(linhas.length).toBe(10002);
+    const lote = montarLotes(linhas).get("g1")!;
+    expect(lote.ponta).toBe(ponta);
+    expect(lote.membros.length).toBe(membros.length);
+    expect(membros.every((membro, i) => linhas[i + 1] === membro && lote.membros[i] === membro)).toBe(true);
+  });
+
   it("junta os membros na posição do primeiro, com a ponta única antes dos outros", () => {
     const a = linha("a");
     const b = linha("b");

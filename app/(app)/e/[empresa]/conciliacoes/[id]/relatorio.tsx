@@ -60,7 +60,8 @@ export function Relatorio({
   /** Lotes conciliados por soma (backend #131): resolvidos, só ditos ao lado do total. */
   agrupamentos?: number;
   ativa: Divergencia | null;
-  onEscolher: (status: Divergencia | null) => void;
+  /** A vitrine inerte da landing é renderizada no servidor, sem eventos. */
+  onEscolher: ((status: Divergencia | null) => void) | null;
 }) {
   const categorias = porCategoria(linhas);
   const emRevisao = categorias.reduce((soma, categoria) => soma + categoria.quantidade, 0);
@@ -84,7 +85,7 @@ export function Relatorio({
               aria-pressed={ativa === categoria.status}
               // sem linha, não há o que abrir; o contador fica, apagado
               disabled={categoria.quantidade === 0 && ativa !== categoria.status}
-              onClick={() => onEscolher(ativa === categoria.status ? null : categoria.status)}
+              onClick={onEscolher ? () => onEscolher(ativa === categoria.status ? null : categoria.status) : undefined}
             >
               <span className="relatorio-rotulo">
                 <span className={`vg-ponto vg-ponto-${categoria.tom}`} aria-hidden="true" />

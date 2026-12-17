@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
@@ -20,6 +20,7 @@ import { IconeOrigem } from "../icone-origem";
 import { NomeDoArquivo } from "../nome-do-arquivo";
 import { formatarMoeda } from "@/lib/mock-data";
 import { data } from "../saldo";
+import { LinhasNaoLidas, criarLeitorDeMotivos, type LeitorDeMotivos } from "./linhas-nao-lidas";
 import { agrupamentoSalvo, salvarAgrupamento, type Agrupamento } from "./agrupamento";
 
 /**
@@ -48,34 +49,42 @@ const AGRUPAMENTOS: { id: Agrupamento; rotulo: string }[] = [
   { id: "nenhum", rotulo: "Nenhum" },
 ];
 
-type GrupoDeArquivos = { chave: string; titulo: string; arquivos: ArquivoExtrato[] };
+type GrupoDeArquivos = { chave: string; titulo: string; resumo: string; arquivos: ArquivoExtrato[] };
 
 /** O grupo de quem ainda não tem período: enviado e não lido, ou sem lançamento válido. */
 const SEM_PERIODO = "sem-periodo";
 
 /**
  * Os arquivos por competência (o mês em que o extrato começa, o mesmo do fechamento) ou por ano
- * dela, do mais recente para o mais antigo, e no fim os que ainda não têm período. A grade põe o
- * banco antes do sistema; dentro de cada origem seguem na ordem em que chegam (o enviado por último antes).
+ * dela, do mais recente para o mais antigo, e no fim os que ainda não têm período. Dentro do grupo, a
+ * ordem em que chegam aqui, que é a de `bancoAntes`.
  */
 function agrupar(arquivos: ArquivoExtrato[], como: "mes" | "ano"): GrupoDeArquivos[] {
   const grupos = new Map<string, ArquivoExtrato[]>();
   for (const arquivo of arquivos) {
     const chave = arquivo.competencia === null ? SEM_PERIODO : como === "mes" ? arquivo.competencia : arquivo.competencia.slice(0, 4);
-    grupos.set(chave, [...(grupos.get(chave) ?? []), arquivo]);
+    const doGrupo = grupos.get(chave);
+    if (doGrupo) doGrupo.push(arquivo);
+    else grupos.set(chave, [arquivo]);
   }
   return [...grupos]
     .sort(([a], [b]) => (a === SEM_PERIODO ? 1 : b === SEM_PERIODO ? -1 : b.localeCompare(a)))
     .map(([chave, doGrupo]) => ({
       chave,
       titulo: chave === SEM_PERIODO ? "Sem período" : como === "mes" ? tituloDaCompetencia(chave) : chave,
+      resumo: resumoDoGrupo(doGrupo),
       arquivos: doGrupo,
     }));
 }
 
+/** Os que passam na condição e depois os outros, cada parte na ordem em que veio. */
+function primeiro(arquivos: ArquivoExtrato[], condicao: (arquivo: ArquivoExtrato) => boolean): ArquivoExtrato[] {
+  return [...arquivos.filter(condicao), ...arquivos.filter((arquivo) => !condicao(arquivo))];
+}
+
 /** Banco antes de sistema na grade, mantendo a ordem de chegada em cada origem para não alternarem ao acaso. */
 function bancoAntes(arquivos: ArquivoExtrato[]): ArquivoExtrato[] {
-  return [...arquivos].sort((a, b) => Number(b.origem === "banco") - Number(a.origem === "banco"));
+  return primeiro(arquivos, (arquivo) => arquivo.origem === "banco");
 }
 
 function resumoDoGrupo(arquivos: ArquivoExtrato[]): string {
@@ -142,31 +151,116 @@ function semente(id: string): number {
   return soma;
 }
 
+/**
+ * As linhas do desenho em HTML pronto: com dois `<span>` cada uma, eram mais da metade dos elementos que o
+ * React guardava por cartão. Só entram aqui números calculados, nada que venha do arquivo.
+ * As douradas marcam o arquivo que tem linha não lida, como no design.
+ */
+function linhasDaFolha(base: number, problema: boolean): string {
+  return Array.from({ length: LINHAS_DA_FOLHA }, (_, i) => {
+    const marcada = problema && (i === 3 || i === 6) ? ' data-marcada="true"' : "";
+    const largura = 34 + ((base + i * 13) % 44);
+    return `<span class="extrato-folha-linha"${marcada}><span style="max-width:${largura}%"></span><span></span></span>`;
+  }).join("");
+}
+
 function Folha({ arquivo }: { arquivo: ArquivoExtrato }) {
   const base = semente(arquivo.id);
   const problema = temProblema(arquivo);
   return (
     <span className="extrato-folha" data-origem={arquivo.origem} aria-hidden="true">
       <span className="extrato-folha-titulo">{ORIGEM[arquivo.origem]}</span>
-      <span className="extrato-folha-linhas">
-        {Array.from({ length: LINHAS_DA_FOLHA }, (_, i) => (
-          <span
-            key={i}
-            className="extrato-folha-linha"
-            // as linhas douradas marcam o arquivo que tem linha não lida, como no design
-            data-marcada={problema && (i === 3 || i === 6) ? "true" : undefined}
-          >
-            <span style={{ maxWidth: `${34 + ((base + i * 13) % 44)}%` }} />
-            <span />
-          </span>
-        ))}
-      </span>
+      <span className="extrato-folha-linhas" dangerouslySetInnerHTML={{ __html: linhasDaFolha(base, problema) }} />
       <span className="extrato-etiqueta" data-problema={problema ? "true" : undefined}>
         {extensao(arquivo.nome)}
       </span>
     </span>
   );
 }
+
+/**
+ * Uma folha da galeria. Memoizada, com as funções estáveis da `Galeria`: a lista passa de mil arquivos, e
+ * escolher um deles só redesenha o que deixou de ser o escolhido e o que passou a ser.
+ */
+const Cartao = memo(function Cartao({
+  arquivo,
+  escolhido,
+  aoEscolher,
+  aoAbrir,
+}: {
+  arquivo: ArquivoExtrato;
+  escolhido: boolean;
+  aoEscolher: (arquivo: ArquivoExtrato) => void;
+  aoAbrir: (arquivo: ArquivoExtrato) => void;
+}) {
+  const selo = situacao(arquivo);
+  return (
+    <button
+      type="button"
+      className="extrato-cartao"
+      // hover e seleção na cor da situação do arquivo, como o selo
+      data-tom={selo.tom}
+      aria-pressed={escolhido}
+      onClick={() => aoEscolher(arquivo)}
+      // atalho de quem já conhece a tela; o botão do painel faz o mesmo para teclado e toque
+      onDoubleClick={() => aoAbrir(arquivo)}
+    >
+      <Folha arquivo={arquivo} />
+      <span className="extrato-nome extrato-nome-arquivo">
+        <IconeOrigem origem={arquivo.origem} tamanho={15} />
+        <NomeDoArquivo nome={arquivo.nome} />
+      </span>
+      <span className="extrato-meta">{conteudo(arquivo)}</span>
+      <span
+        className={selo.tom === "neutro" ? "selo extrato-selo" : `selo selo-${selo.tom} extrato-selo`}
+        title={selo.rotulo}
+      >
+        {selo.curto ? (
+          <>
+            <span aria-hidden="true">{selo.curto}</span>
+            <span className="sr-only">{selo.rotulo}</span>
+          </>
+        ) : (
+          selo.rotulo
+        )}
+      </span>
+    </button>
+  );
+});
+
+type PropsDaGrade = {
+  arquivos: ArquivoExtrato[];
+  /** null quando o escolhido não é deste grupo: aí escolher outro não mexe em nada aqui. */
+  escolhido: string | null;
+  fechado?: boolean;
+  aoEscolher: (arquivo: ArquivoExtrato) => void;
+  aoAbrir: (arquivo: ArquivoExtrato) => void;
+};
+
+/** Os cartões de um grupo. Recolhido, ele fica como estava, e só se atualiza quando abre de novo. */
+const Grade = memo(
+  function Grade({ arquivos, escolhido, aoEscolher, aoAbrir }: PropsDaGrade) {
+    return (
+      <div className="extratos-grade">
+        {arquivos.map((arquivo) => (
+          <Cartao
+            key={arquivo.id}
+            arquivo={arquivo}
+            escolhido={arquivo.id === escolhido}
+            aoEscolher={aoEscolher}
+            aoAbrir={aoAbrir}
+          />
+        ))}
+      </div>
+    );
+  },
+  (antes, agora) =>
+    agora.fechado ||
+    (antes.arquivos === agora.arquivos &&
+      antes.escolhido === agora.escolhido &&
+      antes.aoEscolher === agora.aoEscolher &&
+      antes.aoAbrir === agora.aoAbrir),
+);
 
 export function Galeria({ arquivos }: { arquivos: ArquivoExtrato[] }) {
   const router = useRoteador();
@@ -177,6 +271,8 @@ export function Galeria({ arquivos }: { arquivos: ArquivoExtrato[] }) {
   const [agrupamento, setAgrupamento] = useState<Agrupamento>("mes");
   // os grupos recolhidos pelo título, pela chave (AAAA-MM ou AAAA), que não se repete entre os modos
   const [fechados, setFechados] = useState<ReadonlySet<string>>(new Set());
+  // aqui, e não no painel, que é outro a cada arquivo: reabrir um já lido não volta ao servidor
+  const [lerMotivos] = useState(criarLeitorDeMotivos);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -188,60 +284,38 @@ export function Galeria({ arquivos }: { arquivos: ArquivoExtrato[] }) {
     setAgrupamento(proximo);
   }
 
-  const visiveis = arquivos.filter((arquivo) => passaNoFiltro(arquivo, filtro));
+  const aoEscolher = useCallback((arquivo: ArquivoExtrato) => {
+    setSelecionado(arquivo.id);
+    mostrarPainelDoEscolhido();
+  }, []);
+  const aoAbrir = useCallback(
+    (arquivo: ArquivoExtrato) => {
+      if (arquivo.resultado) router.push(arquivo.resultado);
+    },
+    [router],
+  );
+
+  // a pílula responde no toque, e os cartões, que são centenas, vêm em seguida sem travar a tela
+  const filtroNaTela = useDeferredValue(filtro);
+  const agrupamentoNaTela = useDeferredValue(agrupamento);
+
+  // nada disto depende da seleção, que é o que mais muda nesta tela
+  const contagens = useMemo(
+    () => FILTROS.map((item) => arquivos.filter((arquivo) => passaNoFiltro(arquivo, item.id)).length),
+    [arquivos],
+  );
+  const visiveis = useMemo(() => arquivos.filter((arquivo) => passaNoFiltro(arquivo, filtroNaTela)), [arquivos, filtroNaTela]);
+  const naGrade = useMemo(() => bancoAntes(visiveis), [visiveis]);
+  const grupos = useMemo(() => (agrupamentoNaTela === "nenhum" ? [] : agrupar(naGrade, agrupamentoNaTela)), [naGrade, agrupamentoNaTela]);
   // se o filtro esconder o selecionado, o painel passa ao primeiro visível
   const aberto = visiveis.find((arquivo) => arquivo.id === selecionado) ?? visiveis[0] ?? null;
-
-  const grade = (doGrupo: ArquivoExtrato[], selecionadoId: string) => (
-    <div className="extratos-grade">
-      {bancoAntes(doGrupo).map((arquivo) => {
-        const selo = situacao(arquivo);
-        return (
-          <button
-            key={arquivo.id}
-            type="button"
-            className="extrato-cartao"
-            // hover e seleção na cor da situação do arquivo, como o selo
-            data-tom={selo.tom}
-            aria-pressed={arquivo.id === selecionadoId}
-            onClick={() => {
-              setSelecionado(arquivo.id);
-              mostrarPainelDoEscolhido();
-            }}
-            // atalho de quem já conhece a tela; o botão do painel faz o mesmo para teclado e toque
-            onDoubleClick={() => arquivo.resultado && router.push(arquivo.resultado)}
-          >
-            <Folha arquivo={arquivo} />
-            <span className="extrato-nome extrato-nome-arquivo">
-              <IconeOrigem origem={arquivo.origem} tamanho={15} />
-              <NomeDoArquivo nome={arquivo.nome} />
-            </span>
-            <span className="extrato-meta">{conteudo(arquivo)}</span>
-            <span
-              className={selo.tom === "neutro" ? "selo extrato-selo" : `selo selo-${selo.tom} extrato-selo`}
-              title={selo.rotulo}
-            >
-              {selo.curto ? (
-                <>
-                  <span aria-hidden="true">{selo.curto}</span>
-                  <span className="sr-only">{selo.rotulo}</span>
-                </>
-              ) : (
-                selo.rotulo
-              )}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
 
   return (
     <div className="extratos-corpo">
       {/* a faixa fica presa sob a barra do topo enquanto as folhas rolam */}
       <FaixaFiltros tutorial="filtros">
         <div className="pills segmentado" role="group" aria-label="Filtrar arquivos">
-          {FILTROS.map((item) => (
+          {FILTROS.map((item, i) => (
             <button
               key={item.id}
               type="button"
@@ -249,7 +323,7 @@ export function Galeria({ arquivos }: { arquivos: ArquivoExtrato[] }) {
               aria-pressed={filtro === item.id}
               onClick={() => setFiltro(item.id)}
             >
-              {item.rotulo} ({arquivos.filter((arquivo) => passaNoFiltro(arquivo, item.id)).length})
+              {item.rotulo} ({contagens[i]})
             </button>
           ))}
         </div>
@@ -274,37 +348,50 @@ export function Galeria({ arquivos }: { arquivos: ArquivoExtrato[] }) {
       </FaixaFiltros>
 
       {aberto === null ? (
-        <p className="extratos-vazio">{FILTROS.find((item) => item.id === filtro)?.vazio}</p>
+        <p className="extratos-vazio">{FILTROS.find((item) => item.id === filtroNaTela)?.vazio}</p>
       ) : (
         <div className="extratos-area">
-          {agrupamento === "nenhum" ? (
-            grade(visiveis, aberto.id)
+          {agrupamentoNaTela === "nenhum" ? (
+            <Grade arquivos={naGrade} escolhido={aberto.id} aoEscolher={aoEscolher} aoAbrir={aoAbrir} />
           ) : (
             <div className="grupos" data-tutorial="arquivos">
-              {agrupar(visiveis, agrupamento).map((grupo) => (
+              {grupos.map((grupo) => (
                 <Grupo
                   key={grupo.chave}
                   id={`extratos-${grupo.chave}`}
                   titulo={grupo.titulo}
-                  resumo={resumoDoGrupo(grupo.arquivos)}
+                  resumo={grupo.resumo}
                   fechado={fechados.has(grupo.chave)}
                   onAlternar={() => setFechados(alternarNoConjunto(grupo.chave))}
                 >
-                  {grade(grupo.arquivos, aberto.id)}
+                  <Grade
+                    arquivos={grupo.arquivos}
+                    escolhido={grupo.arquivos.includes(aberto) ? aberto.id : null}
+                    fechado={fechados.has(grupo.chave)}
+                    aoEscolher={aoEscolher}
+                    aoAbrir={aoAbrir}
+                  />
                 </Grupo>
               ))}
             </div>
           )}
-          <Painel key={aberto.id} arquivo={aberto} arquivos={arquivos} />
+          <Painel key={aberto.id} arquivo={aberto} arquivos={arquivos} lerMotivos={lerMotivos} />
         </div>
       )}
     </div>
   );
 }
 
-function Painel({ arquivo, arquivos }: { arquivo: ArquivoExtrato; arquivos: ArquivoExtrato[] }) {
+const Painel = memo(function Painel({
+  arquivo,
+  arquivos,
+  lerMotivos,
+}: {
+  arquivo: ArquivoExtrato;
+  arquivos: ArquivoExtrato[];
+  lerMotivos: LeitorDeMotivos;
+}) {
   const selo = situacao(arquivo);
-  const { naoLidas } = arquivo;
   const guardaOriginal = useGuardaArquivoOriginal();
   // o mesmo papel que fecha o mês; o backend responde 403 ao analista de qualquer jeito
   const podeBaixar = usePodeFechar();
@@ -392,24 +479,7 @@ function Painel({ arquivo, arquivos }: { arquivo: ArquivoExtrato; arquivos: Arqu
 
       {arquivo.arquivoOriginal && podeBaixar && <BaixarOriginal arquivo={arquivo} />}
 
-      {naoLidas > 0 && (
-        <div className="extrato-nao-lidas">
-          <h4>
-            {formatarInteiro(naoLidas)} {naoLidas === 1 ? "linha não lida" : "linhas não lidas"}
-          </h4>
-          {/* o motivo de cada uma vem do detalhe do arquivo; se ele não carregou, fica a contagem */}
-          {arquivo.erros.length > 0 && (
-            <ul>
-              {arquivo.erros.map((erro) => (
-                <li key={`${erro.identificador}-${erro.motivo}`}>
-                  <span className="extrato-nao-lida-onde">{erro.identificador}</span>
-                  <span>{erro.motivo}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+      {arquivo.naoLidas > 0 && <LinhasNaoLidas arquivo={arquivo} ler={lerMotivos} />}
 
       {!arquivo.conciliado && lido(arquivo) && <ConciliarArquivo arquivo={arquivo} arquivos={arquivos} />}
 
@@ -424,7 +494,7 @@ function Painel({ arquivo, arquivos }: { arquivo: ArquivoExtrato; arquivos: Arqu
       )}
     </section>
   );
-}
+});
 
 const FALHA_DO_ORIGINAL = "Não foi possível baixar o arquivo original agora. Tente de novo em instantes.";
 
@@ -520,9 +590,16 @@ function ConciliarArquivo({ arquivo, arquivos }: { arquivo: ArquivoExtrato; arqu
   const router = useRoteador();
   const outroLado = arquivo.origem === "banco" ? "sistema" : "banco";
   // do mesmo mês primeiro; no resto, a ordem de chegada (o enviado por último antes)
-  const opcoes = arquivos
-    .filter((outro) => outro.origem === outroLado && lido(outro))
-    .sort((a, b) => Number(b.competencia === arquivo.competencia) - Number(a.competencia === arquivo.competencia));
+  const opcoes = useMemo(
+    () =>
+      primeiro(
+        arquivos.filter((outro) => outro.origem === outroLado && lido(outro)),
+        (outro) => outro.competencia === arquivo.competencia,
+      ),
+    [arquivos, arquivo, outroLado],
+  );
+  // o painel abre com a sugerida, e as outras, que podem ser centenas, entram logo em seguida
+  const naLista = useDeferredValue(opcoes, opcoes.slice(0, 1));
   const [escolhido, setEscolhido] = useState(opcoes[0]?.id ?? "");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -566,7 +643,7 @@ function ConciliarArquivo({ arquivo, arquivos }: { arquivo: ArquivoExtrato; arqu
       <label className="extrato-conciliar-campo">
         <span>{`Com o extrato do ${outroLado}`}</span>
         <select className="input" value={escolhido} onChange={(evento) => setEscolhido(evento.target.value)}>
-          {opcoes.map((opcao) => (
+          {naLista.map((opcao) => (
             <option key={opcao.id} value={opcao.id}>
               {opcao.competencia ? `${opcao.nome} · ${tituloDaCompetencia(opcao.competencia).toLowerCase()}` : opcao.nome}
             </option>

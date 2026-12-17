@@ -14,6 +14,7 @@ beforeEach(() => {
   raiz.setAttribute("data-abrindo", "");
 });
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   vi.unstubAllGlobals();
   raiz.removeAttribute("data-abrindo");
@@ -63,9 +64,13 @@ function noCelular() {
     unobserve = liberar;
     disconnect = desligar;
   });
-  const { getByTestId, unmount } = render(
+  const { getByTestId, getByText, unmount } = render(
     <main className="landing">
       <AbrirAosPoucos />
+      <button className="site-menu-botao" aria-expanded="false">
+        <svg data-testid="barras" />
+      </button>
+      <a href="#preco">Assinatura</a>
       <section data-testid="topo" />
       <section data-testid="numeros" />
       <section data-testid="problema" />
@@ -73,7 +78,7 @@ function noCelular() {
       <footer />
     </main>,
   );
-  return { getByTestId, unmount, avisar, liberar, desligar, largura };
+  return { getByTestId, getByText, unmount, avisar, liberar, desligar, largura };
 }
 
 it("mantém o topo livre e abre cada seção do celular só quando se aproxima", () => {
@@ -102,4 +107,41 @@ it.each(["End", "largura", "hash"])("libera as alturas antes do salto ou mudanç
   if (acao === "hash") window.dispatchEvent(new Event("hashchange"));
   expect(document.querySelector("[data-adiada]")).toBeNull();
   expect(desligar).toHaveBeenCalledOnce();
+});
+
+it("para de adiantar as seções se a pessoa desistir do menu", () => {
+  const { getByTestId } = noCelular();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const botao = getByTestId("barras").closest("button")!;
+  fireEvent.click(botao);
+  botao.setAttribute("aria-expanded", "true");
+  vi.runAllTimers();
+  folga();
+  botao.setAttribute("aria-expanded", "false");
+  folga();
+  expect(folgas).toHaveLength(0);
+  expect(getByTestId("preco")).toHaveAttribute("data-adiada");
+});
+
+it("com o menu aberto, adianta uma seção por folga, e o clique no link solta o resto", () => {
+  const { getByTestId, getByText } = noCelular();
+  const adiadas = () => document.querySelectorAll("[data-adiada]").length;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  // o toque cai no desenho dentro do botão
+  fireEvent.click(getByTestId("barras"));
+  getByTestId("barras").closest("button")!.setAttribute("aria-expanded", "true");
+  // a animação do botão acaba antes
+  expect(folgas).toHaveLength(0);
+  vi.runAllTimers();
+  expect(adiadas()).toBe(3);
+  folga();
+  expect(adiadas()).toBe(2);
+  expect(getByTestId("problema")).not.toHaveAttribute("data-adiada");
+  // fechar o menu não começa uma segunda fila
+  fireEvent.click(getByTestId("barras"));
+  vi.runAllTimers();
+  expect(folgas).toHaveLength(1);
+  fireEvent.click(getByText("Assinatura"));
+  expect(adiadas()).toBe(0);
+  expect(folgas).toHaveLength(0);
 });

@@ -14,24 +14,35 @@ async function medir(page: Page, caminho: string, tela: keyof typeof limites) {
   const resposta = await page.goto(caminho);
   expect(resposta?.ok()).toBe(true);
   expect(new URL(page.url()).pathname).toBe(caminho);
-  const tamanhos = await page.evaluate(() => {
-    const recursos = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
-    function bytes(arquivos: (string | null)[]) {
+  // Fixe o conjunto da abertura. O Chrome pode registrar o tamanho de um script
+  // depois do evento load. Esperar a medição não deve incluir cenas posteriores.
+  const iniciais = await page.evaluate(() => {
+    function urls(arquivos: (string | null)[]) {
+      return [...new Set(arquivos.filter((url): url is string => !!url?.includes("/_next/static/")))];
+    }
+    return {
+      js: urls(Array.from(document.scripts, (s) => s.noModule ? null : s.src)),
+      css: urls(Array.from(document.styleSheets, (s) => s.href)),
+    };
+  });
+  const medicao = await page.waitForFunction(({ js, css }) => {
+    function bytes(arquivos: string[]) {
       let total = 0;
-      for (const url of new Set(arquivos)) {
-        if (!url?.includes("/_next/static/")) continue;
-        const entrada = recursos.find((r) => r.name === url);
-        if (!entrada?.decodedBodySize) throw new Error(`Arquivo sem medição: ${url}`);
+      for (const url of arquivos) {
+        const entradas = performance.getEntriesByName(url, "resource") as PerformanceResourceTiming[];
+        const entrada = entradas.find((r) => r.decodedBodySize > 0);
+        if (!entrada) return null;
         total += entrada.decodedBodySize;
       }
       return total;
     }
-    // O Chrome ignora o script de compatibilidade nomodule.
-    return {
-      js: bytes(Array.from(document.scripts, (s) => s.noModule ? null : s.src)),
-      css: bytes(Array.from(document.styleSheets, (s) => s.href)),
-    };
-  });
+    const scripts = bytes(js);
+    const estilos = bytes(css);
+    return scripts === null || estilos === null ? false : { js: scripts, css: estilos };
+  }, iniciais, { timeout: 5000 });
+  const tamanhos = await medicao.jsonValue();
+  await medicao.dispose();
+  if (!tamanhos) throw new Error(`Sem medição de abertura em ${tela}`);
   await test.info().attach(tela, { body: JSON.stringify(tamanhos), contentType: "application/json" });
   for (const tipo of ["js", "css"] as const) {
     expect(tamanhos[tipo], `${tela} sem medição de ${tipo}`).toBeGreaterThan(0);

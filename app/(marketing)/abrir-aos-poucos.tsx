@@ -3,36 +3,71 @@
 import { useEffect } from "react";
 import { LARGURA_DO_CELULAR } from "./rolagem-lateral";
 
+// o Safari não tem requestIdleCallback
+const temFolga = () => typeof window.requestIdleCallback === "function";
+const naFolga = (fazer: () => void) =>
+  temFolga() ? window.requestIdleCallback(fazer, { timeout: 500 }) : window.setTimeout(fazer, 50);
+const cancelarFolga = (pedido: number) => (temFolga() ? window.cancelIdleCallback(pedido) : window.clearTimeout(pedido));
+
+// o botão do menu leva 300 ms para virar X (--dur-painel): abrir uma seção no meio travava a animação
+const ESPERA_DO_MENU = 350;
+
 // No celular, abrir todas as seções nas primeiras folgas ainda custa vários
 // quadros de layout. Liberar cada uma antes que a borda entre na tela e
 // mantê-la aberta, inclusive para o mascote que passa de uma seção à outra.
 function abrirPorProximidade(secoes: HTMLElement[], celular: MediaQueryList) {
   const pendentes = new Set<Element>(secoes);
+  let menu: Element | null = null;
+  let espera = 0;
+  let pedido = 0;
   const observador = new IntersectionObserver(
     (entradas) => {
       for (const { target, isIntersecting } of entradas) {
-        if (!isIntersecting) continue;
-        target.removeAttribute("data-adiada");
-        observador.unobserve(target);
-        pendentes.delete(target);
+        if (isIntersecting) abrir(target);
       }
       if (!pendentes.size) terminar();
     },
     { rootMargin: "1000px 0px" },
   );
 
+  function abrir(secao: Element) {
+    secao.removeAttribute("data-adiada");
+    observador.unobserve(secao);
+    pendentes.delete(secao);
+  }
+  // Com o menu aberto, o próximo toque costuma ser num link para uma seção distante, e abrir todas nesse clique
+  // segurava a tela por ~1 s. Adiantar uma por folga enquanto a pessoa lê as opções; o clique solta o que faltar.
+  function adiantar() {
+    if (menu?.getAttribute("aria-expanded") !== "true") {
+      espera = 0;
+      return;
+    }
+    const [proxima] = pendentes;
+    if (!proxima) return terminar();
+    abrir(proxima);
+    pedido = naFolga(adiantar);
+  }
   function terminar() {
+    window.clearTimeout(espera);
+    cancelarFolga(pedido);
     observador.disconnect();
     for (const secao of pendentes) secao.removeAttribute("data-adiada");
     pendentes.clear();
     celular.removeEventListener("change", terminar);
     window.removeEventListener("hashchange", terminar);
-    document.removeEventListener("click", seguirLink, true);
+    document.removeEventListener("click", aoClicar, true);
     document.removeEventListener("keydown", irAoFim);
   }
-  function seguirLink(evento: MouseEvent) {
+  function aoClicar({ target }: MouseEvent) {
+    if (!(target instanceof Element)) return;
     // Inclusive "Ver o meu plano", que rola por JS sem mudar o hash.
-    if (evento.target instanceof Element && evento.target.closest('a[href^="#"]')) terminar();
+    if (target.closest('a[href^="#"]')) return terminar();
+    const botao = target.closest(".site-menu-botao");
+    if (!botao || espera || botao.getAttribute("aria-expanded") === "true") return;
+    menu = botao;
+    espera = window.setTimeout(() => {
+      pedido = naFolga(adiantar);
+    }, ESPERA_DO_MENU);
   }
   function irAoFim(evento: KeyboardEvent) {
     if (evento.key === "End") terminar();
@@ -43,7 +78,7 @@ function abrirPorProximidade(secoes: HTMLElement[], celular: MediaQueryList) {
   }
   celular.addEventListener("change", terminar);
   window.addEventListener("hashchange", terminar);
-  document.addEventListener("click", seguirLink, true);
+  document.addEventListener("click", aoClicar, true);
   document.addEventListener("keydown", irAoFim);
   return terminar;
 }
@@ -67,7 +102,6 @@ export function AbrirAosPoucos() {
       raiz.removeAttribute("data-abrindo");
       return limpar;
     }
-    const temFolga = typeof window.requestIdleCallback === "function";
     let pedido = 0;
 
     function acabar() {
@@ -77,20 +111,17 @@ export function AbrirAosPoucos() {
     function abrirUma(i: number) {
       if (i === secoes.length || !raiz.hasAttribute("data-abrindo")) return acabar();
       secoes[i].style.contentVisibility = "visible";
-      naFolga(() => abrirUma(i + 1));
+      pedido = naFolga(() => abrirUma(i + 1));
     }
-    // o Safari não tem requestIdleCallback
-    function naFolga(fazer: () => void) {
-      pedido = temFolga ? window.requestIdleCallback(fazer, { timeout: 500 }) : window.setTimeout(fazer, 50);
-    }
-    const comecar = () => naFolga(() => abrirUma(0));
+    const comecar = () => {
+      pedido = naFolga(() => abrirUma(0));
+    };
 
     if (document.readyState === "complete") comecar();
     else window.addEventListener("load", comecar, { once: true });
     return () => {
       window.removeEventListener("load", comecar);
-      if (temFolga) window.cancelIdleCallback(pedido);
-      else window.clearTimeout(pedido);
+      cancelarFolga(pedido);
       acabar();
     };
   }, []);

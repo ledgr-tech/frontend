@@ -22,6 +22,7 @@ import {
   seloDoStatus,
   statusDaLinha,
 } from "../../dashboard/resumo";
+import { LinhasParciais } from "../linhas-parciais";
 import { recarregarOhNavegador, useConciliacao } from "../usar-conciliacao";
 import { EsqueletoTela } from "../../esqueleto";
 import { FalhaAoCarregar } from "../../falha-ao-carregar";
@@ -197,7 +198,7 @@ export default function ConciliacaoPage() {
   const busca = useSearchParams();
   const sistema = busca.get("sistema") || undefined;
   const router = useRoteador();
-  const { estado, substituir, recarregar } = useConciliacao(params.id, sistema);
+  const { estado, substituir, recarregar, carregarMais } = useConciliacao(params.id, sistema, params.empresa);
   // a janela da linha guarda a chave, não a linha: depois de justificar, ela mostra a linha como voltou
   const [chaveAberta, setChaveAberta] = useState<string | null>(null);
   const [cartao, setCartao] = useState<CartaoAberto | null>(null);
@@ -766,14 +767,7 @@ export default function ConciliacaoPage() {
       {/* com o painel (#338), a tabela usa o espaço que sobra à esquerda */}
       <div className="comparacao-grade" data-painel={painel ? "" : undefined}>
       <div className="comparacao-corpo">
-        {/* A tela ordena e filtra a lista inteira no cliente, então só faz sentido
-            com a lista inteira em mãos. Se o teto de páginas cortou, dizer isso é
-            melhor do que deixar alguém ordenar por valor sobre meia conciliação. */}
-        {truncada && (
-          <p role="status" className="selo selo-atencao" style={{ alignSelf: "flex-start" }}>
-            Mostrando as primeiras {conciliacao.linhas.length} linhas desta conciliação.
-          </p>
-        )}
+        {truncada && <LinhasParciais estado={estado} carregarMais={carregarMais} recarregar={recarregar} />}
         {/* o mês fechado trava conferir, justificar e conciliar de novo (backend #86): a tela não
             oferece o que o backend recusaria, e diz onde reabrir */}
         {fechamento && (
@@ -819,7 +813,7 @@ export default function ConciliacaoPage() {
                   // o mês do fechamento como Fechamentos o calcula: o do período do extrato do banco
                   mes={competencia(rodada.periodoInicio, rodada.executadaEm)}
                   // o que falta é o da rodada que vale; numa passada, a conta não diria nada
-                  pendentes={rodada.numero === rodada.total ? emRevisao.length : null}
+                  pendentes={!truncada && rodada.numero === rodada.total ? emRevisao.length : null}
                 />
               </div>
             )}

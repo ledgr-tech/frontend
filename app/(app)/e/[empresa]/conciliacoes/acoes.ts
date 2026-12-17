@@ -3,6 +3,7 @@
 import { cache } from "react";
 import {
   adaptarConciliacao,
+  adaptarLinha,
   adaptarDecisao,
   adaptarExecucao,
   adaptarFechamento,
@@ -15,7 +16,6 @@ import {
   type DecisaoAPI,
   type SaldoDoExtrato,
   type Execucao,
-  type ExecucaoAPI,
   type Fechamento,
   type FechamentoAPI,
   type ItemExtratoAPI,
@@ -30,7 +30,7 @@ import { caminhoDaConciliacao } from "@/lib/caminhos";
 import { empresaDaRequisicao } from "@/lib/rotas-servidor";
 import { criarFila } from "@/lib/em-paralelo";
 import { compararRodadas, execucoesVigentes, rodadasDoBanco, type Mudancas } from "@/lib/rodadas";
-import type { Conciliacao, Decisao, TipoEvento } from "@/lib/mock-data";
+import type { Conciliacao, Decisao, LinhaComparacao, TipoEvento } from "@/lib/mock-data";
 import { conciliados, paraRevisar, porConciliacao } from "../historico/execucoes";
 import { ordemDeTrabalho, pedemDecisao, type ConciliacaoNaLista } from "../dashboard/lista";
 import { estaResolvida, pedeDecisao } from "../dashboard/resumo";
@@ -203,26 +203,43 @@ export async function conciliar(
 
 /** Teto do backend por requisição. */
 const POR_REQUISICAO = 1000;
-// ponytail: teto de segurança. A tela ordena e filtra a lista inteira no
-// cliente, então ela precisa estar inteira aqui — mas uma conciliação de 100 mil
-// linhas não deve virar 100 requisições em sequência. Quando houver extrato
-// desse tamanho, a ordenação passa pro servidor (o endpoint já aceita
-// limit/offset/status) e a tela deixa de carregar todas as páginas.
+// Teto por leitura automática. Só a tela de comparação e o detalhe permitem
+// pedir outro bloco, sem multiplicar chamadas do painel ou de relatórios.
 const MAXIMO_DE_PAGINAS = 10;
 
-async function todasAsPaginas<T>(
-  caminho: (numero: number) => string,
-  primeira?: { itens: T[]; total: number },
-): Promise<{ itens: T[]; total: number }> {
-  const inicial = primeira ?? await chamarBackend<{ itens: T[]; total: number }>(caminho(0));
+type ListaPaginada = ListaConciliacaoAPI | ListaExecucoesAPI | ListaExtratosAPI;
+
+// Um envio entre páginas desloca os offsets. Nunca some a mesma linha duas vezes nem
+// misture o cabeçalho (saldos, aprovações) da primeira leitura com as linhas da segunda.
+async function todasAsPaginas<T extends ListaPaginada>(caminho: (numero: number) => string, relendo = false): Promise<T> {
+  // Sem opções, chamarBackend reaproveita a página no mesmo render. Na única repetição
+  // precisamos buscar inclusive o offset zero de novo, mantendo a sessão e a empresa.
+  const ler = (numero: number) => relendo ? chamarBackend<T>(caminho(numero), {}) : chamarBackend<T>(caminho(numero));
+  const inicial = await ler(0);
+  if (inicial.itens.length >= inicial.total) return inicial;
+
   const itens = [...inicial.itens];
-  const { total } = inicial;
+  let total = inicial.total;
   for (let numero = 1; itens.length < total && numero < MAXIMO_DE_PAGINAS; numero += 1) {
-    const proxima = await chamarBackend<{ itens: T[] }>(caminho(numero));
+    const proxima = await ler(numero);
+    if (proxima.total > total) total = proxima.total;
     if (proxima.itens.length === 0) break;
     itens.push(...proxima.itens);
   }
-  return { itens, total };
+
+  const vistos = new Set<string>();
+  const unicos = itens.filter((item) => {
+    const id = "id" in item ? item.id : item.extrato_id;
+    if (vistos.has(id)) return false;
+    vistos.add(id);
+    return true;
+  });
+  if (!relendo && (unicos.length !== itens.length || total !== inicial.total)) {
+    return todasAsPaginas<T>(caminho, true);
+  }
+  // Se o deslocamento persistir, a diferença entre itens e total aciona os avisos
+  // de lista parcial e as proteções de fechamento e reenvio dos consumidores.
+  return { ...inicial, itens: unicos, total };
 }
 
 /**
@@ -233,7 +250,7 @@ async function todasAsPaginas<T>(
 export async function carregarConciliacao(
   extratoBancoId: string,
   extratoSistemaId?: string,
-): Promise<Resultado<{ conciliacao: Conciliacao; truncada: boolean }>> {
+): Promise<Resultado<{ conciliacao: Conciliacao; truncada: boolean; totalLinhas?: number }>> {
   // os dois vêm da URL e vão para o caminho e a query do backend: não entram lá
   // sem ter formato de id
   if (!pareceUuid(extratoBancoId) || (extratoSistemaId !== undefined && !pareceUuid(extratoSistemaId))) {
@@ -244,16 +261,65 @@ export async function carregarConciliacao(
     `/conciliacoes/${extratoBancoId}?limit=${POR_REQUISICAO}&offset=${numero * POR_REQUISICAO}${par}`;
 
   try {
-    const primeira = await chamarBackend<ListaConciliacaoAPI>(pagina(0));
-    const { itens, total } = await todasAsPaginas(pagina, primeira);
+    const lista = await todasAsPaginas<ListaConciliacaoAPI>(pagina);
 
     return {
       ok: true,
       dados: {
-        conciliacao: adaptarConciliacao({ ...primeira, itens }, extratoSistemaId),
-        truncada: itens.length < total,
+        conciliacao: adaptarConciliacao(lista, extratoSistemaId),
+        truncada: lista.itens.length < lista.total,
+        // Uma leitura inconsistente também é parcial, mas não tem offset seguro para continuar.
+        ...(lista.itens.length === POR_REQUISICAO * MAXIMO_DE_PAGINAS && lista.total > lista.itens.length
+          ? { totalLinhas: lista.total }
+          : {}),
       },
     };
+  } catch (erro) {
+    return traduzir(erro);
+  }
+}
+
+export type TrechoDaConciliacao = {
+  anterior: string;
+  linhas: LinhaComparacao[];
+  aguardandoAprovacao?: number;
+};
+
+/** Só a pedido da pessoa na comparação. Releia uma linha da borda para detectar deslocamentos. */
+export async function carregarMaisLinhas(
+  banco: string,
+  sistema: string | undefined,
+  carregadas: number,
+  total: number,
+): Promise<Resultado<TrechoDaConciliacao>> {
+  if (
+    !pareceUuid(banco) || (sistema !== undefined && !pareceUuid(sistema)) ||
+    !Number.isSafeInteger(carregadas) || carregadas < POR_REQUISICAO * MAXIMO_DE_PAGINAS ||
+    !Number.isSafeInteger(total) || total <= carregadas
+  ) {
+    return { ok: false, status: 400, erro: "Página inválida." };
+  }
+  const par = sistema ? `&extrato_sistema_id=${sistema}` : "";
+  const linhas: LinhaComparacao[] = [];
+  let anterior = "";
+  let aguardandoAprovacao: number | undefined;
+  try {
+    for (let pagina = 0; pagina < 5 && carregadas + linhas.length < total; pagina++) {
+      const offset = carregadas + linhas.length - (pagina === 0 ? 1 : 0);
+      const lista = await chamarBackend<ListaConciliacaoAPI>(
+        `/conciliacoes/${banco}?limit=${POR_REQUISICAO}&offset=${offset}${par}`,
+      );
+      if (
+        lista.extrato_id !== banco || lista.offset !== offset || lista.total !== total ||
+        lista.itens.length !== Math.min(POR_REQUISICAO, total - offset)
+      ) {
+        return { ok: false, status: 409, erro: "A lista mudou. Recarregue a conciliação." };
+      }
+      if (pagina === 0) anterior = lista.itens[0].id;
+      aguardandoAprovacao = lista.aguardando_aprovacao;
+      for (const item of pagina === 0 ? lista.itens.slice(1) : lista.itens) linhas.push(adaptarLinha(item));
+    }
+    return { ok: true, dados: { anterior, linhas, aguardandoAprovacao } };
   } catch (erro) {
     return traduzir(erro);
   }
@@ -273,6 +339,7 @@ export type RodadaVista = {
 export type ConciliacaoEmRodadas = {
   conciliacao: Conciliacao;
   truncada: boolean;
+  totalLinhas?: number;
   /** Null quando o extrato não aparece nas execuções lidas: a tela abre como antes. */
   rodada: RodadaVista | null;
   /** Todas as rodadas do extrato do banco, da primeira à mais recente; vazia sem rodada. */
@@ -297,7 +364,7 @@ async function execucoesDoBanco(extratoBancoId: string, exigirHistoricoCompleto 
   const pagina = (numero: number) =>
     `/execucoes?extrato_banco_id=${extratoBancoId}&limit=${RODADAS_POR_PAGINA}&offset=${numero * RODADAS_POR_PAGINA}`;
   try {
-    const { itens, total } = await todasAsPaginas<ExecucaoAPI>(pagina);
+    const { itens, total } = await todasAsPaginas<ListaExecucoesAPI>(pagina);
     if (exigirHistoricoCompleto && itens.length < total) {
       return { ok: false, status: 503, erro: "Não foi possível verificar todas as rodadas. Tente de novo em instantes." };
     }
@@ -315,7 +382,7 @@ async function execucoesDaCompetencia(mes: string): Promise<Resultado<{ execucoe
   const pagina = (numero: number) =>
     `/execucoes?competencia=${encodeURIComponent(mes)}&limit=${RODADAS_POR_PAGINA}&offset=${numero * RODADAS_POR_PAGINA}`;
   try {
-    const { itens, total } = await todasAsPaginas<ExecucaoAPI>(pagina);
+    const { itens, total } = await todasAsPaginas<ListaExecucoesAPI>(pagina);
     return { ok: true, dados: { execucoes: itens.map(adaptarExecucao), completas: itens.length >= total } };
   } catch (erro) {
     return traduzir(erro);
@@ -700,10 +767,8 @@ export type ArquivoExtrato = Partial<Pick<ArquivoConciliado, "conciliadoEm" | "r
   origem: "banco" | "sistema";
   situacao: SituacaoExtrato["status"];
   lancamentos: number | null;
-  /** Quantas linhas o parser não conseguiu ler. */
+  /** Quantas linhas o parser não conseguiu ler. O motivo de cada uma, o painel lê ao abrir (`situacaoDoExtrato`). */
   naoLidas: number;
-  /** Essas linhas, com o motivo; vazia quando o detalhe não carregou (a contagem fica). */
-  erros: SituacaoExtrato["erros"];
   /**
    * O mês (AAAA-MM) do extrato, a regra do fechamento: o da conciliação em que entrou (o início
    * do extrato do banco) e, fora de conciliação, o início do próprio período. A galeria agrupa
@@ -768,17 +833,16 @@ const paginaDeExtratos = (numero: number) =>
   `/extratos?limit=${EXTRATOS_POR_PAGINA}&offset=${numero * EXTRATOS_POR_PAGINA}`;
 
 async function listarExtratosDoBackend(): Promise<ListaExtratosAPI> {
-  const primeira = await chamarBackend<ListaExtratosAPI>(paginaDeExtratos(0));
-  return { ...primeira, ...await todasAsPaginas(paginaDeExtratos, primeira) };
+  return todasAsPaginas<ListaExtratosAPI>(paginaDeExtratos);
 }
 
 /**
  * Os arquivos enviados, para a tela de extratos, de `GET /extratos` (backend #70): todos, do envio
  * mais recente ao mais antigo, inclusive os que ainda não entraram em conciliação.
  *
- * O que a lista não diz vem de outro lugar. Onde o arquivo abre e em que rodada entrou, da primeira
- * página de `/execucoes` (o extrato do banco abre pelo próprio id, esteja ou não nela). O motivo de
- * cada linha não lida, de `GET /extratos/{id}`, só dos arquivos que têm alguma.
+ * Onde o arquivo abre e em que rodada entrou a lista não diz: vem da primeira página de `/execucoes`
+ * (o extrato do banco abre pelo próprio id, esteja ou não nela). O motivo de cada linha não lida fica
+ * fora daqui: seria uma leitura por arquivo a cada abertura da tela, e o painel mostra um de cada vez.
  */
 export async function listarExtratos(): Promise<Resultado<ListaDeExtratos>> {
   let lista: ListaExtratosAPI;
@@ -800,16 +864,12 @@ export async function listarExtratos(): Promise<Resultado<ListaDeExtratos>> {
       inicioDaConciliacao.set(execucao.extratoSistemaId, execucao.periodoInicio);
     }
   }
-  const detalhes = await Promise.all(
-    lista.itens.map((item) => (item.linhas_nao_lidas > 0 ? situacaoDoExtrato(item.extrato_id) : null)),
-  );
 
   return {
     ok: true,
     dados: {
       total: lista.total,
-      arquivos: lista.itens.map((item, i) => {
-        const detalhe = detalhes[i];
+      arquivos: lista.itens.map((item) => {
         const saldo = adaptarSaldo(item);
         const ultimaRodada = item.conciliado ? rodadaDoArquivo(doBackend, item.extrato_id, item.origem) : undefined;
         return {
@@ -823,7 +883,6 @@ export async function listarExtratos(): Promise<Resultado<ListaDeExtratos>> {
           situacao: item.status,
           lancamentos: item.quantidade_lancamentos,
           naoLidas: item.linhas_nao_lidas,
-          erros: detalhe?.ok ? detalhe.dados.erros : [],
           competencia: (inicioDaConciliacao.get(item.extrato_id) ?? item.periodo_inicio)?.slice(0, 7) ?? null,
           enviadoEm: item.enviado_em,
           conciliado: item.conciliado,
@@ -1153,7 +1212,7 @@ async function listarExecucoesDosFechamentos(): Promise<Resultado<{ execucoes: E
   const porPagina = 100;
   const pagina = (numero: number) => `/execucoes?limit=${porPagina}&offset=${numero * porPagina}`;
   try {
-    const { itens, total } = await todasAsPaginas<ExecucaoAPI>(pagina);
+    const { itens, total } = await todasAsPaginas<ListaExecucoesAPI>(pagina);
     return {
       ok: true,
       dados: { execucoes: itens.map(adaptarExecucao), historicoIncompleto: itens.length < total },

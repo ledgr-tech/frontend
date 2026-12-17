@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CabecalhoSite } from "./cabecalho-site";
 
@@ -8,6 +8,42 @@ function menu() {
 }
 
 describe("CabecalhoSite", () => {
+  it.each(["corrigir", "toque", "teclado", "roda"])("salto com mudança tardia de altura (%s)", (acao) => {
+    vi.useFakeTimers();
+    const anterior = location.href;
+    try {
+      render(<><CabecalhoSite /><section id="preco" style={{ scrollMarginTop: "72px" }} /></>);
+      const secao = document.querySelector<HTMLElement>("#preco")!;
+      secao.scrollIntoView = vi.fn();
+      const posicao = vi.spyOn(secao, "getBoundingClientRect").mockReturnValue({ top: 72 } as DOMRect);
+      fireEvent.click(screen.getByRole("button", { name: "Abrir menu" }));
+      const link = within(menu()!).getByRole("link", { name: /Assinatura/ });
+      link.addEventListener("click", (e) => e.preventDefault());
+      fireEvent.click(link);
+      history.replaceState(null, "", "#preco");
+      const fim = () => "onscrollend" in document
+        ? document.dispatchEvent(new Event("scrollend")) : fireEvent.scroll(window);
+      fim();
+      vi.advanceTimersByTime(750);
+      posicao.mockReturnValue({ top: 82 } as DOMRect);
+      fim();
+      if (acao === "toque") fireEvent.touchStart(window);
+      if (acao === "teclado") fireEvent.keyDown(window, { key: "End" });
+      if (acao === "roda") fireEvent.wheel(window);
+      vi.advanceTimersByTime(60);
+      expect(secao.scrollIntoView).not.toHaveBeenCalled();
+      vi.runAllTimers();
+      const esperado = acao === "corrigir" ? 1 : 0;
+      expect(secao.scrollIntoView).toHaveBeenCalledTimes(esperado);
+      fim();
+      vi.runAllTimers();
+      expect(secao.scrollIntoView).toHaveBeenCalledTimes(esperado);
+    } finally {
+      history.replaceState(null, "", anterior);
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps the full navigation for wide screens and the options menu closed", () => {
     render(<CabecalhoSite />);
     const principal = within(screen.getByRole("navigation", { name: "Navegação principal" }));
