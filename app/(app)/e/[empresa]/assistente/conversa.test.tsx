@@ -204,6 +204,30 @@ describe("Conversa", () => {
     expect(onFechar).toHaveBeenCalledOnce();
   });
 
+  it("pausa o texto animado com o painel fechado e mantém a resposta no histórico", async () => {
+    vi.useFakeTimers();
+    try {
+      const mostrar = (aberta: boolean) => <Conversa contexto={CONTEXTO} aberta={aberta} onFechar={vi.fn()} />;
+      const tela = render(mostrar(true));
+      fireEvent.click(screen.getByRole("button", { name: "O que falta para fechar?" }));
+      await act(async () => {});
+      act(() => vi.advanceTimersByTime(430));
+      act(() => vi.advanceTimersByTime(30));
+      const parcial = () => conversa().querySelector(".asst-digitado")?.textContent;
+      const antes = parcial();
+      expect(antes).toBeTruthy();
+      tela.rerender(mostrar(false));
+      act(() => vi.advanceTimersByTime(1000));
+      expect(parcial()).toBe(antes);
+      tela.rerender(mostrar(true));
+      act(() => vi.advanceTimersByTime(30));
+      expect(parcial()).not.toBe(antes);
+      expect(conversa()).toHaveTextContent("Faltam 42 decisões suas.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("fecha o painel ao seguir um link da conversa, e digita a resposta antes de mostrar o link", async () => {
     vi.useFakeTimers();
     try {

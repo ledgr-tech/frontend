@@ -206,6 +206,18 @@ export function formatarPercentual(valor: number): string {
 // O servidor da Vercel roda em UTC; data sem fuso explícito sairia 3h adiantada.
 const FUSO = "America/Sao_Paulo";
 
+const formatoData = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: FUSO,
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
+/** Só a data do instante em Brasília, sem separar as partes da hora a cada linha do relatório. */
+export function formatarDataBrasilia(iso: string): string {
+  return formatoData.format(new Date(iso));
+}
+
 const formatoDataHora = new Intl.DateTimeFormat("pt-BR", {
   timeZone: FUSO,
   day: "2-digit",

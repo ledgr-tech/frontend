@@ -74,6 +74,25 @@ test("F11 empresa de outra conta retorna 404", async ({ page }) => {
   expect(resposta?.status()).toBe(404);
 });
 
+test("a barra e o menu aberto não cobrem o botão de fechar a ajuda", async ({ page }) => {
+  // A conta com teste encerrado tem um aviso extra na barra, que pode ocupar duas linhas.
+  await entrar(page, "encerrado@bompreco.com.br");
+  const empresa = page.url().match(/\/e\/([0-9a-f-]{36})\//)![1];
+  await page.goto(`/e/${empresa}/empresas`);
+  await pularTutorial(page);
+  const ajuda = page.getByRole("button", { name: "Ajuda", exact: true });
+  for (const width of [1440, 768, 412]) {
+    await page.setViewportSize({ width, height: 840 });
+    const menu = page.getByRole("button", { name: "Menu", exact: true });
+    if (width <= 900 && await menu.getAttribute("aria-expanded") === "false") await menu.click();
+    await ajuda.click();
+    await page.getByRole("button", { name: /Ajuda desta tela/ }).click();
+    await expect(page.getByRole("dialog", { name: "Ajuda: Empresas" })).toBeVisible();
+    await page.getByRole("button", { name: "Fechar a ajuda" }).click();
+    await expect(ajuda).toBeFocused();
+  }
+});
+
 test("F12 Central de ajuda volta à tela de origem", async ({ page }) => {
   await entrar(page);
   await page.goto(`/e/${TELHA}/empresas`);

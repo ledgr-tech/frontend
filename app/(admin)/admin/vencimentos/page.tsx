@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { formatarDataHora } from "../../../(app)/e/[empresa]/dashboard/resumo";
+import { formatarDataBrasilia } from "../../../(app)/e/[empresa]/dashboard/resumo";
 import { listarVencimentos } from "../acoes";
 import { PRAZOS_DE_VENCIMENTO, ROTULO_DO_PERIODO, ROTULO_DO_STATUS, enderecoDaLista } from "../cobranca";
 import { NavDoAdmin, Paginacao } from "../navegacao";
@@ -60,7 +60,7 @@ export default async function VencimentosPage({ searchParams }: { searchParams: 
                 {r.dados.itens.map((v) => (
                   <tr key={`${v.tipo}-${v.contaId}`}>
                     <td>
-                      <Link href={`/admin/${v.contaId}`}>{v.razaoSocial}</Link>
+                      <Link prefetch={false} href={`/admin/${v.contaId}`}>{v.razaoSocial}</Link>
                       {v.inativa && (
                         <>
                           {" "}
@@ -79,7 +79,7 @@ export default async function VencimentosPage({ searchParams }: { searchParams: 
                     </td>
                     <td>{v.plano ? `${v.plano}${v.periodo ? ` · ${ROTULO_DO_PERIODO[v.periodo] ?? v.periodo}` : ""}` : "—"}</td>
                     <td>
-                      {formatarDataHora(v.venceEm).slice(0, 10)} <span className="adm-apagado">{`· ${prazoDoTeste(v.venceEm, agora)}`}</span>
+                      {formatarDataBrasilia(v.venceEm)} <span className="adm-apagado">{`· ${prazoDoTeste(v.venceEm, agora)}`}</span>
                     </td>
                   </tr>
                 ))}

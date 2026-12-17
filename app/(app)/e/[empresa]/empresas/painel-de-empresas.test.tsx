@@ -307,6 +307,32 @@ describe("a situação do mês e as favoritas", () => {
   ];
   const painel = () => screen.getByRole("complementary", { name: "Empresa escolhida" });
 
+  it("atualiza ordem, contagem e seleção quando a lista muda com a busca ativa", async () => {
+    const user = userEvent.setup();
+    const lista = (empresas: EmpresaCliente[]) => (
+      <ProvedorDaEmpresa ativa={A} empresas={empresas}>
+        <ProvedorDaConta cobrancaHabilitada preferencias={null} limites={null} papel="admin" contaInativa={false}>
+          <PainelDeEmpresas empresas={empresas} />
+        </ProvedorDaConta>
+      </ProvedorDaEmpresa>
+    );
+    const tela = render(lista(COM_157));
+    await user.type(screen.getByRole("searchbox"), "ltda");
+    await user.click(screen.getByRole("button", { name: "Padaria Ltda" }));
+    expect(linhaDe(/Padaria Ltda/)).toHaveAttribute("aria-selected", "true");
+
+    tela.rerender(lista([
+      { ...COM_157[0], favorita: true, situacao: "em_aberto" },
+      { ...COM_157[1], favorita: false },
+      COM_157[2],
+    ]));
+    expect(screen.getByRole("searchbox")).toHaveValue("ltda");
+    expect(screen.getByRole("button", { name: "Mês em aberto (2)" })).toBeInTheDocument();
+    expect(screen.getAllByRole("row")[1]).toBe(linhaDe(/Padaria Ltda/));
+    expect(linhaDe(/Padaria Ltda/)).toHaveAttribute("aria-selected", "true");
+    expect(painel()).toHaveTextContent("Padaria Ltda");
+  });
+
   it("mostra a situação em cada linha e as favoritas primeiro", () => {
     montar({ empresas: COM_157 });
 

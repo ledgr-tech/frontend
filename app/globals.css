@@ -6227,7 +6227,7 @@ html[data-tema="escuro"] .app-shell {
 
 /* o painel da tela: abaixo da barra, à direita, sem cobrir o menu */
 .ajd-painel {
-  position: fixed; z-index: 44; top: 64px; right: 0; bottom: 0; width: min(400px, 100vw);
+  position: fixed; z-index: 44; top: var(--ajd-topo, var(--app-topo-altura, 78px)); right: 0; bottom: 0; width: min(400px, 100vw);
   display: flex; flex-direction: column;
   background: var(--color-bg); border-left: 1px solid var(--color-divider); box-shadow: var(--shadow-lg);
 }
@@ -6515,6 +6515,8 @@ html[data-tema="escuro"] .ajd-barra-menu {
   .ajd-indice { display: none; }
 }
 @media (max-width: 900px) {
+  /* Neste tamanho a Ajuda abre dentro do menu expandido (z 50), abaixo do tutorial (z 93). */
+  .ajd-painel { z-index: 55; }
   .ajd-central { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-top: 24px; }
   .ajd-telas { position: static; }
   .ajd-telas ol { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 4px; }
@@ -6527,9 +6529,8 @@ html[data-tema="escuro"] .ajd-barra-menu {
   .ajd-botao { padding: 7px 9px; }
   .ajd-botao-rotulo { display: none; }
   .ajd-menu { width: min(290px, calc(100vw - 32px)); }
-  /* acima da barra do topo (z 45), que no celular é alta, e abaixo do tutorial (z 93) */
   .ajd-painel {
-    z-index: 55; top: auto; left: 0; height: 82vh; width: 100%; border-left: 0; border-top: 1px solid var(--color-divider);
+    top: auto; left: 0; height: 82vh; width: 100%; border-left: 0; border-top: 1px solid var(--color-divider);
     border-radius: 22px 22px 0 0;
   }
 }

@@ -9,3 +9,9 @@ Como o front fala com o backend nesta área, o que está atrás de flag e o que 
 - **Respostas locais do assistente (4B).** A saudação e o roteiro de `assistente/respostas.ts` usam a competência do extrato do banco. Só o par mais recente fornece valores, percentuais e categorias. As demais conciliações contribuem com a contagem de pendências das execuções vigentes. Com vários pares, a confirmação do mês fica em Fechamentos. Aprovações pendentes, extratos com linhas não lidas, consultas incompletas e divergência entre a contagem de pendências e uma lista aparentemente resolvida impedem a mensagem de mês pronto. O contrato de `POST /assistente/perguntas` continua o mesmo.
 
 - **Conexões por plano (#393, backend #323)**. Com cobrança ligada, mcp_liberado falso em /me desativa o passo a passo. Conexões bloqueadas aparecem com bloqueada_por_plano e ainda podem ser revogadas. No consentimento vale o campo do pedido. Se o plano mudar durante a aprovação, 402 plano_sem_mcp apresenta o mesmo aviso, com Ver planos em outra aba e Recusar disponível. A ausência do campo mantém o comportamento anterior.
+
+## Atualização do Assistente e do consentimento
+
+A saudação inicial é calculada na montagem da conversa. Os balões existentes reutilizam o conteúdo durante a digitação no campo de pergunta. Quando a aba ou o painel fica oculto, o efeito de digitação pausa e o texto integral continua no histórico acessível. Ao reabrir, o efeito continua de onde parou. O roteiro de fechamento é compartilhado com a Central sem precisar baixar o catálogo para responder.
+
+A tela de consentimento consulta um conjunto de IDs para exibir as empresas marcadas. A ordem do array enviado à autorização, as restrições de papel e as regras de revogação continuam as mesmas.

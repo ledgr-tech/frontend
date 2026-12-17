@@ -1,7 +1,7 @@
 "use server";
 
 import { unstable_cache } from "next/cache";
-import { adaptarPrecos, diaEmSaoPaulo, PERIODOS, urlDeCheckoutValida, urlDoPortalValida, type Periodo, type PlanoId, type PrecoDoPlano } from "@/lib/assinatura";
+import { adaptarPrecos, diaEmSaoPaulo, PERIODOS, urlDeCheckoutValida, urlDoPortalValida, type Periodo, type PlanoId, type PrecoDoPlano, type SituacaoDaConta } from "@/lib/assinatura";
 import { ErroBackend, chamarBackend, ehContaInativa, emailDaSessao } from "@/lib/backend";
 import { RECUSA_DEMONSTRACAO, ehContaDeDemonstracao } from "@/lib/demo";
 import { contaDaSessao } from "../../../../(auth)/acoes";
@@ -24,6 +24,15 @@ const SO_ADMIN_CODIGO = "Só o administrador do escritório usa um código de at
 const CODIGO_INVALIDO = "Código inválido, expirado ou já usado.";
 // o teto do backend (de 1 a 64 caracteres); o campo da tela também não passa disso
 const TAMANHO_DO_CODIGO = 64;
+
+/** A volta do checkout só precisa saber se deve reler a tela. A confirmação sempre vem da sessão. */
+export async function mudouAssinatura(anterior: SituacaoDaConta): Promise<boolean> {
+  const conta = await contaDaSessao();
+  if (conta.indisponivel) return false;
+  const atual = conta.assinatura;
+  if (!conta.cobrancaHabilitada || !atual || atual.situacao !== anterior) return true;
+  return (atual.situacao === "ativo" || atual.situacao === "pagamento_pendente") && atual.cobranca !== null;
+}
 
 async function lerPrecos(opcoes: { next?: { revalidate: number }; signal?: AbortSignal } = {}): Promise<PrecoDoPlano[] | null> {
   try {

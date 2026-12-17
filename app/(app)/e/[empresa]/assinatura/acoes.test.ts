@@ -3,7 +3,7 @@ import { ErroBackend } from "@/lib/backend";
 import { RECUSA_DEMONSTRACAO } from "@/lib/demo";
 import type { Papel } from "@/lib/papel";
 import { urlDeCheckoutValida, urlDoPortalValida } from "@/lib/assinatura";
-import { abrirPortal, carregarPrecos, iniciarCheckout, resgatarCodigo } from "./acoes";
+import { abrirPortal, carregarPrecos, iniciarCheckout, mudouAssinatura, resgatarCodigo } from "./acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 // a rede é a fronteira; ErroBackend e a tradução dos erros rodam de verdade
@@ -15,7 +15,8 @@ vi.mock("@/lib/backend", async (original) => ({
   emailDaSessao: () => emailDaSessao(),
 }));
 const conta = vi.hoisted(() => ({ papel: "admin" as Papel }));
-vi.mock("../../../../(auth)/acoes", () => ({ contaDaSessao: async () => ({ papel: conta.papel }) }));
+const sessao = vi.hoisted(() => vi.fn());
+vi.mock("../../../../(auth)/acoes", () => ({ contaDaSessao: sessao }));
 // fora do Next não há cache: a função roda direto, e as opções ficam guardadas para o teste
 const emCache = vi.hoisted(() => ({ opcoes: [] as unknown[] }));
 vi.mock("next/cache", () => ({
@@ -31,10 +32,29 @@ beforeEach(() => {
   chamarBackend.mockReset();
   emailDaSessao.mockResolvedValue("ana@x.com");
   conta.papel = "admin";
+  sessao.mockReset().mockImplementation(async () => ({ papel: conta.papel }));
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
+});
+
+describe("mudouAssinatura", () => {
+  it("não pede o catálogo nem atualiza a tela enquanto a conta continua igual ou indisponível", async () => {
+    sessao.mockResolvedValueOnce({ cobrancaHabilitada: true, assinatura: { situacao: "teste", cobranca: null } });
+    expect(await mudouAssinatura("teste")).toBe(false);
+    sessao.mockResolvedValueOnce({ indisponivel: true, cobrancaHabilitada: false });
+    expect(await mudouAssinatura("teste")).toBe(false);
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
+  it("pede a releitura quando muda a situação, surge uma cobrança ou a função é desligada", async () => {
+    sessao.mockResolvedValue({ cobrancaHabilitada: true, assinatura: { situacao: "pagamento_pendente", cobranca: {} } });
+    expect(await mudouAssinatura("teste")).toBe(true);
+    expect(await mudouAssinatura("pagamento_pendente")).toBe(true);
+    sessao.mockResolvedValueOnce({ cobrancaHabilitada: false });
+    expect(await mudouAssinatura("teste")).toBe(true);
+  });
 });
 
 describe("carregarPrecos", () => {

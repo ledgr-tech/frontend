@@ -12,12 +12,12 @@ describe("PainelDaRota", () => {
     caminho = "/conciliacoes/nova";
   });
 
-  it('fica fechado até o "Ajuda desta tela", e abre com a ajuda da tela do endereço', () => {
+  it('fica fechado até o "Ajuda desta tela", e abre com a ajuda da tela do endereço', async () => {
     render(<PainelDaRota />);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     act(() => abrirAjuda());
-    const painel = screen.getByRole("dialog", {
+    const painel = await screen.findByRole("dialog", {
       name: "Ajuda: Nova conciliação",
     });
     expect(
@@ -35,12 +35,12 @@ describe("PainelDaRota", () => {
     expect(painel.querySelector("video")).toBeNull();
   });
 
-  it("na linha da comparação, é a ajuda do detalhe da linha", () => {
+  it("na linha da comparação, é a ajuda do detalhe da linha", async () => {
     caminho = "/conciliacoes/b/lc-1";
     render(<PainelDaRota />);
     act(() => abrirAjuda());
     expect(
-      screen.getByRole("dialog", { name: "Ajuda: Detalhe da linha" }),
+      await screen.findByRole("dialog", { name: "Ajuda: Detalhe da linha" }),
     ).toBeInTheDocument();
   });
 

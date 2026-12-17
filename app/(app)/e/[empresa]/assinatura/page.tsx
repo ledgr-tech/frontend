@@ -9,7 +9,7 @@ import { PainelDaAssinatura } from "./painel";
  * antes de pedir os preços, que respondem 503.
  */
 export default async function AssinaturaPage() {
-  // ponytail: um GET /me a mais nesta tela (o layout já leu); some se o layout passar a conta por cache()
+  // O layout e esta página compartilham a leitura de /me durante o mesmo render.
   // se o /me falhou, não dá para saber: a tela segue (a volta da Stripe não pode cair na Visão geral)
   const conta = await contaDaSessao();
   if (!conta.cobrancaHabilitada && !conta.indisponivel) return redirecionarNoApp("/visao-geral");

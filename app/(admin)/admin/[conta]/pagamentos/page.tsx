@@ -1,11 +1,9 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { formatarDataHora } from "../../../../(app)/e/[empresa]/dashboard/resumo";
+import { formatarDataBrasilia, formatarDataHora } from "../../../../(app)/e/[empresa]/dashboard/resumo";
 import { detalharConta, listarPagamentosDaConta } from "../../acoes";
 import { ROTULO_DO_PAGAMENTO, enderecoDaLista, formatarValor } from "../../cobranca";
 import { Paginacao } from "../../navegacao";
-
-const dia = (iso: string) => formatarDataHora(iso).slice(0, 10);
 
 /** O histórico inteiro de pagamentos de uma conta: o detalhe dela traz só os 12 mais recentes. */
 export default async function PagamentosDaContaPage({
@@ -28,7 +26,7 @@ export default async function PagamentosDaContaPage({
       <div className="dash-cabecalho">
         <div>
           <div className="det-kicker">
-            <Link href={`/admin/${id}`}>{`← ${conta.ok ? conta.dados.razaoSocial : "Conta"}`}</Link> · Painel interno
+            <Link prefetch={false} href={`/admin/${id}`}>{`← ${conta.ok ? conta.dados.razaoSocial : "Conta"}`}</Link> · Painel interno
           </div>
           <h1 className="tela-titulo">Pagamentos da conta</h1>
           {r.ok && <span className="vg-subtitulo tela-contexto">{`${r.dados.total} ${r.dados.total === 1 ? "pagamento" : "pagamentos"}`}</span>}
@@ -60,7 +58,7 @@ export default async function PagamentosDaContaPage({
                     <td>
                       <span className={p.status === "paga" ? "selo selo-ok" : "selo selo-risco"}>{ROTULO_DO_PAGAMENTO[p.status] ?? p.status}</span>
                     </td>
-                    <td>{p.periodoInicio && p.periodoFim ? `${dia(p.periodoInicio)} a ${dia(p.periodoFim)}` : "—"}</td>
+                    <td>{p.periodoInicio && p.periodoFim ? `${formatarDataBrasilia(p.periodoInicio)} a ${formatarDataBrasilia(p.periodoFim)}` : "—"}</td>
                     <td>{formatarDataHora(p.ocorridoEm)}</td>
                   </tr>
                 ))}

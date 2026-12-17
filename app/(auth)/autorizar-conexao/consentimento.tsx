@@ -163,6 +163,7 @@ export function Consentimento({
   // o nome do cliente é livre ("Ferramenta local"): sem artigo na frente dele (A-06, #386)
   const sujeito = dados.origem.loopback ? "O programa" : dados.cliente;
   const varias = dados.empresas.length > 1;
+  const selecionadas = new Set(marcadas);
   const semEmpresa = podeAutorizar && marcadas.length === 0;
   function alternar(id: string) {
     setMarcadas((atuais) => (atuais.includes(id) ? atuais.filter((outra) => outra !== id) : [...atuais, id]));
@@ -230,12 +231,12 @@ export function Consentimento({
             >
               <legend className="consent-pergunta">Quais empresas?</legend>
               {dados.empresas.map((opcao) => (
-                <label key={opcao.id} className="consent-empresa" data-marcada={marcadas.includes(opcao.id) || undefined}>
+                <label key={opcao.id} className="consent-empresa" data-marcada={selecionadas.has(opcao.id) || undefined}>
                   <input
                     type="checkbox"
                     name="empresa"
                     value={opcao.id}
-                    checked={marcadas.includes(opcao.id)}
+                    checked={selecionadas.has(opcao.id)}
                     disabled={enviando !== null}
                     onChange={() => alternar(opcao.id)}
                   />

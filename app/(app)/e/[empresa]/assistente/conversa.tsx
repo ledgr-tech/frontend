@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import Link from "@/lib/link-do-app";
@@ -10,7 +10,8 @@ import { Sparkles, X } from "lucide-react";
 import { explicarDivergencia, type Resultado } from "../conciliacoes/acoes";
 import { formatarMoedaCurta } from "../dashboard/resumo";
 import { telaDoCaminho } from "../tutorial/roteiros";
-import { ajudaDaTela } from "../../../../(ajuda)/ajuda/paginas";
+import { FECHAR_O_MES, idDaAjuda } from "../../../../(ajuda)/ajuda/ajuda-contextual";
+import { useAbaVisivel } from "@/lib/use-aba-visivel";
 import { lembrarDeOndeVeio } from "../../../../(ajuda)/ajuda/voltar";
 import { perguntarAoAssistente, type TurnoDaConversa } from "./acoes";
 import { assuntoDoMes, foraDoRoteiro, pedePassosParaFechar, responder, saudacao, sugestoes, type Contexto } from "./respostas";
@@ -45,7 +46,6 @@ type Mensagem = {
 export type SemDados = "vazio" | "falhou";
 
 const CENTRAL: LinkDaMensagem = { href: "/ajuda", rotulo: "Abrir a Central de ajuda" };
-const FECHAR_O_MES = ajudaDaTela("fechamentos")?.funcoes.find((funcao) => funcao.id === "fechar");
 const FALHA_DE_REDE = SEM_SERVIDOR;
 const MAXIMO_TURNOS = 6;
 const INTERVALO_DA_RESPOSTA = 420;
@@ -82,17 +82,17 @@ function Mascote({ tamanho, rosto = false }: { tamanho: number; rosto?: boolean 
  * resposta uma vez só. Por cima, uma camada `aria-hidden` mostra o que já foi digitado e guarda o resto
  * num `::after` transparente, para quebrar as linhas igual. Respostas longas digitam mais rápido (~2 s).
  */
-function TextoDigitado({ texto, digitar }: { texto: string; digitar: boolean }) {
+function TextoDigitado({ texto, digitar, visivel }: { texto: string; digitar: boolean; visivel: boolean }) {
   const [animar] = useState(() => digitar && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
   const [mostrados, setMostrados] = useState(animar ? 0 : texto.length);
   const digitando = mostrados < texto.length;
 
   useEffect(() => {
-    if (!digitando) return;
+    if (!digitando || !visivel) return;
     const porVez = Math.max(2, Math.ceil(texto.length / 100));
     const espera = window.setTimeout(() => setMostrados((atual) => Math.min(texto.length, atual + porVez)), 18);
     return () => window.clearTimeout(espera);
-  }, [digitando, mostrados, texto.length]);
+  }, [digitando, mostrados, texto.length, visivel]);
 
   if (!animar) return <p>{texto}</p>;
   return (
@@ -126,6 +126,51 @@ export function TopoDoLedgr({ status, onFechar }: { status?: string; onFechar: (
   );
 }
 
+const Balao = memo(function Balao({ mensagem, onFechar, visivel }: {
+  mensagem: Mensagem;
+  onFechar: () => void;
+  visivel: boolean;
+}) {
+  return (
+    mensagem.de === "ledgr" ? (
+      <div className="asst-linha" data-nova={mensagem.id > 0 || undefined}>
+        <Mascote tamanho={28} rosto />
+        <div className="asst-bolha asst-bolha-ledgr">
+          {mensagem.ia && (
+            <span className="asst-selo-ia">
+              <Sparkles size={13} aria-hidden="true" />
+              Gerada por IA · confira antes de decidir
+            </span>
+          )}
+          {/* texto puro: pode vir de descrição de extrato de terceiro, nunca vira HTML */}
+          <TextoDigitado texto={mensagem.texto} digitar={mensagem.id > 0} visivel={visivel} />
+          {mensagem.links?.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              className="asst-link"
+              onClick={(evento) => {
+                // aberto em outra aba, a pessoa fica nesta tela: o painel continua
+                if (evento.ctrlKey || evento.metaKey || evento.shiftKey) return;
+                // a Central abre em tela cheia; o "Voltar ao Ledgr" de lá traz de volta a esta tela
+                if (link.href.startsWith("/ajuda")) lembrarDeOndeVeio();
+                // quem segue um link quer ver a tela: a conversa fica guardada para quando reabrir
+                onFechar();
+              }}
+            >
+              {link.rotulo}
+            </Link>
+          ))}
+        </div>
+      </div>
+    ) : (
+      <div className="asst-linha asst-linha-voce" data-nova>
+        <p className="asst-bolha asst-bolha-voce">{mensagem.texto}</p>
+      </div>
+    )
+  );
+});
+
 export function Conversa({
   contexto,
   semDados = "vazio",
@@ -142,8 +187,9 @@ export function Conversa({
 }) {
   const router = useRoteador();
   // a página da Central da tela aberta: o assistente responde pensando nela
-  const tela = ajudaDaTela(telaDoCaminho(caminhoSemEmpresa(usePathname())))?.id ?? null;
-  const [mensagens, setMensagens] = useState<Mensagem[]>([
+  const tela = idDaAjuda(telaDoCaminho(caminhoSemEmpresa(usePathname())));
+  const visivel = useAbaVisivel() && aberta;
+  const [mensagens, setMensagens] = useState<Mensagem[]>(() => [
     contexto
       ? { id: 0, de: "ledgr", texto: saudacao(contexto) }
       : {
@@ -370,44 +416,9 @@ export function Conversa({
           acompanhar.current = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight <= 48;
         }}
       >
-        {mensagens.map((mensagem) =>
-          mensagem.de === "ledgr" ? (
-            <div key={mensagem.id} className="asst-linha" data-nova={mensagem.id > 0 || undefined}>
-              <Mascote tamanho={28} rosto />
-              <div className="asst-bolha asst-bolha-ledgr">
-                {mensagem.ia && (
-                  <span className="asst-selo-ia">
-                    <Sparkles size={13} aria-hidden="true" />
-                    Gerada por IA · confira antes de decidir
-                  </span>
-                )}
-                {/* texto puro: pode vir de descrição de extrato de terceiro, nunca vira HTML */}
-                <TextoDigitado texto={mensagem.texto} digitar={mensagem.id > 0} />
-                {mensagem.links?.map((link) => (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    className="asst-link"
-                    onClick={(evento) => {
-                      // aberto em outra aba, a pessoa fica nesta tela: o painel continua
-                      if (evento.ctrlKey || evento.metaKey || evento.shiftKey) return;
-                      // a Central abre em tela cheia; o "Voltar ao Ledgr" de lá traz de volta a esta tela
-                      if (link.href.startsWith("/ajuda")) lembrarDeOndeVeio();
-                      // quem segue um link quer ver a tela: a conversa fica guardada para quando reabrir
-                      onFechar();
-                    }}
-                  >
-                    {link.rotulo}
-                  </Link>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div key={mensagem.id} className="asst-linha asst-linha-voce" data-nova>
-              <p className="asst-bolha asst-bolha-voce">{mensagem.texto}</p>
-            </div>
-          ),
-        )}
+        {mensagens.map((mensagem) => (
+          <Balao key={mensagem.id} mensagem={mensagem} onFechar={onFechar} visivel={visivel} />
+        ))}
         {lendo && (
           <div
             className="asst-linha"

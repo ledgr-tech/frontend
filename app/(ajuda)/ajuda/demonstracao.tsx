@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import Image from "next/image";
+import { useAbaVisivel } from "@/lib/use-aba-visivel";
 import { useInView, useReducedMotion } from "motion/react";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { MenuDaVitrine } from "@/app/(marketing)/vitrine";
@@ -54,9 +55,10 @@ const entre = (v: number, min: number, max: number) => Math.min(Math.max(v, min)
 
 // cada arquivo é buscado uma vez: as figuras de uma página dividem o mesmo (uma falha tenta de novo na próxima vez)
 const arquivos = new Map<string, Promise<unknown>>();
-function useArquivo<T>(src: string): T | null {
+function useArquivo<T>(src: string | null): T | null {
   const [lido, setLido] = useState<{ src: string; dados: T | null } | null>(null);
   useEffect(() => {
+    if (!src) return;
     let vivo = true;
     if (!arquivos.has(src))
       arquivos.set(
@@ -94,7 +96,8 @@ export function Demonstracao({ src, titulo, capa }: { src: string; titulo: strin
   const dados = useArquivo<DadosDaDemonstracao>(src);
   const [i, setI] = useState(0);
   const [tocar, setTocar] = useState<boolean | null>(null);
-  const tocando = Boolean(dados) && (tocar ?? !reduzido) && naTela;
+  const abaVisivel = useAbaVisivel();
+  const tocando = Boolean(dados) && (tocar ?? !reduzido) && naTela && abaVisivel;
 
   // cada passo dura até o próximo começar, como no gravador; o último segura um pouco antes de recomeçar
   useEffect(() => {
@@ -360,9 +363,11 @@ export type DadosDasFiguras = Telas & { figuras: Record<string, FiguraCapturada>
  * data-figura. O espaço vem de largura e altura (da página), reservado antes do arquivo chegar.
  */
 export function FiguraDaTela({ src, id, largura, altura, rotulo }: { src: string; id: string; largura: number; altura: number; rotulo: string }) {
-  const dados = useArquivo<DadosDasFiguras>(src);
-  const figura = dados?.figuras[id];
   const quadro = useRef<HTMLDivElement>(null);
+  // Reserva a proporção desde o início, mas monta o HTML só perto da janela.
+  const perto = useInView(quadro, { once: true, margin: "400px 0px" });
+  const dados = useArquivo<DadosDasFiguras>(perto ? src : null);
+  const figura = dados?.figuras[id];
   const app = useRef<HTMLDivElement>(null);
   const visor = useRef<HTMLDivElement>(null);
   const cena = useRef<HTMLDivElement>(null);
@@ -407,11 +412,11 @@ export function FiguraDaTela({ src, id, largura, altura, rotulo }: { src: string
   useLayoutEffect(() => aplicar(), [aplicar]);
   useLayoutEffect(() => {
     const q = quadro.current;
-    if (!q || typeof ResizeObserver === "undefined") return;
+    if (!q || !figura || typeof ResizeObserver === "undefined") return;
     const observador = new ResizeObserver(() => aplicar());
     observador.observe(q);
     return () => observador.disconnect();
-  }, [aplicar]);
+  }, [aplicar, figura]);
 
   return (
     <div className="ajd-fig" ref={quadro} role="img" aria-label={rotulo} style={{ aspectRatio: `${largura} / ${altura}` }}>

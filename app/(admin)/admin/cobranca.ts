@@ -41,9 +41,13 @@ export const ROTULO_DO_PERIODO: Record<string, string> = {
 /** Os prazos oferecidos na tela de vencimentos (o backend aceita de 1 a 60 dias). */
 export const PRAZOS_DE_VENCIMENTO = [7, 15, 30, 60] as const;
 
+const reais = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
 /** A Stripe manda centavos e a moeda em minúsculas ("brl"). */
 export function formatarValor(centavos: number, moeda: string): string {
-  return (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: moeda.toUpperCase() });
+  const currency = moeda.toUpperCase();
+  if (currency === "BRL") return reais.format(centavos / 100);
+  return (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency });
 }
 
 /** Uma data "AAAA-MM-DD" de `<input type="date">`, ou nada: o resto não vai ao backend. */

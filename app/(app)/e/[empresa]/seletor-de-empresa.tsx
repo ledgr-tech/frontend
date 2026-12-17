@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Building2, ChevronsUpDown, Star } from "lucide-react";
 import LinkDoApp from "@/lib/link-do-app";
@@ -16,6 +16,8 @@ import { ModalDaTela } from "./empresas/modal-da-tela";
 
 /** Quantas empresas cabem numa página da janela (mentoria de 26/10, #223). */
 export const POR_PAGINA = 20;
+
+export const ordemDeEmpresas = new Intl.Collator("pt-BR", { sensitivity: "base" });
 
 type Coluna = "nome" | "cnpj" | "situacao";
 
@@ -79,15 +81,15 @@ export function useFavoritaOtimista() {
   const falhou = useRef(new Map<string, number>());
 
   /** Antes de mudar a estrela: `antes` é o que ela mostrava, confirmado se nada estava a caminho. */
-  function comecar(id: string, antes: boolean): number {
+  const comecar = useCallback((id: string, antes: boolean): number => {
     if (!confirmadas.current.has(id)) confirmadas.current.set(id, { versao: 0, favorita: antes });
     const versao = (versoes.current.get(id) ?? 0) + 1;
     versoes.current.set(id, versao);
     return versao;
-  }
+  }, []);
 
   /** Depois da resposta. Devolve o valor para onde a estrela vai, ou null quando fica como está. */
-  function terminar(id: string, versao: number, favorita: boolean, ok: boolean): boolean | null {
+  const terminar = useCallback((id: string, versao: number, favorita: boolean, ok: boolean): boolean | null => {
     const ultima = versoes.current.get(id);
     if (ok) {
       // a ordem é a dos cliques, não a da chegada: um ok antigo não apaga a confirmação mais nova
@@ -99,13 +101,13 @@ export function useFavoritaOtimista() {
     if (versao !== ultima) return null;
     falhou.current.set(id, versao);
     return confirmadas.current.get(id)?.favorita ?? !favorita;
-  }
+  }, []);
 
-  async function alternar(
+  const alternar = useCallback(async (
     empresa: { id: string; favorita?: boolean },
     marcar: (favorita: boolean) => void,
     avisar: (erro: string | null) => void,
-  ) {
+  ) => {
     const favorita = !empresa.favorita;
     const versao = comecar(empresa.id, !favorita);
     marcar(favorita);
@@ -118,7 +120,7 @@ export function useFavoritaOtimista() {
     if (volta === null) return;
     marcar(volta);
     if (!resposta.ok) avisar(resposta.erro);
-  }
+  }, [comecar, terminar]);
 
   return { comecar, terminar, alternar };
 }
@@ -198,7 +200,7 @@ function JanelaDeEmpresas({ ativa, aoFechar }: { ativa: EmpresaDaConta; aoFechar
         (a, b) =>
           // as favoritas sempre primeiro; a ordem escolhida vale dentro de cada grupo, como no backend
           Number(Boolean(b.favorita)) - Number(Boolean(a.favorita)) ||
-          sentido * valorDaColuna(a, ordem.coluna).localeCompare(valorDaColuna(b, ordem.coluna), "pt-BR", { sensitivity: "base" }),
+          sentido * ordemDeEmpresas.compare(valorDaColuna(a, ordem.coluna), valorDaColuna(b, ordem.coluna)),
       );
   }, [empresas, busca, ordem]);
   const totalPaginas = Math.max(1, Math.ceil(ordenadas.length / POR_PAGINA));

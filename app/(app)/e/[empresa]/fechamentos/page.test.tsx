@@ -6,6 +6,7 @@ import type { DadosDoFechamento, ParDoFechamento, Resultado } from "../conciliac
 import { SO_O_GESTOR_APROVA } from "@/lib/gestor";
 import { ProvedorDaConta } from "../conta";
 import FechamentosPage from "./page";
+import * as resumo from "../dashboard/resumo";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import type { LinkDoRelatorio } from "./links";
 
@@ -260,6 +261,21 @@ describe("FechamentosPage", () => {
       "href",
       `/conciliacoes/${outroBanco}?sistema=${SISTEMA}`,
     );
+  });
+
+  it("trocar de setembro para agosto não reformata o cartão de julho", async () => {
+    const julho = par("jul", { periodoInicio: "2026-07-01", lancamentos: 987 });
+    const formatar = vi.spyOn(resumo, "formatarInteiro");
+    try {
+      await renderizar([SETEMBRO_EM_ABERTO, AGOSTO_PRONTO, julho]);
+      expect(formatar).toHaveBeenCalledWith(987);
+      formatar.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: /Agosto de 2026/ }));
+      expect(painel()).toHaveTextContent("Fechar agosto");
+      expect(formatar).not.toHaveBeenCalledWith(987);
+    } finally {
+      formatar.mockRestore();
+    }
   });
 
   it("opens another month when its sheet is picked, and offers to close it when it is ready", async () => {

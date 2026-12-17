@@ -11,3 +11,9 @@ Como o front fala com o backend nesta área, o que está atrás de flag e o que 
 - **Analista restrito**. GET /me e GET /empresas já retornam a lista filtrada, inclusive para as favoritas. A tela avisa nas últimas 48 horas e atualiza no vencimento e ao retomar a aba. Um 404 de empresa em Server Action pede refresh do layout. O endereço antigo e o layout desviam para /acesso-empresas quando a empresa deixa de aparecer. Essa tela limpa a preferência do navegador, lista somente as empresas de /me e oferece atualização e saída, inclusive sem nenhuma empresa.
 
 Para o analista restrito, `contaDaSessao` omite `limites.empresas` antes de entregar os dados ao app. O total do plano inclui empresas não delegadas. A lista usa as empresas liberadas pelo backend e as outras franquias permanecem disponíveis.
+
+## Desempenho das listas
+
+A aba Empresas reutiliza a ordenação enquanto a lista não muda. A busca e o filtro preservam a ordem das favoritas. O seletor do topo e a tabela comparam nomes com o mesmo `Intl.Collator` em português. Alterações de nome, favorita ou situação devem criar um objeto novo para a empresa alterada e uma lista nova. A linha recebe separadamente a seleção e a indicação da empresa ativa.
+
+As duas abas continuam montadas para preservar os formulários. A lista da Equipe reaproveita as linhas das pessoas que não mudaram. A indicação de quem está selecionado pode vir da primeira pessoa da lista mesmo antes de uma escolha explícita. Ao conceder acessos, `EscolherEmpresas` usa conjuntos locais para consultar os IDs ativos e marcados. O limite de 100, a ordem dos IDs enviados e os prazos continuam valendo. Nenhuma dessas estruturas é compartilhada entre contas.

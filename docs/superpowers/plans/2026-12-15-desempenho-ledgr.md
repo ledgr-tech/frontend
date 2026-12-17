@@ -384,3 +384,144 @@ Chrome local em build de produção, tela de 1440 × 900, movimento reduzido e d
 Com 53 execuções simuladas, incluindo versões do mesmo banco em páginas distintas, o Chrome exportou 50 e 3 registros, respectivamente. As duas páginas foram verificadas em 375 e 1440 px, incluindo nomes de arquivo, coluna de rodada, situação e ausência de rolagem horizontal da página. A suíte selecionada passou em 380 testes. Passaram também o build, a verificação de tipos, o lint dos arquivos da rodada e 13 testes no Chrome de fluxos principais, integração, navegação e papéis. O aviso de gráfico parcial foi aplicado ao Histórico. A Visão Geral continua com sua regra anterior.
 
 Os contratos para vigência e numeração globais ([#341](https://github.com/ledgr-tech/backend/issues/341)), taxas mensais completas ([#342](https://github.com/ledgr-tech/backend/issues/342)) e resumo na remoção ([#343](https://github.com/ledgr-tech/backend/issues/343)) continuam pendentes. Não buscar cada extrato individualmente para completar esses dados.
+
+## Rodada 7 — Empresas, Equipe e Fechamentos
+
+Base local `8f856af`, branch `codex/5b-conciliacao`. A tabela de empresas reaproveita a ordem e os resultados dos filtros. O seletor e a tabela usam o mesmo comparador de nomes. As linhas de empresas e pessoas e os cartões de competência só precisam atualizar quando seus dados ou controles mudam. A busca de empresas nos acessos consulta conjuntos de IDs. As duas abas mantêm os formulários montados.
+
+### Medição
+
+Build de produção com Next 16.5.0, Node 24.22.1 e Chrome em 1440 × 900, com movimento reduzido e dados fictícios. Para cada interação, duas amostras de aquecimento e 15 válidas. Mediana do disparo programático até o segundo quadro de animação, incluindo a espera pelos quadros. A busca alternou entre “Of” e “Ofi”, mantendo as 500 linhas visíveis. Medida local de interação com a tela aberta, sem medir o carregamento inicial ou o INP de usuários reais.
+
+| Interação com CPU 4× mais lenta | Base | Versão final | Repetição da versão final |
+| --- | ---: | ---: | ---: |
+| Selecionar entre 500 empresas | 215 ms | 184 ms | 118 ms |
+| Digitar na busca de empresas | 99 ms | 33 ms | 33 ms |
+| Selecionar entre 100 pessoas e um convite | 34 ms | 33 ms | 33 ms |
+| Trocar de competência entre 60 meses | 63 ms | 64 ms | 39 ms |
+
+Na CPU normal, a seleção de empresas passou de 50 para 33 ms. As demais medianas ficaram entre 33 e 34 ms. O ganho mais estável foi na busca. Em Fechamentos, a variação entre execuções impede afirmar uma redução estável da latência. Os testes confirmam que o cartão de julho não é reformatado ao trocar de setembro para agosto e que a seleção de outra pessoa não recalcula as iniciais do restante da equipe.
+
+Em 412 × 823, com animações ativas e CPU 4× mais lenta, as medianas da versão final foram 150, 33, 34 e 85 ms na ordem da tabela. Não houve transbordamento horizontal da página. A seleção de empresas ainda chegou a 271 ms nessa simulação. Não houve comparação anterior nesse tamanho nem teste em aparelho físico.
+
+### Validação e próximos passos
+
+Passaram 627 testes em 16 arquivos do Vitest, 23 cenários do Chrome, build, TypeScript e ESLint dos arquivos da rodada. O teste de promoções e acessos usou cópia temporária com a porta do backend falso ajustada para 21555. As novas verificações cobrem a atualização das favoritas com busca ativa, a seleção com limite de 100 acessos, os prazos e o reaproveitamento de linhas e cartões.
+
+A paginação compartilhada e as regras de acesso e fechamento não mudaram. Antes de mexer na paginação de Fechamentos, medir separadamente o tempo de rede até a abertura. A próxima frente sugerida é Configurações, Assinaturas e Cobrança. Integrar o trabalho de Extratos somente após a revisão da outra branch.
+
+## Rodada 8 — Configurações, Assinatura e Cobrança
+
+Base local `8f856af` com a rodada 7 na worktree `codex/5b-conciliacao`. Comparação de builds de produção com Next 16.5.0, Node 24.22.1, Chrome com cache desativado, janela de 1440 × 900 e dados simulados.
+
+### JavaScript inicial
+
+Os valores são a soma de `encodedBodySize` dos arquivos JavaScript do Next carregados antes de abrir Configurações, em bytes. O editor de tolerância foi separado da janela porque a Visão geral também o usa.
+
+| Tela | Antes | Depois | Economia |
+| --- | ---: | ---: | ---: |
+| Visão geral | 364.514 | 351.371 | 13.143 |
+| Empresas | 364.887 | 350.889 | 13.998 |
+| Assinatura | 369.409 | 355.363 | 14.046 |
+
+A primeira abertura por teclado passa a baixar dois arquivos de 14.949 bytes no total. Quem abre a janela transfere entre 903 e 1.806 bytes a mais no conjunto. O menu antecipa o download quando o item recebe foco ou o ponteiro. As três aberturas locais de cada tela confirmaram que a segunda e a terceira reutilizam o módulo. Esses tempos não representam a primeira abertura em rede móvel.
+
+### Confirmação do checkout
+
+Na referência, três verificações na aba visível geraram três leituras de `/me`, três do catálogo de preços e 27 requisições de componentes do servidor identificadas por `_rsc`. Na versão otimizada, as três verificações leem apenas `/me`. Nos 10,1 segundos seguintes, com a visibilidade simulada como oculta, as três leituras da conta e as três de preços caíram a zero. A confirmação continua dependendo do backend. A atualização do roteador deixou de recolocar `checkout=sucesso` na URL.
+
+No Chrome em 412 px, a mudança para conta ativa no servidor simulado atualizou a tela e o catálogo, encerrou as consultas e abriu a comemoração uma vez. Recarregar não repetiu o aviso. Com 850 ms de atraso nos arquivos da janela, foi possível cancelar com Escape e reabrir Configurações. Não houve pagamento ou contato com a Stripe real.
+
+### Verificações
+
+Passaram o build, TypeScript, ESLint dos arquivos da rodada, 385 testes do Vitest em 19 arquivos e 22 cenários de navegador de assinatura, integração, promoções, acessos, papéis e navegação. As cópias de testes do navegador apontaram para o servidor local na porta 21555. A seleção final do Vitest excluiu os artefatos temporários de Playwright em `test-results`. O build local ainda avisa sobre `metadataBase`.
+
+A próxima frente sugerida é Ajuda, assistente e conexões. Antes da integração, revisar em conjunto os registros de desempenho da worktree de Extratos e desta branch.
+
+## Rodada 9 — Central de Ajuda, Assistente e Conexões
+
+Base local `8f856af` com as rodadas 7 e 8 na worktree `codex/5b-conciliacao`. Build de produção, Next 16.5.0, Node 24.22.1 e Chrome com cache desativado. Amostras locais em 1440 × 900 com servidor simulado. Primeira leitura da Central depois de 1,7 s, com movimento reduzido. O teste do vídeo habilitou o movimento.
+
+### Trabalho inicial
+
+| Página da Central | Elementos antes | Elementos depois | Figuras montadas antes e depois |
+| --- | ---: | ---: | ---: |
+| Comparação | 6.893 | 2.149 | 10 → 1 |
+| Extratos | 5.431 | 2.824 | 3 → 1 |
+| Configurações | 2.014 | 1.060 | 3 → 1 |
+
+As requisições do navegador com o parâmetro `_rsc` na abertura passaram de 17 para 6 em cada um desses artigos. Os destinos da lista lateral são carregados ao clicar. O JavaScript inicial da própria Central aumentou 339 bytes. Os arquivos JSON das figuras são compartilhados por página e continuaram com o mesmo tamanho. Depois de percorrer cada artigo, a contagem de elementos voltou ao total anterior. A mudança reduz o trabalho inicial, sem limitar a memória após percorrer todas as figuras.
+
+O JavaScript inicial do app passou de 351.371 para 338.015 bytes na Visão geral e de 350.889 para 337.533 em Empresas. Abrir o Assistente manteve o total da Visão geral. A primeira abertura de “Ajuda desta tela” em Empresas trouxe mais 14.145 bytes em dois arquivos, levando o total a 351.678 bytes, 789 acima do anterior. A medição usa a soma de `encodedBodySize` dos scripts do Next. Não mede tempo de resposta em rede móvel.
+
+### Comportamento e validação
+
+A barra de Empresas em duas linhas cobria o botão de fechar a ajuda. O painel agora mede a barra. O teste em 768 px também revelou que o menu expandido se sobrepunha ao painel. A regra que coloca o painel acima do menu agora cobre larguras até 900 px. Em 1440, 768 e 412 px, o Chrome confirmou clique, Escape, retorno do foco, chegada por âncora na última figura da comparação, ampliação e navegação para Histórico. O Assistente preservou o texto digitado ao fechar e reabrir. No vídeo de Conexões, a simulação de aba oculta não registrou atualizações no DOM durante 2,5 s. Ao voltar à aba o vídeo retomou o movimento. O teste unitário cobre a retomada do mesmo passo.
+
+Passaram 357 testes em 21 arquivos do Vitest, 9 testes de navegação e papéis no Chrome, o build com TypeScript e o ESLint dos arquivos TypeScript da rodada. A lista de empresas no consentimento usa um conjunto para consultar a seleção e preserva a ordem de envio. Os testes não concederam acesso real a terceiros. O próximo escopo sugerido inclui Administração e relatórios públicos. A validação integrada depende da revisão das alterações da outra worktree.
+
+## Rodada 10 — Administração e relatórios públicos
+
+### Tráfego de navegação
+
+Em build de produção local, Chrome com cache de rede desativado, janela de 1440 × 900 e simulador com 25 contas, a primeira página exibia 20 contas. O quadro conta requisições com `_rsc` desde a abertura. Cada linha do painel inclui a anterior. As leituras da API de administração foram iguais nas duas versões.
+
+| Etapa | Antes | Depois | Consultas ao backend |
+| --- | ---: | ---: | ---: |
+| Abertura | 26 | 0 | 1 |
+| Após rolar até o fim | 35 | 0 | 1 |
+| Após clicar para ir à página 2 | 41 | 1 | 2 |
+
+Até o fim da rolagem foram poupados 34.956 bytes de respostas de navegação. O JavaScript do painel permaneceu em 246.710 bytes. Os links passam a preparar o destino ao clicar. O ensaio não mediu o tempo do clique em rede de alta latência.
+
+### Relatório e impressão
+
+Os avisos de link inválido e de excesso de tentativas passaram de duas requisições antecipadas cada para zero. O JavaScript do relatório aumentou de 259.587 para 259.687 bytes. O link válido já abria sem requisições antecipadas. O visualizador agora acompanha a troca de fragmento na mesma aba, limpa o relatório anterior, retira o token da barra e descarta respostas antigas. No Chrome a 390 × 844, a sequência de 12 linhas, 3 linhas, link inválido, limite e 1 linha consumiu cinco consultas. Sem token não houve consulta. Repetir após o limite gerou uma nova consulta.
+
+O relatório simulado com 1.000 decisões manteve 57 páginas A4 nas duas impressões. Os hashes do texto visível conferiram após repor o minuto da geração de cada rodapé. Essa comparação não verifica a aparência de cada página. Todas as linhas ficaram montadas para a impressão e a busca.
+
+### Formatação e testes
+
+Em Node 24, o tempo mediano de 1.000 datas em Brasília passou de 23,42 para 7,64 ms. Para 1.000 valores em reais passou de 151,67 para 3,13 ms. Foram 15 amostras após duas de aquecimento, alternando a ordem e conferindo todas as saídas. Esses tempos isolam a formatação. A listagem de contas tem só 20 itens por página.
+
+A primeira execução de navegador passou em 13 de 17 cenários. O teste da promoção agora procura o preço no painel acessível do plano, pois uma cópia oculta também exibia o texto. Os três cenários que acessam o simulador diretamente aceitam a porta local em `LEDGR_FAKE_PORT`, com padrão 8000.
+
+Na repetição, os 17 testes de promoções, acessos, papéis e navegação passaram no Chrome. Também passaram 274 testes em 17 arquivos do Vitest, o build, o TypeScript sem emissão, o ESLint do escopo e a verificação de espaços do Git. O build local avisou sobre a ausência de `metadataBase`. A rodada 11 fica para a revisão conjunta e a regressão após conferir a entrega de Extratos na outra worktree.
+
+## Rodada 11A — regressão local antes de integrar Extratos
+
+Referência local em `codex/5b-conciliacao`, com as rodadas 7 a 10 sobre `8f856af`. O ensaio usa Chrome, build de produção e simulador local nas portas 21554 e 21555. As alterações de Extratos da outra worktree não estão nesta medição.
+
+### Limites no CI
+
+Três aberturas por rota deram os mesmos tamanhos iniciais em bytes descomprimidos. Os limites arredondam uma margem de aproximadamente 5%. Não compare os totais diretamente com os bytes comprimidos medidos nas rodadas 9 e 10.
+
+| Tela | JS medido | Limite JS | CSS medido | Limite CSS |
+| --- | ---: | ---: | ---: | ---: |
+| Landing | 790.887 | 831.000 | 213.467 | 225.000 |
+| Login | 563.050 | 592.000 | 95.010 | 100.000 |
+| Visão geral | 785.048 | 825.000 | 303.671 | 319.000 |
+| Empresas | 791.038 | 831.000 | 303.671 | 319.000 |
+| Administração | 521.243 | 548.000 | 303.671 | 319.000 |
+
+O Playwright mede os scripts e folhas do Next no documento ao concluir cada navegação, com cache de rede desligado e movimento reduzido. A verificação passou em três repetições locais. O workflow está preparado para executá-la no Chromium. O CI remoto ainda não rodou.
+
+### Mascote em movimento
+
+Os 11 cenários do Playwright cobriram a navegação da landing e as cenas de desktop e celular, incluindo o login, o botão de pular, a pausa fora da tela e a mudança para movimento reduzido. Em uma verificação complementar, o Chrome simulou 412 × 823 px em retrato e 823 × 412 px em paisagem, CPU 4× e 6× mais lenta, download de 1,6 Mbps e latência de 150 ms até o login.
+
+Nos dois perfis o motor não foi pedido na abertura da landing. Ao chegar à cena do problema houve uma requisição. Girar e voltar manteve um desenho e nenhuma rolagem horizontal. Ativar movimento reduzido removeu o desenho. No login o mesmo motor foi pedido uma vez, com a camada da frente e a de trás do cartão.
+
+Após a entrada, retiramos a limitação de rede e mantivemos a de CPU. Visão geral, Empresas, Assinatura, Histórico e Fechamentos não pediram o pacote que contém o marcador `data-folha` do motor neste build. Cada rota foi aberta diretamente, sem cache de rede. Não houve erro de página no ensaio. Falta conferir em aparelho físico e obter dados de campo para as metas de fluidez.
+
+### Validação local
+
+Passaram os 3.624 testes em 209 arquivos do Vitest, com quatro processos e tempo limite de 30 s por teste. Os 72 cenários existentes do Playwright passaram sem repetição automática. O novo teste dos limites rodou separadamente e passou de novo em três repetições após o build final. O ESLint, o TypeScript sem emissão, o build de produção e a verificação de espaços do Git passaram. O Vitest registrou avisos de navegação e rolagem do jsdom e um aviso de compatibilidade futura da configuração do Vite. O Next local avisou sobre `metadataBase`.
+
+O simulador de testes continua restrito a localhost. `LEDGR_FAKE_PORT` permite executar a suíte em uma porta diferente da usada por outra worktree. A porta padrão permanece 8000. O lint e o Vitest ignoram os relatórios gerados pelo Playwright.
+
+### Rodada 11B — integração pendente
+
+1. Conferir os commits e os arquivos ainda sem commit de cada frente antes da integração. Revisar especialmente as leituras compartilhadas de conciliações, os testes de Extratos, os estilos e as entradas no plano.
+2. Repetir com a galeria final as medições de abertura, troca rápida, falha e nova tentativa, preservando os motivos por arquivo, a empresa, as permissões e o aviso de lista parcial. Conferir a paginação em série com os volumes da 6B.
+3. Rodar a suíte integrada e comparar os tamanhos das cinco rotas antes de aceitar mudanças nos limites. Registrar à parte o que ainda depende de backend, aparelho físico e dados de produção.

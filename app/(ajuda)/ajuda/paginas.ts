@@ -1,4 +1,5 @@
 import { perguntasDisponiveis } from "@/lib/perguntas-para-a-ia";
+import { FECHAR_O_MES, idDaAjuda } from "./ajuda-contextual";
 import type { TelaDoTutorial } from "@/lib/preferencias";
 
 /**
@@ -582,17 +583,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         ],
         figura: { largura: 630, altura: 790 },
       },
-      {
-        id: "fechar",
-        titulo: "Fechar o mês",
-        faz: "Com tudo pronto, o mês fecha num clique. Com pendências, dá para fechar mesmo assim, registrando uma ressalva.",
-        passos: [
-          "Clique em **Fechar** seguido do nome do mês, por exemplo **Fechar agosto**.",
-          "Com pendências, o botão principal vira **Revisar pendências** ou **Ver extratos**, e leva ao que falta.",
-          "Para fechar com pendências, clique em **Fechar mesmo assim**, leia o aviso e escreva a ressalva no campo **Ressalva**, com até 1000 caracteres. Depois, clique em **Fechar com ressalva**, ou em **Cancelar** para desistir.",
-        ],
-        nota: "A ressalva fica registrada no fechamento, com o nome de quem fechou e o horário, e o mês aparece como **Fechado com ressalva**. **Fechar mesmo assim** não aparece enquanto houver justificativa esperando aprovação. Não é preciso fechar um mês para começar o seguinte. Só o administrador e o gestor fecham e reabrem o mês. Mês fechado trava a comparação: ninguém confere, justifica ou concilia de novo até reabrir.",
-      },
+      FECHAR_O_MES,
       // descomentar no dia em que o backend ligar APROVACAO_JUSTIFICATIVAS_HABILITADA (#132)
       // {
       //   id: "aprovar-justificativas",
@@ -1022,22 +1013,9 @@ export function paginaDeAjuda(id: string): PaginaDeAjuda | undefined {
   return PAGINAS.find((pagina) => pagina.id === id);
 }
 
-/** A página da tela aberta, para o "Ajuda desta tela". */
-const PAGINA_DA_TELA: Record<TelaDoTutorial, string> = {
-  "visao-geral": "visao-geral",
-  conciliacoes: "conciliacoes",
-  "nova-conciliacao": "nova-conciliacao",
-  comparacao: "comparacao",
-  divergencia: "detalhe-da-linha",
-  extratos: "extratos",
-  historico: "historico",
-  fechamentos: "fechamentos",
-  empresas: "empresas",
-  configuracoes: "configuracoes",
-};
-
 export function ajudaDaTela(
   tela: TelaDoTutorial | null,
 ): PaginaDeAjuda | undefined {
-  return tela ? paginaDeAjuda(PAGINA_DA_TELA[tela]) : undefined;
+  const id = idDaAjuda(tela);
+  return id ? paginaDeAjuda(id) : undefined;
 }

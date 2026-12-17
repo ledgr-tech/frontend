@@ -8,7 +8,7 @@ import { BookOpen, CircleHelp, LibraryBig, Newspaper, RotateCcw } from "lucide-r
 import { abrirAjuda, abrirTutorial } from "@/lib/eventos";
 import { usePresenca } from "@/lib/troca-suave";
 import { telaDoCaminho } from "../tutorial/roteiros";
-import { ajudaDaTela } from "../../../../(ajuda)/ajuda/paginas";
+import { idDaAjuda } from "../../../../(ajuda)/ajuda/ajuda-contextual";
 import { lembrarDeOndeVeio } from "../../../../(ajuda)/ajuda/voltar";
 import { contarNaoVistas, EDICOES } from "@/lib/novidades";
 import { novidadesVistasEm } from "@/lib/novidades-vistas";
@@ -43,7 +43,7 @@ export function MenuDeAjuda() {
   const caixa = useRef<HTMLDivElement>(null);
   const botao = useRef<HTMLButtonElement>(null);
   const tela = telaDoCaminho(caminhoSemEmpresa(usePathname()));
-  const pagina = ajudaDaTela(tela);
+  const pagina = idDaAjuda(tela);
   const novas = useNovidadesNaoVistas();
 
   useEffect(() => {
@@ -115,7 +115,7 @@ export function MenuDeAjuda() {
             </button>
           )}
           <Link
-            href={pagina ? `/ajuda/${pagina.id}` : "/ajuda"}
+            href={pagina ? `/ajuda/${pagina}` : "/ajuda"}
             className="ajd-menu-item"
             onClick={() => {
               lembrarDeOndeVeio();

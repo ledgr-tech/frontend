@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { formatarCnpj } from "../../../(auth)/cadastro/passos";
-import { formatarDataHora, formatarInteiro } from "../../../(app)/e/[empresa]/dashboard/resumo";
+import { formatarDataBrasilia, formatarDataHora, formatarInteiro } from "../../../(app)/e/[empresa]/dashboard/resumo";
 import { detalharConta } from "../acoes";
 import { ROTULO_DA_SITUACAO, chaveDaSituacao, classeDoSelo, localDaConta } from "../situacao";
 import { ROTULO_DA_ORIGEM, ROTULO_DO_PAGAMENTO, ROTULO_DO_PERIODO, ROTULO_DO_STATUS, formatarValor, origemDoEvento } from "../cobranca";
@@ -47,7 +47,7 @@ export default async function ContaPage({ params }: { params: Promise<{ conta: s
   const chave = chaveDaSituacao(c);
   const a = c.assinatura;
   const viva = !!a && VIVOS.includes(a.status);
-  const dia = (iso: string | null) => (iso ? formatarDataHora(iso).slice(0, 10) : "—");
+  const dia = (iso: string | null) => (iso ? formatarDataBrasilia(iso) : "—");
   const kpis: [string, string, string?][] = [
     ["Empresas", formatarInteiro(c.uso.empresas)],
     ["Pessoas ativas", formatarInteiro(c.uso.usuariosAtivos), c.uso.convitesPendentes > 0 ? `+${c.uso.convitesPendentes} ${c.uso.convitesPendentes === 1 ? "convite" : "convites"}` : undefined],
@@ -60,7 +60,7 @@ export default async function ContaPage({ params }: { params: Promise<{ conta: s
       <div className="dash-cabecalho">
         <div>
           <div className="det-kicker">
-            <Link href="/admin">← Contas</Link> · Painel interno
+            <Link prefetch={false} href="/admin">← Contas</Link> · Painel interno
           </div>
           <h1 className="tela-titulo">
             {c.razaoSocial} <span className={`${classeDoSelo(chave)} adm-meio`}>{ROTULO_DA_SITUACAO[chave] ?? c.situacao}</span>
@@ -126,9 +126,9 @@ export default async function ContaPage({ params }: { params: Promise<{ conta: s
             <dt className="adm-apagado">Último login</dt>
             <dd className="adm-sem-margem">{data(c.ultimoLoginEm)}</dd>
             <dt className="adm-apagado">Criada em</dt>
-            <dd className="adm-sem-margem">{formatarDataHora(c.criadaEm).slice(0, 10)}</dd>
+            <dd className="adm-sem-margem">{formatarDataBrasilia(c.criadaEm)}</dd>
             <dt className="adm-apagado">Teste termina</dt>
-            <dd className="adm-sem-margem">{c.testeTerminaEm ? formatarDataHora(c.testeTerminaEm).slice(0, 10) : "—"}</dd>
+            <dd className="adm-sem-margem">{c.testeTerminaEm ? formatarDataBrasilia(c.testeTerminaEm) : "—"}</dd>
           </dl>
           <h2 className="font-titulo adm-titulo-cartao adm-folga-10">
             Histórico
@@ -140,7 +140,7 @@ export default async function ContaPage({ params }: { params: Promise<{ conta: s
               {c.eventos.map((e, i) => (
                 <li key={i}>
                   <strong>{ROTULO_DO_EVENTO[e.tipo] ?? e.tipo}</strong>
-                  {` · ${formatarDataHora(e.em).slice(0, 10)} · ${origemDoEvento(e)}`}
+                  {` · ${formatarDataBrasilia(e.em)} · ${origemDoEvento(e)}`}
                   <br />
                   <span className="adm-apagado">{e.motivo}</span>
                 </li>
@@ -240,7 +240,7 @@ export default async function ContaPage({ params }: { params: Promise<{ conta: s
           )}
           <p className="adm-nota">Os 12 mais recentes, como o webhook da Stripe guardou. Reembolso é no painel da Stripe.</p>
           {/* o detalhe não diz o total: com 12 pode haver mais */}
-          {c.pagamentos.length >= 12 && <Link href={`/admin/${c.id}/pagamentos`}>Ver todos os pagamentos</Link>}
+          {c.pagamentos.length >= 12 && <Link prefetch={false} href={`/admin/${c.id}/pagamentos`}>Ver todos os pagamentos</Link>}
         </section>
       </div>
     </div>

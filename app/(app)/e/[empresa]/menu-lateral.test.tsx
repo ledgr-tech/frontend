@@ -296,14 +296,14 @@ describe("MenuLateral", () => {
     await user.click(screen.getByRole("button", { name: /Financeiro/ }));
     await user.click(screen.getByRole("button", { name: /Configurações/ }));
 
-    expect(screen.getByRole("dialog", { name: "Configurações" })).toHaveAttribute("open");
+    expect(await screen.findByRole("dialog", { name: "Configurações" })).toHaveAttribute("open");
     expect(screen.getByRole("button", { name: /Financeiro/ })).toHaveAttribute("aria-expanded", "false");
   });
 
   it("abre as configurações na seção pedida pelo roteiro da Visão geral", async () => {
     montar();
     act(() => abrirConfiguracoes("conciliacao"));
-    expect(screen.getByRole("dialog", { name: "Configurações" })).toHaveAttribute("open");
+    expect(await screen.findByRole("dialog", { name: "Configurações" })).toHaveAttribute("open");
     expect(screen.getByRole("button", { name: "Conciliação" })).toHaveAttribute("aria-current", "page");
   });
 
@@ -312,7 +312,7 @@ describe("MenuLateral", () => {
     montar();
 
     await user.keyboard("{Control>},{/Control}");
-    expect(screen.getByRole("dialog", { name: "Configurações" })).toHaveAttribute("open");
+    expect(await screen.findByRole("dialog", { name: "Configurações" })).toHaveAttribute("open");
 
     await user.click(screen.getByRole("button", { name: "Fechar configurações" }));
     expect(screen.getByRole("button", { name: /Financeiro/ })).toHaveFocus();
@@ -323,7 +323,7 @@ describe("MenuLateral", () => {
     montar({ temSenha: false });
 
     await user.keyboard("{Control>},{/Control}");
-    await user.click(screen.getByRole("button", { name: "Conta" }));
+    await user.click(await screen.findByRole("button", { name: "Conta" }));
     expect(screen.queryByRole("button", { name: "Trocar senha" })).not.toBeInTheDocument();
   });
 });

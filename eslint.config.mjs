@@ -28,6 +28,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Relatórios, traces e scripts de medição locais do Playwright.
+    "test-results/**",
+    "playwright-report/**",
     // Local reference export from Claude Design; gitignored, not project code.
     "v2- informações simples/**",
     // Isolated worktrees for in-progress feature branches.

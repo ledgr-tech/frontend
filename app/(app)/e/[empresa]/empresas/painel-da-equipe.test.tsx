@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
+import * as avatar from "@/lib/iniciais";
 import type { Papel } from "@/lib/papel";
 import type { LimitesDaConta } from "@/lib/limites";
 import { CONTA_INATIVA_SO_LEITURA, ProvedorDaConta } from "../conta";
@@ -67,6 +68,21 @@ beforeEach(() => {
 });
 
 describe("a equipe", () => {
+  it("trocar de Ana para Bia não recalcula as iniciais de Gil", async () => {
+    carregarEquipe.mockResolvedValueOnce({ ok: true, dados: { pessoas: [ADMIN, BIA, GESTOR], convites: [] } });
+    const iniciais = vi.spyOn(avatar, "iniciais");
+    try {
+      montar("admin", ADMIN.email, null, false);
+      await screen.findByText("Gil", { selector: ".equipe-nome" });
+      expect(iniciais).toHaveBeenCalledWith("Gil");
+      iniciais.mockClear();
+      expect(painelDe("Bia")).toHaveTextContent("Bia");
+      expect(iniciais).not.toHaveBeenCalledWith("Gil");
+    } finally {
+      iniciais.mockRestore();
+    }
+  });
+
   it("conta inativa desliga convite, cancelamento e troca de papel; remoção de pessoa segue liberada", async () => {
     const tela = montar("admin", ADMIN.email, null, true, true, true);
 

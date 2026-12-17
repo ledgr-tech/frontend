@@ -8,6 +8,7 @@ import {
   rotuloCurto,
   origemDaLinha,
   formatarPercentual,
+  formatarDataBrasilia,
   formatarDataHora,
   formatarDiaMes,
   periodoDasLinhas,
@@ -220,6 +221,11 @@ describe("origemDaLinha", () => {
     expect(origemDaLinha(linha("sem_correspondencia", null, 2150))).toBe("Sistema");
     expect(origemDaLinha(linha("match_exato", 100, 100))).toBe("Banco");
   });
+});
+
+it("mantém a data de Brasília nas duas pontas da virada de ano", () => {
+  expect(formatarDataBrasilia("2027-01-01T02:59:59Z")).toBe("31/12/2026");
+  expect(formatarDataBrasilia("2027-01-01T03:00:00Z")).toBe("01/01/2027");
 });
 
 describe("formatarDataHora", () => {

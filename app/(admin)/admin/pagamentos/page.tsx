@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { formatarDataHora } from "../../../(app)/e/[empresa]/dashboard/resumo";
+import { formatarDataBrasilia, formatarDataHora } from "../../../(app)/e/[empresa]/dashboard/resumo";
 import { listarPagamentos } from "../acoes";
 import { ROTULO_DO_PAGAMENTO, enderecoDaLista, formatarValor } from "../cobranca";
 import { NavDoAdmin, Paginacao } from "../navegacao";
@@ -12,8 +12,6 @@ const FILTROS = [
   { valor: "paga", rotulo: "Pagos" },
   { valor: "falhou", rotulo: "Falharam" },
 ];
-
-const dia = (iso: string) => formatarDataHora(iso).slice(0, 10);
 
 /**
  * Os pagamentos de todas as contas (#236, backend #182): o que o webhook da Stripe guardou, sem chamar a
@@ -85,13 +83,13 @@ export default async function PagamentosPage({ searchParams }: { searchParams: P
                 {r.dados.itens.map((p) => (
                   <tr key={p.id}>
                     <td>
-                      <Link href={`/admin/${p.contaId}`}>{p.razaoSocial}</Link>
+                      <Link prefetch={false} href={`/admin/${p.contaId}`}>{p.razaoSocial}</Link>
                     </td>
                     <td className="rel-num">{formatarValor(p.valorCentavos, p.moeda)}</td>
                     <td>
                       <span className={p.status === "paga" ? "selo selo-ok" : "selo selo-risco"}>{ROTULO_DO_PAGAMENTO[p.status] ?? p.status}</span>
                     </td>
-                    <td>{p.periodoInicio && p.periodoFim ? `${dia(p.periodoInicio)} a ${dia(p.periodoFim)}` : "—"}</td>
+                    <td>{p.periodoInicio && p.periodoFim ? `${formatarDataBrasilia(p.periodoInicio)} a ${formatarDataBrasilia(p.periodoFim)}` : "—"}</td>
                     <td>{formatarDataHora(p.ocorridoEm)}</td>
                   </tr>
                 ))}
