@@ -195,6 +195,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         faz: "Mostra só o que tem pendência, só o que já está sem pendência, só os meses fechados ou todas.",
         passos: [
           "Escolha **Com pendência**, **Sem pendência**, **Mês fechado** ou **Todas** no topo da lista.",
+          "Para achar uma conciliação, digite em **Buscar por arquivo ou mês** o nome do arquivo do banco ou do sistema, ou o mês (setembro). A busca vale dentro do filtro escolhido.",
           "Para ver tudo o que já rodou, clique em **Ver o histórico**.",
         ],
         figura: { largura: 993, altura: 82 },

@@ -1,0 +1,230 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { Execucao, Fechamento } from "@/lib/adaptadores";
+import type { StatusLinha } from "@/lib/mock-data";
+import type { ConciliacaoNaLista } from "./lista";
+import { ListaDeTrabalho } from "./lista-de-trabalho";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
+}));
+
+function conciliacao(
+  id: string,
+  dados: {
+    competencia: string;
+    arquivoBanco: string;
+    arquivoSistema: string;
+    executadaEm: string;
+    divergencias?: Partial<Record<StatusLinha, number>>;
+  },
+): ConciliacaoNaLista {
+  const execucao: Execucao = {
+    id: `e-${id}`,
+    extratoBancoId: id,
+    extratoSistemaId: `s-${id}`,
+    arquivoBanco: dados.arquivoBanco,
+    arquivoSistema: dados.arquivoSistema,
+    executadaEm: dados.executadaEm,
+    lancamentos: 20,
+    acerto: 80,
+    divergencias: dados.divergencias ?? { divergente_valor: 2 },
+    toleranciaDias: 1,
+    atual: true,
+    justificadas: 0,
+    periodoInicio: null,
+  };
+  return {
+    extratoBancoId: id,
+    extratoSistemaId: execucao.extratoSistemaId,
+    arquivoBanco: execucao.arquivoBanco,
+    arquivoSistema: execucao.arquivoSistema,
+    competencia: dados.competencia,
+    rodada: 1,
+    rodadas: 1,
+    execucao,
+  };
+}
+
+const NOV_ITAU = conciliacao("nov-itau", {
+  competencia: "2026-11",
+  arquivoBanco: "Extrato Itaú 11.ofx",
+  arquivoSistema: "bling-11.csv",
+  executadaEm: "2026-11-25T15:00:00Z",
+});
+const NOV_SICREDI = conciliacao("nov-sicredi", {
+  competencia: "2026-11",
+  arquivoBanco: "sicredi-1126.ofx",
+  arquivoSistema: "omie-1126.csv",
+  executadaEm: "2026-11-20T15:00:00Z",
+});
+const SET_SICREDI = conciliacao("set-sicredi", {
+  competencia: "2026-09",
+  arquivoBanco: "sicredi-0926.ofx",
+  arquivoSistema: "conta-azul-0926.csv",
+  executadaEm: "2026-09-24T17:00:00Z",
+});
+const AGO_BRADESCO = conciliacao("ago-bradesco", {
+  competencia: "2026-08",
+  arquivoBanco: "bradesco-0826.ofx",
+  arquivoSistema: "erp-0826.csv",
+  executadaEm: "2026-08-28T12:00:00Z",
+});
+
+const CONCILIACOES = [NOV_ITAU, NOV_SICREDI, SET_SICREDI, AGO_BRADESCO];
+
+const FECHAMENTO_AGOSTO: Fechamento = {
+  competencia: "2026-08",
+  estado: "fechado",
+  ressalva: null,
+  fechadoPor: "Maria Financeiro",
+  fechadoEm: "2026-09-05T16:33:00Z",
+  reabertoPor: null,
+  reabertoEm: null,
+};
+
+function renderizar(fechamentos: Fechamento[] | null = [FECHAMENTO_AGOSTO]) {
+  return render(
+    <ListaDeTrabalho
+      conciliacoes={CONCILIACOES}
+      fechamentos={fechamentos}
+      parcial={false}
+      emAndamento={{ extratoBancoId: NOV_ITAU.extratoBancoId, batem: 18, pedemDecisao: 2, justificadas: 0, conferidas: 0 }}
+    />,
+  );
+}
+
+function campoDeBusca() {
+  return screen.getByRole("searchbox", { name: "Buscar por arquivo ou mês" });
+}
+
+function folhas() {
+  return [...document.querySelectorAll<HTMLElement>("button.conc-folha")];
+}
+
+function previa() {
+  return screen.getByRole("complementary", { name: "Conciliação escolhida" });
+}
+
+describe("ListaDeTrabalho — busca (#647)", () => {
+  it("filtra pelo arquivo do banco mantendo as contagens das pílulas", async () => {
+    const user = userEvent.setup();
+    renderizar();
+
+    const grupo = screen.getByRole("group", { name: "Filtrar conciliações" });
+    const pilulasAntes = within(grupo)
+      .getAllByRole("button")
+      .map((botao) => botao.textContent);
+
+    await user.type(campoDeBusca(), "itau");
+
+    expect(folhas()).toHaveLength(1);
+    expect(folhas()[0]).toHaveAccessibleName(expect.stringContaining("Extrato Itaú 11.ofx"));
+    expect(
+      within(grupo)
+        .getAllByRole("button")
+        .map((botao) => botao.textContent),
+    ).toEqual(pilulasAntes);
+  });
+
+  it("filtra pelo mês atualizando a prévia e também pelo arquivo do sistema", async () => {
+    const user = userEvent.setup();
+    renderizar();
+
+    await user.type(campoDeBusca(), "setembro");
+
+    expect(folhas()).toHaveLength(1);
+    expect(folhas()[0]).toHaveAccessibleName(expect.stringContaining("sicredi-0926.ofx"));
+    expect(previa()).toHaveTextContent("Setembro de 2026");
+
+    await user.clear(campoDeBusca());
+    await user.type(campoDeBusca(), "conta-azul");
+
+    expect(folhas()).toHaveLength(1);
+    expect(folhas()[0]).toHaveAccessibleName(expect.stringContaining("conta-azul-0926.csv"));
+  });
+
+  it("combina a busca com a pílula ativa e mantém o termo ao trocar de pílula", async () => {
+    const user = userEvent.setup();
+    renderizar();
+
+    await user.type(campoDeBusca(), "agosto");
+
+    expect(folhas()).toHaveLength(0);
+    expect(screen.getByText("Nenhuma conciliação em “Com pendência” bate com “agosto”.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Todas (4)" }));
+
+    expect(folhas()).toHaveLength(1);
+    expect(folhas()[0]).toHaveAccessibleName(expect.stringContaining("bradesco-0826.ofx"));
+    expect(campoDeBusca()).toHaveValue("agosto");
+  });
+
+  it("mostra o vazio da busca em Todas sem prévia e limpa devolvendo o foco ao campo", async () => {
+    const user = userEvent.setup();
+    renderizar();
+
+    await user.click(screen.getByRole("button", { name: "Todas (4)" }));
+    await user.type(campoDeBusca(), "santander");
+
+    expect(screen.getByText("Nenhuma conciliação bate com “santander”.")).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Conciliação escolhida" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Limpar busca" }));
+
+    expect(campoDeBusca()).toHaveValue("");
+    expect(campoDeBusca()).toHaveFocus();
+    expect(folhas()).toHaveLength(4);
+  });
+
+  it("troca a escolhida só quando a busca a esconde e a mantém quando continua à vista", async () => {
+    const user = userEvent.setup();
+    renderizar();
+
+    // escolhe a terceira folha (setembro), que não é a primeira da fila
+    await user.click(folhas()[2]);
+    expect(folhas()[2]).toHaveAttribute("aria-pressed", "true");
+    expect(previa()).toHaveTextContent("Setembro de 2026");
+
+    // esconder a escolhida passa a seleção e a prévia para a primeira à vista
+    await user.type(campoDeBusca(), "itau");
+    expect(folhas()).toHaveLength(1);
+    expect(folhas()[0]).toHaveAttribute("aria-pressed", "true");
+    expect(previa()).toHaveTextContent("Novembro de 2026");
+    expect(previa()).toHaveTextContent("Extrato Itaú 11.ofx");
+
+    // buscar algo que mantém a escolhida à vista preserva a escolha, mesmo não sendo a primeira
+    await user.clear(campoDeBusca());
+    await user.type(campoDeBusca(), "sicredi");
+    expect(folhas()).toHaveLength(2);
+    expect(folhas()[0]).toHaveAttribute("aria-pressed", "false");
+    expect(folhas()[1]).toHaveAttribute("aria-pressed", "true");
+    expect(previa()).toHaveTextContent("Setembro de 2026");
+  });
+
+  it("mantém o vazio padrão sem busca e ignora termos só com espaços", async () => {
+    const user = userEvent.setup();
+    renderizar([]);
+
+    await user.click(screen.getByRole("button", { name: "Mês fechado (0)" }));
+    expect(screen.getByText("Nenhum mês fechado ainda.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Limpar busca" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Todas (4)" }));
+    await user.type(campoDeBusca(), "   ");
+    expect(folhas()).toHaveLength(4);
+  });
+
+  it("mantém a busca funcionando mesmo sem a lista de fechamentos", async () => {
+    const user = userEvent.setup();
+    renderizar(null);
+
+    expect(screen.queryByRole("group", { name: "Filtrar conciliações" })).not.toBeInTheDocument();
+    expect(campoDeBusca()).toBeInTheDocument();
+
+    await user.type(campoDeBusca(), "bradesco");
+    expect(folhas()).toHaveLength(1);
+    expect(folhas()[0]).toHaveAccessibleName(expect.stringContaining("bradesco-0826.ofx"));
+  });
+});
