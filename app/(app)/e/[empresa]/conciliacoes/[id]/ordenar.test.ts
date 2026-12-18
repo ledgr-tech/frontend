@@ -253,6 +253,60 @@ describe("filtrarLinhas com justificativas aguardando aprovação (backend #132)
   });
 });
 
+describe("filtrarLinhas com o valor do banco aceito (#646)", () => {
+  const base = { texto: null, autor: "Bia", em: "2026-10-20T10:00:00Z", rodada: 1 };
+  const aceite = (
+    id: string,
+    situacao?: "pendente" | "aprovada",
+    status: StatusLinha = "divergente_valor",
+  ): LinhaComparacao => ({
+    ...linha(id, "04/09", "Aço Norte", 100, 90, status),
+    decisao: { ...base, tipo: "valor_do_banco_aceito", ...(situacao ? { situacao } : {}) },
+  });
+  const justificada = (id: string): LinhaComparacao => ({
+    ...linha(id, "05/09", "Fornecedor Sul", 200, 180, "divergente_valor"),
+    decisao: { ...base, tipo: "justificada", texto: "Juros." },
+  });
+
+  it("traz em 'aceitas' só as que valem, com situação aprovada ou sem situação", () => {
+    const linhas = [
+      aceite("sem-situacao"),
+      aceite("aprovada", "aprovada"),
+      aceite("pendente", "pendente"),
+      linha("aberta", "06/09", "Boleto em aberto", 300, 250, "divergente_valor"),
+    ];
+    expect(filtrarLinhas(linhas, "aceitas").map((l) => l.id)).toEqual(["sem-situacao", "aprovada"]);
+  });
+
+  it("deixa fora de 'aceitas' a aceita pendente, a justificada e a linha que já bateu", () => {
+    const linhas = [
+      aceite("pendente", "pendente"),
+      justificada("justificada"),
+      aceite("batida", "aprovada", "match_exato"),
+    ];
+    expect(filtrarLinhas(linhas, "aceitas")).toEqual([]);
+    expect(filtrarLinhas(linhas, "aguardando").map((l) => l.id)).toEqual(["pendente"]);
+    expect(filtrarLinhas(linhas, "revisao").map((l) => l.id)).toEqual(["pendente"]);
+  });
+
+  it("não conta nenhuma linha duas vezes e cobre todas junto com a batida", () => {
+    const linhas = [
+      linha("batida", "01/09", "Folha de pagamento", 48200, 48200),
+      linha("a-conferir", "02/09", "Boleto em aberto", 300, 250, "divergente_valor"),
+      justificada("justificada"),
+      aceite("aceita", "aprovada"),
+      aceite("aceita-pendente", "pendente"),
+    ];
+    const revisao = filtrarLinhas(linhas, "revisao").map((l) => l.id);
+    const justificadas = filtrarLinhas(linhas, "justificadas").map((l) => l.id);
+    const aceitas = filtrarLinhas(linhas, "aceitas").map((l) => l.id);
+    const combinados = [...revisao, ...justificadas, ...aceitas];
+
+    expect(new Set(combinados).size).toBe(combinados.length);
+    expect([...combinados, "batida"].sort()).toEqual(filtrarLinhas(linhas, "todos").map((l) => l.id).sort());
+  });
+});
+
 describe("buscarLinhas", () => {
   const linhasBusca: LinhaComparacao[] = [
     linha("a", "01/10", "PIX RECEBIDO MADEIREIRA PINHEIRAL", 1183.9, 1183.9),
