@@ -4,7 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { CabecalhoSite } from "./cabecalho-site";
 
 function menu() {
-  return screen.queryByRole("navigation", { name: "Menu do site" });
+  // O jsdom inclui no cálculo de papéis os filhos de details fechado.
+  const opcoes = document.querySelector<HTMLDetailsElement>("details.site-opcoes");
+  return opcoes?.open ? within(opcoes).getByRole("navigation", { name: "Menu do site" }) : null;
 }
 
 describe("CabecalhoSite", () => {
@@ -95,6 +97,16 @@ describe("CabecalhoSite", () => {
 
     expect(menu()).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Abrir menu" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("accepts Escape before the browser delivers the first toggle event", () => {
+    render(<CabecalhoSite />);
+    const botao = screen.getByRole("button", { name: "Abrir menu" });
+    const painel = botao.closest("details")!;
+    painel.open = true;
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(painel.open).toBe(false);
+    expect(botao).toHaveFocus();
   });
 
   it("closes on Escape, returning focus to the menu button", async () => {

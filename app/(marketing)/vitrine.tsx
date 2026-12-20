@@ -37,7 +37,7 @@ import { TabelaFolhas } from "./tabela-folhas";
  * roda no navegador).
  *
  * Sem "use client" de propósito: é uma tela parada. Renderizada no navegador, levava junto o
- * Relatorio e, por ele, `lib/adaptadores`, que monta um Intl.DateTimeFormat ao carregar:
+ * Relatorio e, por ele, `lib/adaptadores`, que na época montava um Intl.DateTimeFormat ao carregar:
  * com a CPU 4× mais lenta isso sozinho custava ~100 ms da hidratação (rodada 12A do plano de desempenho).
  */
 

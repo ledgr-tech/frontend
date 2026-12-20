@@ -33,6 +33,7 @@ export function MascoteDoLogin({ reacao, letras }: Props) {
     const host = palco.current;
     const borda = frente.current;
     if (parado || !host || !borda || typeof IntersectionObserver === "undefined") return;
+    const cena = host.parentElement;
     let reacaoPausada: ReacaoDoLogin;
     const esteLigado = ligarMascote({
       area: host,
@@ -44,6 +45,7 @@ export function MascoteDoLogin({ reacao, letras }: Props) {
         // quem já começou a digitar não espera o aceno
         if (agora.current.reacao !== "apoiar") mascote.reagir(agora.current.reacao);
         olhar(mascote, agora.current);
+        cena?.setAttribute("data-pronto", "");
         mostrar();
       },
       aoPausar: () => {
@@ -51,6 +53,7 @@ export function MascoteDoLogin({ reacao, letras }: Props) {
       },
       aoRetomar: (mascote) => {
         if (agora.current.reacao !== reacaoPausada) mascote.reagir(agora.current.reacao);
+        ligado.current?.acordar?.(agora.current.reacao);
         olhar(mascote, agora.current);
       },
     });
@@ -59,6 +62,7 @@ export function MascoteDoLogin({ reacao, letras }: Props) {
     const livre = () => agora.current.reacao === "apoiar" && agora.current.letras === null;
     const largar = seguirOMouse(host, { ...esteLigado, atual: () => (livre() ? esteLigado.atual() : null) });
     return () => {
+      cena?.removeAttribute("data-pronto");
       largar();
       esteLigado.desligar();
     };
@@ -69,6 +73,7 @@ export function MascoteDoLogin({ reacao, letras }: Props) {
     agora.current = { reacao, letras };
     const mascote = ligado.current?.atual();
     if (!mascote) return;
+    ligado.current?.acordar?.(agora.current.reacao);
     if (mudou) mascote.reagir(reacao);
     olhar(mascote, agora.current);
   }, [reacao, letras]);

@@ -3,6 +3,29 @@ import { expect, test } from "@playwright/test";
 test.describe("Abertura da landing no celular", () => {
   test.use({ viewport: { width: 412, height: 823 }, hasTouch: true, reducedMotion: "no-preference" });
 
+  test("o menu abre antes do JavaScript e permanece aberto após a hidratação", async ({ page }) => {
+    const scripts = Promise.withResolvers<void>();
+    await page.route("**/_next/static/**/*.js*", async (rota) => {
+      await scripts.promise;
+      await rota.continue();
+    });
+    await page.goto("/", { waitUntil: "commit" });
+    const botao = page.locator(".site-menu-botao");
+    const menu = page.getByRole("navigation", { name: "Menu do site" });
+    try {
+      await botao.tap();
+      await expect(menu).toBeVisible();
+      await expect(menu.getByRole("link", { name: "Começar agora" })).toHaveAttribute("href", "/cadastro");
+    } finally {
+      scripts.resolve();
+    }
+    await expect(botao).toHaveAttribute("aria-expanded", "true");
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(botao).toBeFocused();
+  });
+
   test("o menu leva aos planos mesmo com as seções distantes adiadas", async ({ page }) => {
     await page.goto("/");
     const preco = page.locator("#preco");

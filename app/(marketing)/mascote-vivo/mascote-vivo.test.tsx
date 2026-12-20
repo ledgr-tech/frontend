@@ -48,6 +48,32 @@ afterEach(() => {
 });
 
 describe("MascoteVivo", () => {
+  it.each([true, false])("falls back after persistent stalls only on touch screens (touch=%s)", async (toque) => {
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      media, matches: toque && media.includes("pointer: coarse"), addEventListener() {}, removeEventListener() {},
+    }));
+    let quadro: FrameRequestCallback;
+    vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => {
+      quadro = fn;
+      return 1;
+    });
+    vi.spyOn(performance, "now").mockReturnValue(1000);
+    render(<MascoteVivo figura={{ src: "/mascotes/mascote-explicando.png", alt: "Mascote" }} className="como-mascote" />);
+    await aparecer();
+    await waitFor(() => expect(mascote.entrar).toHaveBeenCalledOnce());
+    const botao = screen.getByRole("button");
+    act(() => {
+      for (let t = 1100; t <= 1800; t += 100) quadro(t);
+    });
+    expect(botao).toBeEnabled();
+    act(() => {
+      for (let t = 1900; t <= 2500; t += 100) quadro(t);
+    });
+    expect(botao).toHaveAttribute("data-estado", toque ? "parado" : "vivo");
+    expect(mascote.destruir).toHaveBeenCalledTimes(toque ? 1 : 0);
+    if (toque) expect(botao).toBeDisabled();
+  });
+
   it("preloads without creating the SVG and pauses when clipped or in a background tab", async () => {
     const oculto = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
     const cancelar = vi.fn();
@@ -113,6 +139,17 @@ describe("MascoteVivo", () => {
     expect(montar).not.toHaveBeenCalled();
   });
 
+  it("only looks up the steps once the scene appears", async () => {
+    const buscar = vi.spyOn(document, "querySelectorAll");
+    pagina();
+    expect(buscar).not.toHaveBeenCalledWith(".grade > *");
+    await aparecer();
+    await waitFor(() => expect(buscar).toHaveBeenCalledWith(".grade > *"));
+    await aparecer(false);
+    await aparecer();
+    expect(buscar.mock.calls.filter(([seletor]) => seletor === ".grade > *")).toHaveLength(1);
+  });
+
   it("reacts to each step and to a click", async () => {
     pagina();
     await aparecer();
@@ -130,10 +167,12 @@ describe("MascoteVivo", () => {
     ocupar();
     pagina();
     await aparecer();
-    await waitFor(() => expect(screen.getByRole("button")).toBeEnabled());
+    await waitFor(() => expect(montar).toHaveBeenCalledOnce());
+    expect(screen.getByRole("button")).toBeDisabled();
     expect(mascote.entrar).not.toHaveBeenCalled();
     act(() => liberar());
-    expect(mascote.entrar).toHaveBeenCalledOnce();
+    await waitFor(() => expect(mascote.entrar).toHaveBeenCalledOnce());
+    expect(screen.getByRole("button")).toBeEnabled();
   });
 
   it("gives the illustration back when the drawing fails", async () => {

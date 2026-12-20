@@ -915,6 +915,9 @@ dialog::backdrop {
 /* corta só embaixo, na borda do cartão: braço e mão levantada passam dos lados */
 .login-mascote-palco { top: 0; clip-path: inset(-400px -400px 0); }
 .login-mascote-frente { top: 100%; z-index: 1; }
+/* O relógio cria o SVG e posiciona as mãos em tarefas separadas.
+   Só calcular o desenho das duas camadas com a primeira pose completa. */
+.login-mascote:not([data-pronto]) svg { display: none; }
 .login-mascote svg { display: block; width: 100%; height: 100%; overflow: visible; }
 /* com largura, ele usa também a altura do topo, vazio no meio: no notebook baixo ainda cabe com a mensagem de erro */
 @media (min-width: 760px) { .login-mascote { margin-top: -48px; } }
@@ -1306,7 +1309,8 @@ html[data-abrindo="topo"]:not(:has(:target)) .landing > :is(section:nth-of-type(
 /* ---------- landing em telas menores ---------- */
 
 /* cabeçalho: acima de 960px, navegação completa; abaixo, a marca vai para a direita e abre um menu de opções */
-.site-menu-botao { display: none; }
+.site-opcoes { display: none; }
+.site-menu-botao::-webkit-details-marker { display: none; }
 .site-menu {
   position: absolute; top: 100%; left: 0; right: 0;
   max-height: calc(100dvh - 72px); overflow-y: auto;
@@ -1345,19 +1349,20 @@ html[data-abrindo="topo"]:not(:has(:target)) .landing > :is(section:nth-of-type(
   transition: transform var(--dur-painel) var(--ease-out), opacity var(--dur-padrao) ease;
 }
 /* scaleY afina as barras cruzadas: com a espessura do logo o X ficava pesado */
-.site-menu-botao[aria-expanded="true"] .barra-1 { transform: translate(359px, 539px) rotate(45deg) scale(1.2, 0.62); }
-.site-menu-botao[aria-expanded="true"] .barra-2 { transform: scaleX(0); opacity: 0; }
-.site-menu-botao[aria-expanded="true"] .barra-3 { transform: translate(143px, -478px) rotate(-45deg) scale(0.86, 0.62); }
+.site-opcoes[open] > .site-menu-botao .barra-1 { transform: translate(359px, 539px) rotate(45deg) scale(1.2, 0.62); }
+.site-opcoes[open] > .site-menu-botao .barra-2 { transform: scaleX(0); opacity: 0; }
+.site-opcoes[open] > .site-menu-botao .barra-3 { transform: translate(143px, -478px) rotate(-45deg) scale(0.86, 0.62); }
 @media (max-width: 960px) {
   .site-nav, .site-logo-marca { display: none !important; }
   .site-cabecalho-conteudo { padding-block: 12px !important; flex-wrap: nowrap !important; }
+  .site-opcoes { display: block; flex: none; }
   .site-menu-botao {
-    display: grid; place-items: center; flex: none;
+    display: grid; place-items: center; list-style: none;
     width: 46px; height: 46px; margin-right: -8px; padding: 0;
     border: 1px solid transparent; border-radius: var(--radius-sm);
     background: transparent; color: var(--color-text); cursor: pointer;
   }
-  .site-menu-botao:hover, .site-menu-botao[aria-expanded="true"] { border-color: var(--color-divider); }
+  .site-menu-botao:hover, .site-opcoes[open] > .site-menu-botao { border-color: var(--color-divider); }
 }
 @media (min-width: 961px) {
   .site-menu { display: none; }
@@ -6908,7 +6913,7 @@ html[data-tema="escuro"] .ajd-barra-menu {
 /* --- a barra do topo: completa sempre, transparente no começo da página --- */
 .site-cabecalho { transition: background-color var(--dur-painel) ease, border-color var(--dur-painel) ease, backdrop-filter var(--dur-painel) ease; }
 .site-sentinela { position: absolute; top: 40px; left: 0; width: 1px; height: 1px; pointer-events: none; }
-.site-cabecalho[data-no-topo] { background: transparent !important; border-bottom-color: transparent !important; backdrop-filter: none !important; }
+.site-cabecalho[data-no-topo]:not(:has(.site-opcoes[open])) { background: transparent !important; border-bottom-color: transparent !important; backdrop-filter: none !important; }
 
 /* --- botões da landing: a setinha que anda no hover --- */
 /* a janela de "Na prática" e o mockup de "Por dentro" são o app: os botões deles já trazem o ícone deles */

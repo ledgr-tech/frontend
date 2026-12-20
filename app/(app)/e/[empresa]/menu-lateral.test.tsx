@@ -303,8 +303,11 @@ describe("MenuLateral", () => {
   it("abre as configurações na seção pedida pelo roteiro da Visão geral", async () => {
     montar();
     act(() => abrirConfiguracoes("conciliacao"));
-    expect(await screen.findByRole("dialog", { name: "Configurações" })).toHaveAttribute("open");
-    expect(screen.getByRole("button", { name: "Conciliação" })).toHaveAttribute("aria-current", "page");
+    const janela = await screen.findByRole("dialog", { name: "Configurações" });
+    expect(janela).toHaveAttribute("open");
+    // O efeito que abre o diálogo também agenda a atualização da seção selecionada.
+    const atual = await within(janela).findByRole("button", { name: "Conciliação", current: "page" });
+    expect(atual).toHaveAttribute("aria-current", "page");
   });
 
   it("opens the settings window with Ctrl+comma, and gives the focus back to the account when it closes", async () => {

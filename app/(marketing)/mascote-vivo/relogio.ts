@@ -1,12 +1,25 @@
-import type { Mascote, OpcoesDoMascote } from "./motor";
+import type { Mascote, OpcoesDoMascote, ReacaoDoLogin } from "./motor";
+import { observarFluidez } from "./fluidez";
 
 /** No celular a tela é menor e o desenho divide tempo com os gestos de toque. */
 export const semMouse = () => window.matchMedia?.("(pointer: coarse)").matches ?? false;
+
+/**
+ * Devolve a vez ao navegador antes do próximo pedaço de trabalho: um toque ou uma tecla que chegou no meio é atendido
+ * ali, e não depois de tudo. Não espera tempo nenhum: sem nada na fila, continua em seguida.
+ */
+const ceder = (continuar: () => void) => {
+  const agendador = (window as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  if (agendador?.yield) void agendador.yield().then(continuar);
+  else window.setTimeout(continuar);
+};
 
 export interface Ligado {
   /** O mascote, só enquanto ele está na tela e desenhando. */
   atual(): Mascote | null;
   desligar(): void;
+  /** Uma reação nova tira o login do repouso em telas lentas. */
+  acordar?(reacao: ReacaoDoLogin): void;
 }
 
 /**
@@ -18,23 +31,24 @@ export function ligarMascote({
   host,
   opcoes,
   limiar = 0.35,
-  aoMontar,
   aoAparecer,
   aoPausar,
   aoRetomar,
   aoFalhar,
+  aoPreferirImagem,
 }: {
   /** o que precisa estar à vista */
   area: Element;
   host: HTMLElement;
   opcoes?: OpcoesDoMascote;
   limiar?: number;
-  aoMontar?: () => void;
   /** A entrada (entrar, cair ou espreitar) já pinta a primeira pose. Depois dela, chamar `mostrar`. */
   aoAparecer: (mascote: Mascote, mostrar: () => void) => void;
   aoPausar?: () => void;
   aoRetomar?: (mascote: Mascote) => void;
   aoFalhar?: () => void;
+  /** Somente cenas com uma ilustração equivalente podem trocar o SVG pela imagem. */
+  aoPreferirImagem?: () => void;
 }): Ligado {
   let mascote: Mascote | null = null;
   let quadro = 0;
@@ -48,8 +62,13 @@ export function ligarMascote({
   let pausado = false;
   let fim = false;
   const toque = semMouse();
+  const fluidez = toque ? observarFluidez() : null;
+  // No login, dar tempo para concluir o aceno antes de descansar na borda.
+  let animarPor = 4;
+  let descansando = false;
   let montagem: typeof import("./motor").montar | undefined;
   let carregando = false;
+  let espera: number | undefined;
 
   const rolou = () => {
     rolandoAte = performance.now() + 150;
@@ -59,8 +78,14 @@ export function ligarMascote({
   };
 
   function parar() {
-    if (!quadro) return;
-    cancelAnimationFrame(quadro);
+    if (espera !== undefined) {
+      window.cancelIdleCallback(espera);
+      espera = undefined;
+    }
+    if (!quadro && !descansando) return;
+    if (quadro) cancelAnimationFrame(quadro);
+    fluidez?.reiniciar();
+    descansando = false;
     quadro = 0;
     window.removeEventListener("scroll", rolou);
     area.removeEventListener("pointerdown", interagiu);
@@ -70,7 +95,7 @@ export function ligarMascote({
   }
   function desligar() {
     fim = true;
-    chegando.disconnect();
+    chegando?.disconnect();
     visivel.disconnect();
     document.removeEventListener("visibilitychange", atualizar);
     parar();
@@ -83,11 +108,28 @@ export function ligarMascote({
     aoFalhar?.();
   }
   function tocar(agora: number) {
+    const ritmo = fluidez?.quadro(agora) ?? "normal";
+    if (ritmo === "parar" && aoPreferirImagem) {
+      desligar();
+      aoPreferirImagem();
+      return;
+    }
+    if (ritmo !== "normal" && opcoes?.borda && animarPor <= 0) {
+      // Conserva a pose e as duas camadas. O formulário acorda o relógio.
+      quadro = 0;
+      descansando = true;
+      return;
+    }
     quadro = requestAnimationFrame(tocar);
     // O relógio da cena continua em tempo real. Durante a rolagem, priorizar a página.
     let fps = toque ? 20 : 30;
     if (agora < interagindoAte) fps = toque ? 30 : 60;
     if (agora < rolandoAte) fps = 15;
+    // O motor avança no máximo 100 ms por desenho. Não descer de 10 FPS
+    // nas cenas com ações sincronizadas, como o controle e a vareta.
+    // No celular fluido, manter a respiração em 10 FPS entre as reações.
+    // O aceno e cada alteração do formulário recuperam o ritmo normal.
+    if (ritmo !== "normal" || (toque && opcoes?.borda && animarPor <= 0)) fps = 10;
     const intervalo = 1000 / fps;
     // Compensa a fração restante em monitores de 90/144 Hz, sem tentar recuperar quadros perdidos.
     if (agora - marco < intervalo - 1) return;
@@ -96,18 +138,22 @@ export function ligarMascote({
     antes = agora;
     try {
       mascote?.desenhar(passou);
+      if (opcoes?.borda) animarPor -= Math.min(0.1, Math.max(0, passou));
     } catch {
       // um erro no desenho devolve a página como era, nunca um buraco
       desistir();
     }
   }
   function ligar() {
-    if (quadro || !montagem) return;
+    if (quadro || descansando || !montagem) return;
     if (!mascote) {
       // O download pode adiantar. Criar centenas de nós SVG só quando a cena for aparecer.
       host.style.opacity = "0";
       mascote = montagem(host, opcoes);
-      aoMontar?.();
+      // Avaliar o motor, criar o SVG e desenhar a primeira pose somavam ~0,5 s numa tarefa só no celular do
+      // Lighthouse (rodada 14). Cada parte na sua tarefa: no login, o formulário responde entre elas.
+      ceder(atualizar);
+      return;
     }
     if (mostrado) {
       antes = marco = performance.now();
@@ -132,8 +178,16 @@ export function ligarMascote({
     if (fim) return;
     if (document.hidden || !naTela) return parar();
     try {
-      if (!montagem) baixar();
-      else ligar();
+      if (montagem) ligar();
+      else if (toque && opcoes?.borda && typeof window.requestIdleCallback === "function") {
+        // Na abertura do login, dê prioridade à hidratação dos campos.
+        if (!carregando && espera === undefined) {
+          espera = window.requestIdleCallback(() => {
+            espera = undefined;
+            baixar();
+          }, { timeout: 200 });
+        }
+      } else baixar();
     } catch {
       desistir();
     }
@@ -141,15 +195,15 @@ export function ligarMascote({
   function baixar() {
     if (fim || carregando || document.hidden) return;
     carregando = true;
-    chegando.disconnect();
+    chegando?.disconnect();
     import("./motor")
       .then(({ montar }) => {
         montagem = montar;
-        atualizar();
+        ceder(atualizar);
       })
       .catch(desistir);
   }
-  const chegando = new IntersectionObserver(
+  const chegando = toque && opcoes?.borda ? null : new IntersectionObserver(
     ([entrada]) => {
       if (entrada.isIntersecting) baixar();
     },
@@ -163,12 +217,21 @@ export function ligarMascote({
     },
     { threshold: limiar },
   );
-  chegando.observe(area);
+  chegando?.observe(area);
   visivel.observe(area);
   document.addEventListener("visibilitychange", atualizar);
 
   return {
-    atual: () => (quadro ? mascote : null),
+    atual: () => (quadro || descansando ? mascote : null),
+    acordar(reacao) {
+      // O gesto de erro volta à pose de apoio perto do tempo 32. O ator avança 12 tempos/s.
+      animarPor = Math.max(reacao === "consolar" ? 2.75 : 1.25, animarPor);
+      if (!descansando || fim) return;
+      descansando = false;
+      fluidez?.reiniciar();
+      antes = marco = performance.now();
+      quadro = requestAnimationFrame(tocar);
+    },
     desligar,
   };
 }

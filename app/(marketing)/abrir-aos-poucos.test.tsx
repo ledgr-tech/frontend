@@ -52,7 +52,7 @@ it("does nothing when the page was not opened from the start", () => {
   expect(folgas).toHaveLength(0);
 });
 
-function noCelular() {
+function noCelular(aberto = false) {
   const largura = Object.assign(new EventTarget(), { matches: true });
   vi.stubGlobal("matchMedia", () => largura);
   let avisar!: (entradas: { target: Element; isIntersecting: boolean }[]) => void;
@@ -67,9 +67,9 @@ function noCelular() {
   const { getByTestId, getByText, unmount } = render(
     <main className="landing">
       <AbrirAosPoucos />
-      <button className="site-menu-botao" aria-expanded="false">
-        <svg data-testid="barras" />
-      </button>
+      <details className="site-opcoes" open={aberto}>
+        <summary className="site-menu-botao"><svg data-testid="barras" /></summary>
+      </details>
       <a href="#preco">Assinatura</a>
       <section data-testid="topo" />
       <section data-testid="numeros" />
@@ -109,15 +109,25 @@ it.each(["End", "largura", "hash"])("libera as alturas antes do salto ou mudanç
   expect(desligar).toHaveBeenCalledOnce();
 });
 
+it("prepara o salto se o menu já estava aberto antes da hidratação", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const { getByTestId } = noCelular(true);
+  vi.runAllTimers();
+  expect(folgas).toHaveLength(1);
+  folga();
+  expect(getByTestId("problema")).not.toHaveAttribute("data-adiada");
+});
+
 it("para de adiantar as seções se a pessoa desistir do menu", () => {
   const { getByTestId } = noCelular();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  const botao = getByTestId("barras").closest("button")!;
-  fireEvent.click(botao);
-  botao.setAttribute("aria-expanded", "true");
+  const menu = getByTestId("barras").closest("details")!;
+  menu.open = true;
+  fireEvent(menu, new Event("toggle"));
   vi.runAllTimers();
   folga();
-  botao.setAttribute("aria-expanded", "false");
+  menu.open = false;
+  fireEvent(menu, new Event("toggle"));
   folga();
   expect(folgas).toHaveLength(0);
   expect(getByTestId("preco")).toHaveAttribute("data-adiada");
@@ -129,7 +139,9 @@ it("com o menu aberto, adianta uma seção por folga, e o clique no link solta o
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   // o toque cai no desenho dentro do botão
   fireEvent.click(getByTestId("barras"));
-  getByTestId("barras").closest("button")!.setAttribute("aria-expanded", "true");
+  const menu = getByTestId("barras").closest("details")!;
+  expect(menu.open).toBe(true);
+  fireEvent(menu, new Event("toggle"));
   // a animação do botão acaba antes
   expect(folgas).toHaveLength(0);
   vi.runAllTimers();
@@ -139,6 +151,7 @@ it("com o menu aberto, adianta uma seção por folga, e o clique no link solta o
   expect(getByTestId("problema")).not.toHaveAttribute("data-adiada");
   // fechar o menu não começa uma segunda fila
   fireEvent.click(getByTestId("barras"));
+  fireEvent(menu, new Event("toggle"));
   vi.runAllTimers();
   expect(folgas).toHaveLength(1);
   fireEvent.click(getByText("Assinatura"));

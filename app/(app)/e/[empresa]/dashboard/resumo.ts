@@ -206,29 +206,32 @@ export function formatarPercentual(valor: number): string {
 // O servidor da Vercel roda em UTC; data sem fuso explícito sairia 3h adiantada.
 const FUSO = "America/Sao_Paulo";
 
-const formatoData = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: FUSO,
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-});
+// Criados no primeiro uso: a landing importa este arquivo sem formatar data nenhuma, e montar os dois ao carregar
+// custava ~50 ms da hidratação dela com a CPU 4× mais lenta (rodada 14)
+let formatoData: Intl.DateTimeFormat | undefined;
+let formatoDataHora: Intl.DateTimeFormat | undefined;
 
 /** Só a data do instante em Brasília, sem separar as partes da hora a cada linha do relatório. */
 export function formatarDataBrasilia(iso: string): string {
+  formatoData ??= new Intl.DateTimeFormat("pt-BR", {
+    timeZone: FUSO,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
   return formatoData.format(new Date(iso));
 }
 
-const formatoDataHora = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: FUSO,
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
 function partes(iso: string): Record<string, string> {
+  formatoDataHora ??= new Intl.DateTimeFormat("pt-BR", {
+    timeZone: FUSO,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
   return Object.fromEntries(formatoDataHora.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
 }
 

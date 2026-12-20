@@ -108,6 +108,8 @@ export function MascoteVivo({
     const host = palco.current;
     if (parado || !area || !host || typeof IntersectionObserver === "undefined") return;
 
+    const largar: Array<() => void> = [];
+    const todos = (seletor: string) => [...document.querySelectorAll<HTMLElement>(seletor)];
     let cancelarVez = () => {};
     let espera = 0;
     const entrar = (mascote: Mascote, mostrar: () => void) => {
@@ -119,31 +121,39 @@ export function MascoteVivo({
         chega = mascote.entrar(lado === "direita" ? document.documentElement.clientWidth - left : right);
       }
       mostrar();
+      // A página pode abrir sem nenhuma cena à vista. Só consultar os passos e
+      // registrar os gestos quando houver um personagem pronto para reagir.
+      largar.push(seguirOMouse(area, esteLigado), brincar(area, esteLigado));
+      if (passos) largar.push(ouvirPassos(todos(passos), esteLigado));
+      if (perguntas) largar.push(ouvirPerguntas(todos(perguntas), esteLigado));
+      setEstado("vivo");
       if (chegada) espera = window.setTimeout(() => mascote.reagir(chegada), (chega + 0.5) * 1000);
     };
     const esteLigado = ligarMascote({
       area,
       host,
       opcoes: { lado, passatempos },
-      aoMontar: () => setEstado("vivo"),
       aoAparecer: (mascote, mostrar) => {
         if (antesDaPuxada) entrar(mascote, mostrar);
         else cancelarVez = naVez(() => entrar(mascote, mostrar));
       },
-      aoFalhar: () => setEstado("parado"),
+      aoPreferirImagem: usarImagem,
+      aoFalhar: usarImagem,
     });
-    const todos = (seletor: string) => [...document.querySelectorAll<HTMLElement>(seletor)];
-    const largar = [
-      seguirOMouse(area, esteLigado),
-      brincar(area, esteLigado),
-      passos && ouvirPassos(todos(passos), esteLigado),
-      perguntas && ouvirPerguntas(todos(perguntas), esteLigado),
-    ];
 
-    return () => {
+    function removerInteracoes() {
       cancelarVez();
       window.clearTimeout(espera);
-      largar.forEach((soltar) => soltar && soltar());
+      largar.splice(0).forEach((soltar) => soltar());
+    }
+
+    function usarImagem() {
+      removerInteracoes();
+      setEstado("parado");
+    }
+
+    return () => {
+      removerInteracoes();
       esteLigado.desligar();
     };
   }, [parado, lado, passos, perguntas, cai, antesDaPuxada, chegada, passatempos]);

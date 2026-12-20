@@ -833,3 +833,205 @@ O teste mede a cadência de `requestAnimationFrame` da página por três segundo
 Passaram 3.681 testes unitários em 210 arquivos, os 77 cenários do Chrome, TypeScript, ESLint e build de produção. A landing com movimento reduzido e a navegação sem JavaScript também foram verificadas. Nos perfis de CPU 4× e 6×, as cinco telas internas testadas abriram sem solicitar o motor. No teste sem JavaScript a 375 e 1.440 px a descrição, o botão, a vitrine e os planos permanecem no HTML. No perfil de 412 × 823, com latência de 150 ms e 1,6 Mbps, a rotação manteve um desenho, e a preferência de movimento reduzido desativou o SVG. Após o login a restrição de rede foi retirada. Visão geral, Empresas, Assinatura, Histórico e Fechamentos foram abertas diretamente com a desaceleração de CPU mantida. Os cenários do Chrome usaram três grupos com instâncias separadas do simulador local (36, 18 e 23). As medições de desempenho ocorreram antes da suíte completa. Permanecem os avisos do jsdom sobre navegação e rolagem, do Vite sobre a configuração e do Next sobre `metadataBase`. Sem push ou execução de CI.
 
 Antes de publicar a animação para toda a base, testar um Android de entrada e um aparelho intermediário, inclusive clique em Assinatura, rolagem, login e teclado. Priorizar a montagem do SVG no login e testar uma versão com menos atualizações quando a cadência cair de forma sustentada. Comparar a imagem estática com o desenho animado sem alterar a preferência de movimento reduzido. Para a nota de abertura da landing, investigar a distribuição de CSS, fontes e trabalho de layout e hidratação em execuções alternadas. Os contratos do backend e as medições em produção continuam independentes dessa validação.
+
+## Rodada 13 — desempenho adaptativo do mascote (17/12/2026)
+
+Referência local `9ee5dee`. Mesma máquina Windows, Chrome, build de produção, API simulada. As execuções de referência precederam as candidatas. Amostras pequenas e carga variável do computador limitam a precisão. Os resultados servem para decidir o próximo teste em celulares físicos.
+
+### Fluidez com a cena visível
+
+Celular simulado de 412 × 823, toque, cache desativado e animações habilitadas. Cada célula traz as duas execuções. Após encontrar o SVG, medimos dois intervalos consecutivos de 2,2 s. A tabela mostra o segundo para incluir a reação do relógio aos atrasos. FPS mede a cadência da página via `requestAnimationFrame`. O mascote desenha a 20 quadros/s em repouso normal no celular e pode cair para 10. O p95 é o tempo entre callbacks da página em ms. O tempo até o SVG inclui a automação, a rede e a espera pelo elemento, desde a rolagem até a cena do café ou desde o fim do carregamento no login.
+
+| Tela | CPU | FPS antes | FPS depois | p95 antes | p95 depois | Até SVG antes (ms) | Até SVG depois (ms) | Cena final |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Café | 1× | 56 / 56 | 57 / 56 | 18 / 18 | 18 / 19 | 175 / 168 | 175 / 277 | vivo / vivo |
+| Café | 4× | 29 / 23 | 53 / 51 | 106 / 72 | 35 / 36 | 1362 / 1821 | 1322 / 3043 | vivo / vivo |
+| Café | 6× | 10 / 17 | 42 / 30 | 178 / 89 | 54 / 107 | 1674 / 1611 | 2450 / 1762 | vivo / parado |
+| Login | 1× | 56 / 56 | 56 / 56 | 18 / 18 | 18 / 19 | 206 / 203 | 169 / 175 | Duas camadas |
+| Login | 4× | 17 / 27 | 46 / 48 | 90 / 71 | 53 / 36 | 1132 / 1254 | 1234 / 1270 | Duas camadas |
+| Login | 6× | 5 / 14 | 25 / 23 | 585 / 160 | 89 / 104 | 1672 / 2104 | 1741 / 1959 | Duas camadas |
+
+### Abertura móvel
+
+Medianas de três execuções do Lighthouse móvel em cada versão. LCP mede o tempo até a exibição do maior conteúdo. TBT soma o tempo de bloqueio da página. CLS mede os deslocamentos do layout.
+
+| Tela | Nota antes | Depois | LCP antes (ms) | Depois | TBT antes (ms) | Depois | Notas antes | Notas depois | CLS antes | Depois |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Landing | 70 | 67 | 4432 | 4428 | 530 | 630 | 79 / 70 / 67 | 67 / 57 / 78 | 0 | 0 |
+| Login | 75 | 74 | 3141 | 3151 | 741 | 839 | 78 / 73 / 75 | 74 / 72 / 76 | 0.008 | 0.005 |
+
+O Lighthouse identificou o parágrafo `.kin-texto` na landing e `.login-criar` no login em todas as amostras. A meta móvel de 90 não foi atingida. A diferença de LCP ficou em até 10 ms nas medianas. A mediana do TBT cresceu cerca de 100 ms nas duas telas. As faixas das notas se sobrepõem e houve variação ampla entre execuções. O teste não isola o efeito de cada mudança no bloqueio. A abertura móvel permanece pendente.
+
+O Chrome mediu 777.167 bytes de JS e 213.274 bytes de CSS na landing e 563.951 e 94.901 bytes, respectivamente, no login. Tamanhos descomprimidos dos arquivos iniciais com movimento reduzido. No ensaio separado com animação, a landing abriu sem baixar o motor nas seis execuções finais. No login, em 4× e 6×, os dois SVGs ficaram em repouso entre as observações, reagiram ao foco na senha e saíram ao ativar movimento reduzido. A rotação para 823 × 412 não causou transbordamento horizontal.
+
+### Decisão
+
+Manter a animação adaptativa em avaliação. Na cena do café a página ficou mais fluida nas quatro execuções com CPU limitada, inclusive na que precisou da imagem. A primeira montagem ainda demorou até 3.043 ms a 4×. No login o repouso evita continuar desenhando após o aceno. As medições cobrem apenas a simulação em Chrome e não autorizam extrapolar taxas para celulares reais.
+
+Antes de uma liberação ampla, comparar builds alternados em um Android de entrada e um intermediário, medindo o layout do hero, a hidratação, o foco no login e a primeira montagem do SVG. Conferir a troca para a ilustração quando houver atrasos repetidos. A landing precisa de uma análise separada da abertura, pois a primeira cena ainda não requisitou o motor no momento da medição inicial.
+
+### Validação local
+
+Passaram o build de produção, TypeScript, lint, 487 testes em 32 arquivos selecionados (marketing, login, assinatura, adaptadores e limites de pacotes) e os 16 cenários do Chrome em `mascote.spec.ts`, `desempenho.spec.ts` e `uso-acesso.spec.ts`. Esta rodada não repetiu a suíte inteira. Os ensaios usaram o backend simulado local, sem push nem CI.
+
+## Rodada 14 — abertura móvel da landing e do login (18/12/2026)
+
+Referência: `9ee5dee` com as mudanças da Rodada 13, em build congelado. Mesma máquina Windows (i5-1235U), Chrome 158, Lighthouse 13.8, builds de produção locais, API simulada. Referência e candidato em ordem alternada. O processador tem núcleos rápidos e lentos, e o índice de velocidade do Lighthouse variou de 737 a 2.648 para o mesmo build quando o Windows escolhia o núcleo. Por isso o Chrome ficou preso a um grupo de núcleos: lento (índice perto de 1.400, perfil principal) e rápido (perto de 2.600). As notas não se comparam diretamente com as das rodadas anteriores.
+
+### Lighthouse
+
+Mediana (mínimo a máximo). LCP igual ao FCP nos perfis simulados. Tempos em ms.
+
+| Tela | Perfil | Amostras antes / depois | Nota antes | Nota depois | LCP antes | LCP depois | TBT antes | TBT depois | CLS antes | CLS depois | Speed Index antes | Speed Index depois |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Login | Móvel lento | 5 / 5 | 80 (79–81) | 89 (88–89) | 1.064 | 1.065 | 845 (781–963) | 440 (427–488) | 0,005 | 0,008 | 2.209 | 2.142 |
+| Login | Móvel rápido | 4 / 3 | 89 (83–89) | 93 (92–96) | 1.067 | 1.064 | 468 (430–675) | 313 (233–349) | 0,005 | 0,006 | 2.091 | 1.932 |
+| Login | Móvel sem GPU | 3 / 3 | 81 (80–83) | 88 (86–89) | 1.062 | 1.062 | 792 (703–833) | 481 (459–543) | 0,005 | 0,006 | 2.169 | 2.118 |
+| Login | Móvel, navegador sem aquecer | 3 / 3 | 79 (78–80) | 79 (78–87) | 1.062 | 1.068 | 944 (864–1.004) | 910 (506–965) | 0,008 | 0,008 | 2.282 | 2.167 |
+| Login | Móvel, limitação aplicada | 5 / 5 | 70 (68–76) | 69 (67–82) | 1.995 | 2.088 | 2.110 (999–2.931) | 2.156 (645–3.108) | 0,005 | 0,006 | 2.522 | 2.607 |
+| Login | Desktop | 3 / 3 | 100 | 100 | 253 | 254 | 61 (55–65) | 19 (16–25) | 0,001 | 0,001 | 651 | 623 |
+| Landing | Móvel lento | 5 / 5 | 84 (84–87) | 87 (81–89) | 1.362 | 1.361 | 614 (483–636) | 498 (436–749) | 0 | 0 | 2.267 | 2.271 |
+| Landing | Móvel rápido | 5 / 4 | 92 (86–93) | 93 (91–94) | 1.362 | 1.363 | 343 (296–547) | 308 (272–369) | 0 | 0 | 2.088 | 2.024 |
+| Landing | Móvel sem GPU | 3 / 3 | 86 (81–86) | 86 (86–88) | 1.362 | 1.361 | 543 (540–782) | 542 (473–557) | 0 | 0 | 1.899 | 1.850 |
+| Landing | Móvel, navegador sem aquecer | 3 / 3 | 85 (85–86) | 84 (81–85) | 1.360 | 1.361 | 569 (556–574) | 616 (581–790) | 0 | 0 | 2.234 | 2.322 |
+| Landing | Móvel, limitação aplicada | 5 / 5 | 60 (57–62) | 60 (56–61) | 3.023 | 3.141 | 3.262 (2.737–4.321) | 2.981 (1.982–3.630) | 0 | 0 | 3.512 | 3.545 |
+| Landing | Desktop | 3 / 3 | 100 | 100 | 331 | 333 | 0 (0–10) | 19 (18–24) | 0 | 0 | 796 | 747 |
+
+No perfil rápido o Lighthouse perdeu a gravação em várias execuções (`NO_NAVSTART`), nas duas versões e também na linha de base. A série foi complementada e só as amostras válidas entram na mediana.
+
+O login melhorou nos perfis móveis lento, rápido e sem GPU, sem sobreposição das faixas. Não houve ganho com a limitação aplicada nem com o navegador sem aquecer. Na landing as faixas se sobrepõem nos perfis móveis: resultado empatado. No desktop o TBT mediano dela foi de 0 para 19 ms; a linha de base da mesma referência tinha marcado 15 ms.
+
+No móvel lento, a maior tarefa potencialmente sentida no primeiro toque (max-potential-fid) caiu de 432 para 267 ms no login e ficou em 465 e 468 ms na landing. A soma do trabalho da thread principal foi de 5.151 para 4.406 ms no login e de 4.568 para 4.399 ms na landing. O JavaScript foi de 2.319 para 2.082 ms e de 1.161 para 1.134 ms.
+
+### Toque durante a abertura
+
+Tela de 412 × 823 em perfil lento. Um toque logo após o FCP: no campo de e-mail seguido de seis letras, e no botão do menu da landing. Cinco execuções por célula, mediana do pior atraso até o navegador começar a tratar o gesto, em ms. Todos os gestos chegaram ao destino nas 120 aberturas.
+
+| Tela | CPU | Cache frio antes | Cache frio depois | Cache quente antes | Cache quente depois |
+| --- | --- | --- | --- | --- | --- |
+| Login | 1× | 83 (48–127) | 52 (50–70) | 123 (50–151) | 54 (24–77) |
+| Login | 4× | 452 (256–1.376) | 281 (192–763) | 467 (360–1.133) | 226 (163–541) |
+| Login | 6× | 1.433 (295–1.756) | 540 (208–1.047) | 1.255 (557–2.339) | 748 (197–1.271) |
+| Landing | 1× | 32 (23–90) | 27 (19–47) | 169 (141–305) | 176 (152–316) |
+| Landing | 4× | 734 (403–2.368) | 1.006 (457–2.075) | 1.122 (826–2.865) | 933 (608–2.214) |
+| Landing | 6× | 1.767 (956–5.510) | 1.338 (978–5.484) | 1.153 (990–3.939) | 1.253 (598–4.667) |
+
+As medianas do login caíram nas seis condições, com faixas que ainda se tocam. A landing não mostra direção clara. O tempo até a hidratação variou demais para concluir em 4× e 6×.
+
+### Arquivos iniciais
+
+Descomprimidos, movimento reduzido: landing com 777.276 bytes de JS (777.167 antes) e 213.274 de CSS (igual), 43 requisições; login com 564.466 (563.951 antes) e 94.901 (igual), 31 requisições (30 antes). Limites do teste inalterados.
+
+### Gargalos encontrados
+
+- Login: avaliar o motor, criar o SVG e desenhar a primeira pose formavam uma tarefa de 524 a 548 ms. O ajuste do título forçava mais de 30 layouts na hidratação. Cada letra digitada renderizava o formulário. Os três foram tratados.
+- Landing: dois `Intl.DateTimeFormat` criados na importação de `resumo.ts`, 51 ms medianos com CPU 4× em sete execuções. Agora nenhum é criado na abertura.
+- Custo restante da landing: primeiro layout (cerca de 480 ms simulados, boa parte texto e fontes do sistema), avaliação do React e do Next, fatias de hidratação e SDK do Sentry (cerca de 120 ms depois do `load`).
+- Com CPU 4× a réplica do hero pode gerar o aviso `ResizeObserver loop completed with undelivered notifications`, que já existia. O filtro padrão do Sentry o ignora.
+
+### Experimentos descartados
+
+- **Escala da réplica em CSS** (`zoom: tan(atan2(100cqw, 1048px))`): mesma geometria nas sete larguras, sem ganho. Cinco pares alternados deram nota 82 contra 85 e TBT 708 contra 567 ms; com a limitação aplicada, FCP 2.960 contra 2.466 ms. Desfeita.
+- **Pilha de fontes**: tirar as fatias, o `system-ui` ou usar só Arial não reduziu o layout total da landing (1.433 a 1.545 ms). Nenhuma mudança feita.
+- **Sentry**: o SDK já é baixado depois do `load` em um módulo único. Reduzir mais exigiria remover captura de erros.
+
+### Validação local
+
+Passaram 3.689 testes unitários em 212 arquivos, TypeScript, ESLint, build e 25 cenários do Chrome (`mascote`, `desempenho` com medição ligada, `uso-acesso`, `fluxos-principais` e `uso-navegacao`). O atalho da demonstração foi testado em um build separado, com conta sintética.
+
+Capturas da página inteira em movimento reduzido nas sete larguras e em 823 × 412: login sem nenhum ponto diferente. Na landing, quatro larguras saíram idênticas, e em 823, 1.440 e 1.920 px a diferença ficou abaixo de 0,03%. Em 320 px foi de 1,4% na primeira captura e de 0,4% nas duas repetições, o mesmo valor obtido ao comparar a referência com ela mesma. O título do login chegou ao mesmo tamanho nas duas versões em 36 combinações de saudação, largura e atraso da fonte. Também foram conferidos menu, âncora de preços, cadastro, rodapé, senha, teclado, altura reduzida pelo teclado, rotação, aba oculta, inclusive entre a montagem e a primeira pose, movimento reduzido e página sem JavaScript.
+
+### Situação das metas
+
+LCP e CLS cumprem a meta nos perfis simulados. A nota móvel de 90 é alcançada no perfil rápido nas duas telas e não no lento (89 no login, 87 na landing). O TBT móvel de 200 ms não é alcançado. O que sobra é o custo fixo do framework e do texto da página. Falta medir em celulares físicos. Sem commit, push ou CI.
+
+## Rodada 15 — primeiro toque, mascote e uso continuado (20/12/2026)
+
+### Auditoria das rodadas 13 e 14
+
+Referência local em `codex/5b-conciliacao`, commit `9ee5dee` mais os 16 arquivos pendentes das duas rodadas. O build de referência ficou separado do candidato. Medições em Chrome no Windows, backend simulado e dados sintéticos. Sem alterações no motor gerado, no estúdio, na autenticação ou no backend.
+
+- O ator do login usa 12 tempos por segundo. A velocidade de 13,5 pertence à puxada da página. O último gesto de consolo termina perto de 31,5 tempos. A proteção de repouso passou de 2,5 s para 2,75 s.
+- A criação do SVG e a primeira pose usam tarefas diferentes. O botão do mascote ficava ativo enquanto aguardava a vez. Agora o toque depende da primeira pose. A mesma regra vale para a instalação de eventos e consultas dos passos e perguntas, que saíram da abertura da landing.
+- A saudação isolada, as datas e os valores com formatação sob demanda, a preferência por menos movimento e a adaptação do ritmo foram mantidos.
+
+### 15A e 15B — menu durante a abertura
+
+O menu usa o controle nativo `details`. Já é possível abrir as opções e seguir os links durante o download dos scripts. O React sincroniza o estado na hidratação, e o carregamento gradual das seções verifica se o menu já veio aberto. O ensaio de repetição revelou uma corrida entre Escape e o evento de abertura. O cabeçalho agora consulta o estado nativo ao receber Escape ou toque fora, sem esperar um novo render.
+
+No ensaio que reteve os scripts do Next, a versão anterior manteve o menu fechado. Na nova ele abriu antes da hidratação, continuou aberto depois dela e devolveu o foco ao fechar. As capturas com movimento reduzido cobriram 320, 375, 412, 768, 960, 961 e 1.440 px, mais o menu aberto nas cinco primeiras larguras. Dez pares idênticos. Em 412 px, os dois pares diferiram em 448 pixels (0,132%) dentro do contorno do botão, que recebeu foco via Escape no teste de abertura antecipada.
+
+A primeira comparação alternada coincidiu com outra renderização na máquina. Em 4× o tempo mediano até a mudança do estado do menu foi de 5.974 para 1.830 ms. Em 6× foi de 12.764 ms para 4.101 ms entre as aberturas observadas. O controle abriu em sete das oito visitas até o fim do ensaio e a versão nova em oito. Tempos sob forte disputa de CPU, inadequados para estimar experiência em produção.
+
+Na segunda série, sem testes pesados em paralelo, o novo menu abriu seis vezes em seis. O anterior abriu quatro vezes em seis. Os toques foram enviados pelo Chrome após a primeira pintura de conteúdo, em 412 × 823, com cache frio. Tempo entre o evento de ponteiro e a mudança do estado de abertura no DOM, em ms. Uma célula com duas medidas indica que não observamos a terceira abertura. Não é INP.
+
+| CPU | Referência | Menu nativo |
+| --- | --- | --- |
+| 4× | 1.103 / sem abertura / 1.935 | 1.127 / 1.135 / 1.210 |
+| 6× | sem abertura / 1.841 / 1.584 | 409 / 2.379 / 2.082 |
+
+O navegador pode atender o toque sem esperar o React, mas ainda precisa de tempo livre para executar a ação. Os dados sustentam a melhora na disponibilidade durante a abertura. Não demonstram redução estável do atraso em todas as condições. Nos dois ensaios alternados, 14 de 14 toques abriram o menu novo e 11 de 14 abriram o antigo.
+
+### 15C — primeira pose do login
+
+A área do mascote conserva suas dimensões. Os SVGs das mãos e do corpo só entram no layout após o posicionamento da primeira pose. Na comparação exploratória em 4×, as duas camadas apareceram nas oito visitas. O tempo do SVG até dois quadros após a pose caiu em três dos quatro pares, com dispersão alta (130–4.520 ms na referência, 75–364 ms no candidato). A mudança evita mostrar o desenho incompleto. Não há evidência suficiente para prever a economia de tempo por usuário.
+
+### 15D — repetição e repouso
+
+Em Chrome móvel simulado, após dois ciclos de aquecimento, repetimos 15 vezes o trajeto entre a cena do café e o menu (abrir e fechar com Escape) e 15 vezes a mudança de foco entre senha e e-mail. Os contadores são do Chrome DevTools Protocol, com coleta de lixo solicitada antes de cada leitura. Memória do heap JS em MiB. Os elementos e os eventos são contagens de cada página inteira.
+
+| Página | Heap nos ciclos 0 / 5 / 10 / 15 | Elementos nos ciclos 0 / 5 / 10 / 15 | Ouvintes durante os ciclos | SVG da cena |
+| --- | --- | --- | --- | --- |
+| Landing | 10,95 / 11,48 / 11,54 / 11,58 | 1.726 / 1.734 / 1.734 / 1.734 | 541 | 1 |
+| Login | 9,19 / 8,93 / 9,33 / 9,21 | 333 / 333 / 333 / 333 | 349 | 2 |
+
+Sem erros de página. Após sair da cena do café, a memória ficou em 11,34 MiB e a ocupação da thread principal em 1,1%. No login em foco, sem digitação, a memória terminou em 8,88 MiB, mas a ocupação foi de 23%. Esse ensaio motivou o ajuste final de ritmo. A série curta ajuda a detectar acúmulo por ciclo e não exclui vazamentos em sessões de horas.
+
+Após o aceno, celulares com ponteiro impreciso e cadência normal continuam mostrando a respiração em 10 desenhos/s entre as reações. O formulário volta ao limite de 20 nas interações. Aparelhos com atrasos sustentados conservam o repouso adaptativo. O desktop continua com o ritmo anterior.
+
+Medição alternada em 412 × 823 com toque e sem limitação de CPU, três repetições por versão. Contagem de atualizações do SVG por mudanças de transformação. A ocupação é a variação de `TaskDuration` do Chrome dividida pelo tempo de parede, em uma janela de três segundos após a saudação. Representa a thread principal da página. O teste não mede consumo de bateria.
+
+| Tela de login | Ocupação nas três medições | Mediana | Desenhos/s sem digitar | Desenhos/s ao focar senha |
+| --- | --- | --- | --- | --- |
+| Referência | 18,3% / 18,3% / 19,7% | 18,3% | 20 | 20 |
+| Final | 11,2% / 10,3% / 9,6% | 10,3% | 10 | 20–21 |
+
+Redução de 8 pontos percentuais, cerca de 44% em termos relativos. Com movimento reduzido, o Chrome mediu 777.602 bytes de JS e 213.393 de CSS na landing, 564.557 de JS e 94.928 de CSS no login. Valores descomprimidos. O crescimento frente ao registro da rodada 14 foi de 326 e 119 bytes na landing, 91 e 27 bytes no login. Os limites originais foram preservados.
+
+### Abertura no Lighthouse móvel
+
+Três execuções por rota e versão no Chrome local, alternando a referência e o candidato, sem a afinidade fixa de CPU da rodada 14. As comparações são internas a esta série. As colunas LCP, TBT e CLS mostram medianas. A última coluna é o índice de velocidade da máquina nas execuções, para identificar variações de carga.
+
+| Página | Versão | Amostras | Notas | Mediana | LCP (ms) | TBT (ms) | CLS | Índices |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Landing | Referência | 3 | 71 / 69 / 62 | 69 | 4514 | 564 | 0 | 1974 / 2108 / 2593 |
+| Landing | Final | 3 | 70 / 81 / 66 | 70 | 4561 | 526 | 0 | 2192 / 2777 / 1163 |
+| Login | Referência | 3 | 84 / 92 / 79 | 84 | 3099 | 411 | 0.008 | 2151 / 2784 / 1289 |
+| Login | Final | 3 | 91 / 85 / 79 | 85 | 3059 | 377 | 0.008 | 2704 / 2104 / 1172 |
+
+Uma gravação do candidato na landing falhou com `NO_NAVSTART`. Repetimos apenas essa visita no final da série e usamos as três medições válidas por versão. Ambas as notas medianas subiram um ponto, com faixas sobrepostas e variação grande de velocidade da máquina. O LCP da landing aumentou 47 ms e o do login diminuiu 40 ms. Nenhum desses resultados permite concluir que o carregamento ficou mais rápido. A nota 90, LCP de 2,5 s e TBT de 200 ms continuam pendentes neste perfil. A disponibilidade do menu e a economia em repouso justificam manter as mudanças. A próxima verificação é o primeiro toque, a rolagem e o teclado em aparelhos físicos de entrada e intermediários.
+
+### Validação
+
+- Passaram o build de produção, a checagem do TypeScript e o ESLint. Os arquivos do ajuste final de ritmo também passaram pelo ESLint isoladamente.
+- O Vitest executou 3.693 testes em 212 arquivos na primeira passagem, com 3.639 aprovações. As 54 falhas pertenciam a `app/(marketing)/page.test.tsx`. Havia uma expectativa de cinco links de cadastro e um simulador de `matchMedia` sem API de eventos. Após corrigir a contagem para seis, conferir as duas navegações separadamente e proteger a chamada opcional, passaram os 74 testes da página e do cabeçalho. A última série focada de 60, incluindo um teste novo de ritmo, também passou. Os resultados são de passagens complementares.
+- Passaram 26 cenários no Chrome com API local, incluindo cadastro no menu, abertura antes do JavaScript, preços, navegação, acesso, orçamento de pacotes, conciliação, reenvio e mapeamento de CSV. Após o último ajuste de ritmo, foram repetidos os 17 cenários de mascote, desempenho e acesso, todos aprovados. A suíte exercita credenciais incorretas de propósito. O jsdom ainda avisa que não implementa navegação e rolagem. No servidor local o script de estatísticas da Vercel está indisponível nas duas versões.
+- Sem teste em aparelho físico nem dados de usuários reais. Não houve push nem acionamento de CI.
+
+## Rodada 16 — regressão local e prévia móvel (20/12/2026)
+
+A versão inclui as rodadas 13 a 15 e preserva o mascote na landing e no login. A regressão usou o build de produção local no Windows com API simulada e dados sintéticos. O código da aplicação permaneceu igual durante esta rodada.
+
+### Verificação local
+
+- Build de produção, ESLint e TypeScript aprovados. O Playwright passou nos 78 cenários do Chrome, incluindo os limites de JS e CSS.
+- Na primeira passagem do Vitest, 3.693 testes passaram e um falhou. O teste de abertura das configurações verificava a seção assim que o diálogo aparecia. A seleção pode ser atualizada em uma renderização posterior. O teste agora espera o botão Conciliação ficar ativo dentro do diálogo e continua exigindo `aria-current="page"`. A suíte completa passou em seguida, com 3.694 testes em 212 arquivos.
+- A verificação adicional da landing e do login cobriu larguras de 320, 375, 412, 768, 1.024, 1.440 e 1.920 px. Sem estouro horizontal. O espaço entre Começar agora e a vitrine ficou em 32 px nas quatro menores larguras e em 57, 77 e 88 px nas demais. Em 375 e 1.440 px, o botão levou ao cadastro e também foi verificada a navegação básica sem JavaScript. Em 412 px, simulamos a rotação e a diminuição da altura disponível para o teclado.
+- Em 375 e 1.440 px foram verificadas 18 aberturas de páginas em oito rotas do app, incluindo duas visitas à Visão geral por largura. A seção Conciliação abriu corretamente nas quatro tentativas. Sem erros de página capturados ou estouro horizontal.
+- A prévia temporária permite visitar a landing, o login e o cadastro com envio de formulários desativado. No Chrome a 412 × 823, o salto para Assinatura terminou a menos de 1 px do alvo em três verificações. Na chegada há espaço vazio sob “Em todo plano”. O primeiro cartão apareceu ao avançar a rolagem em 320 px, conforme a animação da trilha. O script de estatísticas da Vercel permanece indisponível no servidor local.
+
+### Decisão e próximos testes
+
+Manter o mascote adaptativo. A medição da rodada 15 mostrou queda de 18,3% para 10,3% na ocupação da thread principal do login em repouso com toque simulado. O menu abriu em 14 de 14 tentativas durante o carregamento. A nota móvel mediana do Lighthouse na rodada 15 foi 70 na landing e 85 no login. A meta de 90 segue em aberto. Esta rodada verificou regressões funcionais e os limites dos pacotes. Não houve nova medição do Lighthouse.
+
+Em um aparelho de entrada e em um intermediário, testar a primeira visita sem cache, abrir o menu imediatamente, tocar em Assinatura e verificar o alinhamento após a rolagem. Percorrer as cenas, ativar a redução de movimento no sistema e repetir a navegação. No login, alternar os campos com o teclado visível, conferir o foco e voltar à tela após trocar de aplicativo. Registrar modelo, navegador, rede e qualquer atraso ou salto de posição. O resultado em aparelhos físicos continua pendente.

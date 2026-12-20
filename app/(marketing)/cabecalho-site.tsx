@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 const SECOES = [
   { rotulo: "O problema", href: "#problema", capitulo: "Cap. II" },
@@ -98,7 +98,8 @@ function BarrasLedgr() {
 export function CabecalhoSite() {
   const [aberto, setAberto] = useState(false);
   const cabecalho = useRef<HTMLElement>(null);
-  const botao = useRef<HTMLButtonElement>(null);
+  const botao = useRef<HTMLElement>(null);
+  const opcoes = useRef<HTMLDetailsElement>(null);
   const menuId = useId();
   // No começo da página a barra é transparente e se mistura ao hero; depois de 40px ganha fundo e filete.
   // Um marcador a 40px do topo diz quando a página saiu do começo. Nada de ouvir a rolagem: ler
@@ -114,35 +115,51 @@ export function CabecalhoSite() {
     return () => observador.disconnect();
   }, []);
 
+  function fechar() {
+    if (opcoes.current) opcoes.current.open = false;
+    setAberto(false);
+  }
+
+  const vincularMenu = useCallback((menu: HTMLDetailsElement | null) => {
+    opcoes.current = menu;
+    // Um toque pode ter ocorrido antes de o React começar a ouvir o toggle.
+    if (!menu?.open) return;
+    // Se o link já levou a uma seção, liberar o conteúdo atrás do menu.
+    if (document.querySelector(".landing :target")) menu.open = false;
+    setAberto(menu.open);
+  }, []);
+
   useEffect(() => {
-    if (!aberto) return;
+    // O navegador abre o details antes de disparar toggle. Escape e toque
+    // fora já precisam funcionar nesse intervalo, mesmo sem novo render.
+    const menu = opcoes.current;
+    if (!menu) return;
 
     function tecla(evento: KeyboardEvent) {
-      if (evento.key !== "Escape") return;
-      setAberto(false);
+      if (evento.key !== "Escape" || !menu?.open) return;
+      fechar();
       botao.current?.focus();
     }
     function toqueFora(evento: PointerEvent) {
-      if (!cabecalho.current?.contains(evento.target as Node)) setAberto(false);
+      if (menu?.open && !cabecalho.current?.contains(evento.target as Node)) fechar();
     }
     const telaLarga = typeof window.matchMedia === "function" ? window.matchMedia(TELA_LARGA) : null;
     function mudouLargura() {
-      if (telaLarga?.matches) setAberto(false);
+      if (telaLarga?.matches && menu?.open) fechar();
     }
 
     document.addEventListener("keydown", tecla);
     document.addEventListener("pointerdown", toqueFora);
-    telaLarga?.addEventListener("change", mudouLargura);
+    telaLarga?.addEventListener?.("change", mudouLargura);
     return () => {
       document.removeEventListener("keydown", tecla);
       document.removeEventListener("pointerdown", toqueFora);
-      telaLarga?.removeEventListener("change", mudouLargura);
+      telaLarga?.removeEventListener?.("change", mudouLargura);
     };
-  }, [aberto]);
+  }, []);
 
   const cancelarSalto = useRef<(() => void) | null>(null);
   useEffect(() => () => cancelarSalto.current?.(), []);
-  const fechar = () => setAberto(false);
   // o Link para a mesma página só troca o endereço (tira o #secao), sem rolar; a subida é
   // suave pelo scroll-behavior do html, e instantânea com movimento reduzido
   const voltarAoInicio = () => {
@@ -237,55 +254,60 @@ export function CabecalhoSite() {
           </Link>
         </nav>
 
-        <button
-          ref={botao}
-          type="button"
-          className="site-menu-botao"
-          aria-label={aberto ? "Fechar menu" : "Abrir menu"}
-          aria-expanded={aberto}
-          aria-controls={menuId}
-          onClick={() => setAberto((atual) => !atual)}
+        {/* A abertura nativa funciona desde o HTML. O único atributo que pode mudar
+            antes da hidratação é open. O React lê a escolha, sem sobrescrevê-la. */}
+        <details
+          ref={vincularMenu}
+          className="site-opcoes"
+          suppressHydrationWarning
+          onToggle={(evento) => setAberto(evento.currentTarget.open)}
         >
-          <BarrasLedgr />
-        </button>
+          <summary
+            ref={botao}
+            role="button"
+            className="site-menu-botao"
+            aria-label={aberto ? "Fechar menu" : "Abrir menu"}
+            aria-expanded={aberto}
+            aria-controls={menuId}
+          >
+            <BarrasLedgr />
+          </summary>
+          <div id={menuId} className="site-menu">
+            <nav aria-label="Menu do site">
+              <ul>
+                {SECOES.map((secao) => (
+                  <li key={secao.href}>
+                    <a
+                      href={secao.href}
+                      className="site-menu-link"
+                      onClick={(evento) => {
+                        fechar();
+                        cancelarSalto.current?.();
+                        if (!evento.ctrlKey && !evento.metaKey && !evento.shiftKey && !evento.altKey) {
+                          cancelarSalto.current = conferirChegada(secao.href);
+                        }
+                      }}
+                    >
+                      {secao.rotulo}
+                      <span className="site-menu-cap" aria-hidden="true">
+                        {secao.capitulo}
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              <div className="site-menu-acoes">
+                <Link href="/login" className="btn btn-secondary" onClick={fechar}>
+                  Entrar
+                </Link>
+                <Link href="/cadastro" className="btn btn-primary" onClick={fechar}>
+                  Começar agora
+                </Link>
+              </div>
+            </nav>
+          </div>
+        </details>
       </div>
-
-      {aberto && (
-        <div id={menuId} className="site-menu">
-          <nav aria-label="Menu do site">
-            <ul>
-              {SECOES.map((secao) => (
-                <li key={secao.href}>
-                  <a
-                    href={secao.href}
-                    className="site-menu-link"
-                    onClick={(evento) => {
-                      fechar();
-                      cancelarSalto.current?.();
-                      if (!evento.ctrlKey && !evento.metaKey && !evento.shiftKey && !evento.altKey) {
-                        cancelarSalto.current = conferirChegada(secao.href);
-                      }
-                    }}
-                  >
-                    {secao.rotulo}
-                    <span className="site-menu-cap" aria-hidden="true">
-                      {secao.capitulo}
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-            <div className="site-menu-acoes">
-              <Link href="/login" className="btn btn-secondary" onClick={fechar}>
-                Entrar
-              </Link>
-              <Link href="/cadastro" className="btn btn-primary" onClick={fechar}>
-                Começar agora
-              </Link>
-            </div>
-          </nav>
-        </div>
-      )}
     </header>
     </>
   );

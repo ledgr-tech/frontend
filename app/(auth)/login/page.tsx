@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FocusEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { demoAberta } from "@/lib/demo";
 import { destinoDepoisDoLogin } from "@/lib/rotas";
@@ -23,7 +23,7 @@ import { MolduraAuth } from "../_compartilhado/moldura-auth";
 import { MensagemErro } from "../_compartilhado/mensagem-erro";
 import { EMAIL_VALIDO, MENSAGEM_EMAIL_INCOMPLETO } from "../_compartilhado/validacao";
 import { MascoteDoLogin } from "./mascote-do-login";
-import { CHAVE_SAUDACAO, SAUDACOES, escolherSaudacao } from "./saudacoes";
+import { Saudacao } from "./saudacao";
 
 // o card de recuperação (e o motion que ele usa) fica fora do carregamento inicial do login:
 // só é baixado quando alguém se aproxima de "Esqueci a senha"
@@ -34,16 +34,6 @@ const RecuperarSenha = dynamic(() => import("./recuperar-senha").then((modulo) =
 function precarregarRecuperarSenha() {
   void import("./recuperar-senha");
 }
-
-// a saudação fica sempre em uma linha: a fonte encolhe dentro desse intervalo até caber
-const TITULO_MAX_PX = 44;
-const TITULO_MIN_PX = 18;
-
-// digitação da saudação: o traço dourado acompanha a frase e depois volta ao tamanho de repouso
-const PAUSA_ANTES_DE_DIGITAR_MS = 250;
-const VELOCIDADE_DIGITACAO_MS = 45;
-const PAUSA_LINHA_VOLTAR_MS = 450;
-const LINHA_REPOUSO_PX = 68;
 
 type Campo = "email" | "senha";
 type Erros = Partial<Record<Campo, string>>;
@@ -73,15 +63,6 @@ const ERROS_LOGIN: Record<ErroEntrada, { campo: Campo; mensagem: string }> = {
   falha_sessao: { campo: "senha", mensagem: "Não foi possível abrir a sessão. Tente de novo em instantes." },
 };
 
-function lerSaudacaoAnterior(): number | null {
-  try {
-    const salva = window.localStorage.getItem(CHAVE_SAUDACAO);
-    return salva === null ? null : Number(salva);
-  } catch {
-    return null;
-  }
-}
-
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -101,26 +82,10 @@ export default function LoginPage() {
   const gatilhoRecuperar = useRef<HTMLButtonElement>(null);
   const campoEmail = useRef<HTMLInputElement>(null);
   const campoSenha = useRef<HTMLInputElement>(null);
-  const [saudacao, setSaudacao] = useState<string | null>(null);
   // o motivo de o Google não ter aberto a sessão, que o callback manda em ?google= (ou o NextAuth em ?error=)
   const [erroGoogle, setErroGoogle] = useState<string>();
   // o e-mail do Google que voltou com "já tem senha": entrar com esse e-mail e a senha liga os dois (backend #218)
   const [emailDoVinculo, setEmailDoVinculo] = useState<string | null>(null);
-  const titulo = useRef<HTMLHeadingElement>(null);
-  // o StrictMode roda o efeito duas vezes em dev — sem isso o segundo sorteio podia repetir a visita anterior
-  const saudacaoSorteada = useRef(false);
-  const [semAnimacao, setSemAnimacao] = useState(false);
-  const [digitados, setDigitados] = useState(0);
-  const [linhaVoltou, setLinhaVoltou] = useState(false);
-  const trechoDigitado = useRef<HTMLSpanElement>(null);
-  const linha = useRef<HTMLDivElement>(null);
-
-  const textoCompleto = saudacao ?? SAUDACOES[0];
-  const digitacaoCompleta = saudacao !== null && (semAnimacao || digitados >= saudacao.length);
-  const digitando = saudacao !== null && !digitacaoCompleta;
-  const textoDigitado = saudacao === null ? "" : digitacaoCompleta ? saudacao : saudacao.slice(0, digitados);
-  const textoRestante = textoCompleto.slice(textoDigitado.length);
-
   useEffect(() => {
     const parametros = new URLSearchParams(window.location.search);
     const motivo = parametros.get("google");
@@ -164,20 +129,6 @@ export default function LoginPage() {
     }
   }, []);
 
-  useEffect(() => {
-    if (saudacaoSorteada.current) return;
-    saudacaoSorteada.current = true;
-    const indice = escolherSaudacao(lerSaudacaoAnterior());
-    try {
-      window.localStorage.setItem(CHAVE_SAUDACAO, String(indice));
-    } catch {
-      // sem localStorage (aba privada): só não evita repetição
-    }
-    // o sorteio (localStorage) e a preferência de movimento só existem no cliente
-    setSemAnimacao(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
-    setSaudacao(SAUDACOES[indice]);
-  }, []);
-
   // quem volta do Google pelo Voltar pode receber esta página do bfcache, ainda em "Entrando…"
   useEffect(() => {
     function aoVoltar(evento: PageTransitionEvent) {
@@ -188,61 +139,6 @@ export default function LoginPage() {
     window.addEventListener("pageshow", aoVoltar);
     return () => window.removeEventListener("pageshow", aoVoltar);
   }, []);
-
-  useEffect(() => {
-    if (!saudacao || semAnimacao) return;
-    let quantos = 0;
-    let intervalo: ReturnType<typeof setInterval> | undefined;
-    const inicio = setTimeout(() => {
-      intervalo = setInterval(() => {
-        quantos += 1;
-        setDigitados(quantos);
-        if (quantos >= saudacao.length) clearInterval(intervalo);
-      }, VELOCIDADE_DIGITACAO_MS);
-    }, PAUSA_ANTES_DE_DIGITAR_MS);
-    return () => {
-      clearTimeout(inicio);
-      clearInterval(intervalo);
-    };
-  }, [saudacao, semAnimacao]);
-
-  useEffect(() => {
-    if (!digitacaoCompleta) return;
-    const volta = setTimeout(() => setLinhaVoltou(true), semAnimacao ? 0 : PAUSA_LINHA_VOLTAR_MS);
-    return () => clearTimeout(volta);
-  }, [digitacaoCompleta, semAnimacao]);
-
-  // largura aplicada direto no DOM: durante a digitação o traço vai até onde a frase chegou
-  useLayoutEffect(() => {
-    const elementoLinha = linha.current;
-    const elementoDigitado = trechoDigitado.current;
-    if (!elementoLinha || !elementoDigitado) return;
-    const largura = linhaVoltou || saudacao === null
-      ? LINHA_REPOUSO_PX
-      : Math.max(LINHA_REPOUSO_PX, elementoDigitado.offsetWidth);
-    elementoLinha.style.width = `${largura}px`;
-  }, [digitados, linhaVoltou, saudacao]);
-
-  useLayoutEffect(() => {
-    const elemento = titulo.current;
-    if (!elemento) return;
-
-    function ajustarTitulo() {
-      if (!elemento) return;
-      let tamanho = TITULO_MAX_PX;
-      elemento.style.fontSize = `${tamanho}px`;
-      while (elemento.scrollWidth > elemento.clientWidth && tamanho > TITULO_MIN_PX) {
-        tamanho -= 1;
-        elemento.style.fontSize = `${tamanho}px`;
-      }
-    }
-
-    ajustarTitulo();
-    // a fonte do título chega depois do primeiro paint e muda a largura do texto
-    document.fonts?.ready.then(ajustarTitulo);
-    window.addEventListener("resize", ajustarTitulo);
-    return () => window.removeEventListener("resize", ajustarTitulo);
-  }, [saudacao]);
 
   function mostrarErros(novos: Erros) {
     setErros(novos);
@@ -401,27 +297,7 @@ export default function LoginPage() {
           </span>
           <span className="login-eyebrow-fio" />
         </div>
-        <h1
-          ref={titulo}
-          aria-label={textoCompleto}
-          data-digitando={digitando ? "true" : "false"}
-          className="login-titulo"
-          // só aparece depois do sorteio, para não piscar a saudação padrão do HTML estático
-          style={{ opacity: saudacao ? 1 : 0 }}
-        >
-          <span ref={trechoDigitado}>{textoDigitado}</span>
-          {digitando && <span className="login-cursor" aria-hidden="true" />}
-          {/* o resto invisível segura a largura final, então o ajuste de fonte mede a frase inteira */}
-          <span aria-hidden="true" className="login-titulo-resto">
-            {textoRestante}
-          </span>
-        </h1>
-        <div
-          ref={linha}
-          data-testid="linha-saudacao"
-          data-estado={linhaVoltou ? "repouso" : digitacaoCompleta ? "cheia" : "digitando"}
-          className="login-saudacao-linha"
-        />
+        <Saudacao />
 
         <div className="login-campos">
           {/* rótulos flutuantes: começam dentro do campo e sobem para a borda ao focar ou preencher */}

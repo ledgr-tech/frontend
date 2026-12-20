@@ -17,7 +17,7 @@ const ESPERA_DO_MENU = 350;
 // mantê-la aberta, inclusive para o mascote que passa de uma seção à outra.
 function abrirPorProximidade(secoes: HTMLElement[], celular: MediaQueryList) {
   const pendentes = new Set<Element>(secoes);
-  let menu: Element | null = null;
+  const menu = document.querySelector<HTMLDetailsElement>(".site-opcoes");
   let espera = 0;
   let pedido = 0;
   const observador = new IntersectionObserver(
@@ -38,7 +38,7 @@ function abrirPorProximidade(secoes: HTMLElement[], celular: MediaQueryList) {
   // Com o menu aberto, o próximo toque costuma ser num link para uma seção distante, e abrir todas nesse clique
   // segurava a tela por ~1 s. Adiantar uma por folga enquanto a pessoa lê as opções; o clique solta o que faltar.
   function adiantar() {
-    if (menu?.getAttribute("aria-expanded") !== "true") {
+    if (!menu?.open) {
       espera = 0;
       return;
     }
@@ -50,6 +50,7 @@ function abrirPorProximidade(secoes: HTMLElement[], celular: MediaQueryList) {
   function terminar() {
     window.clearTimeout(espera);
     cancelarFolga(pedido);
+    menu?.removeEventListener("toggle", prepararMenu);
     observador.disconnect();
     for (const secao of pendentes) secao.removeAttribute("data-adiada");
     pendentes.clear();
@@ -62,9 +63,9 @@ function abrirPorProximidade(secoes: HTMLElement[], celular: MediaQueryList) {
     if (!(target instanceof Element)) return;
     // Inclusive "Ver o meu plano", que rola por JS sem mudar o hash.
     if (target.closest('a[href^="#"]')) return terminar();
-    const botao = target.closest(".site-menu-botao");
-    if (!botao || espera || botao.getAttribute("aria-expanded") === "true") return;
-    menu = botao;
+  }
+  function prepararMenu() {
+    if (!menu?.open || espera) return;
     espera = window.setTimeout(() => {
       pedido = naFolga(adiantar);
     }, ESPERA_DO_MENU);
@@ -76,6 +77,9 @@ function abrirPorProximidade(secoes: HTMLElement[], celular: MediaQueryList) {
     secao.setAttribute("data-adiada", "");
     observador.observe(secao);
   }
+  // O HTML do menu pode ter sido aberto antes de este efeito existir.
+  menu?.addEventListener("toggle", prepararMenu);
+  prepararMenu();
   celular.addEventListener("change", terminar);
   window.addEventListener("hashchange", terminar);
   document.addEventListener("click", aoClicar, true);

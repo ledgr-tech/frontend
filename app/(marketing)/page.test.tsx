@@ -57,10 +57,10 @@ describe("LandingPage", () => {
 
   it("uses one label for every link into the signup", async () => {
     const { container } = render(await LandingPage());
-    // cabeçalho, hero, o fim da faixa do "Por que o Ledgr", a conexão com IA e preço; a régua de Preços
+    // navegações desktop e móvel, hero, o fim da faixa do "Por que o Ledgr", a conexão com IA e preço; a régua de Preços
     // nomeia o plano que leva ao cadastro, de propósito
     const rotulos = [...container.querySelectorAll('a[href="/cadastro"]:not(.regua-mede-acao)')].map((link) => link.textContent);
-    expect(rotulos).toHaveLength(5);
+    expect(rotulos).toHaveLength(6);
     expect(new Set(rotulos)).toEqual(new Set(["Começar agora"]));
     expect(container.querySelector(".regua-mede-acao")).toHaveTextContent(/^Começar com o /);
   });
@@ -239,7 +239,7 @@ describe("LandingPage", () => {
 
   it("has a header with nav links into the product and to the page sections", async () => {
     const { container } = render(await LandingPage());
-    const header = within(container.querySelector("header")!);
+    const header = within(container.querySelector<HTMLElement>("header .site-nav")!);
     expect(header.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/login");
     expect(header.getByRole("link", { name: "Começar agora" })).toHaveAttribute("href", "/cadastro");
     expect(header.getByRole("link", { name: "O problema" })).toHaveAttribute("href", "#problema");

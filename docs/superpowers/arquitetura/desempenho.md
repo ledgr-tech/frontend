@@ -15,7 +15,7 @@ O que mantém a landing, o login e o app leves, e como não desfazer sem querer.
 - **Medida de layout na hidratação:** não leia `getBoundingClientRect`, `scrollWidth` e afins no corpo de um `useEffect` de abertura. Use a primeira chamada do `ResizeObserver` ou do `IntersectionObserver`, que chega com o layout pronto.
 - **Vitrine do topo (12A).** O `page.tsx` passa a réplica da comparação já renderizada como conteúdo de `Hero`. Mantenha `Vitrine` como Server Component. O dimensionamento pertence a `JanelaEmEscala`, que usa a primeira notificação do `ResizeObserver` e acompanha mudanças de largura. A réplica é inerte e usa `Relatorio` com `onEscolher={null}`. Na tabela real cada categoria continua sendo um filtro.
 - A descrição e o botão de cadastro da primeira seção ficam visíveis desde o HTML. Título e adesivos mantêm as entradas. A réplica gira em torno da borda superior, com margem entre 32 e 64 px. A marca d'água decorativa usa uma silhueta SVG no HTML, dispensando a transferência da versão grande do adesivo. A imagem original permanece nos demais usos da marca.
-- No celular, o menu aberto antecipa uma seção por folga depois de 350 ms. A fila para se o botão deixar de indicar menu aberto. O clique numa âncora ainda libera todas as alturas. No menu, a posição é conferida depois de cada fim de rolagem durante até cinco segundos, pois um segundo deslocamento pode vir depois da chegada ao destino. A tolerância é de dois pixels. Toque, ponteiro, roda, teclado, saída da página ou desmontagem cancelam a correção. O preço acessado diretamente por URL segue o fluxo descrito abaixo.
+- No celular, o menu aberto antecipa uma seção por folga depois de 350 ms. A fila para quando o menu fecha. O clique numa âncora ainda libera todas as alturas. No menu, a posição é conferida depois de cada fim de rolagem durante até cinco segundos, pois um segundo deslocamento pode vir depois da chegada ao destino. A tolerância é de dois pixels. Toque, ponteiro, roda, teclado, saída da página ou desmontagem cancelam a correção. O preço acessado diretamente por URL segue o fluxo descrito abaixo.
 - `useProgressoDaRolagem` começa a acompanhar o alvo a 500 px da tela e cancela a assinatura ao desmontar. A API de callback de `scroll` evita o cache de `ViewTimeline` que retinha a landing ao ir para o login. Ao atualizar Motion, conferir as referências depois de navegar entre as duas páginas.
 - Na abertura direta de `/#preco`, a faixa em `por-que.tsx` realinha a âncora depois das primeiras medições. A intervenção do usuário cancela o ajuste. Redimensionar a janela depois não reposiciona o leitor.
 - Em `mascote-vivo/relogio.ts`, a função de entrada de cada cena (`entrar`, `cair` ou `espreitar`) já desenha o primeiro quadro. Chamar `desenhar(0)` ao montar repetiria o cálculo e a escrita dos traços SVG antes de mostrar a cena.
@@ -44,3 +44,29 @@ Em `app/globals.css`, os controles abaixo da faixa de filtros ganham margem de r
 ## Medição dos recursos iniciais no Chrome (12B)
 
 O teste `e2e/desempenho.spec.ts` fixa as URLs de scripts e folhas de estilo do Next no carregamento da rota. Aguarda por até cinco segundos um registro de tamanho descomprimido positivo para cada URL. Arquivos inseridos depois desse instante ficam fora da amostra. Uma URL sem medição falha no teste. Os orçamentos por página permanecem os da 11A.
+
+## Ritmo do mascote em telas de toque (13)
+
+O relógio de `app/(marketing)/mascote-vivo/relogio.ts` usa `fluidez.ts` quando o ponteiro principal é impreciso (`pointer: coarse`). A medição é local, sem identificar o aparelho. Cada cena mede os intervalos entre callbacks de `requestAnimationFrame` antes de aplicar seu limite de desenho. Assim, pular um desenho de propósito não é contado como lentidão do navegador.
+
+- Quatro intervalos de pelo menos 45 ms em uma janela de 650 ms limitam o desenho a 10 quadros/s pelo resto da montagem. O motor avança no máximo 100 ms por desenho.
+- Com quatro intervalos de pelo menos 65 ms em cada uma de duas janelas seguidas, `MascoteVivo` encerra o SVG e os ouvintes, revela a ilustração e desativa o botão de cutucar. As cenas sincronizadas que não oferecem ilustração continuam funcionando com menos desenhos. Uma pausa por visibilidade zera a contagem das janelas.
+- No login móvel, o motor aguarda a área ficar visível e pede uma folga do navegador com limite de 200 ms, quando a API está disponível. No ritmo reduzido, as duas camadas descansam após quatro segundos de animação. A reação ou a mudança na quantidade de letras do e-mail reativa o desenho por pelo menos 1,25 s, ou 2,75 s para a reação de erro. O relógio nunca recebe o texto dos campos.
+- A preferência por movimento reduzido continua impedindo que essas cenas iniciem.
+
+Os formatadores de data em `lib/adaptadores.ts` e de data e moeda em `lib/assinatura.ts` são criados no primeiro uso e reaproveitados. Mantêm o fuso, as localidades e a representação de espaços dos valores.
+
+## Abertura do login em tarefas curtas (14)
+
+- **Saudação à parte do formulário.** `app/(auth)/login/saudacao.tsx` guarda o sorteio, a digitação e o traço dourado. Não devolva esses estados à página: cada letra voltaria a renderizar o formulário inteiro.
+- **Tamanho do título por proporção.** `ajustarTitulo` mede uma vez em 44 px, estima o tamanho que cabe e confere só os vizinhos. O resultado é o mesmo de descer de 1 em 1 px, que refazia o layout até 26 vezes seguidas na hidratação. Antes do sorteio o título não é medido, e o `resize` que não muda a largura (teclado do celular) é ignorado.
+- **Mascote montado em partes.** Em `mascote-vivo/relogio.ts`, `ceder` devolve a vez ao navegador entre avaliar o motor, criar o SVG e desenhar a primeira pose. Usa `scheduler.yield` ou, sem ele, `setTimeout`. Cada retomada passa por `atualizar()`, que confere desligamento, aba oculta e visibilidade. Uma reação que chega no meio é aplicada com a primeira pose. Nos testes, espere a pose com `waitFor`.
+- Os dois formatadores de data de `dashboard/resumo.ts` também são criados no primeiro uso. A landing importa esse arquivo e não formata datas na abertura. Um `new Intl.DateTimeFormat` no nível de um módulo compartilhado é pago por toda página que o importa.
+
+## Primeiro toque e primeira pose (15)
+
+- O menu móvel é um `details` com `summary`. O HTML permite abrir os links durante o carregamento dos scripts. O navegador controla `open` e o React sincroniza a indicação de abertura após a hidratação. O aviso de hidratação é suprimido apenas no `details`, cujo atributo pode ter mudado antes do primeiro render. O Escape e o toque fora consultam `open` diretamente, pois o evento `toggle` pode chegar depois da próxima tecla.
+- `AbrirAosPoucos` observa o evento nativo e confere o estado inicial. Assim, mesmo quem já abriu o menu antes da hidratação pode adiantar as seções. Os links de Assinatura e cadastro já estão no HTML.
+- `MascoteVivo` liga gestos, passos e perguntas e habilita o toque ao apresentar a primeira pose. Durante a espera pela animação anterior, a montagem do SVG ainda não indica que o botão está pronto. Ao voltar à ilustração, os eventos são removidos.
+- No login, `data-pronto` libera os SVGs do corpo e das mãos juntos após a primeira pose. Os dois contêineres continuam medindo a área visível. A reação após erro usa o relógio do ator (12 tempos/s). A animação da página puxada tem um relógio diferente.
+- No login em tela de toque fluida, a respiração entre gestos usa até 10 desenhos/s. O aceno e as reações voltam ao limite de 20. A regra de repouso em aparelhos lentos continua tendo prioridade.
