@@ -18,3 +18,7 @@ Como o front fala com o backend nesta área, o que está atrás de flag e o que 
 O menu lateral importa o código de Configurações ao abrir a janela. Foco ou ponteiro sobre o item antecipam apenas o download. O atalho Ctrl+, e o pedido de abertura da Visão geral usam a mesma janela. Em rede lenta, o aviso de carregamento pode ser fechado. A conclusão tardia do download não reabre a janela. A primeira abertura mantém o componente disponível nas seguintes, com a seção e as regras já lidas. O fechamento continua desmontando o conteúdo sensível das seções.
 
 A Visão geral importa o editor de tolerância por `tolerancia-editavel.tsx`. Importá-lo por `configuracoes.tsx` traria de volta os painéis de conta, chaves, conexões e integração para a abertura do app.
+
+## Movimento do mascote
+
+Configurações → Aparência → Mascote no app controla os gestos de boas-vindas e assinatura neste navegador. A escolha Parado grava `ledgr_mascote_estatico=1` no armazenamento local. Animado remove a chave. Uma mudança se propaga entre abas pelo evento `storage`. Se o navegador bloquear o armazenamento, a tela começa parada e a escolha vale na página atual. A preferência por movimento reduzido do dispositivo prevalece. A configuração não altera a landing, o login ou o cadastro.

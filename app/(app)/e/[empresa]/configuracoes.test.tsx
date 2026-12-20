@@ -141,6 +141,20 @@ describe("Configuracoes", () => {
     expect(screen.getByRole("button", { name: "Sistema" })).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("permite deixar o mascote parado neste navegador e voltar a animá-lo", async () => {
+    const user = userEvent.setup();
+    abrir();
+    const opcoes = within(screen.getByRole("group", { name: "Mascote no app" }));
+    const parado = opcoes.getByRole("button", { name: "Parado" });
+    const animado = opcoes.getByRole("button", { name: "Animado" });
+    expect(animado).toHaveAttribute("aria-pressed", "true");
+    await user.click(parado);
+    expect(parado).toHaveAttribute("aria-pressed", "true");
+    expect(localStorage.getItem("ledgr_mascote_estatico")).toBe("1");
+    await user.click(animado);
+    expect(localStorage.getItem("ledgr_mascote_estatico")).toBeNull();
+  });
+
   it("changes the table density and the side menu on the spot", async () => {
     const user = userEvent.setup();
     abrir();

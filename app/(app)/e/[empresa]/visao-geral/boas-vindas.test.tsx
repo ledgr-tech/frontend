@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BoasVindas } from "./boas-vindas";
 import { ProvedorDaConta } from "../conta";
@@ -27,6 +27,25 @@ describe("BoasVindas", () => {
     montar();
     expect(await screen.findByText("Boas-vindas, Ana")).toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  });
+
+  it("oferece o aceno só com movimento permitido e volta à imagem se falhar", async () => {
+    montar();
+    const dialogo = await screen.findByRole("dialog", { name: "Boas-vindas" });
+    const fonte = dialogo.querySelector("picture source");
+    expect(fonte).toHaveAttribute("srcset", "/mascotes/app-acenar.webp");
+    expect(fonte).toHaveAttribute("media", "(prefers-reduced-motion: no-preference)");
+    fireEvent.error(dialogo.querySelector("picture img")!);
+    expect(dialogo.querySelector("picture source")).toBeNull();
+    expect(dialogo.querySelector("picture img")).toHaveAttribute("alt", "");
+  });
+
+  it("mantém a ilustração sem oferecer o gesto quando o usuário escolheu Parado", async () => {
+    localStorage.setItem("ledgr_mascote_estatico", "1");
+    montar();
+    const dialogo = await screen.findByRole("dialog", { name: "Boas-vindas" });
+    expect(dialogo.querySelector("picture source")).toBeNull();
+    expect(dialogo.querySelector("picture img")).toBeInTheDocument();
   });
 
   it("sem nome, diz Boas-vindas ao Ledgr", async () => {

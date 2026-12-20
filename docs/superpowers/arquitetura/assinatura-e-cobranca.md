@@ -12,3 +12,7 @@ Como o front fala com o backend nesta área, o que está atrás de flag e o que 
 `VoltaDaStripe` guarda a indicação de retorno na montagem e retira a query com `history.replaceState(null, "", pathname)`. O Next sincroniza a URL ao receber o estado nulo. Repassar o estado interno do roteador fazia o parâmetro reaparecer após a atualização da página.
 
 Enquanto a cobrança não chega, a ação `mudouAssinatura` consulta a sessão autenticada e devolve apenas se a tela deve ser atualizada. A página relê a conta e os preços quando a situação muda, surge a cobrança ou a funcionalidade é desligada. A comparação com a situação anterior serve apenas para decidir quando atualizar. A liberação depende do backend. Uma falha temporária permite a próxima tentativa. A aba oculta interrompe o agendamento e a aba que volta a ficar visível consulta imediatamente, sem sobrepor uma consulta em curso. A resposta que chega após a saída da tela é ignorada.
+
+## Gesto de confirmação
+
+A janela de confirmação da assinatura usa o gesto `comemorar` uma vez. A chuva de confetes termina em até três segundos. A opção Parado em Aparência mostra a medalha estática e dispensa a chuva. Com a redução de movimento do dispositivo, a medalha e os confetes permanecem imóveis. Os controles e os critérios de confirmação em `VoltaDaStripe` continuam independentes da animação. A volta com pagamento pendente não dispara a comemoração.

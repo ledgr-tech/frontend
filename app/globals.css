@@ -5974,7 +5974,8 @@ html[data-tema="escuro"] .app-shell {
 .comemoracao-chamada { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .comemoracao-titulo { margin: 0; font-size: 32px; font-weight: 500; line-height: 1.12; text-wrap: balance; }
 .comemoracao-texto { margin: 0; font-size: var(--texto-destaque); line-height: 1.55; color: var(--texto-apagado); text-wrap: pretty; }
-.comemoracao-medalha { width: 132px; height: auto; }
+.comemoracao-medalha { display: block; width: 132px; aspect-ratio: 1; }
+.comemoracao-medalha img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .comemoracao-razao { margin: 0; display: flex; flex-direction: column; }
 .comemoracao-razao > div { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; }
 .comemoracao-razao dt { flex: none; font-size: var(--texto-corpo); color: var(--texto-apagado); }
@@ -6008,16 +6009,11 @@ html[data-tema="escuro"] .app-shell {
 .confete-tinta { background: var(--color-text); }
 .confete-ouro { border: 1.5px solid var(--color-accent); }
 @media (prefers-reduced-motion: no-preference) {
-  .confete { animation: confete-cai var(--dur) var(--atraso) linear infinite; }
-  .comemoracao-medalha { animation: comemoracao-medalha var(--dur-entrada) 0.12s var(--ease-out) both; }
+  .confete { animation: confete-cai var(--dur) var(--atraso) linear forwards; }
 }
 @keyframes confete-cai {
   from { transform: translate3d(0, calc(-1 * var(--y) - 40px), 0) rotate(var(--r)); }
   to { transform: translate3d(var(--deriva), calc(100dvh - var(--y) + 40px), 0) rotate(var(--giro)); }
-}
-@keyframes comemoracao-medalha {
-  0% { opacity: 0; transform: scale(0.82) rotate(-6deg); }
-  70% { opacity: 1; transform: scale(1.03) rotate(1deg); }
 }
 @media (max-width: 560px) {
   .comemoracao .dialog { padding: 22px 20px 20px; }
@@ -7430,18 +7426,10 @@ html[data-tema="escuro"] .ajd-barra-menu {
 }
 
 /* Boas-vindas da primeira entrada (Visão geral): o molde da comemoração (.comemoracao-*), com os passos
-   numerados no lugar do que o plano libera e o mascote subindo com salto no lugar da medalha */
+   numerados no lugar do que o plano libera e o aceno no lugar da comemoração */
 .bv-passos { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: var(--texto-corpo); line-height: 1.45; }
 .bv-passos li { display: flex; align-items: baseline; gap: 12px; }
 .bv-numero { flex: none; width: 1.2em; font-size: 19px; color: var(--color-accent-700); }
-@media (prefers-reduced-motion: no-preference) {
-  .bv-mascote { animation: bv-sobe 600ms var(--ease-out) both; }
-  @keyframes bv-sobe {
-    0% { opacity: 0; transform: translateY(32px); }
-    65% { opacity: 1; transform: translateY(-8px); }
-    100% { opacity: 1; transform: translateY(0); }
-  }
-}
 
 /* ── Novidades (/novidades) ───────────────────────────────────────────────────
    O changelog do cliente, em edições (app/(ajuda)/novidades/, dados em lib/novidades.ts). Feito para ler:

@@ -30,6 +30,7 @@ import {
 } from "./conciliacoes/acoes";
 import { formatarDataHora } from "./dashboard/resumo";
 import { aplicarDensidade, densidadeAtual, type Densidade } from "./densidade";
+import { permitirMovimentoDoMascote, useMovimentoDoMascote } from "./movimento-do-mascote";
 import { alternarMenu, menuRecolhido } from "./menu";
 import { aplicarTema, escolhaDeTema, seguirSistema, temaDoSistema, type EscolhaDeTema, type Tema } from "./tema";
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
@@ -317,6 +318,7 @@ export function Configuracoes({
   const [secaoId, setSecaoId] = useState("aparencia");
   const [busca, setBusca] = useState("");
   const [montadas, setMontadas] = useState<string[]>([]);
+  const animarMascote = useMovimentoDoMascote();
   const [tema, setTema] = useState<EscolhaDeTema>("sistema");
   const [densidade, setDensidade] = useState<Densidade>("compacta");
   const [recolhido, setRecolhido] = useState(false);
@@ -533,6 +535,21 @@ export function Configuracoes({
               opcoes={[
                 { id: "padrao", rotulo: "Padrão" },
                 { id: "compacta", rotulo: "Compacta" },
+              ]}
+            />
+          ),
+        },
+        {
+          titulo: "Mascote no app",
+          descricao: "Gestos breves nas boas-vindas e na confirmação da assinatura. Respeita a redução de movimento do dispositivo.",
+          controle: (
+            <Segmentado
+              rotulo="Mascote no app"
+              valor={animarMascote ? "animado" : "parado"}
+              onEscolher={(valor) => permitirMovimentoDoMascote(valor === "animado")}
+              opcoes={[
+                { id: "animado", rotulo: "Animado" },
+                { id: "parado", rotulo: "Parado" },
               ]}
             />
           ),
