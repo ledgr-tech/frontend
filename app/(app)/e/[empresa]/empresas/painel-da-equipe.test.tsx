@@ -4,6 +4,7 @@ import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import type { Papel } from "@/lib/papel";
 import type { LimitesDaConta } from "@/lib/limites";
+import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import { CONTA_INATIVA_SO_LEITURA, ProvedorDaConta } from "../conta";
 import { PainelDaEquipe, useEquipe } from "./painel-da-equipe";
 import { TransferirAdmin } from "./transferir-admin";
@@ -16,7 +17,11 @@ const cancelarConvite = vi.fn();
 const removerPessoa = vi.fn();
 const trocarPapel = vi.fn();
 const transferirAdmin = vi.fn();
+const listarAcessos = vi.fn();
+const alterarAcesso = vi.fn();
 vi.mock("../equipe/acoes", () => ({
+  listarAcessos: (...args: unknown[]) => listarAcessos(...args),
+  alterarAcesso: (...args: unknown[]) => alterarAcesso(...args),
   trocarPapel: (...args: unknown[]) => trocarPapel(...args),
   transferirAdmin: (...args: unknown[]) => transferirAdmin(...args),
   carregarEquipe: (...args: unknown[]) => carregarEquipe(...args),
@@ -64,6 +69,87 @@ function painelDe(nome: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   carregarEquipe.mockResolvedValue({ ok: true, dados: { pessoas: [ADMIN, BIA], convites: [CONVITE] } });
+});
+
+describe("acesso por empresa", () => {
+  const sol = { id: "e1", nome: "Sol", razaoSocial: "Sol Ltda", cnpj: "12345678000190" };
+  const lua = { id: "e2", nome: "Lua", razaoSocial: "Lua Ltda", cnpj: "11222333000181" };
+  const acesso = {
+    id: "a1",
+    empresa: { id: sol.id, razao_social: sol.razaoSocial, nome_exibicao: null, cnpj: sol.cnpj },
+    situacao: "ativo",
+    concedido_em: "2026-12-01T12:00:00Z",
+    concedido_por: { nome: "Ana" },
+    expira_em: "2026-12-15T12:00:00Z",
+    revogado_em: null,
+    revogado_por: null,
+  };
+
+  function montarComAcessos(papel: "admin" | "gestor", inativa: boolean, convite = false) {
+    render(
+      <ProvedorDaEmpresa ativa={sol} empresas={[sol, lua]} acessoPorEmpresa>
+        <ProvedorDaConta preferencias={null} papel={papel} email={papel === "admin" ? ADMIN.email : GESTOR.email} contaInativa={inativa}>
+          <Equipe aberto={convite} />
+        </ProvedorDaConta>
+      </ProvedorDaEmpresa>,
+    );
+  }
+
+  it.each(["admin", "gestor"] as const)("na conta inativa, %s pode restringir e revogar, sem ampliar acessos", async (papel) => {
+    listarAcessos.mockReset()
+      .mockResolvedValueOnce({ ok: true, dados: { restrito: false, itens: [acesso] } })
+      .mockResolvedValueOnce({ ok: true, dados: { restrito: true, itens: [acesso] } })
+      .mockResolvedValueOnce({ ok: true, dados: { restrito: true, itens: [] } });
+    alterarAcesso.mockResolvedValue({ ok: true, dados: null });
+    montarComAcessos(papel, true);
+    await screen.findByText("Bia", { selector: ".equipe-nome" });
+    fireEvent.click(within(painelDe("Bia")).getByRole("button", { name: "Gerenciar acesso" }));
+    const janela = within(screen.getByRole("dialog", { name: "Acesso de Bia" }));
+    const restricao = await janela.findByLabelText("Restringir às empresas liberadas");
+    expect(janela.getByText(/conta inativa/i)).toBeInTheDocument();
+    expect(janela.getByText("Sol Ltda")).toBeInTheDocument();
+    expect(janela.getByText("Estender")).toBeDisabled();
+    fireEvent.click(janela.getByText("Conceder acesso"));
+    expect(janela.getByLabelText(/Lua/)).toBeDisabled();
+    expect(janela.getByText("Conceder às selecionadas")).toBeDisabled();
+
+    fireEvent.click(restricao);
+    fireEvent.click(janela.getByText("Confirmar"));
+    expect(alterarAcesso).toHaveBeenCalledWith(BIA.id, { acao: "restringir", restrito: true });
+    const restrita = await janela.findByRole("checkbox", { name: "Restringir às empresas liberadas", checked: true });
+    expect(restrita).toBeDisabled();
+
+    fireEvent.click(janela.getByText("Revogar"));
+    fireEvent.click(janela.getByText("Confirmar"));
+    expect(alterarAcesso).toHaveBeenCalledWith(BIA.id, { acao: "revogar", id: acesso.id });
+    expect(await janela.findByText("Acessos ativos (0)")).toBeInTheDocument();
+  });
+
+  it("na conta ativa, permite ampliar acessos e exclui da busca as empresas já liberadas", async () => {
+    listarAcessos.mockResolvedValue({ ok: true, dados: { restrito: true, itens: [acesso] } });
+    montarComAcessos("admin", false);
+    await screen.findByText("Bia", { selector: ".equipe-nome" });
+    fireEvent.click(within(painelDe("Bia")).getByRole("button", { name: "Gerenciar acesso" }));
+    const janela = within(screen.getByRole("dialog", { name: "Acesso de Bia" }));
+    expect(await janela.findByLabelText("Restringir às empresas liberadas")).toBeEnabled();
+    expect(janela.getByText("Estender")).toBeEnabled();
+    fireEvent.click(janela.getByText("Conceder acesso"));
+    expect(janela.queryByLabelText(/Sol ·/)).not.toBeInTheDocument();
+    fireEvent.change(janela.getByLabelText("Buscar empresas"), { target: { value: "11.222.333/0001-81" } });
+    fireEvent.click(janela.getByLabelText("Lua · 11.222.333/0001-81"));
+    expect(janela.getByText("Conceder às selecionadas")).toBeEnabled();
+  });
+
+  it("no convite, busca o CNPJ com e sem máscara e mostra o número formatado", async () => {
+    montarComAcessos("admin", false, true);
+    fireEvent.click(await screen.findByLabelText("Só estas empresas"));
+    const busca = screen.getByLabelText("Buscar empresas");
+    for (const termo of ["12.345.678/0001-90", sol.cnpj]) {
+      fireEvent.change(busca, { target: { value: termo } });
+      expect(screen.getByLabelText("Sol · 12.345.678/0001-90")).toBeEnabled();
+      expect(screen.queryByLabelText(/Lua/)).not.toBeInTheDocument();
+    }
+  });
 });
 
 describe("a equipe", () => {
