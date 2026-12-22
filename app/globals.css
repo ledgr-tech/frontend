@@ -8324,3 +8324,7 @@ html[data-configuracoes-abertas] { overflow: hidden; }
 @container cfg (max-width: 440px) {
   .guia { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Conciliações com a busca (#647) e o Agrupar por na mesma faixa: a busca, o agrupar e, na ponta, o histórico */
+.extratos-filtros > .empresas-filtros:has(> .conc-historico) { flex: 1 1 auto; }
+.extratos-filtros > .empresas-filtros > .conc-historico { margin-left: auto; }

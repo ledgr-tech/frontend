@@ -199,7 +199,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Em **Agrupar por**, junte as folhas por **Mês**, por **Ano** ou em **Nenhum** grupo.",
           "Para ver tudo o que já rodou, clique em **Ver o histórico**.",
         ],
-        figura: { largura: 993, altura: 116 },
+        figura: { largura: 993, altura: 117 },
       },
       {
         id: "fila",
