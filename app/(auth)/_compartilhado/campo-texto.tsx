@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode, type Ref } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode, type Ref } from "react";
 import { MensagemErro } from "./mensagem-erro";
 import { OlhoMascote } from "./olho-mascote";
 
@@ -55,6 +55,14 @@ export function CampoTexto({
   const [verSenha, setVerSenha] = useState(false);
   const comOlho = tipo === "password" && alternarSenha;
   const erroId = `${id}-erro`;
+
+  // O que a pessoa digitou, ou o gerenciador de senhas preencheu, antes da hidratação está no campo e não no
+  // estado. Sem isto o texto some no render seguinte e o envio diz que o campo está vazio.
+  const guardarPreenchido = useEffectEvent(() => {
+    const preenchido = (document.getElementById(id) as HTMLInputElement | null)?.value;
+    if (preenchido && !valor) onValor(preenchido);
+  });
+  useEffect(() => guardarPreenchido(), []);
 
   return (
     <div className="field">

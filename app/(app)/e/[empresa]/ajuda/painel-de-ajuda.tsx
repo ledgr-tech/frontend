@@ -46,7 +46,8 @@ function PainelDeAjuda({ id }: { id: string }) {
   }, []);
 
   useEffect(() => {
-    if (!aberto || pagina) return;
+    // a falha fica até a pessoa pedir a ajuda de novo, e o pedido (`falhou` volta a falso) tenta outra vez
+    if (!aberto || pagina || falhou) return;
     let vigente = true;
     import("../../../../(ajuda)/ajuda/paginas").then(
       ({ paginaDeAjuda }) => {
@@ -58,7 +59,7 @@ function PainelDeAjuda({ id }: { id: string }) {
       () => { if (vigente) setFalhou(true); },
     );
     return () => { vigente = false; };
-  }, [aberto, id, pagina]);
+  }, [aberto, falhou, id, pagina]);
 
   useLayoutEffect(() => {
     if (!aberto) return;

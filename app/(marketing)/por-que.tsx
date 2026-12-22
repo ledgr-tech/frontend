@@ -62,6 +62,9 @@ export const MOTIVOS: Motivo[] = [
 // A onda tem período de 17px: a barra termina num período inteiro, para a curva para baixo sair da ponta.
 const PERIODO_DA_ONDA = 17;
 
+// uma vez por documento: sair pelo site e voltar monta a seção de novo, e aí vale a posição guardada
+let jaRealinhou = false;
+
 // o que ele faz sozinho ao lado de "Dois arquivos por mês"
 const NO_FIM: Reacao[] = ["pensar", "juntar", "espreguicar"];
 
@@ -112,7 +115,11 @@ export function PorQueOLedgr() {
   }, [reduzido]);
 
   useLayoutEffect(() => {
-    if (location.hash !== "#preco") return;
+    const id = location.hash;
+    const visitaDaPagina = performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;
+    // Só para quem abriu o documento neste endereço. Na recarga e no Voltar, o navegador devolve a pessoa ao
+    // ponto em que estava, e levar à âncora desfaria isso.
+    if (!id || jaRealinhou || visitaDaPagina?.type !== "navigate" || visitaDaPagina.name !== location.href) return;
     // A rolagem suave do navegador começa com as alturas sem JS. Esperar a
     // primeira medição das réplicas e da faixa antes de realinhar a âncora.
     const visita = new AbortController();
@@ -122,9 +129,10 @@ export function PorQueOLedgr() {
     }
     let quadro = requestAnimationFrame(() => {
       quadro = requestAnimationFrame(() => {
-        if (!visita.signal.aborted && location.hash === "#preco") {
-          document.getElementById("preco")?.scrollIntoView({ behavior: "instant" });
+        if (!visita.signal.aborted && location.hash === id) {
+          document.getElementById(id.slice(1))?.scrollIntoView({ behavior: "instant" });
         }
+        jaRealinhou = true;
         cancelar();
       });
     });

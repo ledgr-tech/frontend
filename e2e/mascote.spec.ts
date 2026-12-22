@@ -78,15 +78,30 @@ for (const tela of [
       hasTouch: tela.hasTouch,
     });
 
-    test("abrir #preco alinha os planos depois de medir a página", async ({ page }) => {
+    for (const ancora of ["#preco", "#conexao-ia"]) {
+      test(`abrir ${ancora} alinha a seção depois de medir a página`, async ({ page }) => {
+        await page.goto(`/${ancora}`);
+        await expect(page.locator(".vitrine-compacta[data-medida]")).toBeAttached();
+        if (!tela.hasTouch) await expect(page.locator("#por-que")).toHaveAttribute("data-presa", "");
+        const secao = page.locator(ancora);
+        await expect.poll(() => secao.evaluate((el) => {
+          const margem = parseFloat(getComputedStyle(el).scrollMarginTop);
+          return Math.abs(el.getBoundingClientRect().top - margem);
+        })).toBeLessThan(3);
+      });
+    }
+
+    test("recarregar com #preco no endereço devolve o ponto em que a pessoa estava", async ({ page }) => {
       await page.goto("/#preco");
       await expect(page.locator(".vitrine-compacta[data-medida]")).toBeAttached();
-      if (!tela.hasTouch) await expect(page.locator("#por-que")).toHaveAttribute("data-presa", "");
-      const preco = page.locator("#preco");
-      await expect.poll(() => preco.evaluate((el) => {
-        const margem = parseFloat(getComputedStyle(el).scrollMarginTop);
-        return Math.abs(el.getBoundingClientRect().top - margem);
-      })).toBeLessThan(3);
+      await page.waitForTimeout(500); // o realinhamento da abertura termina antes de a pessoa rolar
+      await page.evaluate(() => window.scrollTo({ top: 6000, behavior: "instant" }));
+      await page.waitForTimeout(300);
+      await page.reload();
+      await expect(page.locator(".vitrine-compacta[data-medida]")).toBeAttached();
+      await page.waitForTimeout(500);
+      // a restauração do navegador varia algumas centenas de px com a altura das seções; os planos ficam a ~9 mil daqui
+      expect(Math.abs((await page.evaluate(() => window.scrollY)) - 6000)).toBeLessThan(1000);
     });
 
     test("Pular encerra a apresentação da vareta e libera a rolagem", async ({ page }) => {

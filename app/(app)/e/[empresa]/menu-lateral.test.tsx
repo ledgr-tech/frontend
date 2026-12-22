@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MenuLateral } from "./menu-lateral";
@@ -38,6 +38,12 @@ function montar(props: Partial<Parameters<typeof MenuLateral>[0]> = {}) {
 }
 
 describe("MenuLateral", () => {
+  // as configurações são baixadas na primeira abertura; com a suíte inteira rodando, compilá-las passava de
+  // 1 s e o findByRole desistia antes (como o "Esqueceu a senha?" em login/page.test.tsx)
+  beforeAll(async () => {
+    await import("./configuracoes");
+  }, 15_000);
+
   beforeEach(() => {
     caminho.mockReturnValue("/dashboard");
     window.localStorage.clear();

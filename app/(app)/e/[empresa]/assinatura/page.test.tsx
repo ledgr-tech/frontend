@@ -268,10 +268,12 @@ describe("AssinaturaPage", () => {
       const user = userEvent.setup();
       const fim = emDias(9.5);
       await montar(conta({ situacao: "teste", testeTerminaEm: fim.slice(0, 10), fimDoTeste: fim }));
-      const [, mes, dia] = fim.slice(0, 10).split("-");
-      expect(within(cartao("Padrão")).getByText(`Grátis até ${dia}/${mes}`)).toBeInTheDocument();
+      const [ano, mes, dia] = fim.slice(0, 10).split("-");
+      // no fim de dezembro o teste termina no ano seguinte, e o selo mostra o ano
+      const selo = `Grátis até ${dia}/${mes}${ano === String(new Date().getFullYear()) ? "" : `/${ano}`}`;
+      expect(within(cartao("Padrão")).getByText(selo)).toBeInTheDocument();
       await abrir(user, "Essencial");
-      expect(within(cartao("Essencial")).getByText(`Grátis até ${dia}/${mes}`)).toBeInTheDocument();
+      expect(within(cartao("Essencial")).getByText(selo)).toBeInTheDocument();
       expect(within(cartao("Padrão")).queryByText(/^Grátis até/)).not.toBeInTheDocument();
       expect(within(painel()).getByRole("heading", { name: "Essencial" })).toBeInTheDocument();
     });
