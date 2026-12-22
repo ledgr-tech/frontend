@@ -57,28 +57,82 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("MascoteDoLogin", () => {
-  it("reduz os desenhos entre reações e recupera o ritmo quando a senha ganha foco", async () => {
-    vi.stubGlobal("matchMedia", (media: string) => ({
-      media, matches: media.includes("pointer: coarse"), addEventListener() {}, removeEventListener() {},
-    }));
-    let quadro!: FrameRequestCallback;
-    vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => {
-      quadro = fn;
-      return 1;
+  describe.each([["no computador", false], ["no celular", true]])("descanso %s", (_, toque) => {
+    let quadro: FrameRequestCallback | undefined;
+    let agora: number;
+    async function montarCena() {
+      vi.stubGlobal("matchMedia", (media: string) => ({
+        media, matches: toque && media.includes("pointer: coarse"), addEventListener() {}, removeEventListener() {},
+      }));
+      vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => {
+        quadro = fn;
+        return 1;
+      });
+      const cena = render(<MascoteDoLogin reacao="apoiar" letras={null} />);
+      await act(async () => avisos.forEach((avisar) => avisar([{ isIntersecting: true, intersectionRatio: 1 }])));
+      await waitFor(() => expect(mascote.espreitar).toHaveBeenCalledOnce());
+      agora = performance.now();
+      return cena;
+    }
+    /** Quantos desenhos ele fez, a 60 quadros por segundo. */
+    function passar(segundos: number) {
+      mascote.desenhar.mockClear();
+      for (let i = 0; i < segundos * 60 && quadro; i++) {
+        const tocar: FrameRequestCallback = quadro;
+        quadro = undefined;
+        tocar(agora += 1000 / 60);
+      }
+      return mascote.desenhar.mock.calls.length;
+    }
+
+    it("para de desenhar depois do aceno e volta quando a senha ganha foco", async () => {
+      const cena = await montarCena();
+      expect(passar(3)).toBeGreaterThan(50);
+      passar(2);
+      expect(quadro).toBeUndefined();
+      cena.rerender(<MascoteDoLogin reacao="tapar" letras={null} />);
+      expect(mascote.reagir).toHaveBeenLastCalledWith("tapar");
+      expect(passar(1)).toBeGreaterThanOrEqual(19);
+      passar(1);
+      expect(quadro).toBeUndefined();
     });
-    const cena = render(<MascoteDoLogin reacao="apoiar" letras={null} />);
+
+    it("não descansa de olho fechado, mas também não espera para sempre", async () => {
+      const olho = (altura: number) => `<g data-cara=""><path fill="#020202" d="M400 500L440 ${500 + altura}"></path></g>`;
+      montar.mockImplementationOnce((host) => {
+        (host as HTMLElement).innerHTML = olho(16);
+        return mascote;
+      });
+      const cena = await montarCena();
+      passar(5);
+      expect(quadro).toBeDefined();
+      cena.container.querySelector(".login-mascote-palco")!.innerHTML = olho(90);
+      passar(0.1);
+      expect(quadro).toBeUndefined();
+
+      cena.container.querySelector(".login-mascote-palco")!.innerHTML = olho(16);
+      cena.rerender(<MascoteDoLogin reacao="tapar" letras={null} />);
+      passar(3);
+      expect(quadro).toBeDefined();
+      passar(2);
+      expect(quadro).toBeUndefined();
+    });
+  });
+
+  it("acorda com o mouse para os olhos o acompanharem", async () => {
+    const quadros: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => quadros.push(fn));
+    render(<MascoteDoLogin reacao="apoiar" letras={null} />);
     await act(async () => avisos.forEach((avisar) => avisar([{ isIntersecting: true, intersectionRatio: 1 }])));
     await waitFor(() => expect(mascote.espreitar).toHaveBeenCalledOnce());
     let agora = performance.now();
-    function umSegundo() {
-      mascote.desenhar.mockClear();
-      for (let i = 0; i < 60; i++) quadro(agora += 1000 / 60);
-      return mascote.desenhar.mock.calls.length;
-    }
-    for (let i = 0; i < 5; i++) umSegundo();
-    expect(umSegundo()).toBe(10);
-    cena.rerender(<MascoteDoLogin reacao="tapar" letras={null} />);
-    expect(umSegundo()).toBe(20);
+    for (let i = 0; i < 300 && quadros.length; i++) quadros.shift()!(agora += 1000 / 60);
+    expect(quadros).toHaveLength(0);
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 10, clientY: 10 }));
+    // o quadro que move os olhos liga de novo o relógio
+    quadros.shift()!(agora);
+    expect(mascote.olhar).toHaveBeenLastCalledWith(expect.any(Number), expect.any(Number));
+    expect(quadros).toHaveLength(1);
   });
 
   it("completa a reação de erro a 12 tempos por segundo antes de voltar ao repouso", async () => {

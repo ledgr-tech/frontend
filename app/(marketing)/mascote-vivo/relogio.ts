@@ -18,8 +18,18 @@ export interface Ligado {
   /** O mascote, só enquanto ele está na tela e desenhando. */
   atual(): Mascote | null;
   desligar(): void;
-  /** Uma reação nova tira o login do repouso em telas lentas. */
-  acordar?(reacao: ReacaoDoLogin): void;
+  /** O mouse, o formulário ou uma reação nova tiram o login do repouso. */
+  acordar?(reacao?: ReacaoDoLogin): void;
+}
+
+/**
+ * O motor pisca e boceja sozinho: descansar num desses quadros deixaria o mascote de olho fechado. A altura da pupila
+ * (90 com o olho aberto, menos de 60 num bocejo) sai do próprio traço. Sem achar o olho, vale descansar.
+ */
+function deOlhosAbertos(host: HTMLElement) {
+  const traco = host.querySelector('[data-cara] > [fill="#020202"]')?.getAttribute("d");
+  const alturas = traco?.match(/-?[\d.]+ -?[\d.]+/g)?.map((ponto) => Number(ponto.split(" ")[1]));
+  return !alturas || Math.max(...alturas) - Math.min(...alturas) > 75;
 }
 
 /**
@@ -114,8 +124,9 @@ export function ligarMascote({
       aoPreferirImagem();
       return;
     }
-    if (ritmo !== "normal" && opcoes?.borda && animarPor <= 0) {
-      // Conserva a pose e as duas camadas. O formulário acorda o relógio.
+    // Com a senha, os olhos ficam cobertos: depois de 3 s, descansa como estiver.
+    if (opcoes?.borda && animarPor <= 0 && (animarPor < -3 || deOlhosAbertos(host))) {
+      // Conserva a pose e as duas camadas. O mouse e o formulário acordam o relógio.
       quadro = 0;
       descansando = true;
       return;
@@ -127,9 +138,7 @@ export function ligarMascote({
     if (agora < rolandoAte) fps = 15;
     // O motor avança no máximo 100 ms por desenho. Não descer de 10 FPS
     // nas cenas com ações sincronizadas, como o controle e a vareta.
-    // No celular fluido, manter a respiração em 10 FPS entre as reações.
-    // O aceno e cada alteração do formulário recuperam o ritmo normal.
-    if (ritmo !== "normal" || (toque && opcoes?.borda && animarPor <= 0)) fps = 10;
+    if (ritmo !== "normal") fps = 10;
     const intervalo = 1000 / fps;
     // Compensa a fração restante em monitores de 90/144 Hz, sem tentar recuperar quadros perdidos.
     if (agora - marco < intervalo - 1) return;
@@ -257,11 +266,15 @@ export function seguirOMouse(area: Element, ligado: Ligado) {
       (x - (left + width / 2)) / alcance,
       (y - (top + height * 0.36)) / (alcance * 0.7),
     );
+    ligado.acordar?.();
   }
   const largar = () => {
     cancelAnimationFrame(quadro);
     quadro = 0;
-    ligado.atual()?.olhar();
+    const mascote = ligado.atual();
+    if (!mascote) return;
+    mascote.olhar();
+    ligado.acordar?.();
   };
   window.addEventListener("pointermove", seguir, { passive: true });
   document.documentElement.addEventListener("pointerleave", largar);

@@ -6900,9 +6900,9 @@ html[data-tema="escuro"] .ajd-barra-menu {
 .vitrine:not([data-medida]) .vitrine-app { visibility: hidden; }
 /* a do hero nem é montada antes da medida: no tamanho cheio, ela e o zoom depois obrigavam o navegador
    a montar a página duas vezes (layout cerca de 30% maior no celular, medido em 04/11), e puxava a Newsreader.
-   O ::after reserva a altura dela (desenho de 1048 x ~810), para o resto da página não pular */
+   O ::after reserva a altura dela (desenho de 1048 x ~847), para o resto da página não pular */
 .vitrine-compacta:not([data-medida]) .vitrine-app { display: none; }
-.vitrine-compacta:not([data-medida]) .vitrine-janela::after { content: ""; display: block; aspect-ratio: 1048 / 810; }
+.vitrine-compacta:not([data-medida]) .vitrine-janela::after { content: ""; display: block; aspect-ratio: 1048 / 847; }
 /* a vitrine compacta (o hero): sem o menu lateral, para a tabela caber maior */
 .vitrine-compacta .vitrine-app { grid-template-columns: minmax(0, 1fr); }
 
