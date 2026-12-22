@@ -104,7 +104,7 @@ export function filtrarLinhas(linhas: LinhaComparacao[], filtro: Filtro, rodada 
   });
 }
 
-function normalizarTexto(texto: string): string {
+export function normalizarTexto(texto: string): string {
   return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 

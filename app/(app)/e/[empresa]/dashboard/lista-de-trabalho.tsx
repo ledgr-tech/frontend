@@ -19,6 +19,7 @@ import { formatarDataHora, formatarInteiro, plural } from "./resumo";
 import { useTrocaSuave } from "@/lib/troca-suave";
 import {
   agruparPorMes,
+  buscarConciliacoes,
   passaNoFiltro,
   pedemDecisao,
   seloDaConciliacao,
@@ -100,15 +101,25 @@ export function ListaDeTrabalho({
   // abre no que pede trabalho; sem nada pendente, em todas
   const [filtroEscolhido, setFiltro] = useState<FiltroDaLista>(() => (contar("pendentes") > 0 ? "pendentes" : "todas"));
   const filtro = situacaoConhecida ? filtroEscolhido : "todas";
+  const [termo, setTermo] = useState("");
+  const termoLimpo = termo.trim();
+  const campoBusca = useRef<HTMLInputElement>(null);
   const [escolhida, setEscolhida] = useState<string | null>(emAndamento?.extratoBancoId ?? null);
   const [agrupamento, escolherAgrupamento] = useAgrupamento("conciliacoes", AGRUPAMENTOS, "mes");
   const previa = useRef<HTMLElement>(null);
   const visiveis = meses
-    .map((mes) => ({ mes, linhas: mes.conciliacoes.filter((item) => passaNoFiltro(item, situacaoConhecida ? mes.fechamento !== null : null, filtro)) }))
+    .map((mes) => ({
+      mes,
+      linhas: buscarConciliacoes(
+        mes.conciliacoes.filter((item) => passaNoFiltro(item, situacaoConhecida ? mes.fechamento !== null : null, filtro)),
+        termo,
+      ),
+    }))
     .filter(({ linhas }) => linhas.length > 0);
-  // a escolhida que o filtro escondeu dá lugar à primeira à vista
+  // a escolhida que o filtro ou a busca escondeu dá lugar à primeira à vista
   const emVista = visiveis.flatMap(({ mes, linhas }) => linhas.map((conciliacao) => ({ conciliacao, mes })));
   const atual = emVista.find((item) => item.conciliacao.extratoBancoId === escolhida) ?? emVista[0] ?? null;
+  const filtroAtual = FILTROS.find((item) => item.id === filtro);
   useTrocaSuave(previa, atual?.conciliacao.extratoBancoId);
 
   function escolher(id: string, peloTeclado: boolean) {
@@ -135,11 +146,23 @@ export function ListaDeTrabalho({
           ))}
         </div>
         )}
-        {/* as rodadas anteriores e o que já aconteceu ficam no histórico */}
-        <AgruparPor id="conc" opcoes={AGRUPAMENTOS} valor={agrupamento} onEscolher={escolherAgrupamento} />
-        <Link href="/historico" className="btn btn-ghost conc-historico">
-          Ver o histórico
-        </Link>
+        <div className="empresas-filtros">
+          <input
+            ref={campoBusca}
+            type="search"
+            className="input empresas-busca"
+            aria-label="Buscar por arquivo ou mês"
+            placeholder="Buscar por arquivo ou mês"
+            autoComplete="off"
+            value={termo}
+            onChange={(evento) => setTermo(evento.target.value)}
+          />
+          <AgruparPor id="conc" opcoes={AGRUPAMENTOS} valor={agrupamento} onEscolher={escolherAgrupamento} />
+          {/* as rodadas anteriores e o que já aconteceu ficam no histórico */}
+          <Link href="/historico" className="btn btn-ghost conc-historico">
+            Ver o histórico
+          </Link>
+        </div>
       </FaixaFiltros>
 
       {fechamentos === null && (
@@ -152,7 +175,27 @@ export function ListaDeTrabalho({
       )}
 
       {!atual ? (
-        <p className="extratos-vazio">{FILTROS.find((item) => item.id === filtro)?.vazio}</p>
+        termoLimpo === "" ? (
+          <p className="extratos-vazio">{filtroAtual?.vazio}</p>
+        ) : (
+          <div className="tabela-vazia">
+            <p>
+              {filtro === "todas"
+                ? `Nenhuma conciliação bate com “${termoLimpo}”.`
+                : `Nenhuma conciliação em “${filtroAtual?.rotulo}” bate com “${termoLimpo}”.`}
+            </p>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                setTermo("");
+                campoBusca.current?.focus();
+              }}
+            >
+              Limpar busca
+            </button>
+          </div>
+        )
       ) : (
         <div className="conc-mesa">
           <div className="conc-meses" data-tutorial="lista">
