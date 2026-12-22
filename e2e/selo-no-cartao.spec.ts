@@ -64,9 +64,10 @@ test("Extratos: o selo da versão substituída fica na folha, sem rolagem latera
   await page.goto(`/e/${empresa}/extratos`);
   await fecharTutorialSeAparecer(page);
 
-  // em maços (22/12): a versão substituída aparece ao abrir o maço, na linha do tempo das folhas
-  await page.locator(".maco").first().click();
-  await expect(page.locator(".maco-solta:visible .selo", { hasText: "Substituída" }).first()).toBeVisible();
+  // em maços (22/12): a versão substituída aparece ao abrir um maço com mais de uma versão do sistema (o "+N" da
+  // capa), na linha do tempo das folhas; o selo dela pode ser o do problema de leitura, o carimbo é sempre o mesmo
+  await page.locator(".maco", { has: page.locator(".maco-capa-versoes") }).first().click();
+  await expect(page.locator(".maco-solta[data-anterior]").first()).toBeVisible();
   await conferirCartoes(page);
 });
 
