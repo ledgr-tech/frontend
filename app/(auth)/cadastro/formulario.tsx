@@ -450,6 +450,7 @@ export function FormularioCadastro({ google }: PropsCadastro) {
       <div className="login-coluna cadastro-coluna" data-google={google ? "" : undefined}>
       {/* fora do formulário: é o mesmo mascote da primeira etapa até a conta criada */}
       <MascoteNoCartao
+        surpresa
         reacao={reacaoDoMascote()}
         letras={campoEmUso && campoEmUso !== "senha" ? (valores[campoEmUso] ?? "").length : null}
       />

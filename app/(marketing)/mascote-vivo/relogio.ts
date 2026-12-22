@@ -140,6 +140,8 @@ export function ligarMascote({
     try {
       mascote?.desenhar(passou);
       if (opcoes?.borda) animarPor -= Math.min(0.1, Math.max(0, passou));
+      // um passatempo sai do repouso só enquanto dura
+      if (opcoes?.borda && ritmo === "normal" && mascote?.mexendo) animarPor = Math.max(animarPor, 0.2);
     } catch {
       // um erro no desenho devolve a página como era, nunca um buraco
       desistir();

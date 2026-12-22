@@ -1,6 +1,6 @@
 /** O mascote desenhado em código. `motor.js` é gerado pelo ledgr-visual: não se edita aqui. */
 export type Reacao =
-  | "sereno" | "banco" | "sistema" | "divergencias" | "clicar" | "conferir" | "duvida" | "resposta" | "cutucao" | "pensar" | "disfarcar" | "cansar" | "cocegas" | "acenar" | ReacaoDoLogin | Acao;
+  | "sereno" | "banco" | "sistema" | "divergencias" | "clicar" | "conferir" | "duvida" | "resposta" | "cutucao" | "pensar" | "disfarcar" | "cansar" | "cocegas" | "acenar" | ReacaoDoLogin | PassatempoDoLogin | Acao;
 
 /** Animações inteiras do estúdio, com objetos e começo, meio e fim. */
 export type Acao =
@@ -10,6 +10,12 @@ export type Acao =
 /** Só com `borda`: o que ele faz atrás do cartão do login. */
 export type ReacaoDoLogin = "apoiar" | "tapar" | "espiar" | "esperar" | "consolar" | "entrou";
 
+/**
+ * Só com `borda`: o que ele faz sozinho, com o formulário parado. `esperar`, `consolar` e `entrou` também variam: a cada
+ * vez, o motor usa a próxima versão da reação.
+ */
+export type PassatempoDoLogin = "esconde" | "queixo" | "embalo" | "debruca";
+
 export interface Mascote {
   /** Avança o relógio (em segundos) e desenha. */
   desenhar(segundos: number): void;
@@ -17,8 +23,8 @@ export interface Mascote {
   entrar(distancia?: number): number;
   /** Cai no lugar: sentado, com `sentado`, ou de pé. */
   cair(): void;
-  /** Aparece por trás do cartão: espia, sobe e acena. Só com `borda`. */
-  espreitar(): void;
+  /** Aparece por trás do cartão: espia, sobe e acena. Com `surpresa`, olha para os dois lados antes de subir. Só com `borda`. */
+  espreitar(surpresa?: boolean): void;
   /** Vai embora pelo lado de onde veio. Devolve os segundos até passar da borda, a `distancia` pixels. */
   sair(distancia?: number, rosto?: "alegre" | "irritado"): number;
   /** De -1 a 1 a partir do rosto. Sem argumentos, volta a olhar por conta própria. */
@@ -29,6 +35,8 @@ export interface Mascote {
   apontar(pontos: [number, number][]): number;
   /** Se há uma animação inteira em andamento. */
   readonly ocupado: boolean;
+  /** Se há uma reação ou um passatempo curto em andamento. */
+  readonly mexendo: boolean;
   destruir(): void;
 }
 

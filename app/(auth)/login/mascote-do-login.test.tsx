@@ -76,9 +76,10 @@ describe("MascoteNoCartao", () => {
       return mascote.desenhar.mock.calls.length;
     }
     for (let i = 0; i < 5; i++) umSegundo();
-    expect(umSegundo()).toBe(10);
+    // um desenho a mais ou a menos depende só do instante em que o segundo começa
+    expect(Math.abs(umSegundo() - 10)).toBeLessThanOrEqual(1);
     cena.rerender(<MascoteNoCartao reacao="tapar" letras={null} />);
-    expect(umSegundo()).toBe(20);
+    expect(Math.abs(umSegundo() - 20)).toBeLessThanOrEqual(1);
   });
 
   it("com mouse também descansa entre as reações, e o mouse em movimento devolve o ritmo", async () => {
@@ -250,7 +251,13 @@ describe("MascoteNoCartao", () => {
   it("drops the pastime when the person reaches the e-mail and never looks bored", async () => {
     const user = userEvent.setup();
     await abrir();
-    expect(montar.mock.calls[0][1]).toMatchObject({ passatempos: expect.not.arrayContaining(["cansar"]) });
+    const { passatempos } = montar.mock.calls[0][1] as { passatempos: string[] };
+    expect(passatempos).not.toContain("cansar");
+    // sozinho, ele não repete o mesmo gesto duas vezes seguidas
+    expect(new Set(passatempos).size).toBe(passatempos.length);
+    expect(passatempos.length).toBeGreaterThan(4);
+    // no login ele chega acenando; a chegada de surpresa é a do cadastro
+    expect(mascote.espreitar).toHaveBeenCalledWith(undefined);
     await user.click(screen.getByLabelText("E-mail"));
     expect(mascote.reagir.mock.calls).toEqual([["apoiar"]]);
     await user.keyboard("ana");

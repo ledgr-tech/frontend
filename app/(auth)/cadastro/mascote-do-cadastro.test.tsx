@@ -52,6 +52,7 @@ describe("o mascote do cadastro", () => {
   it("acompanha o texto, tapa os olhos na senha e nunca recebe nada dela", async () => {
     const user = abrir();
     expect(reacao()).toBe("apoiar");
+    expect(recebido).toHaveBeenLastCalledWith(expect.objectContaining({ surpresa: true }));
     await user.type(campo("Seu nome"), "Ana");
     expect(mascote()).toHaveAttribute("data-letras", "3");
     recebido.mockClear();
@@ -60,7 +61,7 @@ describe("o mascote do cadastro", () => {
     await user.click(screen.getByRole("button", { name: "Mostrar senha" }));
     expect(reacao()).toBe("espiar");
     expect(new Set(recebido.mock.calls.map(([props]) => JSON.stringify(props)))).toEqual(
-      new Set(['{"reacao":"tapar","letras":null}', '{"reacao":"espiar","letras":null}']),
+      new Set(['{"surpresa":true,"reacao":"tapar","letras":null}', '{"surpresa":true,"reacao":"espiar","letras":null}']),
     );
   });
 

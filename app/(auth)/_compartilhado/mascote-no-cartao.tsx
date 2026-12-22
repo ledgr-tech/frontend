@@ -10,6 +10,8 @@ type Props = {
   reacao: ReacaoDoLogin;
   /** quantas letras tem o campo em uso (nunca o da senha): os olhos acompanham a ponta do texto */
   letras: number | null;
+  /** ao chegar, espia dos dois lados antes de subir, em vez de acenar */
+  surpresa?: boolean;
 };
 
 function olhar(mascote: Mascote, { reacao, letras }: Props) {
@@ -23,7 +25,7 @@ function olhar(mascote: Mascote, { reacao, letras }: Props) {
  * digitado nem o tamanho da senha chegam aqui. É enfeite: sem JS, com menos movimento ou se o desenho não baixar, o CSS mostra a pose parada
  * (`data-parado`, no globals.css); sem altura na tela, o cartão fica sozinho.
  */
-export function MascoteNoCartao({ reacao, letras }: Props) {
+export function MascoteNoCartao({ reacao, letras, surpresa }: Props) {
   const palco = useRef<HTMLSpanElement>(null);
   const frente = useRef<HTMLSpanElement>(null);
   const ligado = useRef<Ligado | null>(null);
@@ -40,10 +42,10 @@ export function MascoteNoCartao({ reacao, letras }: Props) {
       area: host,
       host,
       // sem o "cansar" da landing: cara de tédio para quem está preenchendo o formulário, não
-      opcoes: { borda, passatempos: ["pensar", "disfarcar"] },
+      opcoes: { borda, passatempos: ["debruca", "pensar", "queixo", "esconde", "disfarcar", "embalo"] },
       limiar: 0.9,
       aoAparecer: (mascote, mostrar) => {
-        mascote.espreitar();
+        mascote.espreitar(surpresa);
         // quem já começou a digitar não espera o aceno
         if (agora.current.reacao !== "apoiar") mascote.reagir(agora.current.reacao);
         olhar(mascote, agora.current);
@@ -72,7 +74,7 @@ export function MascoteNoCartao({ reacao, letras }: Props) {
       largar();
       esteLigado.desligar();
     };
-  }, [parado]);
+  }, [parado, surpresa]);
 
   useEffect(() => {
     // chegar a um campo também conta: interrompe o passatempo em que ele estiver

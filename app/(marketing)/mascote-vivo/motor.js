@@ -3766,14 +3766,25 @@ pecasComemoracao = {
   espiar:{rostos:[[2,'fresta',3]],maos:[[0,'espia',7]]},
   esperar:{rostos:[[0,'curioso',3]],maos:[[0,'tamborila',5]]},
   consolar:{rostos:[[0,'preocupado',3],[26,'sereno',3.4]],maos:[[0,'aflito',6],[24,'borda',6]]},
-  entrou:{rostos:[[0,'alegre',2.4],[6,'malandro',3]],maos:[[0,'joinha',5]]}
+  entrou:{rostos:[[0,'alegre',2.4],[6,'malandro',3]],maos:[[0,'joinha',5]]},
+  esconde:{rostos:[[0,'curioso',3],[33,'alegre',2.6],[50,'sereno',3.4]],maos:[[0,'esconde',4],[46,'borda',5]]},
+  queixo:{rostos:[[0,'pensativo',3.4],[22,'aliviado',4],[48,'sereno',3.4]],maos:[[0,'queixo',7],[46,'borda',7]]},
+  embalo:{rostos:[[0,'orgulhoso',4],[56,'sereno',3.4]],maos:[[0,'embalo',6],[54,'borda',6]]},
+  debruca:{rostos:[[0,'curioso',3.4],[36,'alegre',3],[50,'sereno',3.4]],maos:[[0,'debruca',6],[36,'borda',6]]},
+  aguardar:{rostos:[[0,'orgulhoso',4]],maos:[[0,'embalo',6]]},
+  amparar:{rostos:[[0,'preocupado',3],[20,'alegre',3],[36,'sereno',3.4]],maos:[[0,'encolhe',5],[32,'borda',5]]},
+  palmas:{rostos:[[0,'alegre',2.4]],maos:[[0,'palmas',5]]},
+  festa:{rostos:[[0,'alegre',2.4],[8,'gargalhada',3]],maos:[[0,'festa',5]]}
  };
+ const VARIA={entrou:['entrou','palmas','festa'],esperar:['esperar','aguardar'],consolar:['consolar','amparar']};
+ const SUBIDA=[[0,540],[7,104],[13,112],[18,-22],[22,0]],SURPRESA=[[0,540],[7,126],[29,126],[34,-26],[39,0]];
  const GESTO=['e1','e2','e3','ea','d1','d2','d3','da','wE','wD','cx','cr','cy','csy','pe1','pe2','h1','h2','quadril',...['E','D'].flatMap(l=>[1,2,3].map(i=>'l'+l+i))];
  const CAIXA=[171,110,800,850];
  const PASSATEMPOS=['pensar','disfarcar','cansar'];
  const FOLGA=5,CORTE=5,ASSENTO=549,SOLTA=17,SENTA=23,volta=a=>a-360*round(a/360);
  const DURA=38,TOPO=506,{v,batida,naCapa,levar,tapar,espiar,dedos}=LedgrNovos,BORDA_X=s=>571+s*232;
  const apoiar=(p,s,u)=>levar(p,s,[BORDA_X(s),570],s<0?200:170,u,{dedos:.9,costas:1});
+ const LADO=d=>v(d,[[4,-.9],[16,-.9],[22,.9],[31,.9]]);
  const posturas={
   solto(){},
   borda(p,u){for(const s of [-1,1])apoiar(p,s,u)},
@@ -3787,15 +3798,33 @@ pecasComemoracao = {
   tapa(p,u){tapar(p,u)},
   espia(p,u,desde){tapar(p,u,espiar(desde,0,1e9))},
   aflito(p,u){levar(p,-1,naCapa(p,440,452),304,u,{costas:1,dedos:.3});levar(p,1,naCapa(p,668,448),290,u,{costas:1,dedos:.3})},
-  joinha(p,u,desde){apoiar(p,-1,u);levar(p,1,[922,366],82,u,{dobra:-1,dedos:1,costas:0,sinal:'polegar',extensao:fase(desde,4,7)})}
+  joinha(p,u,desde){apoiar(p,-1,u);levar(p,1,[922,366],82,u,{dobra:-1,dedos:1,costas:0,sinal:'polegar',extensao:fase(desde,4,7)})},
+  embalo(p,u){posturas.borda(p,u)},
+  esconde(p,u,desde){posturas.borda(p,u);const w=u*A.janela(desde,4,7,29,32);p.cara.gx=m(p.cara.gx,v(desde,[[15,-1],[19,1]]),w);p.cara.gy=m(p.cara.gy,0,w)},
+  chega(p,u,desde){posturas.borda(p,u);const w=A.janela(desde,3,5,25,28);p.cara.gx=m(p.cara.gx,v(desde,[[12,-1],[16,1]]),w);p.cara.gy=m(p.cara.gy,0,w)},
+  queixo(p,u){apoiar(p,-1,u);levar(p,1,naCapa(p,676,492),318,u,{costas:1,dedos:.35,aberta:0})},
+  encolhe(p,u){posturas.borda(p,u)},
+  debruca(p,u,desde){posturas.borda(p,u);const w=u*A.janela(desde,3,6,31,35);p.cara.gx=m(p.cara.gx,LADO(desde),w);p.cara.gy=m(p.cara.gy,.95,w)},
+  palmas(p,u,desde){const b=bate(desde);for(const s of [-1,1])levar(p,s,[571+s*(36+92*(1-b)),486+6*b],332,u,{costas:1,dedos:.05,aberta:.2})},
+  festa(p,u,desde){for(const s of [-1,1])levar(p,s,[571+s*330,262-26*Math.sin(desde*1.15+s*.5)],24+9*Math.sin(desde*1.15+s*.5),u,{dobra:-1,costas:1,dedos:.02,aberta:.9})}
  };
- const APOIA={borda:[1,1],tamborila:[1,1],aceno:[1,0],joinha:[1,0]};
+ const bate=d=>{const q=(d-5)%26;return d<5?0:[2,7,12].reduce((a,c)=>a+batida(q,c,2.4),0)};
+ const QUIETO={x:0,y:0,r:0,sy:0,esconde:0},corpos={
+  embalo(d){const k=d*Math.PI/9;return {x:9*Math.sin(k),r:3*Math.sin(k),y:-6*Math.abs(Math.sin(k))}},
+  esconde:d=>({esconde:v(d,[[0,-8],[2,-8],[7,126],[29,126],[34,-20],[38,0]])}),
+  queixo:d=>({r:3.5,x:8,y:8+3*Math.sin(d/8)}),
+  debruca:d=>({r:4*LADO(d),x:16*LADO(d),sy:-.03,esconde:44}),
+  encolhe:d=>({esconde:v(d,[[0,0],[5,78],[17,78],[22,-14],[26,0]])}),
+  palmas(d){const b=bate(d);return {y:-5*b,sy:.02*b}},
+  festa(d){const b=Math.abs(Math.sin(d*.575));return {y:-26*b,sy:.05*b-.02}}
+ };
+ const APOIA={borda:[1,1],chega:[1,1],tamborila:[1,1],embalo:[1,1],esconde:[1,1],aceno:[1,0],joinha:[1,0],encolhe:[1,1],debruca:[1,1],queixo:[1,0]};
  function montar(host,pronto){
   const daEsquerda=pronto?.lado==='esquerda',sentado=!!pronto?.sentado,borda=pronto?.borda,DE=daEsquerda?0:2,FICA=daEsquerda?LedgrGiro.PARADA:PARADO,vem=daEsquerda||borda?1:-1,maosEm=[[-99,'solto',1]];
   const parada=LedgrMovimento.gesto('pausa','auto',{}),passos=LedgrMovimento.gesto('entrar','auto',{}),partida=LedgrMovimento.gesto('sair','auto',{});
   const atos=[],pecas={},sozinho=pronto?.passatempos||PASSATEMPOS,trilha=pronto?.trilha||[[0,'sereno']],aperta=pronto?.aperta||[],pisca=pronto?.pisca||[],roteiro={fim:SEM_FIM,trilha,aperta,pisca};
-  const olho={x:0,y:0,f:0,ax:0,ay:0,af:0};
-  let ultima,falhas=0,t=0,entrouEm=null,comeco=0,saiuEm=null,caiuEm=null,aponta=null,toques=[],chegouEm=null,ultimaAcao=0,passatempo=0,proximaPiscada=20,relogio=0;
+  const vezes={},olho={x:0,y:0,f:0,ax:0,ay:0,af:0};
+  let ultima,falhas=0,t=0,entrouEm=null,comeco=0,saiuEm=null,caiuEm=null,aponta=null,toques=[],chegouEm=null,ultimaAcao=0,passatempo=0,ocupadoAte=0,subida=SUBIDA,proximaPiscada=20,relogio=0;
   const cruas=new Map(),prontas=new Map();
 
   function lembrar(mapa,q,fazer){
@@ -3921,8 +3950,12 @@ pecasComemoracao = {
    LedgrDesenho.arrastar(p,d=>crua(grade(q-d)));
    LedgrDesenho.ondular(p,q/24%1,min(1,max(0,1-p.cara.calma-p.cara.pulo/40)));
    olharPara(p.cara);p.vira=0;p.deslocamento=0;
-   p.desce=chegouEm==null?540:v(q-chegouEm,[[0,540],[7,104],[13,112],[18,-22],[22,0]]);
+   p.desce=chegouEm==null?540:v(q-chegouEm,subida);
    for(const [t0,nome] of maosEm)if(nome==='tapa'||nome==='aflito'){const b=batida(q,t0+7,3);p.y+=7*b;p.sy-=.04*b}
+   let c=QUIETO;
+   for(const [t0,nome,passo] of maosEm){const u=fase(q,t0,t0+passo);if(u>0){const alvo={...QUIETO,...corpos[nome]?.(q-t0)},de=c;c={};for(const k in alvo)c[k]=m(de[k],alvo[k],u)}}
+   for(const k of ['x','y','r','sy'])p[k]+=c[k];
+   p.desce+=c.esconde;
    for(const s of [-1,1]){const pe=p[s].pe;pe.angulo=pe.altura=0;pe.x=(s>0?642.7:500)+MovimentosLedgr.estrutura.apoioDoTenis(0).dx}
    if(!MovimentosLedgr.estrutura.assentar(p)){falhas++;return copiar(ultima)}
    const livre=copiar(p);p.apoio=[0,0];
@@ -3932,6 +3965,7 @@ pecasComemoracao = {
     if(p.dedilha)p.dedilha=p.dedilha.map(l=>l*(1-u));
     posturas[nome](p,u,q-t0,livre);
     p.apoio=p.apoio.map((w,i)=>m(w,(APOIA[nome]||[0,0])[i],u));
+    if(borda&&nome!=='joinha'){const some=1-A.fase(q-t0,passo*.8,passo);for(const s of [-1,1])if(p[s].extensao)p[s].extensao*=some}
    }
    return p;
   }
@@ -3999,9 +4033,12 @@ pecasComemoracao = {
   }
   function reagir(nome,deQuem='visita'){
    if(LedgrNovos.acoes[nome])return atuar(nome,undefined,deQuem);
+   const fila=borda&&VARIA[nome];
+   if(fila){const n=vezes[nome]||0;vezes[nome]=n+1;nome=fila[n%fila.length]}
    const r=reacoes[nome];
    if(!r)throw Error('Reação desconhecida: '+nome);
    const inicio=t+1.5;
+   if(subida===SURPRESA&&inicio-chegouEm<29){if(inicio-chegouEm<7)subida=SUBIDA;else chegouEm=inicio-29}
    largar(inicio);
    for(const lista of [trilha,aperta])for(let i=lista.length-1;i>=0;i--)if((lista[i][0]??lista[i])>inicio&&i+(lista===aperta))lista.splice(i,1);
    for(const [d,id,passo] of r.rostos)trilha.push([inicio+d,id,passo]);
@@ -4012,6 +4049,7 @@ pecasComemoracao = {
    }
    if(r.toque)toques.push([inicio+r.toque,0]);
    if(deQuem==='visita')ultimaAcao=t;
+   ocupadoAte=inicio+r.rostos.at(-1)[0]+8;
   }
   function largar(quando){
    toques.length=0;
@@ -4039,7 +4077,7 @@ pecasComemoracao = {
    for(const lista of [aperta,pisca])while(lista.length&&t>lista[0]+20)lista.shift();
    const calmo=trilha.at(-1)[1]==='sereno'&&t>trilha.at(-1)[0]+8;
    if(t>proximaPiscada){if(calmo){pisca.push(t+2)}proximaPiscada=t+32+(round(t*7)%5)*9}
-   if(calmo&&t-ultimaAcao>66&&(entrouEm??chegouEm??caiuEm)!=null){reagir(sozinho[passatempo++%sozinho.length],'sozinho');ultimaAcao=t}
+   if(calmo&&t-ultimaAcao>66&&(entrouEm??chegouEm??caiuEm)!=null){reagir(sozinho[passatempo++%sozinho.length],'sozinho');ultimaAcao=borda?ocupadoAte:t}
   }
   return {
    /** Avança o relógio em segundos e desenha. */
@@ -4071,11 +4109,16 @@ pecasComemoracao = {
     else trilha.splice(0,trilha.length,[t,'susto'],[t+9,'aliviado',3],[t+22,'alegre',3.4],[t+46,'sereno',3.4]);
     pintar();
    },
-   /** Aparece por trás da borda do cartão: espia, sobe e acena. */
-   espreitar(){
-    chegouEm=t;ultimaAcao=t+40;prontas.clear();cruas.clear();
+   /** Aparece por trás da borda do cartão: espia, sobe e acena. Com `surpresa`, olha para os dois lados antes de subir. */
+   espreitar(surpresa){
+    chegouEm=t;ultimaAcao=t+40;ocupadoAte=t+44;subida=SUBIDA;prontas.clear();cruas.clear();
     trilha.splice(0,trilha.length,[t,'curioso'],[t+17,'ola',3],[t+37,'sereno',3.4]);
     maosEm.splice(0,maosEm.length,[t+3,'borda',3],[t+12,'aceno',5],[t+36,'borda',5]);
+    if(surpresa){
+     subida=SURPRESA;ultimaAcao=t+64;ocupadoAte=t+66;
+     trilha.splice(0,trilha.length,[t,'curioso'],[t+30,'alegre',2.6],[t+38,'malandro',3],[t+58,'sereno',3.4]);
+     maosEm.splice(0,maosEm.length,[t+3,'chega',3],[t+30,'borda',4]);
+    }
     pintar();
    },
    /** Vai embora pelo lado de onde veio, com o `rosto` pedido. Devolve os segundos até passar da borda, a `distancia` pixels dele. */
@@ -4085,8 +4128,8 @@ pecasComemoracao = {
     trilha.push([t+.5,rosto,3]);
     return (longe/avanco+8)/RITMO_DA_ENTRADA/12;
    },
-   /** x e y de -1 a 1 a partir do rosto, na tela. Sem argumentos, volta a olhar por conta própria. */
-   olhar(x,y){if(x==null)olho.af=0;else{olho.ax=max(-1,min(1,x));olho.ay=max(-1,min(1,y));olho.af=1}},
+   /** x e y de -1 a 1 a partir do rosto, na tela. Sem argumentos, volta a olhar por conta própria. Atrás do cartão, ter o que olhar adia os passatempos. */
+   olhar(x,y){if(x==null)olho.af=0;else{olho.ax=max(-1,min(1,x));olho.ay=max(-1,min(1,y));olho.af=1;if(borda)ultimaAcao=max(ultimaAcao,t)}},
    /** Uma reação curta ou uma animação do repertório. */
    reagir:nome=>reagir(nome),
    /** Encosta a vareta em cada ponto da tela, [x, y] em pixels. Sentado, só aponta o primeiro com o dedo. Devolve os segundos até terminar. */
@@ -4102,6 +4145,8 @@ pecasComemoracao = {
    },
    /** Se há uma animação em andamento. */
    get ocupado(){return atos.some(a=>a.corte==null&&t<a.t0+a.total+FOLGA)},
+   /** Se há um gesto curto em andamento: a tela decide se vale desenhar mais quadros. */
+   get mexendo(){return t<ocupadoAte},
    get estado(){return {t,rosto:trilha.at(-1)[1],trilha:trilha.length,falhas}},
    /** Um instante exato, sem reações: só para cenas com roteiro pronto. */
    naHora(q,lado=0){t=grade(q);olho.x=lado;olho.f=lado?1:0;pintar()},
