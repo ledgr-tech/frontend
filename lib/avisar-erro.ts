@@ -20,17 +20,20 @@ export function useAvisarErro(erro: unknown) {
  */
 export function ligarSentryDepois() {
   const antes: { erro: unknown; tipo: string }[] = [];
-  const aoErrar = (evento: ErrorEvent) => void antes.push({ erro: evento.error ?? evento.message, tipo: "onerror" });
-  const aoRejeitar = (evento: PromiseRejectionEvent) => void antes.push({ erro: evento.reason, tipo: "onunhandledrejection" });
+  // um erro em laço não pode encher a memória enquanto o SDK não chega
+  const guardar = (erro: unknown, tipo: string) => void (antes.length < 20 && antes.push({ erro, tipo }));
+  const aoErrar = (evento: ErrorEvent) => guardar(evento.error ?? evento.message, "onerror");
+  const aoRejeitar = (evento: PromiseRejectionEvent) => guardar(evento.reason, "onunhandledrejection");
   window.addEventListener("error", aoErrar);
   window.addEventListener("unhandledrejection", aoRejeitar);
 
   const ligar = async () => {
-    const sentry = await carregarSentry();
+    // um bloqueador pode barrar o SDK: sem ele, não há a quem avisar
+    const sentry = await carregarSentry().catch(() => null);
     // daqui em diante quem ouve é o próprio SDK
     window.removeEventListener("error", aoErrar);
     window.removeEventListener("unhandledrejection", aoRejeitar);
-    for (const { erro, tipo } of antes) sentry.captureException(erro, { mechanism: { type: tipo, handled: false } });
+    for (const { erro, tipo } of antes) sentry?.captureException(erro, { mechanism: { type: tipo, handled: false } });
   };
   // o Safari não tem requestIdleCallback
   const quandoLivre = () => (window.requestIdleCallback ? window.requestIdleCallback(() => void ligar(), { timeout: 5000 }) : setTimeout(() => void ligar(), 1500));

@@ -17,6 +17,13 @@ describe("semTokenNaTrilha", () => {
     expect(semTokenNaTrilha({ category: "console", data: { arguments: ["lançamento"] } })).toBeNull();
   });
 
+  it("do clique, diz o elemento sem o texto dele", () => {
+    const message = 'tr.linha > button.circulo[aria-label="Marcar PIX "FULANO" [1] como conferida"][type="button"][title="PIX FULANO"]';
+    expect(semTokenNaTrilha({ category: "ui.click", message })?.message).toBe(
+      'tr.linha > button.circulo[aria-label][type="button"][title]',
+    );
+  });
+
   it("deixa o resto como está", () => {
     expect(semTokenNaTrilha({ category: "ui.click" })).toEqual({ category: "ui.click" });
   });

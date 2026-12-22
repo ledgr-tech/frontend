@@ -167,12 +167,12 @@ const DORES: Dor[] = [
   },
 ];
 
-// O formato de cada arquivo vai numa etiqueta; no passo III, as categorias vão nos selos do app, com o
-// rótulo e o tom do relatório (seloDoStatus), em vez de uma frase com as cinco por extenso.
 // o que o mascote faz sozinho: no Cap. II, cansado da conferência à mão; no Cap. III, à vontade
 const CANSADO_DE_CONFERIR: Reacao[] = ["linha", "pilha", "relogio", "cansar"];
 const A_VONTADE: Reacao[] = ["pensar", "espreguicar", "disfarcar", "contar", "cansar"];
 
+// O formato de cada arquivo vai numa etiqueta; no passo III, as categorias vão nos selos do app, com o
+// rótulo e o tom do relatório (seloDoStatus), em vez de uma frase com as cinco por extenso.
 const PASSOS: { num: string; titulo: string; texto: string; formatos?: string[]; selos?: boolean }[] = [
   {
     num: "I",

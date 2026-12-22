@@ -39,6 +39,17 @@ it("não envia o arquivo de novo se a consulta do id salvo falhou sem confirmar 
   expect(enviarExtrato).not.toHaveBeenCalled();
 });
 
+it("envia o arquivo de novo quando a leitura anterior terminou em erro", async () => {
+  const arquivo = new File(["x"], "banco.ofx");
+  const enviados = { banco: { arquivo, id: "a" } };
+  consultar.mockResolvedValue({ ok: true, dados: {
+    origem: "banco", extrato_id: "a", status: "erro", erros: [], quantidade_lancamentos: 0,
+  } });
+  vi.mocked(enviarExtrato).mockResolvedValue({ ok: true, dados: { extratoId: "b" } } as Awaited<ReturnType<typeof enviarExtrato>>);
+  expect(await enviarSeNecessario(arquivo, "banco", enviados, () => true)).toMatchObject({ ok: true, dados: { extratoId: "b" } });
+  expect(enviados.banco.id).toBe("b");
+});
+
 it("não volta a consultar se a tela saiu durante a espera", async () => {
   vi.useFakeTimers();
   let viva = true;

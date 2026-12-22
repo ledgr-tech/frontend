@@ -14,11 +14,11 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-const GRUPOS = {
+export const GRUPOS = {
   site: ["app/(marketing)"],
   acesso: ["app/(auth)"],
   // o resto que mostra telas do app; as gravações da Central são HTML dele
-  app: ["app/(app)", "app/(ajuda)", "app/(admin)", "app/(publico)", "public/ajuda"],
+  app: ["app/(app)", "app/(ajuda)", "app/(admin)", "app/(publico)", "app/(sem-empresa)", "public/ajuda"],
 };
 const ORDEM = { comum: 0, telas: 1, site: 2, acesso: 2, app: 2 };
 /** Quais folhas carregam juntas na mesma tela. */

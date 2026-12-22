@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import postcss, { type Root } from "postcss";
 import { afterAll, describe, expect, it } from "vitest";
-import { alvos, especificidade, partes, podeCasar, repartir } from "./estilos-por-rota.mjs";
+import { alvos, especificidade, GRUPOS, partes, podeCasar, repartir } from "./estilos-por-rota.mjs";
 
 
 
@@ -25,6 +25,15 @@ function dividir(css: string, arquivos: Record<string, string>) {
 const LANDING = "app/(marketing)/page.tsx";
 const LOGIN = "app/(auth)/login/page.tsx";
 const APP = "app/(app)/e/page.tsx";
+
+it("todo grupo de rotas está em alguma folha, e o layout dele a importa", () => {
+  for (const nome of readdirSync("app").filter((n) => n.startsWith("("))) {
+    const folha = Object.entries(GRUPOS).find(([, pastas]) => pastas.includes(`app/${nome}`))?.[0];
+    expect(folha, nome).toBeDefined();
+    const layout = nome === "(app)" ? "app/(app)/e/[empresa]/layout.tsx" : `app/${nome}/layout.tsx`;
+    expect(readFileSync(layout, "utf8"), layout).toContain(`estilos/${folha}.css`);
+  }
+});
 
 describe("a leitura do seletor", () => {
   it("separa por vírgula só fora dos parênteses", () => {

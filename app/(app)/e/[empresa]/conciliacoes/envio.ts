@@ -111,12 +111,14 @@ export async function enviarSeNecessario(
 ): Promise<Resultado<EnvioConfirmado> | null> {
   const anterior = enviados[origem];
   if (anterior?.arquivo === arquivo) {
-    // Confirmar que o id ainda existe antes de mandar o outro lado. Só 404 permite substituí-lo.
+    // Confirmar que o id ainda existe antes de mandar o outro lado. Só o 404 e a leitura que terminou em erro (a pessoa
+    // clicou de novo, e a falha pode ter sido passageira) permitem substituí-lo.
     const atual = await aguardarProcessamento(anterior.id, vivo);
     if (!vivo()) return null;
     if (!atual) return { ok: false, status: 504, erro: DEMORA_PROCESSAMENTO };
-    if (!("ok" in atual)) return { ok: true, dados: { extratoId: anterior.id, leitura: atual } };
-    if (atual.status !== 404) return atual;
+    if (!("ok" in atual)) {
+      if (atual.status !== "erro") return { ok: true, dados: { extratoId: anterior.id, leitura: atual } };
+    } else if (atual.status !== 404) return atual;
     delete enviados[origem];
   }
   if (!vivo()) return null;
