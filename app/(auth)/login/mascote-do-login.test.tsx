@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LoginPage from "./page";
 import { MascoteDoLogin } from "./mascote-do-login";
 
-const mascote = { desenhar: vi.fn(), espreitar: vi.fn(), olhar: vi.fn(), reagir: vi.fn(), destruir: vi.fn() };
+const mascote = { desenhar: vi.fn(), espreitar: vi.fn(), olhar: vi.fn(), reagir: vi.fn(), destruir: vi.fn(), mexendo: false };
 const montar = vi.fn((...argumentos: unknown[]) => argumentos && mascote);
 vi.mock("../../(marketing)/mascote-vivo/motor", () => ({ montar: (...argumentos: unknown[]) => montar(...argumentos) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -93,6 +93,16 @@ describe("MascoteDoLogin", () => {
       cena.rerender(<MascoteDoLogin reacao="tapar" letras={null} />);
       expect(mascote.reagir).toHaveBeenLastCalledWith("tapar");
       expect(passar(1)).toBeGreaterThanOrEqual(19);
+      passar(1);
+      expect(quadro).toBeUndefined();
+    });
+
+    it("não descansa no meio de um gesto demorado", async () => {
+      await montarCena();
+      mascote.mexendo = true;
+      passar(8);
+      mascote.mexendo = false;
+      expect(quadro).toBeDefined();
       passar(1);
       expect(quadro).toBeUndefined();
     });

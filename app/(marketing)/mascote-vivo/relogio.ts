@@ -148,6 +148,8 @@ export function ligarMascote({
     try {
       mascote?.desenhar(passou);
       if (opcoes?.borda) animarPor -= Math.min(0.1, Math.max(0, passou));
+      // Um gesto do login pode durar mais que o prazo: descansa só quando ele termina.
+      if (opcoes?.borda && mascote?.mexendo) animarPor = Math.max(animarPor, 0.2);
     } catch {
       // um erro no desenho devolve a página como era, nunca um buraco
       desistir();
