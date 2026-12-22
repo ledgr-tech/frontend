@@ -3320,7 +3320,7 @@ pecasComemoracao = {
   a.braco.saida=m(a.braco.saida,saida,peso);a.braco.final=m(a.braco.final,final,peso);
   a.pulso=a.braco.guia=a.braco.final+limite(m(solto,desvio,peso),-25,25);
   for(const k of ['dedos','aberta','giro','leque'])if(o[k]!=null)a[k]=m(a[k]||0,o[k],peso);
-  if(o.costas!=null)a.costas=m(f(a.pulso,100,118),o.costas,f(peso,.3,.9));
+  if(o.costas!=null)a.costas=m(a.costas??f(a.pulso,100,118),o.costas,f(peso,.3,.9));
   if(o.sinal){a.sinal=o.sinal;a.extensao=(o.extensao??1)*f(peso,.5,1);a.aberta=(a.aberta||0)*(1-a.extensao)}
   if(LedgrNovos.medir&&peso>.999){const [x,y]=mao(p,s);LedgrNovos.medir(s,Math.hypot(x-alvo[0],y-alvo[1]),dir-a.pulso)}
   if(o.tamborila!=null&&peso>.95)a.tamborila=o.tamborila;
