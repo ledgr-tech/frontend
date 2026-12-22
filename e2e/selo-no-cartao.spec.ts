@@ -58,13 +58,15 @@ async function conferirCartoes(page: Page) {
   );
 }
 
-test("Extratos: o selo da versão anterior fica no cartão, numa linha, sem rolagem lateral em 375 px", async ({ page }) => {
+test("Extratos: o selo da versão substituída fica na folha, sem rolagem lateral em 375 px", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const empresa = await entrar(page);
   await page.goto(`/e/${empresa}/extratos`);
   await fecharTutorialSeAparecer(page);
 
-  await expect(page.locator('.extrato-cartao:visible .selo[title^="Versão anterior"]').first()).toBeVisible();
+  // em maços (22/12): a versão substituída aparece ao abrir o maço, na linha do tempo das folhas
+  await page.locator(".maco").first().click();
+  await expect(page.locator(".maco-solta:visible .selo", { hasText: "Substituída" }).first()).toBeVisible();
   await conferirCartoes(page);
 });
 

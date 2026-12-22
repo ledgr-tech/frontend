@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
 import type { Fechamento } from "@/lib/adaptadores";
@@ -9,6 +9,7 @@ import type { ListaDeConciliacoes } from "../conciliacoes/acoes";
 import { NovaVersao } from "../conciliacoes/[id]/nova-versao";
 import { tituloDaCompetencia } from "../fechamentos/fechamento";
 import { FaixaFiltros } from "../faixa-filtros";
+import { AgruparPor, useAgrupamento } from "../agrupar-por";
 import { mostrarPreviaDoEscolhido } from "../grupo";
 import { IconeOrigem } from "../icone-origem";
 import { NomeDoArquivo } from "../nome-do-arquivo";
@@ -41,6 +42,31 @@ const FILTROS: { id: FiltroDaLista; rotulo: string; vazio: string }[] = [
   { id: "fechadas", rotulo: "Mês fechado", vazio: "Nenhum mês fechado ainda." },
   { id: "todas", rotulo: "Todas", vazio: "Nenhuma conciliação." },
 ];
+
+const AGRUPAMENTOS = ["mes", "ano", "nenhum"] as const;
+
+type Bloco = { chave: string; cabecalho: ReactNode; itens: { conciliacao: ConciliacaoNaLista; mes: MesNaLista }[] };
+
+/** Os meses visíveis como blocos da lista: um por mês (o de sempre), um por ano, ou um só, sem título. */
+function blocosDaLista(visiveis: { mes: MesNaLista; linhas: ConciliacaoNaLista[] }[], como: "mes" | "ano" | "nenhum", indisponivel: boolean): Bloco[] {
+  const itens = (mes: MesNaLista, linhas: ConciliacaoNaLista[]) => linhas.map((conciliacao) => ({ conciliacao, mes }));
+  if (como === "mes")
+    return visiveis.map(({ mes, linhas }) => ({ chave: mes.chave, cabecalho: <CabecalhoDoMes mes={mes} indisponivel={indisponivel} />, itens: itens(mes, linhas) }));
+  if (como === "nenhum") return [{ chave: "todas", cabecalho: null, itens: visiveis.flatMap(({ mes, linhas }) => itens(mes, linhas)) }];
+  // os meses já vêm do mais recente para o mais antigo: cada troca de ano abre um bloco
+  const anos: { ano: string; meses: typeof visiveis }[] = [];
+  for (const visivel of visiveis) {
+    const ano = visivel.mes.chave.slice(0, 4);
+    const ultimo = anos.at(-1);
+    if (ultimo?.ano === ano) ultimo.meses.push(visivel);
+    else anos.push({ ano, meses: [visivel] });
+  }
+  return anos.map(({ ano, meses }) => ({
+    chave: ano,
+    cabecalho: <CabecalhoDoAno ano={ano} meses={meses.map(({ mes }) => mes)} />,
+    itens: meses.flatMap(({ mes, linhas }) => itens(mes, linhas)),
+  }));
+}
 
 // abaixo disso a prévia sobe para antes das folhas (o mesmo corte do .conc-mesa em globals.css)
 const PREVIA_AO_LADO = "(min-width: 1100px)";
@@ -75,6 +101,7 @@ export function ListaDeTrabalho({
   const [filtroEscolhido, setFiltro] = useState<FiltroDaLista>(() => (contar("pendentes") > 0 ? "pendentes" : "todas"));
   const filtro = situacaoConhecida ? filtroEscolhido : "todas";
   const [escolhida, setEscolhida] = useState<string | null>(emAndamento?.extratoBancoId ?? null);
+  const [agrupamento, escolherAgrupamento] = useAgrupamento("conciliacoes", AGRUPAMENTOS, "mes");
   const previa = useRef<HTMLElement>(null);
   const visiveis = meses
     .map((mes) => ({ mes, linhas: mes.conciliacoes.filter((item) => passaNoFiltro(item, situacaoConhecida ? mes.fechamento !== null : null, filtro)) }))
@@ -109,6 +136,7 @@ export function ListaDeTrabalho({
         </div>
         )}
         {/* as rodadas anteriores e o que já aconteceu ficam no histórico */}
+        <AgruparPor id="conc" opcoes={AGRUPAMENTOS} valor={agrupamento} onEscolher={escolherAgrupamento} />
         <Link href="/historico" className="btn btn-ghost conc-historico">
           Ver o histórico
         </Link>
@@ -128,11 +156,11 @@ export function ListaDeTrabalho({
       ) : (
         <div className="conc-mesa">
           <div className="conc-meses" data-tutorial="lista">
-            {visiveis.map(({ mes, linhas }) => (
-              <section key={mes.chave} aria-labelledby={`conc-mes-${mes.chave}`}>
-                <CabecalhoDoMes mes={mes} indisponivel={fechamentos === null} />
+            {blocosDaLista(visiveis, agrupamento, fechamentos === null).map(({ chave, cabecalho, itens }) => (
+              <section key={chave} aria-labelledby={cabecalho ? `conc-mes-${chave}` : undefined} aria-label={cabecalho ? undefined : "Conciliações"}>
+                {cabecalho}
                 <ul className="conc-folhas">
-                  {linhas.map((conciliacao) => (
+                  {itens.map(({ conciliacao, mes }) => (
                     <li key={conciliacao.extratoBancoId}>
                       <Folha
                         conciliacao={conciliacao}
@@ -183,6 +211,26 @@ function CabecalhoDoMes({ mes, indisponivel }: { mes: MesNaLista; indisponivel: 
     <div className="conc-mes">
       <h2 id={`conc-mes-${mes.chave}`} className="conc-mes-titulo">
         {mes.titulo}
+      </h2>
+      <span className="conc-mes-meta">{meta}</span>
+    </div>
+  );
+}
+
+/**
+ * O título de um ano: quantas conciliações e quantas pendências somam os meses dele. Só as dos meses abertos, como
+ * o título de cada mês: no fechado a pendência foi ressalvada, e o ano não pode mostrar o que nenhum mês mostra.
+ */
+function CabecalhoDoAno({ ano, meses }: { ano: string; meses: MesNaLista[] }) {
+  const conciliacoes = meses.reduce((soma, mes) => soma + mes.conciliacoes.length, 0);
+  const pendencias = meses.reduce((soma, mes) => soma + (mes.fechamento ? 0 : mes.pedemDecisao), 0);
+  const meta = [plural(conciliacoes, "conciliação", "conciliações"), pendencias > 0 && plural(pendencias, "pendência", "pendências")]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <div className="conc-mes">
+      <h2 id={`conc-mes-${ano}`} className="conc-mes-titulo">
+        {ano}
       </h2>
       <span className="conc-mes-meta">{meta}</span>
     </div>

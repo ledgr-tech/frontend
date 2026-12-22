@@ -8,6 +8,8 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 const listarExtratos = vi.fn<() => Promise<Resultado<ListaDeExtratos>>>();
 vi.mock("../conciliacoes/acoes", () => ({
   listarExtratos: () => listarExtratos(),
+  // os meses fechados tiram do painel o reenvio; aqui nenhum está fechado
+  listarMesesFechados: async () => [],
 }));
 
 const redirect = vi.fn();
@@ -70,7 +72,8 @@ describe("ExtratosPage", () => {
     expect(titulo.nextElementSibling).toHaveTextContent("2 arquivos");
     // "Nova conciliação" já está no menu: o cabeçalho não repete o botão dourado
     expect(screen.queryByRole("link", { name: "Carregar arquivo" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /sicredi-setembro\.ofx/ })).toBeInTheDocument();
+    // os arquivos aparecem em maços, um por conciliação
+    expect(screen.getAllByRole("button", { name: /de 20\d\d(, [^:]+)?: (banco e sistema|só o banco|só o sistema)/ }).length).toBeGreaterThan(0);
   });
 
   it("lists every file sent, without saying it only knows the conciliated ones", async () => {

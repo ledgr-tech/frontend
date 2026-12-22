@@ -66,6 +66,7 @@ import { DecisaoEmLote } from "../decisao-em-lote";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { limparSelecao, podeSelecionar, somarLinhas } from "./selecao";
 import { anuncioDaSoma, SomaDasSelecionadas } from "./soma-das-selecionadas";
+import { marcarPainelComOTopo, useTopoQueSome } from "./topo-que-some";
 
 /**
  * "Desde a rodada 1: 4 passaram a bater · 2 continuam divergindo · 1 nova divergência".
@@ -186,6 +187,8 @@ function RotuloDaDescricao() {
 }
 
 export default function ConciliacaoPage() {
+  // a barra do topo sai ao rolar para baixo: a tabela ganha a altura dela (topo-que-some.ts)
+  useTopoQueSome();
   // aprovar ou rejeitar a justificativa é do admin e do gestor, como fechar o mês (backend #132)
   const podeAprovar = usePodeFechar();
   // a conta inativa (backend #156/#214) recusa toda decisão: a tela nem oferece, como no mês fechado
@@ -1551,8 +1554,9 @@ export default function ConciliacaoPage() {
           />
         )}
       </div>
+      {/* o painel abre e fecha: nasce já sabendo se a barra do topo está escondida (topo-que-some.ts) */}
       {painel && (
-        <div className="comparacao-lateral">
+        <div className="comparacao-lateral" ref={marcarPainelComOTopo}>
           <PainelDoExtrato
             linha={linhaEmFoco}
             fixada={fixada}

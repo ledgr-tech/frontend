@@ -1,6 +1,7 @@
 import Image from "next/image";
 import type { Edicao } from "@/lib/novidades";
-import { tamanhoDaCaptura } from "./imagem-da-nota";
+import { demonstracaoDaCaptura, tamanhoDaCaptura } from "./imagem-da-nota";
+import { TelaDaDemonstracao } from "../ajuda/demonstracao";
 
 export const mesEAno = (data: string) => {
   const texto = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${data}T00:00:00Z`));
@@ -14,6 +15,7 @@ export const mesEAno = (data: string) => {
  */
 export function Capa({ edicao, novas }: { edicao: Edicao; novas: number | null }) {
   const tamanho = tamanhoDaCaptura(edicao.capa.imagem);
+  const demonstracao = demonstracaoDaCaptura(edicao.capa.imagem);
   const situacao = novas === null ? null : novas === 0 ? "tudo em dia" : `${novas} ${novas === 1 ? "nova" : "novas"} para você`;
   return (
     <header className="nov-capa">
@@ -34,14 +36,18 @@ export function Capa({ edicao, novas }: { edicao: Edicao; novas: number | null }
             <i />
             <i />
           </div>
-          <Image
-            src={edicao.capa.imagem}
-            alt={edicao.capa.alt}
-            width={tamanho.largura}
-            height={tamanho.altura}
-            sizes="(max-width: 720px) 100vw, 880px"
-            preload
-          />
+          {demonstracao ? (
+            <TelaDaDemonstracao src={demonstracao} rotulo={edicao.capa.alt} />
+          ) : (
+            <Image
+              src={edicao.capa.imagem}
+              alt={edicao.capa.alt}
+              width={tamanho.largura}
+              height={tamanho.altura}
+              sizes="(max-width: 720px) 100vw, 880px"
+              preload
+            />
+          )}
         </div>
         <Image
           src="/mascotes/mascote-jornaleiro.webp"

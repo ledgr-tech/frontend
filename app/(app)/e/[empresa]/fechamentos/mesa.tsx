@@ -15,12 +15,14 @@ import { formatarDataHora, formatarInteiro, formatarPercentual } from "../dashbo
 import { paraRevisar } from "../historico/execucoes";
 import { LinkPublico } from "./link-publico";
 import { FaixaFiltros } from "../faixa-filtros";
+import { AgruparPor, useAgrupamento } from "../agrupar-por";
 import { Grupo, alternarNoConjunto, mostrarPainelDoEscolhido } from "../grupo";
 import { fraseDoSaldoFinal } from "../saldo";
 import type { MesDeFechamento } from "./fechamento";
 import { AvisoDeContaInativa, useContaInativa, usePodeFechar } from "../conta";
 import { SO_O_GESTOR_APROVA, SO_O_GESTOR_FECHA } from "@/lib/gestor";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { usePaginaRolaPrimeiro } from "./pagina-rola-primeiro";
 
 /**
  * A mesa de fechamento: cada mês é uma folha, e o selecionado abre ao lado o
@@ -94,6 +96,9 @@ function seloDoMes(mes: MesDeFechamento, naoLidasIndisponivel: boolean, situacao
 
 type Ano = { ano: string; meses: MesDeFechamento[] };
 
+// cada folha já é um mês: agrupar por mês não juntaria nada
+const AGRUPAMENTOS = ["ano", "nenhum"] as const;
+
 /** Os meses já vêm do mais recente para o mais antigo: cada troca de ano abre um grupo. */
 function agruparPorAno(meses: MesDeFechamento[]): Ano[] {
   const anos: Ano[] = [];
@@ -148,17 +153,18 @@ export function MesaDeFechamento({
   const [prontosAbertos, setProntosAbertos] = useState<ReadonlySet<string>>(new Set());
   // os anos recolhidos inteiros pelo título, para chegar ao seguinte sem rolar por eles
   const [anosFechados, setAnosFechados] = useState<ReadonlySet<string>>(new Set());
+  const [agrupamento, escolherAgrupamento] = useAgrupamento("fechamentos", AGRUPAMENTOS, "ano");
 
   const visiveis = meses.filter((mes) => passaNoFiltro(mes, filtro));
   // se o filtro esconder o selecionado, o painel passa ao primeiro visível
   const aberto = visiveis.find((mes) => mes.chave === selecionado) ?? visiveis[0] ?? null;
 
-  // Com mais de um ano, cada ano vira um bloco com título, que recolhe o ano inteiro. Do ano corrente
-  // aparecem todos os meses; dos anteriores, só o que ainda pede decisão, e os prontos abrem no botão.
-  // Num ano só, a grade segue sem título, como sempre foi. No filtro de prontos nada recolhe: é o
-  // que se pediu para ver.
-  const anos = agruparPorAno(visiveis);
-  const comTitulo = anos.length > 1;
+  // Por ano (o padrão), cada ano vira um bloco com título, que recolhe o ano inteiro, como em Extratos (22/12:
+  // antes, num ano só, a grade ficava sem título). Do ano corrente aparecem todos os meses; dos anteriores, só o
+  // que ainda pede decisão, e os prontos abrem no botão. No filtro de prontos nada recolhe: é o que se pediu para
+  // ver. Sem agrupar, uma grade só, com todos os meses.
+  const anos = agrupamento === "nenhum" ? [{ ano: "todos", meses: visiveis }] : agruparPorAno(visiveis);
+  const comTitulo = agrupamento === "ano";
   const anoCorrente = meses[0]?.ano;
 
   return (
@@ -194,6 +200,7 @@ export function MesaDeFechamento({
             </button>
           ))}
         </div>
+        <AgruparPor id="fech" opcoes={AGRUPAMENTOS} valor={agrupamento} onEscolher={escolherAgrupamento} />
       </FaixaFiltros>
       )}
 
@@ -343,6 +350,8 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
   const ultima = mes.pares[0].execucao.executadaEm;
   const fechado = estaFechado(mes) ? mes.fechamento : null;
   const { caixa, conteudo, medir, descer, acima, abaixo } = useAvisoDeRolagem();
+  // a roda sobre o painel desce a página primeiro; o painel só rola por dentro quando ela não vai mais
+  usePaginaRolaPrimeiro(caixa);
 
   return (
     <section className="extrato-painel fech-painel" aria-label="Mês selecionado" data-tutorial="painel">

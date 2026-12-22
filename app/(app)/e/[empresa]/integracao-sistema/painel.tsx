@@ -7,6 +7,7 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { AvisoDeContaInativa, useContaInativa } from "../conta";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
 import { formatarDataHora } from "../dashboard/resumo";
+import { Alvo, GuiaDePassos, Janela, Traco } from "../guia-de-passos";
 import {
   carregarIntegracaoSistema,
   removerIntegracaoSistema,
@@ -228,6 +229,50 @@ export function PainelDeIntegracao() {
 
   return (
     <div className="api-chaves">
+      <GuiaDePassos
+        rotulo="Como integrar o sistema de gestão"
+        passos={[
+          {
+            titulo: "Gere a chave no seu sistema",
+            texto: "No sistema de gestão, crie uma chave de acesso para o Ledgr.",
+            feito: dados.configurada,
+            figura: (
+              <Janela lugar="Sistema de gestão · Integrações">
+                <Traco largura="64%" forte />
+                <Traco largura="82%" />
+                <Traco largura="48%" />
+                <Alvo>Nova chave</Alvo>
+              </Janela>
+            ),
+          },
+          {
+            titulo: "Cole aqui a URL e a chave",
+            texto: "O endereço do sistema, sem o caminho do extrato, e a chave que ele gerou.",
+            feito: dados.configurada,
+            figura: (
+              <Janela lugar="Ledgr · Integração">
+                <span className="guia-mono">URL do sistema</span>
+                <Alvo campo>https://sistema…</Alvo>
+                <span className="guia-mono">Chave de acesso</span>
+                <Alvo campo>••••••••••</Alvo>
+              </Janela>
+            ),
+          },
+          {
+            titulo: "Importe na Nova conciliação",
+            texto: "Em Nova conciliação, clique em Importar de um sistema e escolha o período.",
+            figura: (
+              <Janela lugar="Ledgr · Nova conciliação">
+                <Traco largura="58%" forte />
+                <Traco largura="76%" />
+                <Alvo>Importar de um sistema</Alvo>
+                <Traco largura="40%" />
+              </Janela>
+            ),
+          },
+        ]}
+      />
+
       {dados.configurada ? (
         <div className="integracao-resumo" aria-label="Integração atual">
           <div className="integracao-resumo-topo">

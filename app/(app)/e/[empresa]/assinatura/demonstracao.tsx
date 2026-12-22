@@ -78,7 +78,8 @@ export function AssinaturaDeDemonstracao() {
             <h3 id="assinatura-planos" className="ass-titulo">
               Planos
             </h3>
-            <ul className="ass-planos" aria-labelledby="assinatura-planos">
+            {/* os quatro lado a lado (três planos e o Volume): sem o data-quatro, a grade de cinco deixava o Volume sozinho embaixo */}
+            <ul className="ass-planos" data-quatro={planos.length === 4 ? "" : undefined} aria-labelledby="assinatura-planos">
               {planos.map((opcao) => {
                 const atual = opcao.nome === nomeAtual;
                 return (
@@ -95,6 +96,14 @@ export function AssinaturaDeDemonstracao() {
                     )}
                     <span className="ass-plano-filete" aria-hidden="true" />
                     {opcao.descricao && <p className="ass-plano-texto">{opcao.descricao}</p>}
+                    {/* sem preço nem franquia, as linhas do papel, como nas folhas do modelo C e de Conciliações */}
+                    {!opcao.contato && !opcao.descricao && (
+                      <span className="conc-folha-linhas ass-folha-linhas" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                    )}
                     {/* o plano atual não é ação, é estado; os outros seriam troca de plano */}
                     <button
                       type="button"

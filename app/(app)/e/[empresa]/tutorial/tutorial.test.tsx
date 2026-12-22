@@ -44,7 +44,7 @@ describe("Tutorial", () => {
 
   it("abre sozinho na primeira visita e destaca o alvo do passo", async () => {
     montar();
-    expect(await screen.findByRole("dialog", { name: "Separe o banco do sistema." })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Ache o que pede atenção." })).toBeInTheDocument();
     // o destaque entra num efeito depois do cartão: numa máquina lenta, um instante depois
     await waitFor(() => expect(screen.getByText("filtros")).toHaveAttribute("data-tutorial-ativo"));
   });
@@ -55,7 +55,7 @@ describe("Tutorial", () => {
     await screen.findByRole("dialog");
     expect(screen.getByText("Extratos · 1 de 2")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Próximo" }));
-    expect(screen.getByRole("dialog", { name: "Todos os arquivos que você enviou." })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Um maço por conciliação." })).toBeInTheDocument();
     expect(screen.getByText("Extratos · 2 de 2")).toBeInTheDocument();
     expect(screen.getByText("filtros")).not.toHaveAttribute("data-tutorial-ativo");
     await waitFor(() => expect(screen.getByText("arquivos")).toHaveAttribute("data-tutorial-ativo"));
@@ -175,7 +175,7 @@ describe("Tutorial", () => {
     const alvo = document.createElement("div");
     alvo.setAttribute("data-tutorial", "filtros");
     document.getElementById("vazio")!.append(alvo);
-    expect(await screen.findByRole("dialog", { name: "Separe o banco do sistema." })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Ache o que pede atenção." })).toBeInTheDocument();
     await waitFor(() => expect(alvo).toHaveAttribute("data-tutorial-ativo"));
   });
 
@@ -185,13 +185,13 @@ describe("Tutorial", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     unmount();
     montar();
-    expect(await screen.findByRole("dialog", { name: "Separe o banco do sistema." })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Ache o que pede atenção." })).toBeInTheDocument();
   });
 
   it("numa tela vazia, o ? mostra todos os passos, sem destaque", async () => {
     montar(<p>Nenhum extrato carregado ainda.</p>, 30);
     act(() => abrirTutorial());
-    expect(await screen.findByRole("dialog", { name: "Separe o banco do sistema." })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Ache o que pede atenção." })).toBeInTheDocument();
     expect(screen.getByText("Extratos · 1 de 3")).toBeInTheDocument();
     expect(document.querySelector(".tutorial-destaque")).not.toBeVisible();
   });
@@ -280,7 +280,7 @@ describe("Tutorial", () => {
     await esperar();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     act(() => abrirTutorial());
-    expect(await screen.findByRole("dialog", { name: "Separe o banco do sistema." })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Ache o que pede atenção." })).toBeInTheDocument();
   });
 
   it("cada passo traz o seu mascote, atrás do cartão e fora dele", async () => {
