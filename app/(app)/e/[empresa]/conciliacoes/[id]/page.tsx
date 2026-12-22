@@ -97,6 +97,7 @@ function textoDoVazio(
   if (termo) return `Nenhuma linha bate com “${termo}” nesta conciliação.`;
   if (ehDivergencia(filtro)) return `Nenhuma linha em “${seloDoStatus(filtro).rotulo}” nesta conciliação.`;
   if (filtro === "justificadas") return "Nenhuma linha justificada nesta conciliação.";
+  if (filtro === "aceitas") return "Nenhuma linha com valor do banco aceito nesta conciliação.";
   if (filtro === "aguardando") return "Nenhuma justificativa aguardando aprovação nesta conciliação.";
   // nem tudo bateu: o que sobrou foi justificado
   if (justificadas > 0) return "Nada em revisão nesta competência: o que não bateu está justificado.";
@@ -381,6 +382,7 @@ export default function ConciliacaoPage() {
   const ligadas = decisoesLigadas(conciliacao, real);
   const emRevisao = filtrarLinhas(conciliacao.linhas, "revisao", rodadaDasLinhas);
   const justificadas = filtrarLinhas(conciliacao.linhas, "justificadas", rodadaDasLinhas);
+  const aceitas = filtrarLinhas(conciliacao.linhas, "aceitas", rodadaDasLinhas);
   const conferidas = emRevisao.filter((linha) => situacaoDaLinha(linha, rodadaDasLinhas) === "conferida").length;
   // justificadas que esperam aprovação: continuam em revisão, porque o mês não fecha com elas
   const aguardando = emRevisao.filter((linha) => situacaoDaLinha(linha, rodadaDasLinhas) === "aguardando").length;
@@ -870,6 +872,17 @@ export default function ConciliacaoPage() {
                   onClick={() => escolherFiltro("justificadas")}
                 >
                   Justificadas ({justificadas.length})
+                </button>
+              )}
+              {/* as de valor do banco aceito: resolvidas, e aqui para conferir ou achar um aceite a desfazer */}
+              {ligadas && (aceitas.length > 0 || filtro === "aceitas") && (
+                <button
+                  type="button"
+                  className="pill"
+                  aria-pressed={filtro === "aceitas"}
+                  onClick={() => escolherFiltro("aceitas")}
+                >
+                  Valor aceito ({aceitas.length})
                 </button>
               )}
               {/* as que esperam o admin ou o gestor, juntas: é aqui que se marcam para decidir de uma vez */}
