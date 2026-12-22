@@ -127,9 +127,10 @@ export function ligarMascote({
     if (agora < rolandoAte) fps = 15;
     // O motor avança no máximo 100 ms por desenho. Não descer de 10 FPS
     // nas cenas com ações sincronizadas, como o controle e a vareta.
-    // No celular fluido, manter a respiração em 10 FPS entre as reações.
-    // O aceno e cada alteração do formulário recuperam o ritmo normal.
-    if (ritmo !== "normal" || (toque && opcoes?.borda && animarPor <= 0)) fps = 10;
+    // No login, manter só a respiração entre as reações: 10 FPS no celular e, com mouse, os 12 em que ele foi animado.
+    // O aceno, cada alteração do formulário e o mouse em movimento recuperam o ritmo normal.
+    if (ritmo !== "normal") fps = 10;
+    else if (opcoes?.borda && animarPor <= 0) fps = toque ? 10 : 12;
     const intervalo = 1000 / fps;
     // Compensa a fração restante em monitores de 90/144 Hz, sem tentar recuperar quadros perdidos.
     if (agora - marco < intervalo - 1) return;
@@ -251,6 +252,7 @@ export function seguirOMouse(area: Element, ligado: Ligado) {
     quadro = 0;
     const mascote = ligado.atual();
     if (!mascote) return;
+    ligado.acordar?.("apoiar");
     const { left, top, width, height } = area.getBoundingClientRect();
     const alcance = Math.max(260, window.innerWidth * 0.3);
     mascote.olhar(

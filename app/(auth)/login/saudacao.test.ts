@@ -19,7 +19,7 @@ function tituloFalso(largura: number, fator: number) {
 /** O que a versão anterior fazia: descer de 1 em 1 até caber. */
 function deUmEmUm(largura: number, fator: number) {
   let tamanho = 44;
-  while (Math.round(tamanho * fator) > largura && tamanho > 18) tamanho -= 1;
+  while (Math.round(tamanho * fator) > largura && tamanho > 16) tamanho -= 1;
   return tamanho;
 }
 

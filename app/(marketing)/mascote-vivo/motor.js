@@ -3764,7 +3764,7 @@ pecasComemoracao = {
   apoiar:{rostos:[[0,'sereno',3.4]],maos:[[0,'borda',5]]},
   tapar:{rostos:[[0,'fechado',2.8]],maos:[[0,'tapa',7]]},
   espiar:{rostos:[[2,'fresta',3]],maos:[[0,'espia',7]]},
-  esperar:{rostos:[[0,'sereno',3]],maos:[[0,'borda',5]]},
+  esperar:{rostos:[[0,'curioso',3]],maos:[[0,'tamborila',5]]},
   consolar:{rostos:[[0,'preocupado',3],[26,'sereno',3.4]],maos:[[0,'aflito',6],[24,'borda',6]]},
   entrou:{rostos:[[0,'alegre',2.4],[6,'malandro',3]],maos:[[0,'joinha',5]]}
  };
@@ -3777,6 +3777,7 @@ pecasComemoracao = {
  const posturas={
   solto(){},
   borda(p,u){for(const s of [-1,1])apoiar(p,s,u)},
+  tamborila(p,u,desde){posturas.borda(p,u);p.dedilha=[0,1,2].map(i=>u*[8,16].reduce((l,q)=>l+Math.sin(Math.PI*min(1,max(0,(desde%40-q-i*1.8)/3.6))),0))},
   aceno(p,u,desde,livre){
    apoiar(p,-1,u);
    const a=p[1],b=livre[1];
@@ -3788,7 +3789,7 @@ pecasComemoracao = {
   aflito(p,u){levar(p,-1,naCapa(p,440,452),304,u,{costas:1,dedos:.3});levar(p,1,naCapa(p,668,448),290,u,{costas:1,dedos:.3})},
   joinha(p,u,desde){apoiar(p,-1,u);levar(p,1,[922,366],82,u,{dobra:-1,dedos:1,costas:0,sinal:'polegar',extensao:fase(desde,4,7)})}
  };
- const APOIA={borda:[1,1],aceno:[1,0],joinha:[1,0]};
+ const APOIA={borda:[1,1],tamborila:[1,1],aceno:[1,0],joinha:[1,0]};
  function montar(host,pronto){
   const daEsquerda=pronto?.lado==='esquerda',sentado=!!pronto?.sentado,borda=pronto?.borda,DE=daEsquerda?0:2,FICA=daEsquerda?LedgrGiro.PARADA:PARADO,vem=daEsquerda||borda?1:-1,maosEm=[[-99,'solto',1]];
   const parada=LedgrMovimento.gesto('pausa','auto',{}),passos=LedgrMovimento.gesto('entrar','auto',{}),partida=LedgrMovimento.gesto('sair','auto',{});
@@ -3928,6 +3929,7 @@ pecasComemoracao = {
    for(const [t0,nome,passo] of maosEm){
     const u=fase(q,t0,t0+passo);
     if(u<=0)continue;
+    if(p.dedilha)p.dedilha=p.dedilha.map(l=>l*(1-u));
     posturas[nome](p,u,q-t0,livre);
     p.apoio=p.apoio.map((w,i)=>m(w,(APOIA[nome]||[0,0])[i],u));
    }
@@ -3980,8 +3982,9 @@ pecasComemoracao = {
    if(borda){
     folhaDoPalco.setAttribute('transform','translate(0 '+p.desce.toFixed(2)+')');
     naBorda.forEach((g,i)=>{
-     const w=fase(p.apoio[i],.5,1);
+     const w=fase(p.apoio[i],.86,1);
      g.setAttribute('display',w>.02?'inline':'none');g.setAttribute('transform','translate('+BORDA_X(i?1:-1)+' '+(TOPO+2)+') scale(1 '+w.toFixed(3)+')');
+     if(i)[...g.firstChild.children].forEach((d,j)=>d.setAttribute('transform','translate(0 '+(-20*(p.dedilha?.[j>>1]||0)).toFixed(1)+')'));
     });
    }
    if(sentado)antebraco.setAttribute('stroke-dashoffset',-LedgrNovos.saiDaCapa(p).toFixed(1));

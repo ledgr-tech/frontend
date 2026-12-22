@@ -81,6 +81,29 @@ describe("MascoteDoLogin", () => {
     expect(umSegundo()).toBe(20);
   });
 
+  it("com mouse também descansa entre as reações, e o mouse em movimento devolve o ritmo", async () => {
+    let quadro!: FrameRequestCallback;
+    let olhar: FrameRequestCallback | undefined;
+    vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => {
+      if (fn.name === "olhar") olhar = fn;
+      else quadro = fn;
+      return 1;
+    });
+    await abrir();
+    let agora = performance.now();
+    const umSegundo = () => {
+      mascote.desenhar.mockClear();
+      for (let i = 0; i < 60; i++) quadro(agora += 1000 / 60);
+      return mascote.desenhar.mock.calls.length;
+    };
+    expect(umSegundo()).toBeGreaterThanOrEqual(28);
+    for (let i = 0; i < 4; i++) umSegundo();
+    expect(umSegundo()).toBeLessThanOrEqual(13);
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 40, clientY: 40 }));
+    olhar!(agora);
+    expect(umSegundo()).toBeGreaterThanOrEqual(28);
+  });
+
   it("completa a reação de erro a 12 tempos por segundo antes de voltar ao repouso", async () => {
     vi.stubGlobal("matchMedia", (media: string) => ({
       media, matches: media.includes("pointer: coarse"), addEventListener() {}, removeEventListener() {},
@@ -211,6 +234,37 @@ describe("MascoteDoLogin", () => {
     expect(mascote.reagir).not.toHaveBeenCalled();
     await act(async () => avisos.forEach((avisar) => avisar([{ isIntersecting: true, intersectionRatio: 1 }])));
     expect(mascote.reagir).toHaveBeenLastCalledWith("tapar");
+  });
+
+  it("stops consoling about Google once the person is back at the fields", async () => {
+    window.history.replaceState(null, "", "/login?google=falha");
+    const user = userEvent.setup();
+    await abrir();
+    expect(mascote.reagir).toHaveBeenLastCalledWith("consolar");
+    await user.type(screen.getByLabelText("Senha"), "1");
+    expect(mascote.reagir).toHaveBeenLastCalledWith("tapar");
+    // o aviso em texto continua lá
+    expect(document.getElementById("login-erro-google")).toBeInTheDocument();
+  });
+
+  it("drops the pastime when the person reaches the e-mail and never looks bored", async () => {
+    const user = userEvent.setup();
+    await abrir();
+    expect(montar.mock.calls[0][1]).toMatchObject({ passatempos: expect.not.arrayContaining(["cansar"]) });
+    await user.click(screen.getByLabelText("E-mail"));
+    expect(mascote.reagir.mock.calls).toEqual([["apoiar"]]);
+    await user.keyboard("ana");
+    expect(mascote.reagir).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the still pose on the card when the drawing fails to load", async () => {
+    montar.mockImplementationOnce(() => {
+      throw new Error("sem desenho");
+    });
+    const { container } = render(<LoginPage />);
+    await act(async () => avisos.forEach((avisar) => avisar([{ isIntersecting: true, intersectionRatio: 1 }])));
+    await waitFor(() => expect(container.querySelector(".login-mascote")).toHaveAttribute("data-parado"));
+    expect(screen.getByLabelText("Senha")).toBeEnabled();
   });
 
   it("never receives what was typed", async () => {

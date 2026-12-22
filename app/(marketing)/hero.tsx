@@ -209,6 +209,10 @@ export function Hero({ vitrine }: { vitrine: ReactNode }) {
             <Link href="/cadastro" className="btn btn-primary" style={{ fontSize: 15.5, padding: "14px 26px" }}>
               Começar agora
             </Link>
+            {/* só onde o topo guarda o "Entrar" no menu (CSS) */}
+            <Link href="/login" className="btn btn-ghost hero-entrar">
+              Entrar
+            </Link>
           </div>
         </div>
       </div>
