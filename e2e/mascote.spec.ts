@@ -142,6 +142,44 @@ for (const tela of [
       await expect(senha).toBeEditable();
     });
 
+    test("a senha tira as mãos da borda e o erro não move o cartão", async ({ page }) => {
+      await page.goto("/login");
+      const cartao = page.locator(".login-cartao");
+      const dedos = page.locator('.login-mascote-frente > svg > g:not([display="none"])');
+      await expect(page.locator(".login-mascote")).toHaveAttribute("data-pronto", "");
+      await expect(dedos).toHaveCount(2);
+      const antes = (await cartao.boundingBox())!.y;
+      await page.getByLabel("Senha", { exact: true }).click();
+      await expect(dedos).toHaveCount(0);
+      await page.getByRole("button", { name: "Entrar", exact: true }).click();
+      await expect(page.getByText("Informe seu e-mail.")).toBeVisible();
+      await expect(page.locator(".login-mascote-palco")).toBeVisible();
+      expect((await cartao.boundingBox())!.y).toBe(antes);
+    });
+
+    test("no cadastro o mesmo mascote atravessa as etapas sem sair do lugar", async ({ page }) => {
+      await page.goto("/cadastro");
+      const cartao = page.locator(".login-cartao");
+      await expect(page.locator(".login-mascote")).toHaveAttribute("data-pronto", "");
+      const folha = await page.locator(".login-mascote-palco svg [data-folha]").first().elementHandle();
+      const antes = (await cartao.boundingBox())!.y;
+      const rola = () => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+      expect(await rola()).toBe(0);
+      await page.getByRole("button", { name: "Continuar" }).click();
+      await expect(page.getByText("Informe seu nome.")).toBeVisible();
+      if (!tela.hasTouch) expect(await rola()).toBe(0);
+      await page.getByLabel("Seu nome").fill("Ana");
+      await page.getByLabel("E-mail").fill("mascote@exemplo.com.br");
+      await page.getByLabel("Senha", { exact: true }).fill("conciliar2026");
+      // com a senha em uso, as mãos saem da borda
+      await expect(page.locator('.login-mascote-frente > svg > g:not([display="none"])')).toHaveCount(0);
+      await page.getByRole("button", { name: "Continuar" }).click();
+      await expect(page.getByRole("heading", { name: "Vamos cadastrar a empresa." })).toBeVisible();
+      expect(await folha!.evaluate((el) => el.isConnected)).toBe(true);
+      expect((await cartao.boundingBox())!.y).toBe(antes);
+      expect(await rola()).toBe(0);
+    });
+
     test("monta só a cena visível, pausa ao sair e volta sem duplicar o desenho", async ({ page }) => {
       await page.goto("/");
       const palco = page.locator(".problema-mascote");
@@ -182,3 +220,65 @@ for (const tela of [
     });
   });
 }
+
+test("o login aceita o que foi digitado antes do JavaScript", async ({ page }) => {
+  const scripts = Promise.withResolvers<void>();
+  await page.route("**/_next/static/**/*.js*", async (rota) => {
+    await scripts.promise;
+    await rota.continue();
+  });
+  await page.goto("/login", { waitUntil: "commit" });
+  const email = page.getByLabel("E-mail");
+  await email.fill("incompleto@");
+  await page.getByLabel("Senha", { exact: true }).fill("qualquer");
+  scripts.resolve();
+  await expect(page.locator(".login-titulo")).toHaveCSS("opacity", "1");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  // a validação leu o que está nos campos: reclama do formato, e não de campo vazio
+  await expect(page.locator(".campo-erro")).toHaveCount(1);
+  await expect(page.locator(".campo-erro")).not.toContainText("Informe");
+  await expect(email).toHaveValue("incompleto@");
+});
+
+test.describe("Login sem o desenho", () => {
+  test("com menos movimento, mostra a pose parada e não baixa o motor", async ({ page }) => {
+    const pedidos: string[] = [];
+    page.on("request", (pedido) => pedidos.push(pedido.url()));
+    // o padrão da suíte já é movimento reduzido
+    await page.goto("/login", { waitUntil: "networkidle" });
+    const pose = page.locator(".login-mascote");
+    expect(await pose.evaluate((el) => getComputedStyle(el, "::after").content)).toBe('""');
+    expect(pedidos.filter((url) => url.includes("mascote-no-cartao"))).toHaveLength(1);
+    await expect(pose.locator("svg")).toHaveCount(0);
+  });
+
+  for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [1366, 657], [1440, 900]]) {
+    test(`cabe em ${width}x${height} com o mascote e sem rolagem`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/login");
+      await expect(page.locator(".login-mascote")).toBeVisible();
+      const sobra = () => page.evaluate(() => {
+        const { scrollWidth, scrollHeight } = document.documentElement;
+        return [scrollWidth - innerWidth, scrollHeight - innerHeight];
+      });
+      expect(await sobra()).toEqual([0, 0]);
+    });
+  }
+
+  test("a saudação mais longa cabe inteira em 320px", async ({ page }) => {
+    await page.addInitScript(() => { Math.random = () => 0.75; });
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto("/login");
+    const titulo = page.locator(".login-titulo");
+    await expect(titulo).toHaveAttribute("aria-label", "Hora de conferir os lançamentos.");
+    await expect.poll(() => titulo.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  });
+
+  test("com o celular deitado, o formulário fica com a tela", async ({ page }) => {
+    await page.setViewportSize({ width: 812, height: 375 });
+    await page.goto("/login");
+    await expect(page.locator(".login-mascote")).toBeHidden();
+    const topo = (await page.locator(".auth-topo").boundingBox())!;
+    expect((await page.locator(".login-cartao").boundingBox())!.y).toBeGreaterThanOrEqual(topo.y + topo.height);
+  });
+});

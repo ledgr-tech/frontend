@@ -19,6 +19,28 @@ O menu lateral importa o código de Configurações ao abrir a janela. Foco ou p
 
 A Visão geral importa o editor de tolerância por `tolerancia-editavel.tsx`. Importá-lo por `configuracoes.tsx` traria de volta os painéis de conta, chaves, conexões e integração para a abertura do app.
 
+## A tela de login e o mascote
+
+O cartão (`.login-cartao`) é uma folha na frente do mascote, que apoia as mãos na borda de cima. O corpo fica em `.login-mascote-palco`, atrás e cortado na borda; as pontas dos dedos, em `.login-mascote-frente`, por cima. Nenhum dos dois recebe clique ou foco.
+
+- **Altura.** `--mascote` sai da altura da tela (`svh`) menos a altura estimada do cartão (`--cartao`), entre 64 e 208 px. Não depende do que sobra do formulário: a mensagem de erro cresce para baixo e o cartão não sai do lugar. Quem mudar o que há no cartão confere `--cartao` (com e sem Google, normal e compacto até 720 px de altura) com `e2e/mascote.spec.ts`, que exige a tela inteira sem rolagem de 320 x 640 a 1440 x 900. Abaixo de 560 px de altura (celular deitado, zoom alto) o mascote sai e o formulário fica com a tela.
+- **Sem o desenho.** Com movimento reduzido, sem JavaScript ou se o motor falhar (`data-parado`), o CSS mostra `public/mascotes/mascote-no-cartao.webp`, a pose de apoio parada. O arquivo só é pedido nesses casos, e com movimento reduzido o motor não é baixado.
+- **Reações.** `reacaoDoMascote()`, em `login/page.tsx`, escolhe uma de seis: `apoiar`, `tapar` (senha em uso), `espiar` (senha à mostra), `esperar` (os dedos tamborilam na borda), `consolar` (erro) e `entrou`, que não atrasa o redirecionamento. A nova interrompe a anterior. O aviso do Google continua escrito na tela, mas deixa de ser consolado quando a pessoa volta a teclar.
+- **Variedade.** Com o formulário parado, ele faz um passatempo por vez, em rodízio (`passatempos`, no componente), e descansa 5 s, sem desenhar, entre um e outro (`desempenho.md`): debruça e lê o cartão, pensa, põe a mão no queixo, se esconde, disfarça e se embala. Digitar adia o próximo e entrar num campo interrompe o atual. `esperar`, `consolar` e `entrou` têm versões que o próprio motor alterna a cada vez (`VARIA`, em `noite/landing.js`, no ledgr-videos). Em todas, a mão fica de costas e o polegar não troca de lado (`scripts/testar-motor-landing.mjs` confere, inclusive com um gesto cortando o outro). O joinha e o aceno mostram a palma: a mão vira atrás do cartão, nunca à vista. O mesmo teste reprova salto de um quadro no braço, motor pesado e gesto de `motor.d.ts` que faltar no pacote.
+- **Dados.** O componente recebe a reação e o número de letras do e-mail, só com esse campo em uso. Não recebe a senha, o tamanho dela nem as teclas.
+- **Campos cheios antes do JavaScript.** Ao montar, a página copia para o estado o que já está em `#login-email` e `#login-senha` (digitado com a rede lenta, ou preenchido pelo navegador). Sem isso o Entrar respondia "Informe seu e-mail" com os dois campos preenchidos.
+
+O botão do Google traz o "G" e o nome escrito. Continua valendo `NEXT_PUBLIC_LEDGR_GOOGLE` (ou o atalho de demonstração); sem nenhum dos dois, ele não aparece.
+
+### O cadastro usa a mesma cena
+
+`/cadastro` e `/cadastro/google` repetem o cartão e o componente do login (`_compartilhado/mascote-no-cartao.tsx`). O mascote fica fora do `<form>`: é o mesmo da primeira etapa até "Criando sua conta…", sem reiniciar. Aqui ele chega de `surpresa`: mostra só os olhos, espia os dois lados e sobe. No login, chega acenando.
+
+- **Reações.** `reacaoDoMascote()`, em `cadastro/formulario.tsx`: `esperar` na conferência do CNPJ e na criação da conta, `consolar` no erro da etapa, `tapar` e `espiar` na senha, e `entrou` (joinha, depois palmas, depois braços para o alto) ao passar de etapa, por `JOINHA_MS` ou até a pessoa entrar em um campo, e com a conta criada. Nada disso atrasa a troca de etapa.
+- **Dados.** O número de letras vale para o campo em uso, menos a senha, da qual nada é passado.
+- **Altura.** `--cartao`, em `.cadastro-coluna`, é a mesma nas três etapas: o cartão cresce para baixo e o mascote não sai do lugar. Do tablet para cima ela reserva a linha dos três erros do passo de acesso, que cabem sem rolagem. No celular, com vários erros juntos, a tela rola. `data-google` soma o campo do nome.
+- **Dica.** Fica ao lado do cartão e some abaixo de 1080 px de largura.
+
 ## Movimento do mascote
 
 Configurações → Aparência → Mascote no app controla os gestos de boas-vindas e assinatura neste navegador. A escolha Parado grava `ledgr_mascote_estatico=1` no armazenamento local. Animado remove a chave. Uma mudança se propaga entre abas pelo evento `storage`. Se o navegador bloquear o armazenamento, a tela começa parada e a escolha vale na página atual. A preferência por movimento reduzido do dispositivo prevalece. A configuração não altera a landing, o login ou o cadastro.

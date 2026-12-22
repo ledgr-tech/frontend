@@ -33,6 +33,8 @@ export interface Mascote {
   reagir(nome: Reacao): number | void;
   /** Encosta a vareta em cada ponto da tela, `[x, y]` em pixels, e chama `aoTocar` em cada um. Devolve os segundos até terminar. */
   apontar(pontos: [number, number][]): number;
+  /** Começa já o próximo passatempo. Devolve false se ele não estiver calmo. */
+  distrair(): boolean;
   /** Se há uma animação inteira em andamento. */
   readonly ocupado: boolean;
   /** Se há uma reação ou um passatempo curto em andamento. */

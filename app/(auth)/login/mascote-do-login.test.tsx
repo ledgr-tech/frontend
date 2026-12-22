@@ -3,9 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import LoginPage from "./page";
-import { MascoteDoLogin } from "./mascote-do-login";
+import { MascoteNoCartao } from "../_compartilhado/mascote-no-cartao";
 
-const mascote = { desenhar: vi.fn(), espreitar: vi.fn(), olhar: vi.fn(), reagir: vi.fn(), destruir: vi.fn(), mexendo: false };
+const mascote = { desenhar: vi.fn(), espreitar: vi.fn(), olhar: vi.fn(), reagir: vi.fn(), destruir: vi.fn(), distrair: vi.fn(() => false), mexendo: false };
 const montar = vi.fn((...argumentos: unknown[]) => argumentos && mascote);
 vi.mock("../../(marketing)/mascote-vivo/motor", () => ({ montar: (...argumentos: unknown[]) => montar(...argumentos) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -56,7 +56,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe("MascoteDoLogin", () => {
+describe("MascoteNoCartao", () => {
   describe.each([["no computador", false], ["no celular", true]])("descanso %s", (_, toque) => {
     let quadro: FrameRequestCallback | undefined;
     let agora: number;
@@ -68,7 +68,7 @@ describe("MascoteDoLogin", () => {
         quadro = fn;
         return 1;
       });
-      const cena = render(<MascoteDoLogin reacao="apoiar" letras={null} />);
+      const cena = render(<MascoteNoCartao reacao="apoiar" letras={null} />);
       await act(async () => avisos.forEach((avisar) => avisar([{ isIntersecting: true, intersectionRatio: 1 }])));
       await waitFor(() => expect(mascote.espreitar).toHaveBeenCalledOnce());
       agora = performance.now();
@@ -90,7 +90,7 @@ describe("MascoteDoLogin", () => {
       expect(passar(3)).toBeGreaterThan(50);
       passar(2);
       expect(quadro).toBeUndefined();
-      cena.rerender(<MascoteDoLogin reacao="tapar" letras={null} />);
+      cena.rerender(<MascoteNoCartao reacao="tapar" letras={null} />);
       expect(mascote.reagir).toHaveBeenLastCalledWith("tapar");
       expect(passar(1)).toBeGreaterThanOrEqual(19);
       passar(1);
@@ -107,6 +107,38 @@ describe("MascoteDoLogin", () => {
       expect(quadro).toBeUndefined();
     });
 
+    it("descansa entre os passatempos", async () => {
+      const cena = await montarCena();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        passar(5);
+        expect(quadro).toBeUndefined();
+        // com a senha em uso o motor recusa, e nada volta a ser desenhado
+        vi.advanceTimersByTime(5000);
+        expect(mascote.distrair).toHaveBeenCalledOnce();
+        expect(quadro).toBeUndefined();
+
+        mascote.distrair.mockReturnValue(true);
+        cena.rerender(<MascoteNoCartao reacao="apoiar" letras={3} />);
+        passar(2);
+        vi.advanceTimersByTime(4900);
+        expect(quadro).toBeUndefined();
+        vi.advanceTimersByTime(100);
+        expect(quadro).toBeDefined();
+        passar(2);
+        expect(quadro).toBeUndefined();
+
+        // sair da página não deixa um passatempo marcado
+        mascote.distrair.mockClear();
+        cena.unmount();
+        vi.advanceTimersByTime(20_000);
+        expect(mascote.distrair).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+        mascote.distrair.mockReturnValue(false);
+      }
+    });
+
     it("não descansa de olho fechado, mas também não espera para sempre", async () => {
       const olho = (altura: number) => `<g data-cara=""><path fill="#020202" d="M400 500L440 ${500 + altura}"></path></g>`;
       montar.mockImplementationOnce((host) => {
@@ -121,7 +153,7 @@ describe("MascoteDoLogin", () => {
       expect(quadro).toBeUndefined();
 
       cena.container.querySelector(".login-mascote-palco")!.innerHTML = olho(16);
-      cena.rerender(<MascoteDoLogin reacao="tapar" letras={null} />);
+      cena.rerender(<MascoteNoCartao reacao="tapar" letras={null} />);
       passar(3);
       expect(quadro).toBeDefined();
       passar(2);
@@ -132,7 +164,7 @@ describe("MascoteDoLogin", () => {
   it("acorda com o mouse para os olhos o acompanharem", async () => {
     const quadros: FrameRequestCallback[] = [];
     vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => quadros.push(fn));
-    render(<MascoteDoLogin reacao="apoiar" letras={null} />);
+    render(<MascoteNoCartao reacao="apoiar" letras={null} />);
     await act(async () => avisos.forEach((avisar) => avisar([{ isIntersecting: true, intersectionRatio: 1 }])));
     await waitFor(() => expect(mascote.espreitar).toHaveBeenCalledOnce());
     let agora = performance.now();
@@ -154,7 +186,7 @@ describe("MascoteDoLogin", () => {
       quadro = fn;
       return 1;
     });
-    const cena = render(<MascoteDoLogin reacao="apoiar" letras={null} />);
+    const cena = render(<MascoteNoCartao reacao="apoiar" letras={null} />);
     await act(async () => avisos.forEach((avisar) => avisar([{ isIntersecting: true, intersectionRatio: 1 }])));
     await waitFor(() => expect(mascote.espreitar).toHaveBeenCalledOnce());
     expect(cena.container.firstElementChild).toHaveAttribute("data-pronto");
@@ -169,7 +201,7 @@ describe("MascoteDoLogin", () => {
     }
     ateDescansar();
     mascote.desenhar.mockClear();
-    cena.rerender(<MascoteDoLogin reacao="consolar" letras={null} />);
+    cena.rerender(<MascoteNoCartao reacao="consolar" letras={null} />);
     expect(mascote.reagir).toHaveBeenLastCalledWith("consolar");
     ateDescansar();
     // As mãos chegam à borda no tempo 31,5, depois de 2,625 s.
@@ -275,6 +307,43 @@ describe("MascoteDoLogin", () => {
     expect(mascote.reagir).not.toHaveBeenCalled();
     await act(async () => avisos.forEach((avisar) => avisar([{ isIntersecting: true, intersectionRatio: 1 }])));
     expect(mascote.reagir).toHaveBeenLastCalledWith("tapar");
+  });
+
+  it("stops consoling about Google once the person is back at the fields", async () => {
+    window.history.replaceState(null, "", "/login?google=falha");
+    const user = userEvent.setup();
+    await abrir();
+    expect(mascote.reagir).toHaveBeenLastCalledWith("consolar");
+    await user.type(screen.getByLabelText("Senha"), "1");
+    expect(mascote.reagir).toHaveBeenLastCalledWith("tapar");
+    // o aviso em texto continua lá
+    expect(document.getElementById("login-erro-google")).toBeInTheDocument();
+  });
+
+  it("drops the pastime when the person reaches the e-mail and never looks bored", async () => {
+    const user = userEvent.setup();
+    await abrir();
+    const { passatempos } = montar.mock.calls[0][1] as { passatempos: string[] };
+    expect(passatempos).not.toContain("cansar");
+    // sozinho, ele não repete o mesmo gesto duas vezes seguidas
+    expect(new Set(passatempos).size).toBe(passatempos.length);
+    expect(passatempos.length).toBeGreaterThan(4);
+    // no login ele chega acenando; a chegada de surpresa é a do cadastro
+    expect(mascote.espreitar).toHaveBeenCalledWith(undefined);
+    await user.click(screen.getByLabelText("E-mail"));
+    expect(mascote.reagir.mock.calls).toEqual([["apoiar"]]);
+    await user.keyboard("ana");
+    expect(mascote.reagir).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the still pose on the card when the drawing fails to load", async () => {
+    montar.mockImplementationOnce(() => {
+      throw new Error("sem desenho");
+    });
+    const { container } = render(<LoginPage />);
+    await act(async () => avisos.forEach((avisar) => avisar([{ isIntersecting: true, intersectionRatio: 1 }])));
+    await waitFor(() => expect(container.querySelector(".login-mascote")).toHaveAttribute("data-parado"));
+    expect(screen.getByLabelText("Senha")).toBeEnabled();
   });
 
   it("never receives what was typed", async () => {

@@ -174,6 +174,14 @@ describe("responder", () => {
     expect(saudacao(pendente)).toContain("1 decisão aguarda aprovação");
     expect(responder("O que falta para fechar?", pendente)?.texto).toContain("1 decisão aguarda aprovação");
 
+    // com decisão por tomar, a aprovação pendente não a esconde
+    const asDuas = { ...contexto(), aguardandoAprovacao: 1 };
+    for (const dita of [saudacao(asDuas), texto("O que falta para fechar?", asDuas)]) {
+      expect(dita).toContain("1 decisão aguarda aprovação");
+    }
+    expect(saudacao(asDuas)).toContain(saudacao(contexto()));
+    expect(texto("O que falta para fechar?", asDuas)).toContain(texto("O que falta para fechar?", contexto()));
+
     const varias = { ...resolvida, pendenciasEmOutras: 0 };
     expect(responder("O que falta para fechar?", varias)).toMatchObject({
       texto: expect.stringContaining("Confira o mês em Fechamentos"),

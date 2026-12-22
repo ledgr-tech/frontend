@@ -169,10 +169,9 @@ describe("LoginPage", () => {
   it("offers Google as the only alternative sign-in when the demo is on", () => {
     vi.stubEnv("NEXT_PUBLIC_LEDGR_DEMO_ABERTA", "1");
     render(<LoginPage />);
-    // o botão mostra só o símbolo do Google; o nome fica para leitor de tela
+    // o nome fica à vista, e não só para leitor de tela
     const google = screen.getByRole("button", { name: "Entrar com Google" });
-    expect(google).toHaveAttribute("aria-label", "Entrar com Google");
-    expect(google).not.toHaveTextContent(/\S/);
+    expect(google).toHaveTextContent("Entrar com Google");
     expect(google.querySelector("svg")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Certificado digital" })).not.toBeInTheDocument();
   });

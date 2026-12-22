@@ -4078,13 +4078,18 @@ pecasComemoracao = {
    if(deQuem==='visita')ultimaAcao=q0+total;
    return (total+2*FOLGA)/12;
   }
+  function calmo(){return trilha.at(-1)[1]==='sereno'&&t>trilha.at(-1)[0]+8}
+  function distrair(){
+   if(!calmo()||(entrouEm??chegouEm??caiuEm)==null)return false;
+   reagir(sozinho[passatempo++%sozinho.length],'sozinho');ultimaAcao=borda?ocupadoAte:t;
+   return true;
+  }
   function cuidar(){
    while(trilha.length>1&&t>trilha[1][0]+60)trilha.shift();
    while(maosEm.length>1&&t>maosEm[1][0]+60)maosEm.shift();
    for(const lista of [aperta,pisca])while(lista.length&&t>lista[0]+20)lista.shift();
-   const calmo=trilha.at(-1)[1]==='sereno'&&t>trilha.at(-1)[0]+8;
-   if(t>proximaPiscada){if(calmo){pisca.push(t+2)}proximaPiscada=t+32+(round(t*7)%5)*9}
-   if(calmo&&t-ultimaAcao>66&&(entrouEm??chegouEm??caiuEm)!=null){reagir(sozinho[passatempo++%sozinho.length],'sozinho');ultimaAcao=borda?ocupadoAte:t}
+   if(t>proximaPiscada){if(calmo()){pisca.push(t+2)}proximaPiscada=t+32+(round(t*7)%5)*9}
+   if(t-ultimaAcao>66)distrair();
   }
   return {
    /** Avança o relógio em segundos e desenha. */
@@ -4152,6 +4157,8 @@ pecasComemoracao = {
    },
    /** Se há uma animação em andamento. */
    get ocupado(){return atos.some(a=>a.corte==null&&t<a.t0+a.total+FOLGA)},
+   /** O próximo passatempo, já, para quem para o relógio entre um e outro. Devolve false se ele não estiver calmo. */
+   distrair,
    /** Se há um gesto curto em andamento: a tela decide se vale desenhar mais quadros. */
    get mexendo(){return t<ocupadoAte},
    get estado(){return {t,rosto:trilha.at(-1)[1],trilha:trilha.length,falhas}},

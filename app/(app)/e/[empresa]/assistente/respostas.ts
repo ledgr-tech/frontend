@@ -183,13 +183,18 @@ function pendenciasDoMes(contexto: Contexto): string {
   return `A conciliação mais recente de ${contexto.mes} ${ultima}. ${demais}`;
 }
 
+const temPendencia = (contexto: Contexto) => contexto.divergentes > 0 || (contexto.pendenciasEmOutras ?? 0) > 0;
+
 function aprovacoes(mes: string, quantidade: number): string {
   return `Em ${mes}, ${plural(quantidade, "decisão aguarda", "decisões aguardam")} aprovação.`;
 }
 
 export function saudacao(contexto: Contexto): string {
   if (contexto.limitacao) return `${contexto.limitacao} Confira o mês em Fechamentos.`;
-  if (contexto.aguardandoAprovacao) return aprovacoes(contexto.mes, contexto.aguardandoAprovacao);
+  if (contexto.aguardandoAprovacao) {
+    const espera = aprovacoes(contexto.mes, contexto.aguardandoAprovacao);
+    return temPendencia(contexto) ? `${saudacao({ ...contexto, aguardandoAprovacao: 0 })} ${espera}` : espera;
+  }
   if (contexto.pendenciasEmOutras !== undefined) return pendenciasDoMes(contexto);
   if (contexto.divergentes === 0 && contexto.naoLidas.length) return naoLidas(contexto).trim();
   if (contexto.divergentes === 0) {
@@ -255,7 +260,9 @@ export function responder(pergunta: string, contexto: Contexto, assunto = assunt
   if (assunto === "fechamento") {
     if (contexto.fechado) return { texto: "Mês fechado.", link: FECHAMENTOS };
     if (contexto.aguardandoAprovacao) {
-      return { texto: aprovacoes(mes, contexto.aguardandoAprovacao) + naoLidas(contexto), link: FECHAMENTOS };
+      const espera = aprovacoes(mes, contexto.aguardandoAprovacao);
+      const falta = temPendencia(contexto) ? responder(pergunta, { ...contexto, aguardandoAprovacao: 0 }, assunto) : null;
+      return falta ? { ...falta, texto: `${falta.texto} ${espera}` } : { texto: espera + naoLidas(contexto), link: FECHAMENTOS };
     }
     if (contexto.pendenciasEmOutras !== undefined) {
       const total = contexto.divergentes + contexto.pendenciasEmOutras;

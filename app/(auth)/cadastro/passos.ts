@@ -1,5 +1,5 @@
 // Passos do cadastro. O de acesso foi criado para esta tela (o Claude Design não pede senha);
-// os dois seguintes vêm do onboarding do Claude Design (título, texto, campos, exemplos, botão, dica e mascote),
+// os dois seguintes vêm do onboarding do Claude Design (título, texto, campos, exemplos, botão e dica),
 // com ajustes de texto onde o original não batia com os campos da tela.
 // Decisões em docs/superpowers/specs/2026-09-15-tela-cadastro-design.md
 
@@ -32,12 +32,6 @@ export type CampoCadastro = {
   validar?: (valor: string) => string | undefined;
 };
 
-export type MascotePasso = {
-  src: string;
-  largura: number;
-  altura: number;
-};
-
 export type PassoCadastro = {
   id: "acesso" | "empresa" | "sistema";
   rotuloEtapa: string;
@@ -46,7 +40,6 @@ export type PassoCadastro = {
   texto: string;
   campos: CampoCadastro[];
   botao: string;
-  mascote: MascotePasso;
   dicaTitulo?: string;
   dicaTexto?: string;
 };
@@ -117,7 +110,6 @@ export const PASSOS: PassoCadastro[] = [
       },
     ],
     botao: "Continuar",
-    mascote: { src: "/mascotes/mascote-apresenta.png", largura: 824, altura: 720 },
   },
   {
     id: "empresa",
@@ -170,7 +162,6 @@ export const PASSOS: PassoCadastro[] = [
       },
     ],
     botao: "Continuar",
-    mascote: { src: "/mascotes/mascote-neutro.png", largura: 881, altura: 900 },
     dicaTitulo: "Uma empresa por conciliação",
     dicaTexto: "Misturar CNPJs no mesmo extrato é a causa mais comum de divergência falsa.",
   },
@@ -200,7 +191,6 @@ export const PASSOS: PassoCadastro[] = [
       },
     ],
     botao: "Concluir cadastro",
-    mascote: { src: "/mascotes/mascote-comemorando.png", largura: 1000, altura: 1000 },
     dicaTitulo: "O sistema é o que se ajusta",
     dicaTexto: "Toda divergência é apontada como “o sistema diverge do banco”, nunca o contrário.",
   },

@@ -8,8 +8,10 @@ import { ligarMascote, seguirOMouse, type Ligado } from "../../(marketing)/masco
 
 type Props = {
   reacao: ReacaoDoLogin;
-  /** quantas letras o e-mail tem, só enquanto o campo está em uso: os olhos acompanham a ponta do texto */
+  /** quantas letras tem o campo em uso (nunca o da senha): os olhos acompanham a ponta do texto */
   letras: number | null;
+  /** ao chegar, espia dos dois lados antes de subir, em vez de acenar */
+  surpresa?: boolean;
 };
 
 function olhar(mascote: Mascote, { reacao, letras }: Props) {
@@ -19,10 +21,11 @@ function olhar(mascote: Mascote, { reacao, letras }: Props) {
 }
 
 /**
- * O mascote atrás do cartão do login. Recebe só a reação e a quantidade de letras do e-mail: nem o e-mail nem a
- * senha chegam aqui. É enfeite: sem JS, com menos movimento ou sem altura na tela, o cartão fica sozinho.
+ * O mascote atrás do cartão do login e do cadastro. Recebe só a reação e uma quantidade de letras: nem o que foi
+ * digitado nem o tamanho da senha chegam aqui. É enfeite: sem JS, com menos movimento ou se o desenho não baixar, o CSS mostra a pose parada
+ * (`data-parado`, no globals.css); sem altura na tela, o cartão fica sozinho.
  */
-export function MascoteDoLogin({ reacao, letras }: Props) {
+export function MascoteNoCartao({ reacao, letras, surpresa }: Props) {
   const palco = useRef<HTMLSpanElement>(null);
   const frente = useRef<HTMLSpanElement>(null);
   const ligado = useRef<Ligado | null>(null);
@@ -38,10 +41,11 @@ export function MascoteDoLogin({ reacao, letras }: Props) {
     const esteLigado = ligarMascote({
       area: host,
       host,
-      opcoes: { borda },
+      // sem o "cansar" da landing: cara de tédio para quem está preenchendo o formulário, não
+      opcoes: { borda, passatempos: ["debruca", "pensar", "queixo", "esconde", "disfarcar", "embalo"] },
       limiar: 0.9,
       aoAparecer: (mascote, mostrar) => {
-        mascote.espreitar();
+        mascote.espreitar(surpresa);
         // quem já começou a digitar não espera o aceno
         if (agora.current.reacao !== "apoiar") mascote.reagir(agora.current.reacao);
         olhar(mascote, agora.current);
@@ -56,6 +60,9 @@ export function MascoteDoLogin({ reacao, letras }: Props) {
         ligado.current?.acordar?.(agora.current.reacao);
         olhar(mascote, agora.current);
       },
+      aoFalhar: () => {
+        cena?.setAttribute("data-parado", "");
+      },
     });
     ligado.current = esteLigado;
     // os olhos só vão atrás do mouse quando não há nada a acompanhar no formulário
@@ -63,13 +70,15 @@ export function MascoteDoLogin({ reacao, letras }: Props) {
     const largar = seguirOMouse(host, { ...esteLigado, atual: () => (livre() ? esteLigado.atual() : null) });
     return () => {
       cena?.removeAttribute("data-pronto");
+      cena?.removeAttribute("data-parado");
       largar();
       esteLigado.desligar();
     };
-  }, [parado]);
+  }, [parado, surpresa]);
 
   useEffect(() => {
-    const mudou = agora.current.reacao !== reacao;
+    // chegar a um campo também conta: interrompe o passatempo em que ele estiver
+    const mudou = agora.current.reacao !== reacao || (letras !== null && agora.current.letras === null);
     agora.current = { reacao, letras };
     const mascote = ligado.current?.atual();
     if (!mascote) return;

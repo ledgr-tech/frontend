@@ -79,6 +79,7 @@ export function PorQueOLedgr() {
   const fixo = useRef<HTMLDivElement>(null);
   const trilho = useRef<HTMLDivElement>(null);
   const [medidas, setMedidas] = useState<{ distancia: number; extra: number; altura: number; barra: number } | null>(null);
+  const presa = !reduzido && medidas !== null;
 
   useLayoutEffect(() => {
     // sem ResizeObserver (navegador antigo, testes) a faixa fica como tira que se arrasta de lado
@@ -112,7 +113,8 @@ export function PorQueOLedgr() {
       observador.disconnect();
       window.removeEventListener("resize", medir);
     };
-  }, [reduzido]);
+    // presa, a faixa alarga o último cartão (CSS): medir de novo já, ou a seção crescia depois de a âncora ser alinhada
+  }, [reduzido, presa]);
 
   useLayoutEffect(() => {
     const id = location.hash;
@@ -151,8 +153,6 @@ export function PorQueOLedgr() {
   const desce = ate + (1 - ate) * 0.8;
   const fioDaSeta = useTransform(scrollYProgress, [ate, desce], ["inset(0 0 100% 0)", "inset(0 0 0% 0)"]);
   const ponta = useTransform(scrollYProgress, [desce, 1], [0, 1]);
-
-  const presa = !reduzido && medidas !== null;
 
   return (
     <section

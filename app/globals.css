@@ -903,14 +903,25 @@ dialog::backdrop {
   color: inherit; text-decoration: none; border-bottom: 1px solid transparent;
 }
 .login-form { width: 100%; max-width: 424px; }
-/* o cartão do login e o mascote atrás da borda de cima dele. O mascote ocupa só a altura que sobra: base zero, para
-   nunca empurrar o formulário, e some quando não cabe. A coluna estica para essa sobra existir */
-.login-coluna { align-self: stretch; display: flex; flex-direction: column; justify-content: center; width: 100%; max-width: 488px; }
-.login-cartao {
-  position: relative; max-width: none; padding: clamp(18px, 3.2vh, 32px) clamp(16px, 5vw, 32px); border: 1px solid var(--color-divider);
-  border-radius: var(--radius-lg); background: var(--color-bg);
+/* O cartão do login é uma folha na frente do mascote, que se apoia na borda de cima dela. A altura dele sai da tela,
+   não do que sobra do formulário: a mensagem de erro cresce para baixo e nada pula. --cartao é a altura da folha sem
+   erros, com o Google; --invade, quanto a cena sobe pelo respiro de cima (com largura, pelo meio vazio do topo) */
+.login-coluna {
+  --cartao: calc(345px + 26svh); --sobra: calc(88svh - 66px - var(--cartao)); --invade: 12px;
+  --mascote: clamp(64px, calc(var(--sobra) + var(--invade)), 208px); --folga: calc(var(--sobra) - var(--mascote));
+  align-self: flex-start; width: 100%; max-width: 488px;
+  margin-top: max(-1 * var(--invade), min(var(--folga), var(--folga) / 2));
+  /* o respiro de baixo é de quem crescer primeiro: a linha do erro cabe nele sem rolagem */
+  margin-bottom: calc(8px - clamp(12px, 3vh, 40px));
 }
-.login-mascote { position: relative; flex: 1 1 0; min-height: 0; max-height: 200px; container-type: size; pointer-events: none; }
+.login-coluna:not(:has(.login-google)) { --cartao: calc(279px + 21svh); }
+.login-cartao {
+  --campo-fundo: #fdfcfa;
+  position: relative; max-width: none; padding: clamp(18px, 3.2vh, 32px) clamp(16px, 5vw, 32px);
+  border: 1px solid var(--color-divider); border-radius: var(--radius-lg); background: var(--campo-fundo);
+  box-shadow: 0 28px 48px -32px rgb(45 35 20 / 0.45);
+}
+.login-mascote { position: relative; height: var(--mascote); pointer-events: none; }
 .login-mascote-palco, .login-mascote-frente { position: absolute; left: 0; width: 100%; height: 100%; }
 /* corta só embaixo, na borda do cartão: braço e mão levantada passam dos lados */
 .login-mascote-palco { top: 0; clip-path: inset(-400px -400px 0); }
@@ -919,12 +930,18 @@ dialog::backdrop {
    Só calcular o desenho das duas camadas com a primeira pose completa. */
 .login-mascote:not([data-pronto]) svg { display: none; }
 .login-mascote svg { display: block; width: 100%; height: 100%; overflow: visible; }
-/* com largura, ele usa também a altura do topo, vazio no meio: no notebook baixo ainda cabe com a mensagem de erro */
-@media (min-width: 760px) { .login-mascote { margin-top: -48px; } }
+/* a pose de apoio parada, para quem pede menos movimento, está sem JS ou não conseguiu baixar o desenho. São 800 por
+   410 do mesmo desenho: 360 até a borda e 50 de dedos por cima dela. Só é baixada quando uma destas regras vale */
+.login-mascote::after {
+  position: absolute; z-index: 1; inset: 0 0 -13.89%; background: url("/mascotes/mascote-no-cartao.webp") top / auto 100% no-repeat;
+}
+.login-mascote[data-parado]::after { content: ""; }
+@media (prefers-reduced-motion: reduce) { .login-mascote::after { content: ""; } }
+@media (scripting: none) { .login-mascote::after { content: ""; } }
+@media (min-width: 760px) { .login-coluna { --invade: 48px; } }
 @media (max-width: 480px) { .login-cartao .login-opcoes { column-gap: 6px; } }
-@container (max-height: 71px) { .login-mascote-palco, .login-mascote-frente { display: none; } }
-@media (prefers-reduced-motion: reduce) { .login-mascote { display: none; } }
-@media (scripting: none) { .login-mascote { display: none; } }
+/* celular deitado, zoom alto ou janela muito baixa: o formulário fica com a tela */
+@media (max-height: 559px) { .login-coluna { margin-block: 0; } .login-mascote { display: none; } }
 .login-eyebrow { display: flex; align-items: center; gap: 14px; margin-bottom: clamp(10px, 2vh, 20px); }
 .login-eyebrow-texto { font-size: var(--texto-legenda); letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-accent-700); }
 .login-eyebrow-fio { flex: 1; max-width: 110px; height: 1px; background: var(--color-divider); }
@@ -945,7 +962,14 @@ dialog::backdrop {
 }
 .login-manter { display: flex; align-items: center; gap: 9px; cursor: pointer; }
 .login-manter input { width: 15px; height: 15px; accent-color: var(--color-accent); cursor: pointer; }
-.login-entrar { font-size: var(--texto-grande); padding: clamp(10px, 1.6vh, 13px) 22px; margin-top: 0; }
+/* cheio, na tinta do desenho: é a ação da tela, e o Google logo abaixo não disputa com ela */
+.login-entrar {
+  min-height: 48px; margin-top: 0; padding: clamp(10px, 1.6vh, 13px) 22px; font-size: var(--texto-grande);
+  background: var(--color-text); border-color: var(--color-text); color: var(--campo-fundo);
+}
+.login-entrar:hover { background: var(--color-neutral-800); }
+/* "Entrando…" continua legível: a espera não é um botão apagado */
+.login-entrar:disabled { opacity: 1; background: var(--color-neutral-700); border-color: transparent; }
 .login-divisor { display: flex; align-items: center; gap: 14px; margin: clamp(14px, 2.6vh, 26px) 0; }
 .login-divisor-fio { flex: 1; height: 1px; background: var(--color-divider); }
 .login-divisor-texto {
@@ -958,8 +982,18 @@ dialog::backdrop {
   color: color-mix(in srgb, var(--color-text) 66%, transparent);
 }
 
-/* celular baixo (ex.: 360x640): compacta o login para caber sem rolagem, mesmo com mensagens de erro.
-   Só em telas estreitas, para não mexer no layout de notebooks com pouca altura útil */
+/* tela baixa (celular de 640, notebook de 768 com as barras do navegador): compacta o login para o formulário e o
+   mascote caberem sem rolagem */
+@media (max-height: 720px) {
+  .login-coluna { --cartao: calc(300px + 23svh); }
+  .login-coluna:not(:has(.login-google)) { --cartao: calc(237px + 22svh); }
+  .login-cartao .login-eyebrow { display: none; }
+  .login-cartao .input { min-height: 44px !important; padding-top: 9px !important; padding-bottom: 9px !important; }
+  .login-cartao .login-entrar, .login-cartao .login-google { min-height: 44px; }
+  .login-cartao .login-divisor { margin: 8px 0; }
+  .login-cartao .login-criar { margin-top: 8px; }
+  .login-cartao .campo-erro { margin-top: 4px; }
+}
 @media (max-height: 700px) and (max-width: 480px) {
   .login-eyebrow { display: none !important; }
   .login-form .input { min-height: 44px !important; padding-top: 9px !important; padding-bottom: 9px !important; }
@@ -968,72 +1002,62 @@ dialog::backdrop {
   .login-form .campo-erro { margin-top: 4px; }
 }
 
-/* cadastro: formulário à esquerda e o mascote do passo acompanhando à direita, com a dica embaixo.
-   Em telas estreitas a coluna do mascote some para o formulário caber sem rolagem */
-.cadastro-grid {
-  display: grid; grid-template-columns: minmax(0, 424px) 340px; gap: 120px;
-  align-items: center; width: 100%; max-width: 884px;
-}
-.cadastro-lado {
-  display: flex; flex-direction: column; align-items: center; gap: clamp(8px, 1.6vh, 16px); text-align: center;
-}
-/* mascote grande e apagado, no mesmo espírito da marca d'água do "Como funciona" da landing; a dica fica logo abaixo */
-.cadastro-mascote-fundo {
-  pointer-events: none;
-  /* pouco mais largo que a coluna (340px): mantém o respiro até o formulário e não cruza a linha da direita */
-  width: clamp(240px, 44vh, 380px);
-  animation: cadastro-mascote-entrar var(--dur-entrada) var(--ease-out);
-}
-.cadastro-mascote { display: block; width: 100%; height: auto; opacity: 0.06; }
+/* cadastro: o cartão e o mascote do login (.login-coluna). --cartao é a altura da etapa mais alta, a mesma nas três:
+   ao trocar de etapa o cartão cresce para baixo e o mascote não sai do lugar */
+/* quem vem do Google confere o nome junto com a empresa: um campo a mais */
+.cadastro-coluna { --extra: 0px; position: relative; }
+.cadastro-coluna[data-google] { --extra: 60px; }
+.cadastro-coluna.login-coluna { --cartao: calc(377px + 26svh + var(--extra)); }
+.cadastro-coluna .login-cartao { padding-block: clamp(16px, 2.7vh, 26px); }
+.cadastro-campos { display: grid; grid-template-columns: minmax(0, 1fr) 124px; gap: clamp(8px, 1.5vh, 14px); }
+.cadastro-campos > .field { grid-column: 1 / -1; }
+.cadastro-campos > .field:has(#cadastro-cidade, #cadastro-uf) { grid-column: auto; }
+.cadastro-rodape { display: flex; align-items: center; gap: 20px; margin-top: clamp(14px, 2.4vh, 22px); }
+/* a dica fica ao lado do cartão, sem empurrá-lo; onde não cabe, some */
 .cadastro-dica {
-  max-width: 34ch; padding-top: 16px; border-top: 1px solid var(--color-divider);
+  position: absolute; top: calc(var(--mascote) + 32px); left: calc(100% + 32px);
+  width: min(260px, calc(50vw - 244px - 104px)); padding-top: 16px; border-top: 1px solid var(--color-divider);
   animation: cadastro-dica-entrar var(--dur-entrada) 0.08s both var(--ease-out);
-}
-@keyframes cadastro-mascote-entrar {
-  from { opacity: 0; transform: translateY(16px) scale(0.96); }
-  to { opacity: 1; transform: none; }
 }
 @keyframes cadastro-dica-entrar {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
 }
-/* abaixo de 1000px o conjunto (884px + margens) não cabe lado a lado: a coluna do mascote some */
-@media (max-width: 1000px) {
-  .cadastro-grid { grid-template-columns: minmax(0, 424px); justify-content: center; }
-  .cadastro-lado { display: none; }
-}
-/* notebook com pouca altura útil (ex.: 1366x657): campos e espaços um pouco menores para os três erros
-   e o aceite dos termos do passo de acesso caberem sem rolagem */
-@media (max-height: 700px) {
-  .cadastro-grid .input { min-height: 44px !important; padding-top: 9px !important; padding-bottom: 9px !important; }
+@media (max-width: 1080px) { .cadastro-dica { display: none; } }
+/* do tablet para cima, o cartão guarda o lugar dos três erros do passo de acesso: eles cabem sem rolagem */
+@media (min-width: 760px) { .cadastro-coluna.login-coluna { --cartao: calc(391px + 26svh + var(--extra)); } }
+/* pouca altura útil (ex.: 1366x657): campos e espaços um pouco menores, pelo mesmo motivo */
+@media (max-height: 800px) {
+  .cadastro-coluna.login-coluna { --cartao: calc(350px + 26svh + var(--extra)); }
+  .cadastro-coluna .input { min-height: 44px !important; padding-top: 9px !important; padding-bottom: 9px !important; }
   .cadastro-campos { gap: 8px !important; }
-  .cadastro-grid .campo-erro, .cadastro-grid .campo-requisito { margin-top: 3px; }
-  .cadastro-acoes, .cadastro-etapas, .cadastro-entrar { margin-top: 10px !important; }
+  .cadastro-coluna .campo-erro, .cadastro-coluna .campo-requisito { margin-top: 3px; }
+  .cadastro-acoes { margin-top: 10px !important; }
+  .cadastro-rodape { margin-top: 8px; }
   .cadastro-consentimento { margin-top: 8px !important; }
 }
 /* celular baixo (ex.: 360x640): texto do passo e aceite um pouco menores para os erros caberem sem rolagem */
 @media (max-height: 700px) and (max-width: 480px) {
-  .cadastro-texto { font-size: var(--texto-corpo) !important; line-height: 1.5 !important; margin-bottom: 10px !important; }
+  .cadastro-texto { font-size: var(--texto-corpo) !important; line-height: 1.5 !important; margin-bottom: 8px !important; }
   .cadastro-consentimento { font-size: var(--texto-legenda) !important; line-height: 1.4 !important; margin-top: 6px !important; }
-  .cadastro-acoes, .cadastro-etapas, .cadastro-entrar { margin-top: 8px !important; }
+  .cadastro-acoes { margin-top: 8px !important; }
 }
 /* celular: o topo cabe em uma linha (marca e "Voltar ao site"), sem o rótulo da tela, que quebrava em duas */
 @media (max-width: 480px) {
   .moldura-rotulo { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cadastro-mascote-fundo, .cadastro-dica { animation: none; }
+  .cadastro-dica { animation: none; }
 }
-/* "Criando sua conta…": ocupa o lugar do formulário, com a mesma largura e o mesmo título dos passos;
+/* "Criando sua conta…": ocupa o lugar do formulário, no mesmo cartão e com o mesmo título dos passos;
    a barra repete o traço de 3px da trilha de etapas, correndo enquanto o servidor trabalha */
-.cadastro-criando { width: 100%; max-width: 424px; }
 .cadastro-criando-eyebrow {
   display: block; margin-bottom: clamp(10px, 2vh, 20px);
   font-size: var(--texto-legenda); letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-accent-700);
 }
 .cadastro-criando-titulo {
   margin: 0 0 clamp(8px, 1.5vh, 14px);
-  font-size: clamp(28px, 3.4vw, 38px); font-weight: 400; line-height: 1.12; letter-spacing: -0.016em;
+  font-size: clamp(24px, 3.4vw, 30px); font-weight: 400; line-height: 1.12; letter-spacing: -0.016em;
   outline: none;
 }
 .cadastro-criando-texto {
@@ -1141,47 +1165,25 @@ button.link-animado { border: 0; background-color: transparent; font: inherit; p
   .link-animado { transition: none; }
 }
 
-/* botão Google do login: mostra só o símbolo; no hover a metade esquerda vira um painel com as cores
-   da marca em faixas inclinadas (cores fixas, fora dos tokens por serem do Google) e o símbolo
-   desliza para o centro da metade direita */
-.login-google { position: relative; overflow: hidden; width: 100%; min-height: 44px; padding: 0; }
-.login-google-simbolo {
-  position: absolute; inset: 0; display: grid; place-items: center;
-  transition: transform var(--dur-entrada) var(--ease-out);
+/* botão Google do login: o "G" nas cores da marca (fixas, fora dos tokens por serem do Google) e o nome escrito.
+   No hover, as quatro cores correm por baixo do botão */
+.login-google {
+  position: relative; overflow: hidden; width: 100%; min-height: 48px; padding: 0 22px; gap: 12px;
+  background: #fff; font-size: var(--texto-grande);
 }
-.login-google-simbolo svg { width: 22px; height: 22px; }
-/* "G" sempre com as cores do Google, parado e no hover */
-.login-google-simbolo .g-azul { fill: #4285f4; }
-.login-google-simbolo .g-vermelho { fill: #ea4335; }
-.login-google-simbolo .g-amarelo { fill: #fbbc05; }
-.login-google-simbolo .g-verde { fill: #34a853; }
-
-/* painel começa 10px antes da borda: com a inclinação ancorada na base, as quatro faixas ficam
-   com a mesma largura visível na altura do meio do botão */
-.login-google-painel {
-  position: absolute; top: 0; bottom: 0; left: -10px; width: calc(50% + 10px);
-  display: flex;
-  transform: translateX(-110%);
-  transition: transform var(--dur-entrada) var(--ease-out);
+.login-google:hover { background: #fff; border-color: color-mix(in srgb, var(--color-text) 45%, transparent); }
+.login-google svg { width: 20px; height: 20px; }
+.login-google .g-azul { fill: #4285f4; }
+.login-google .g-vermelho { fill: #ea4335; }
+.login-google .g-amarelo { fill: #fbbc05; }
+.login-google .g-verde { fill: #34a853; }
+.login-google::after {
+  content: ""; position: absolute; inset: auto 0 0; height: 3px;
+  background: linear-gradient(90deg, #4285f4 25%, #ea4335 0 50%, #fbbc05 0 75%, #34a853 0);
+  transform: scaleX(0); transform-origin: left; transition: transform var(--dur-entrada) var(--ease-out);
 }
-.login-google-faixa {
-  flex: 1 1 0;
-  transform: skewX(-25deg); transform-origin: 0 100%;
-}
-/* a inclinação empurra o topo da primeira faixa para a direita: a sombra da mesma cor preenche a
-   cunha do canto superior esquerdo (a sobra fica fora do botão e é cortada pelo overflow) */
-.login-google-faixa.g-azul { background: #4285f4; box-shadow: -24px 0 0 #4285f4; }
-.login-google-faixa.g-vermelho { background: #ea4335; }
-.login-google-faixa.g-amarelo { background: #fbbc05; }
-.login-google-faixa.g-verde { background: #34a853; }
-
-.login-google:not(:disabled):hover .login-google-painel,
-.login-google:not(:disabled):focus-visible .login-google-painel { transform: translateX(0); }
-.login-google:not(:disabled):hover .login-google-simbolo,
-.login-google:not(:disabled):focus-visible .login-google-simbolo { transform: translateX(25%); }
-@media (prefers-reduced-motion: reduce) {
-  .login-google-simbolo, .login-google-painel { transition: none; }
-}
+.login-google:not(:disabled):is(:hover, :focus-visible)::after { transform: none; }
+@media (prefers-reduced-motion: reduce) { .login-google::after { transition: none; } }
 
 /* recuperar senha: fundo desfocado (sobre o .dialog-backdrop) e card no estilo do detalhe do comparativo */
 .recuperar-fundo {
@@ -1706,6 +1708,8 @@ html[data-abrindo="topo"]:not(:has(:target)) .landing > :is(section:nth-of-type(
   --controle: clamp(150px, 17vw, 250px); position: absolute; z-index: 2; right: -10px; bottom: 6px;
   width: var(--controle); height: calc(var(--controle) * 1.04); pointer-events: none;
 }
+/* no celular a legenda e a dica de arrastar ficam embaixo da janela: ele pisa na borda dela, sem tapar o texto nem o play */
+@media (max-width: 680px) { .mascote-do-controle { --controle: 132px; bottom: 92px; } }
 .mockup-demo .vitrine-janela { position: relative; }
 /* a janela do vídeo cabe inteira na tela, do cabeçalho fixo (78px) à legenda: além da barra de título (33px),
    da legenda (35px) e do respiro. Com menos largura, o mascote vai para a margem, ao lado dela */
@@ -6749,6 +6753,9 @@ html[data-tema="escuro"] .ajd-barra-menu {
 .kin-adesivo-tinta { rotate: -6deg; position: absolute; z-index: 4; left: 22%; top: 96%; font-size: 0.2em; padding: 0.5em 0.8em; border-radius: var(--radius-md); background: var(--color-text); color: var(--color-bg); box-shadow: 0 22px 40px -18px rgb(20 16 10 / 0.6); letter-spacing: -0.02em; }
 .kin-flutua { display: inline-flex; align-items: center; gap: 0.4em; }
 .kin-base { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 48px; margin-top: calc(0.62 * var(--t)); padding-top: 28px; border-top: 1px solid var(--color-divider); }
+/* quem já é cliente: o topo do celular guarda o "Entrar" dentro do menu */
+.hero-entrar.btn { min-height: 48px; margin-left: 8px; font-size: 15.5px; }
+@media (min-width: 961px) { .hero-entrar.btn { display: none; } }
 .kin-texto { margin: 0; max-width: 56ch; font-size: clamp(16px, 1.2vw, 19px); line-height: 1.7; }
 .kin-palco { margin-top: clamp(32px, 4vw, 64px); perspective: 1800px; }
 .kin-palco > [data-reveal] { transform-origin: 50% 0; }
@@ -6991,6 +6998,10 @@ html[data-tema="escuro"] .ajd-barra-menu {
 .kin-fim-frase em { font-family: var(--font-destaque-family), var(--font-display), serif; font-style: italic; font-size: 1.12em; letter-spacing: -0.01em; }
 /* a linha ondulada do progresso, que no fim dobra para baixo em seta para a próxima seção */
 .kin-lat-barra { position: absolute; left: clamp(20px, 4.2vw, 56px); bottom: 8vh; height: 8px; display: none; --onda-h: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='17' height='8'%3E%3Cpath d='M0 4Q4.25 1 8.5 4T17 4' fill='none' stroke='%23000' stroke-width='1.7'/%3E%3C/svg%3E"); --onda-v: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='17'%3E%3Cpath d='M4 0Q1 4.25 4 8.5T4 17' fill='none' stroke='%23000' stroke-width='1.7'/%3E%3C/svg%3E"); }
+/* com a faixa presa, o fecho ocupa a tela até a borda esquerda: antes a faixa parava com o mascote do cartão anterior
+   cortado ao lado do que está em cena. Ele continua à mesma distância da frase */
+.kin-lat[data-presa] .kin-motivo-fim { width: calc(100vw - 2 * clamp(20px, 4.2vw, 56px)); }
+.kin-lat[data-presa] .kin-fim-mascote.mascote-vivo { right: max(40px, 100% - 1160px); }
 .kin-lat[data-presa] .kin-lat-barra { display: block; }
 .kin-lat-trilha, .kin-lat-progresso { position: absolute; inset: 0; -webkit-mask: var(--onda-h) 0 50% / 17px 8px repeat-x; mask: var(--onda-h) 0 50% / 17px 8px repeat-x; }
 .kin-lat-trilha { background: color-mix(in srgb, var(--color-text) 20%, transparent); }

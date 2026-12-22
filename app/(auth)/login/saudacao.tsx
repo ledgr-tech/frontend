@@ -5,7 +5,7 @@ import { CHAVE_SAUDACAO, SAUDACOES, escolherSaudacao } from "./saudacoes";
 
 // a saudação fica sempre em uma linha: a fonte encolhe dentro desse intervalo até caber
 const TITULO_MAX_PX = 44;
-const TITULO_MIN_PX = 18;
+const TITULO_MIN_PX = 16;
 
 // digitação da saudação: o traço dourado acompanha a frase e depois volta ao tamanho de repouso
 const PAUSA_ANTES_DE_DIGITAR_MS = 250;

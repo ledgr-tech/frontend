@@ -32,6 +32,9 @@ function deOlhosAbertos(host: HTMLElement) {
   return !alturas || Math.max(...alturas) - Math.min(...alturas) > 75;
 }
 
+/** Quanto ele fica parado, sem desenhar, entre um passatempo e outro no cartão. */
+const DESCANSO = 5000;
+
 /**
  * O que toda aparição do mascote tem em comum: baixa o motor quando o lugar dele está chegando, espera ser
  * visto, desenha só enquanto está na tela e some sem deixar rastro se algo falhar.
@@ -76,6 +79,7 @@ export function ligarMascote({
   // No login, dar tempo para concluir o aceno antes de descansar na borda.
   let animarPor = 4;
   let descansando = false;
+  let folga: number | undefined;
   let montagem: typeof import("./motor").montar | undefined;
   let carregando = false;
   let espera: number | undefined;
@@ -87,7 +91,32 @@ export function ligarMascote({
     interagindoAte = performance.now() + 1200;
   };
 
+  /** Conserva a pose e as duas camadas. O mouse, o formulário ou o próximo passatempo acordam o relógio. */
+  function descansar(comPassatempo: boolean) {
+    quadro = 0;
+    descansando = true;
+    if (!comPassatempo || !opcoes?.passatempos) return;
+    folga = window.setTimeout(() => {
+      try {
+        // com a senha em uso ou a resposta por vir, ele não está calmo e segue como está
+        if (mascote?.distrair()) acordar();
+      } catch {
+        desistir();
+      }
+    }, DESCANSO);
+  }
+  function acordar(reacao?: ReacaoDoLogin) {
+    // O gesto de erro volta à pose de apoio perto do tempo 32. O ator avança 12 tempos/s.
+    animarPor = Math.max(reacao === "consolar" ? 2.75 : 1.25, animarPor);
+    if (!descansando || fim) return;
+    window.clearTimeout(folga);
+    descansando = false;
+    fluidez?.reiniciar();
+    antes = marco = performance.now();
+    quadro = requestAnimationFrame(tocar);
+  }
   function parar() {
+    window.clearTimeout(folga);
     if (espera !== undefined) {
       window.cancelIdleCallback(espera);
       espera = undefined;
@@ -126,9 +155,8 @@ export function ligarMascote({
     }
     // Com a senha, os olhos ficam cobertos: depois de 3 s, descansa como estiver.
     if (opcoes?.borda && animarPor <= 0 && (animarPor < -3 || deOlhosAbertos(host))) {
-      // Conserva a pose e as duas camadas. O mouse e o formulário acordam o relógio.
-      quadro = 0;
-      descansando = true;
+      // Num aparelho sem folga, nada de passatempos.
+      descansar(ritmo === "normal");
       return;
     }
     quadro = requestAnimationFrame(tocar);
@@ -138,7 +166,9 @@ export function ligarMascote({
     if (agora < rolandoAte) fps = 15;
     // O motor avança no máximo 100 ms por desenho. Não descer de 10 FPS
     // nas cenas com ações sincronizadas, como o controle e a vareta.
+    // Passado o prazo, só falta abrir os olhos (ou tê-los cobertos pela senha) para descansar: basta a cadência da animação.
     if (ritmo !== "normal") fps = 10;
+    else if (opcoes?.borda && animarPor <= 0) fps = toque ? 10 : 12;
     const intervalo = 1000 / fps;
     // Compensa a fração restante em monitores de 90/144 Hz, sem tentar recuperar quadros perdidos.
     if (agora - marco < intervalo - 1) return;
@@ -234,15 +264,7 @@ export function ligarMascote({
 
   return {
     atual: () => (quadro || descansando ? mascote : null),
-    acordar(reacao) {
-      // O gesto de erro volta à pose de apoio perto do tempo 32. O ator avança 12 tempos/s.
-      animarPor = Math.max(reacao === "consolar" ? 2.75 : 1.25, animarPor);
-      if (!descansando || fim) return;
-      descansando = false;
-      fluidez?.reiniciar();
-      antes = marco = performance.now();
-      quadro = requestAnimationFrame(tocar);
-    },
+    acordar,
     desligar,
   };
 }
