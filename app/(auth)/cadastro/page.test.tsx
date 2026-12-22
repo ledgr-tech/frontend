@@ -257,22 +257,6 @@ describe("CadastroPage", () => {
     expect(titulo()).toHaveTextContent("E o sistema de gestão?");
   });
 
-  it("shows the step's mascot on the right side, changing as the person moves through the steps", async () => {
-    const user = userEvent.setup();
-    render(<CadastroPage />);
-    const mascote = () => screen.getByTestId("mascote-cadastro").getAttribute("src") ?? "";
-
-    expect(mascote()).toContain("mascote-apresenta");
-
-    await preencher(user, ACESSO);
-    await continuar(user);
-    expect(mascote()).toContain("mascote-neutro");
-
-    await preencher(user, EMPRESA);
-    await continuar(user);
-    expect(mascote()).toContain("mascote-comemorando");
-  });
-
   it("goes back to the previous step keeping what was typed", async () => {
     const user = userEvent.setup();
     render(<CadastroPage />);

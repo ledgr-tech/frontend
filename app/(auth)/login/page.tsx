@@ -20,9 +20,9 @@ import {
 import dynamic from "next/dynamic";
 import { CampoTexto } from "../_compartilhado/campo-texto";
 import { MolduraAuth } from "../_compartilhado/moldura-auth";
+import { MascoteNoCartao } from "../_compartilhado/mascote-no-cartao";
 import { MensagemErro } from "../_compartilhado/mensagem-erro";
 import { EMAIL_VALIDO, MENSAGEM_EMAIL_INCOMPLETO } from "../_compartilhado/validacao";
-import { MascoteDoLogin } from "./mascote-do-login";
 import { Saudacao } from "./saudacao";
 
 // o card de recuperação (e o motion que ele usa) fica fora do carregamento inicial do login:
@@ -298,7 +298,7 @@ export default function LoginPage() {
       }
     >
       <div className="login-coluna">
-      <MascoteDoLogin reacao={reacaoDoMascote()} letras={campoEmUso === "email" ? email.length : null} />
+      <MascoteNoCartao reacao={reacaoDoMascote()} letras={campoEmUso === "email" ? email.length : null} />
       <form
         className="login-form login-cartao"
         onSubmit={enviar}

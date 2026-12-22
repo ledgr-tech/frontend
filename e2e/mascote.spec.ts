@@ -142,6 +142,29 @@ for (const tela of [
       expect((await cartao.boundingBox())!.y).toBe(antes);
     });
 
+    test("no cadastro o mesmo mascote atravessa as etapas sem sair do lugar", async ({ page }) => {
+      await page.goto("/cadastro");
+      const cartao = page.locator(".login-cartao");
+      await expect(page.locator(".login-mascote")).toHaveAttribute("data-pronto", "");
+      const folha = await page.locator(".login-mascote-palco svg [data-folha]").first().elementHandle();
+      const antes = (await cartao.boundingBox())!.y;
+      const rola = () => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+      expect(await rola()).toBe(0);
+      await page.getByRole("button", { name: "Continuar" }).click();
+      await expect(page.getByText("Informe seu nome.")).toBeVisible();
+      if (!tela.hasTouch) expect(await rola()).toBe(0);
+      await page.getByLabel("Seu nome").fill("Ana");
+      await page.getByLabel("E-mail").fill("mascote@exemplo.com.br");
+      await page.getByLabel("Senha", { exact: true }).fill("conciliar2026");
+      // com a senha em uso, as mãos saem da borda
+      await expect(page.locator('.login-mascote-frente > svg > g:not([display="none"])')).toHaveCount(0);
+      await page.getByRole("button", { name: "Continuar" }).click();
+      await expect(page.getByRole("heading", { name: "Vamos cadastrar a empresa." })).toBeVisible();
+      expect(await folha!.evaluate((el) => el.isConnected)).toBe(true);
+      expect((await cartao.boundingBox())!.y).toBe(antes);
+      expect(await rola()).toBe(0);
+    });
+
     test("monta só a cena visível, pausa ao sair e volta sem duplicar o desenho", async ({ page }) => {
       await page.goto("/");
       const palco = page.locator(".problema-mascote");

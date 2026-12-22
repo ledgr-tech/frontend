@@ -8,7 +8,7 @@ import { ligarMascote, seguirOMouse, type Ligado } from "../../(marketing)/masco
 
 type Props = {
   reacao: ReacaoDoLogin;
-  /** quantas letras o e-mail tem, só enquanto o campo está em uso: os olhos acompanham a ponta do texto */
+  /** quantas letras tem o campo em uso (nunca o da senha): os olhos acompanham a ponta do texto */
   letras: number | null;
 };
 
@@ -19,11 +19,11 @@ function olhar(mascote: Mascote, { reacao, letras }: Props) {
 }
 
 /**
- * O mascote atrás do cartão do login. Recebe só a reação e a quantidade de letras do e-mail: nem o e-mail nem a
- * senha chegam aqui. É enfeite: sem JS, com menos movimento ou se o desenho não baixar, o CSS mostra a pose parada
+ * O mascote atrás do cartão do login e do cadastro. Recebe só a reação e uma quantidade de letras: nem o que foi
+ * digitado nem o tamanho da senha chegam aqui. É enfeite: sem JS, com menos movimento ou se o desenho não baixar, o CSS mostra a pose parada
  * (`data-parado`, no globals.css); sem altura na tela, o cartão fica sozinho.
  */
-export function MascoteDoLogin({ reacao, letras }: Props) {
+export function MascoteNoCartao({ reacao, letras }: Props) {
   const palco = useRef<HTMLSpanElement>(null);
   const frente = useRef<HTMLSpanElement>(null);
   const ligado = useRef<Ligado | null>(null);
@@ -39,7 +39,7 @@ export function MascoteDoLogin({ reacao, letras }: Props) {
     const esteLigado = ligarMascote({
       area: host,
       host,
-      // sem o "cansar" da landing: cara de tédio para quem está preenchendo o login, não
+      // sem o "cansar" da landing: cara de tédio para quem está preenchendo o formulário, não
       opcoes: { borda, passatempos: ["pensar", "disfarcar"] },
       limiar: 0.9,
       aoAparecer: (mascote, mostrar) => {
@@ -75,7 +75,7 @@ export function MascoteDoLogin({ reacao, letras }: Props) {
   }, [parado]);
 
   useEffect(() => {
-    // chegar ao e-mail também conta: interrompe o passatempo em que ele estiver
+    // chegar a um campo também conta: interrompe o passatempo em que ele estiver
     const mudou = agora.current.reacao !== reacao || (letras !== null && agora.current.letras === null);
     agora.current = { reacao, letras };
     const mascote = ligado.current?.atual();

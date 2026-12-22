@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import LoginPage from "./page";
-import { MascoteDoLogin } from "./mascote-do-login";
+import { MascoteNoCartao } from "../_compartilhado/mascote-no-cartao";
 
 const mascote = { desenhar: vi.fn(), espreitar: vi.fn(), olhar: vi.fn(), reagir: vi.fn(), destruir: vi.fn() };
 const montar = vi.fn((...argumentos: unknown[]) => argumentos && mascote);
@@ -56,7 +56,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe("MascoteDoLogin", () => {
+describe("MascoteNoCartao", () => {
   it("reduz os desenhos entre reações e recupera o ritmo quando a senha ganha foco", async () => {
     vi.stubGlobal("matchMedia", (media: string) => ({
       media, matches: media.includes("pointer: coarse"), addEventListener() {}, removeEventListener() {},
@@ -66,7 +66,7 @@ describe("MascoteDoLogin", () => {
       quadro = fn;
       return 1;
     });
-    const cena = render(<MascoteDoLogin reacao="apoiar" letras={null} />);
+    const cena = render(<MascoteNoCartao reacao="apoiar" letras={null} />);
     await act(async () => avisos.forEach((avisar) => avisar([{ isIntersecting: true, intersectionRatio: 1 }])));
     await waitFor(() => expect(mascote.espreitar).toHaveBeenCalledOnce());
     let agora = performance.now();
@@ -77,7 +77,7 @@ describe("MascoteDoLogin", () => {
     }
     for (let i = 0; i < 5; i++) umSegundo();
     expect(umSegundo()).toBe(10);
-    cena.rerender(<MascoteDoLogin reacao="tapar" letras={null} />);
+    cena.rerender(<MascoteNoCartao reacao="tapar" letras={null} />);
     expect(umSegundo()).toBe(20);
   });
 
@@ -113,7 +113,7 @@ describe("MascoteDoLogin", () => {
       quadro = fn;
       return 1;
     });
-    const cena = render(<MascoteDoLogin reacao="apoiar" letras={null} />);
+    const cena = render(<MascoteNoCartao reacao="apoiar" letras={null} />);
     await act(async () => avisos.forEach((avisar) => avisar([{ isIntersecting: true, intersectionRatio: 1 }])));
     await waitFor(() => expect(mascote.espreitar).toHaveBeenCalledOnce());
     expect(cena.container.firstElementChild).toHaveAttribute("data-pronto");
@@ -128,7 +128,7 @@ describe("MascoteDoLogin", () => {
     }
     ateDescansar();
     mascote.desenhar.mockClear();
-    cena.rerender(<MascoteDoLogin reacao="consolar" letras={null} />);
+    cena.rerender(<MascoteNoCartao reacao="consolar" letras={null} />);
     expect(mascote.reagir).toHaveBeenLastCalledWith("consolar");
     ateDescansar();
     // As mãos chegam à borda no tempo 31,5, depois de 2,625 s.

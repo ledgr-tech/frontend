@@ -31,6 +31,15 @@ O cartão (`.login-cartao`) é uma folha na frente do mascote, que apoia as mão
 
 O botão do Google traz o "G" e o nome escrito. Continua valendo `NEXT_PUBLIC_LEDGR_GOOGLE` (ou o atalho de demonstração); sem nenhum dos dois, ele não aparece.
 
+### O cadastro usa a mesma cena
+
+`/cadastro` e `/cadastro/google` repetem o cartão e o componente do login (`_compartilhado/mascote-no-cartao.tsx`). O mascote fica fora do `<form>`: é o mesmo da primeira etapa até "Criando sua conta…", sem reiniciar.
+
+- **Reações.** `reacaoDoMascote()`, em `cadastro/formulario.tsx`: `esperar` na conferência do CNPJ e na criação da conta, `consolar` no erro da etapa, `tapar` e `espiar` na senha, e `entrou` (o joinha) ao passar de etapa, por `JOINHA_MS` ou até a pessoa entrar em um campo, e com a conta criada. Nada disso atrasa a troca de etapa.
+- **Dados.** O número de letras vale para o campo em uso, menos a senha, da qual nada é passado.
+- **Altura.** `--cartao`, em `.cadastro-coluna`, é a mesma nas três etapas: o cartão cresce para baixo e o mascote não sai do lugar. Do tablet para cima ela reserva a linha dos três erros do passo de acesso, que cabem sem rolagem. No celular, com vários erros juntos, a tela rola. `data-google` soma o campo do nome.
+- **Dica.** Fica ao lado do cartão e some abaixo de 1080 px de largura.
+
 ## Movimento do mascote
 
 Configurações → Aparência → Mascote no app controla os gestos de boas-vindas e assinatura neste navegador. A escolha Parado grava `ledgr_mascote_estatico=1` no armazenamento local. Animado remove a chave. Uma mudança se propaga entre abas pelo evento `storage`. Se o navegador bloquear o armazenamento, a tela começa parada e a escolha vale na página atual. A preferência por movimento reduzido do dispositivo prevalece. A configuração não altera a landing, o login ou o cadastro.
