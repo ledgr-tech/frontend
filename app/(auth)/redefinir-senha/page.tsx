@@ -143,6 +143,9 @@ export default function RedefinirSenhaPage() {
       <form className="login-form" onSubmit={enviar} noValidate style={{ width: "100%", maxWidth: 424 }}>
         <h1 style={estiloTitulo}>Crie uma senha nova.</h1>
         <p style={estiloTexto}>Ela passa a valer na hora. Depois, é só entrar com o seu e-mail e a senha nova.</p>
+        <p style={estiloTexto}>
+          Ao trocar a senha, as chaves de API e as conexões com o ChatGPT e o Claude que você criou são desligadas. Depois é só criar de novo.
+        </p>
 
         <div style={{ display: "flex", flexDirection: "column", gap: "clamp(10px, 1.8vh, 16px)" }}>
           <CampoTexto

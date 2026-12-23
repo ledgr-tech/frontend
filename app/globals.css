@@ -1042,6 +1042,12 @@ dialog::backdrop {
 @media (max-width: 480px) {
   .moldura-rotulo { display: none; }
 }
+/* Em 320px a saudação mais longa precisa de espaço até na fonte mínima.
+   O rodapé em duas linhas também tiraria altura do cartão e do mascote. */
+@media (max-width: 360px) {
+  .auth-moldura { padding-inline: 12px; }
+  .auth-rodape { column-gap: 12px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .cadastro-dica { animation: none; }
 }
