@@ -40,7 +40,7 @@ async function entrarNaComparacao(page: Page, largura: number, menu: "aberto" | 
 
   await page.goto(`/e/${empresa}/dashboard`);
   await pularTutorial(page);
-  // com o ano: o teste de fluxo sorteia um mês de 2025 no mesmo servidor, e às vezes sai setembro
+  // com o ano: os testes de fluxo sorteiam um mês de outro ano no mesmo servidor, e às vezes sai setembro
   const setembro = page.getByRole("region", { name: "Setembro de 2026" });
   await expect(setembro).toBeVisible();
   await setembro.getByRole("button", { name: /09-setembro-banco-itau\.ofx/i }).dblclick();
