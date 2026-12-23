@@ -12,6 +12,8 @@ A mesa reaproveita contagens, meses filtrados e grupos por ano enquanto as entra
 
 ## Troca de relatório na aba pública
 
-Em `/relatorio`, a troca de fragmento sem remontar a página inicia uma nova consulta. O visualizador retira o fragmento da barra, limpa a folha anterior e ignora respostas de tentativas superadas. A referência usada para tentar de novo existe apenas na instância montada. O efeito descartado pelo StrictMode termina antes de iniciar a consulta. Um acesso sem token mostra o aviso sem chamar a API. A saída para o site carrega apenas ao clicar.
+Em `/relatorio`, a troca de fragmento sem remontar a página inicia uma nova consulta. O visualizador retira o fragmento da barra, limpa a folha anterior e ignora respostas de tentativas superadas. A referência usada para tentar de novo existe apenas na instância montada. O efeito descartado pelo StrictMode termina antes de iniciar a consulta. Um acesso sem token (o F5 num link válido) mostra "Abra de novo o link que você recebeu", sem chamar a API nem dizer que o link expirou. A saída para o site carrega apenas ao clicar.
+
+Quando o fechamento tem valor do banco aceito (`valoresAceitos` > 0), a folha explica abaixo do resumo que a linha do banco e a do sistema do mesmo lançamento contam como 1 conciliado. A nota vem de `folha.tsx` e sai igual no relatório interno e no público; um fechamento sem o campo não a mostra.
 
 A folha pública e a interna continuam incluindo todas as linhas recebidas para busca e impressão. A data da decisão e a validade do link usam o dia em São Paulo. O rodapé mantém a hora real da geração.
