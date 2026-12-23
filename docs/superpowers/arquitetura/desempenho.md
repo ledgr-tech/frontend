@@ -31,7 +31,7 @@ O que mantém a landing, o login e o app leves, e como não desfazer sem querer.
 
 ## Limites de abertura e execução isolada
 
-O job de navegador no CI ativa `LEDGR_MEDIR_ABERTURA=1` em `e2e/desempenho.spec.ts` depois do build de produção. No Chrome ou Chromium, a verificação desliga o cache de rede e soma os bytes descomprimidos dos scripts e das folhas de estilo do Next presentes no documento ao concluir a navegação. O script de compatibilidade `nomodule` fica de fora porque o navegador o ignora. Um arquivo esperado sem tamanho ou uma soma vazia faz o teste falhar. Os anexos de cada tela mostram os totais. O teste não inclui todos os imports posteriores nem mede a velocidade da conexão.
+O job de navegador no CI ativa `LEDGR_MEDIR_ABERTURA=1` em `e2e/desempenho.spec.ts` depois do build de produção. No Chrome ou Chromium, a verificação desliga o cache de rede e soma os bytes descomprimidos dos scripts e das folhas de estilo do Next presentes no documento no evento `load`. O script de compatibilidade `nomodule` fica de fora porque o navegador o ignora. Um arquivo esperado sem tamanho ou uma soma vazia faz o teste falhar. Os anexos de cada tela mostram os totais. O teste não inclui todos os imports posteriores nem mede a velocidade da conexão.
 
 Os limites ficam no próprio teste. Para revisá-los, compare três aberturas em produção local com o mesmo simulador e verifique quais arquivos passaram a entrar na página. As medições iniciais e as margens estão no plano de desempenho. Os cenários de movimento em `e2e/mascote.spec.ts` cobrem o motor depois de a cena entrar na tela.
 
