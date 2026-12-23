@@ -22,6 +22,7 @@ The detail of each area lives in `docs/superpowers/arquitetura/`. **Before chang
 | `ajuda-e-primeiro-uso.md` | Signup steps, mascot tutorials, Central de ajuda (`paginas.ts`, figures, recordings), Novidades (`/novidades`), `FalhaAoCarregar` |
 | `admin.md` | `/admin` city/state and payments (inactivating an account: `sessao-e-conta.md`) |
 | `desempenho.md` | What keeps the first load light: `globals.css` split per route group at build time, Motion and Sentry imports, the landing's progressive opening, how to measure |
+| `seguranca.md` | Security rules (OWASP Top 10:2025) and the map of where each control lives; read before touching session, permission, route, upload, redirect, header, env var or dependency |
 
 Rules that apply across areas (the area files have the detail and the exceptions):
 
