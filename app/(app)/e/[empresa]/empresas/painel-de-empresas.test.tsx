@@ -65,11 +65,12 @@ function montar({
   empresas = [A, B],
   cobranca = true,
   inativa = false,
-}: { papel?: Papel; limites?: LimitesDaConta | null; aba?: "equipe"; empresas?: EmpresaCliente[]; cobranca?: boolean; inativa?: boolean } = {}) {
+  indisponivel = false,
+}: { papel?: Papel; limites?: LimitesDaConta | null; aba?: "equipe"; empresas?: EmpresaCliente[]; cobranca?: boolean; inativa?: boolean; indisponivel?: boolean } = {}) {
   if (aba) window.history.replaceState(null, "", "/e/x/empresas?aba=equipe");
   return render(
     <ProvedorDaEmpresa ativa={{ id: A.id, razaoSocial: A.razaoSocial, nome: A.nome, cnpj: A.cnpj }} empresas={[A, B]}>
-      <ProvedorDaConta cobrancaHabilitada={cobranca} preferencias={null} limites={limites} papel={papel} contaInativa={inativa}>
+      <ProvedorDaConta cobrancaHabilitada={cobranca} preferencias={null} limites={limites} papel={papel} contaInativa={inativa} indisponivel={indisponivel}>
         <PainelDeEmpresas empresas={empresas} />
       </ProvedorDaConta>
     </ProvedorDaEmpresa>,
@@ -482,6 +483,16 @@ describe("quem cadastra", () => {
 
     expect(screen.getByText("Só o admin e o gestor cadastram empresas.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Adicionar empresa" })).not.toBeInTheDocument();
+  });
+
+  it("com o GET /me fora do ar, não atribui a falta do botão ao papel e deixa tentar de novo", async () => {
+    const user = userEvent.setup();
+    montar({ papel: "analista", indisponivel: true });
+
+    expect(screen.queryByText("Só o admin e o gestor cadastram empresas.")).not.toBeInTheDocument();
+    expect(screen.getByText(/Não deu para confirmar o seu papel agora/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(router.refresh).toHaveBeenCalled();
   });
 
   it.each<Papel>(["admin", "gestor"])("%s abre o formulário pelo botão do cabeçalho", async (papel) => {

@@ -3,7 +3,7 @@ import { ErroBackend } from "@/lib/backend";
 import { RECUSA_DEMONSTRACAO } from "@/lib/demo";
 import type { Papel } from "@/lib/papel";
 import { urlDeCheckoutValida, urlDoPortalValida } from "@/lib/assinatura";
-import { abrirPortal, carregarPrecos, iniciarCheckout, mudouAssinatura, resgatarCodigo } from "./acoes";
+import { abrirPortal, carregarPrecos, precosDaAssinatura, iniciarCheckout, mudouAssinatura, resgatarCodigo } from "./acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 // a rede é a fronteira; ErroBackend e a tradução dos erros rodam de verdade
@@ -79,6 +79,32 @@ describe("carregarPrecos", () => {
     expect(await carregarPrecos()).toBeNull();
     chamarBackend.mockRejectedValueOnce(new TypeError("fetch failed"));
     expect(await carregarPrecos()).toBeNull();
+  });
+});
+
+describe("precosDaAssinatura (#F8 da verificação de 23/12)", () => {
+  it("lê os preços na hora, como o carregarPrecos", async () => {
+    chamarBackend.mockResolvedValueOnce([{ plano: "essencial", periodo: "mensal", valor_centavos: 14900, moeda: "brl" }]);
+    expect(await precosDaAssinatura()).toMatchObject([{ plano: "essencial", valor: "R$ 149,00" }]);
+    expect(chamarBackend).toHaveBeenCalledWith("/assinatura/precos", { publica: true });
+  });
+
+  it("a cobrança desligada (503 com o texto do backend) e a rota que não existe (404) são null", async () => {
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(503, "Cobrança indisponível."));
+    expect(await precosDaAssinatura()).toBeNull();
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(404, "Not Found"));
+    expect(await precosDaAssinatura()).toBeNull();
+  });
+
+  it.each([
+    ["o servidor fora", new TypeError("fetch failed")],
+    ["a Stripe fora (502)", new ErroBackend(502, "A Stripe não respondeu.")],
+    ["o limite de pedidos (429)", new ErroBackend(429, "Muitas tentativas.", [], {}, 30)],
+    ["a primeira carga em andamento (503 com Retry-After)", new ErroBackend(503, "Carregando os preços.", [], {}, 2)],
+    ["o proxy no lugar do backend (503 sem corpo)", new ErroBackend(503, "O servidor respondeu 503.")],
+  ])("%s é falha, não cobrança desligada", async (_, erro) => {
+    chamarBackend.mockRejectedValueOnce(erro);
+    expect(await precosDaAssinatura()).toBe("falhou");
   });
 });
 

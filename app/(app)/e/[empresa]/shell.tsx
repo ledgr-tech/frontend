@@ -33,6 +33,7 @@ export function Shell({
   integracaoSistemaConfigurada = false,
   contaInativa = false,
   mcpLiberado = true,
+  indisponivel,
   children,
 }: {
   /** Os avisos, que o layout começa a ler no servidor; a tela não espera por eles. */
@@ -65,6 +66,8 @@ export function Shell({
   contaInativa?: boolean;
   /** `mcp_liberado` do `GET /me` (backend #323): falso, Conexões e a Visão geral dizem que o plano não inclui a conexão com assistentes de IA. */
   mcpLiberado?: boolean;
+  /** O `GET /me` falhou: as telas dizem isso, em vez de afirmar papel, plano ou cobrança. */
+  indisponivel?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -83,6 +86,7 @@ export function Shell({
         integracaoSistemaConfigurada={integracaoSistemaConfigurada}
         contaInativa={contaInativa}
         mcpLiberado={mcpLiberado}
+        indisponivel={indisponivel}
       >
         <LucideProvider strokeWidth={TRACO_ICONE}>
           {/* o primeiro Tab da tela: quem usa só o teclado pula o menu e a barra de cima */}

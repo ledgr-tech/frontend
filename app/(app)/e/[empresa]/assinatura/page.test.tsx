@@ -16,13 +16,13 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
-const precos = vi.hoisted(() => ({ atuais: null as PrecoDoPlano[] | null }));
+const precos = vi.hoisted(() => ({ atuais: null as PrecoDoPlano[] | null | "falhou" }));
 const mudouAssinatura = vi.fn();
 const iniciarCheckout = vi.fn();
 const abrirPortal = vi.fn();
 const resgatarCodigo = vi.fn();
 vi.mock("./acoes", () => ({
-  carregarPrecos: async () => precos.atuais,
+  precosDaAssinatura: async () => precos.atuais,
   mudouAssinatura: (situacao: string) => mudouAssinatura(situacao),
   iniciarCheckout: (...args: unknown[]) => iniciarCheckout(...args),
   abrirPortal: () => abrirPortal(),
@@ -30,8 +30,9 @@ vi.mock("./acoes", () => ({
 }));
 
 // a tela só existe com a cobrança ligada (`cobranca_habilitada` do /me); os testes de baixo a ligam
-const cobranca = vi.hoisted(() => ({ ligada: true }));
-vi.mock("../../../../(auth)/acoes", () => ({ contaDaSessao: async () => ({ cobrancaHabilitada: cobranca.ligada }) }));
+const cobranca = vi.hoisted(() => ({ ligada: true, indisponivel: false }));
+vi.mock("../../../../(auth)/acoes", () => ({ contaDaSessao: async () => ({ cobrancaHabilitada: cobranca.ligada, ...(cobranca.indisponivel && { indisponivel: true }) }),
+}));
 const redirecionarNoApp = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/rotas-servidor", () => ({ redirecionarNoApp: (caminho: string) => redirecionarNoApp(caminho) }));
 
@@ -42,7 +43,7 @@ describe("com a cobrança desligada (backend #202)", () => {
 
   it("vai para a Visão geral sem pedir os preços, que responderiam 503", async () => {
     cobranca.ligada = false;
-    const carregar = vi.spyOn(await import("./acoes"), "carregarPrecos");
+    const carregar = vi.spyOn(await import("./acoes"), "precosDaAssinatura");
 
     await AssinaturaPage();
 
@@ -113,6 +114,43 @@ afterEach(() => {
   Object.defineProperty(window, "location", { configurable: true, value: localOriginal });
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+describe("com o GET /me fora do ar", () => {
+  // o que contaDaSessao devolve de verdade: cobrança desligada por palpite, e indisponivel
+  beforeEach(() => Object.assign(cobranca, { ligada: false, indisponivel: true }));
+  afterEach(() => Object.assign(cobranca, { ligada: true, indisponivel: false }));
+
+  it("diz que não carregou, sem afirmar que a cobrança está desligada", async () => {
+    render(
+      <ProvedorDaConta preferencias={null} papel="analista" indisponivel>
+        {await AssinaturaPage()}
+      </ProvedorDaConta>,
+    );
+    expect(screen.getByRole("heading", { name: "Não foi possível carregar a assinatura." })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+    expect(screen.queryByText(/não está no ar/)).not.toBeInTheDocument();
+    expect(redirecionarNoApp).not.toHaveBeenCalled();
+  });
+
+  it("o plano liberado pelo código continua na tela se a releitura do /me falha", async () => {
+    const user = userEvent.setup();
+    resgatarCodigo.mockResolvedValue({ ok: true, dados: { plano: "padrao", ate: "2030-03-01" } });
+    const pagina = await AssinaturaPage();
+    const arvore = (indisponivel: boolean) => (
+      <ProvedorDaConta cobrancaHabilitada preferencias={null} papel="admin" assinatura={indisponivel ? null : conta({ situacao: "sem_plano" })} indisponivel={indisponivel}>
+        {pagina}
+      </ProvedorDaConta>
+    );
+    const { rerender } = render(arvore(false));
+    await user.type(screen.getByLabelText("Código de ativação"), "PILOTO-1");
+    await user.click(screen.getByRole("button", { name: /Ativar/ }));
+    const aviso = await screen.findByText(/Plano Padrão liberado/);
+
+    rerender(arvore(true));
+    expect(aviso).toBeInTheDocument();
+    expect(screen.queryByText(/Nenhum dado foi alterado/)).not.toBeInTheDocument();
+  });
 });
 
 const AVISO = "A cobrança ainda não está no ar. Nada da assinatura é alterado por aqui.";
@@ -433,6 +471,30 @@ describe("AssinaturaPage", () => {
         "href",
         "mailto:ledgrtech@gmail.com?subject=Assinar%20um%20plano",
       );
+    });
+
+    it("quando os preços não carregam, diz que falhou e deixa tentar de novo, sem falar em cartão fora do ar", async () => {
+      precos.atuais = "falhou";
+      const user = userEvent.setup();
+      await montar(conta({ situacao: "teste" }));
+      expect(screen.getByRole("heading", { name: "Não foi possível carregar os preços dos planos." })).toBeInTheDocument();
+      expect(screen.queryByText(/não está no ar/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Assinar/ })).not.toBeInTheDocument();
+      expect(screen.queryByText(/Nenhum dado foi alterado/)).not.toBeInTheDocument();
+      // o código de ativação não passa pelos preços: segue valendo
+      expect(screen.getByRole("button", { name: /Ativar/ })).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+      expect(router.refresh).toHaveBeenCalled();
+    });
+
+    it("quem já assina segue com a própria assinatura na tela, e uma linha diz que os preços falharam", async () => {
+      precos.atuais = "falhou";
+      const user = userEvent.setup();
+      await montar(conta({ situacao: "ativo", plano: "padrao", cobranca: { status: "active", plano: "padrao", periodo: "mensal", periodoAtualFim: "2026-12-14", cancelaNoFim: false } }));
+      expect(screen.getByRole("button", { name: /Gerenciar assinatura/ })).toBeInTheDocument();
+      expect(screen.getByText(/Não foi possível carregar os preços dos planos/)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+      expect(router.refresh).toHaveBeenCalled();
     });
 
     it("um período que falta para um plano só desliga o Assinar desse plano", async () => {

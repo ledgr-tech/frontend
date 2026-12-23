@@ -48,9 +48,9 @@ function Equipe({ aberto = true }: { aberto?: boolean }) {
   return <PainelDaEquipe {...equipe} conviteAberto={conviteAberto} aoFecharConvite={() => setConviteAberto(false)} />;
 }
 
-function montar(papel: Papel = "admin", email = ADMIN.email, limites: LimitesDaConta | null = null, aberto = true, temSenha = true, inativa = false) {
+function montar(papel: Papel = "admin", email = ADMIN.email, limites: LimitesDaConta | null = null, aberto = true, temSenha = true, inativa = false, indisponivel = false) {
   return render(
-    <ProvedorDaConta cobrancaHabilitada preferencias={null} limites={limites} papel={papel} email={email} temSenha={temSenha} contaInativa={inativa}>
+    <ProvedorDaConta cobrancaHabilitada preferencias={null} limites={limites} papel={papel} email={email} temSenha={temSenha} contaInativa={inativa} indisponivel={indisponivel}>
       <Equipe aberto={aberto} />
     </ProvedorDaConta>,
   );
@@ -224,6 +224,33 @@ describe("a equipe", () => {
     expect(screen.getByText("Convites pendentes")).toBeInTheDocument();
     expect(screen.getByText("Analista · Enviado em 16/10/2026 · vale até 23/10/2026")).toBeInTheDocument();
     expect(within(painelDe("caio@x.com")).getByRole("button", { name: "Cancelar convite" })).toBeInTheDocument();
+  });
+
+  it("com o GET /me fora do ar, não atribui a falta do convite ao papel", async () => {
+    carregarEquipe.mockResolvedValue({ ok: true, dados: { pessoas: [ADMIN, BIA], convites: null } });
+    montar("analista", BIA.email, null, true, true, false, true);
+
+    expect(await screen.findByText("Ana", { selector: ".equipe-nome" })).toBeInTheDocument();
+    expect(screen.queryByText(/Só o administrador e o gestor convidam/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Não deu para confirmar o seu papel agora/)).toBeInTheDocument();
+  });
+
+  it("quando o papel volta, relê a equipe: os convites que o analista não vê não ficam de fora", async () => {
+    carregarEquipe.mockImplementation(async (papel: Papel) => ({
+      ok: true,
+      dados: { pessoas: [ADMIN, BIA], convites: papel === "analista" ? null : [CONVITE] },
+    }));
+    const arvore = (papel: Papel, indisponivel: boolean) => (
+      <ProvedorDaConta preferencias={null} papel={papel} email={ADMIN.email} indisponivel={indisponivel}>
+        <Equipe aberto={false} />
+      </ProvedorDaConta>
+    );
+    const { rerender } = render(arvore("analista", true));
+    expect(await screen.findByText("Ana", { selector: ".equipe-nome" })).toBeInTheDocument();
+    expect(screen.queryByText(CONVITE.email)).not.toBeInTheDocument();
+
+    rerender(arvore("admin", false));
+    expect((await screen.findAllByText(CONVITE.email)).length).toBeGreaterThan(0);
   });
 
   it("o analista vê só a lista e a frase", async () => {

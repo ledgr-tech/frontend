@@ -34,9 +34,13 @@ export async function mudouAssinatura(anterior: SituacaoDaConta): Promise<boolea
   return (atual.situacao === "ativo" || atual.situacao === "pagamento_pendente") && atual.cobranca !== null;
 }
 
-async function lerPrecos(opcoes: { next?: { revalidate: number }; signal?: AbortSignal } = {}): Promise<PrecoDoPlano[] | null> {
+async function pedirPrecos(opcoes: { next?: { revalidate: number }; signal?: AbortSignal } = {}): Promise<PrecoDoPlano[] | null> {
+  return adaptarPrecos(await chamarBackend<unknown>("/assinatura/precos", { publica: true, ...opcoes }));
+}
+
+async function lerPrecos(opcoes: Parameters<typeof pedirPrecos>[0] = {}): Promise<PrecoDoPlano[] | null> {
   try {
-    return adaptarPrecos(await chamarBackend<unknown>("/assinatura/precos", { publica: true, ...opcoes }));
+    return await pedirPrecos(opcoes);
   } catch {
     return null;
   }
@@ -51,14 +55,32 @@ const precosDaLanding = unstable_cache(
   { revalidate: 600 },
 );
 
-/** Null com a cobrança desligada (503), sem catálogo (502) ou com o backend fora: a tela mostra os preços de referência. */
+/**
+ * Null com a cobrança desligada (503), sem catálogo (502) ou com o backend fora: a landing e o bloqueio da Nova
+ * conciliação só escondem o preço, sem dizer por quê. A Assinatura diz: usa `precosDaAssinatura`.
+ */
 export async function carregarPrecos(emCache = false): Promise<PrecoDoPlano[] | null> {
-  // a Assinatura lê na hora; a landing, do cache
+  // a Nova conciliação lê na hora; a landing, do cache
   return emCache === true ? precosDaLanding() : lerPrecos();
 }
 
 /** O `detail` em texto que o backend escreveu; null quando o ErroBackend só tem o genérico (lista do FastAPI, proxy sem corpo). */
 const textoDoBackend = (erro: ErroBackend) => (/^O servidor respondeu \d+\.$/.test(erro.detalhe) ? null : erro.detalhe);
+
+/**
+ * Os preços para a tela Assinatura: null só quando a cobrança está mesmo desligada (o 503 com o texto do
+ * backend, ou o 404 de um backend sem a rota) ou sem preço no catálogo. O resto é "falhou": o servidor ou a
+ * Stripe fora, o limite de pedidos e o 503 com `Retry-After`, da primeira carga dos preços em andamento.
+ */
+export async function precosDaAssinatura(): Promise<PrecoDoPlano[] | null | "falhou"> {
+  try {
+    return await pedirPrecos();
+  } catch (erro) {
+    if (!(erro instanceof ErroBackend)) return "falhou";
+    const desligada = erro.status === 503 && !erro.segundosParaTentar && textoDoBackend(erro) !== null;
+    return desligada || erro.status === 404 ? null : "falhou";
+  }
+}
 
 function traduzir(erro: unknown, soAdmin = SO_ADMIN): Falha {
   if (!(erro instanceof ErroBackend)) return { ok: false, status: 0, erro: SEM_SERVIDOR };
