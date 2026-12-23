@@ -359,10 +359,13 @@ export function Configuracoes({
       if (typeof elemento.showModal === "function") elemento.showModal();
       else elemento.setAttribute("open", "");
     }
-    if (!aberta && elemento.open) {
-      if (typeof elemento.close === "function") elemento.close();
-      else elemento.removeAttribute("open");
-      // a saída fica parada no último quadro (transparente): sem cancelar, a janela reabriria invisível
+    if (!aberta) {
+      if (elemento.open) {
+        if (typeof elemento.close === "function") elemento.close();
+        else elemento.removeAttribute("open");
+      }
+      // a saída fica parada no último quadro (transparente): sem cancelar, a janela reabriria invisível. Vale também
+      // para a que o navegador já fechou sozinho: o segundo Esc seguido não espera a saída
       elemento.getAnimations?.({ subtree: true }).forEach((animacao) => animacao.cancel());
       saindo.current = false;
     }

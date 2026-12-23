@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { flushSync } from "react-dom";
 import userEvent from "@testing-library/user-event";
 import type { Conciliacao, Decisao } from "@/lib/mock-data";
 import ConciliacaoPage from "./page";
@@ -2592,6 +2593,24 @@ describe("ConciliacaoPage", () => {
         fireEvent.change(busca, { target: { value: ultima.descricao } });
         expect(exibidas()).toHaveLength(1);
         expect(exibidas()[0]).toHaveAttribute("data-chave-linha", ultima.chave);
+      }, 15000);
+
+      it("mostrar mais com o bloco ainda enchendo continua da linha 201, e não da 51", async () => {
+        vi.stubGlobal("IntersectionObserver", undefined);
+        const base = comSaldo.linhas.find((linha) => linha.descricao === "Boleto Aço Norte Bobinas")!;
+        const linhas = Array.from({ length: 201 }, (_, i) => ({ ...base, id: String(i), chave: "b:" + i, descricao: "Bobinas " + i }));
+        doBackend({ ...comSaldo, linhas });
+        const { container } = render(<ConciliacaoPage />);
+        await screen.findByText("Mostrar mais lançamentos");
+        const exibidas = () => container.querySelectorAll("tr[data-chave-linha]");
+        // trocar a ordem recomeça do primeiro trecho; os dois cliques no mesmo act não deixam o resto entrar entre eles
+        act(() => {
+          flushSync(() => screen.getByRole("button", { name: /^Banco/ }).click());
+          expect(exibidas()).toHaveLength(50);
+          screen.getByText("Mostrar mais lançamentos").click();
+        });
+        expect(exibidas()).toHaveLength(201);
+        expect(exibidas()[200]).toContainElement(document.activeElement as HTMLElement);
       }, 15000);
 
       it("o hover preenche o painel, no lugar do balão, e o último fica quando o ponteiro sai", async () => {

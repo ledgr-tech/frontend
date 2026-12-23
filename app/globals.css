@@ -563,13 +563,13 @@ p.eyebrow {
 .ia-prompt h2, .ia-erros h2 { margin: 0; font-size: 20px; font-weight: 600; }
 /* o prompt rola sem barra (pedido de 17/11): a máscara esfuma a borda e o "Mais abaixo" fica no pé do quadro */
 .ia-prompt-texto { position: relative; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--color-text) 5%, transparent); }
+/* é o prompt que cresce com a janela (~560px são o resto da tela): a página não rola */
 .ia-prompt-rolagem { max-height: clamp(150px, 100dvh - 560px, 340px); overflow-y: auto; overscroll-behavior: contain; border-radius: inherit; }
 /* o foco vai na caixa de fora: a máscara do esfumado recortaria o contorno desenhado na que rola */
 .ia-prompt-rolagem:focus-visible { outline: none; }
 .ia-prompt-texto:has(.ia-prompt-rolagem:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .ia-prompt-rolagem[data-abaixo] { --esfuma-baixo: 48px; }
 .ia-prompt pre { margin: 0; padding: 14px 14px 18px; font: 12.5px/1.6 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
-/* a folha usa a altura que sobra embaixo do prompt (~480px do topo, 28px de respiro): a página não rola */
 .ia-folha {
   position: relative; display: flex; flex-direction: column; gap: 10px; width: calc(100% - 11px); padding: 28px 30px 32px; cursor: pointer;
   border: 1.5px dashed var(--nova-tracejado); border-radius: var(--radius-sm); background: var(--folha-sistema);
@@ -3828,9 +3828,11 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 .grupo > .grupo-corpo {
   min-height: 0; interpolate-size: allow-keywords;
   transition: height var(--dur-painel) var(--ease-out), margin-top var(--dur-painel) var(--ease-out),
-    opacity var(--dur-padrao) ease, visibility var(--dur-painel);
+    opacity var(--dur-padrao) ease, visibility var(--dur-painel),
+    /* ao abrir, o recorte só sai no fim: antes, o conteúdo passaria por cima do grupo seguinte */
+    overflow 0s var(--dur-painel) allow-discrete;
 }
-.grupo > .grupo-corpo[inert] { height: 0; margin-top: -14px; opacity: 0; visibility: hidden; overflow: clip; }
+.grupo > .grupo-corpo[inert] { height: 0; margin-top: -14px; opacity: 0; visibility: hidden; overflow: clip; transition-delay: 0s; }
 @media (prefers-reduced-motion: reduce) {
   .grupo > .grupo-corpo { transition: none; }
 }
@@ -8628,7 +8630,7 @@ html[data-configuracoes-abertas] { overflow: hidden; }
    O bloco abaixo da dobra espera apagado até a rolagem chegar nele (lib/chegada-na-rolagem.ts). Só na tela: a
    impressão, que não rola, sai inteira. */
 @media screen {
-  .app-principal [data-chegada="espera"] { opacity: 0; }
+  .app-shell [data-chegada="espera"] { opacity: 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
   /* a janela rápida da comparação abria seca; ao fechar segue na hora, porque se abre e fecha o dia inteiro.

@@ -180,12 +180,13 @@ export function ListaDeTrabalho({
 
       {!atual ? (
         termoLimpo === "" ? (
-          <ListaVazia titulo={filtroAtual?.vazio ?? ""} texto={filtroAtual?.dica}>
+          // com a lista cortada, a dica de "tudo" falaria do que não veio
+          <ListaVazia titulo={filtroAtual?.vazio ?? ""} texto={parcial && filtro === "pendentes" ? undefined : filtroAtual?.dica}>
             {filtro !== "todas" && (
-            <button type="button" className="btn btn-secondary" onClick={() => setFiltro("todas")}>
-              Ver todas
-            </button>
-          )}
+              <button type="button" className="btn btn-secondary" onClick={() => setFiltro("todas")}>
+                Ver todas
+              </button>
+            )}
           </ListaVazia>
         ) : (
           <div className="tabela-vazia">

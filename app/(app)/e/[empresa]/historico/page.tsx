@@ -40,7 +40,7 @@ export default async function HistoricoPage({ searchParams }: PageProps<"/e/[emp
   const parcial = pagina > 0 || (resposta.ok && resposta.dados.total > resposta.dados.execucoes.length);
 
   return (
-    <TelaCarregada key={pagina}>
+    <TelaCarregada>
       <Cabecalho
         titulo="Histórico"
         contexto={[

@@ -135,7 +135,7 @@ export type Filtro = "todos" | "pendencia" | "problema" | "incompletos";
 
 export const FILTROS: { id: Filtro; rotulo: string; vazio: string; dica?: string }[] = [
   { id: "todos", rotulo: "Todos", vazio: "Nenhum extrato." },
-  { id: "pendencia", rotulo: "Com pendência", vazio: "Nenhuma conciliação com pendência em mês aberto.", dica: "O que você conciliou bateu ou já tem decisão." },
+  { id: "pendencia", rotulo: "Com pendência", vazio: "Nenhuma conciliação com pendência em mês aberto.", dica: "Nos meses abertos, o que você conciliou bateu ou já tem decisão." },
   { id: "problema", rotulo: "Com problema", vazio: "Nenhum arquivo com problema na leitura.", dica: "Se o Ledgr não conseguir ler um arquivo ou uma linha dele, ele aparece aqui." },
   { id: "incompletos", rotulo: "Incompletos", vazio: "Todo extrato já tem o seu par.", dica: "Quando faltar o extrato do banco ou o do sistema, a conciliação aparece aqui." },
 ];

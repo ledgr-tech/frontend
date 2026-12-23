@@ -2018,9 +2018,11 @@ function useBlocosDaTabela(ordenadas: LinhaComparacao[], vista: string) {
   }, [montadas]);
 
   function mostrarMais() {
+    // com o bloco ainda enchendo, o botão já conta as 200: monta o que falta antes de medir onde começam as novas
+    if (enchendo) flushSync(() => setJanela({ vista, limite: alvo, alvo }));
     // Um lote recolhido ocupa menos linhas no DOM que no resultado.
     focarNova.current = corpo.current?.rows.length ?? null;
-    revelar(montadas.length);
+    revelar(quantas);
   }
 
   return { montadas, quantas, corpo, proximoBloco, mostrarMais, revelar };
