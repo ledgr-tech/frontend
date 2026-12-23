@@ -143,7 +143,7 @@ export const EDICOES: Edicao[] = [
         data: "2026-12-13",
         titulo: "Veja só as conciliações incompletas",
         texto:
-          "Em Extratos, o filtro “Incompletos” mostra só os meses em que falta o arquivo do banco ou o do sistema, ou que ainda não foram conciliados. Quando não sobra nenhum, a tela avisa que todo extrato já tem o seu par.",
+          "Em Extratos, o filtro “Incompletos” mostra só as conciliações em que falta o arquivo do banco ou o do sistema, ou que ainda não foram feitas. Quando não sobra nenhum, a tela avisa que todo extrato já tem o seu par.",
         passos: ["Abra Extratos.", "Clique em “Incompletos”."],
         tela: { nome: "Extratos", caminho: "/extratos" },
         figura: { central: "extratos#filtros" },

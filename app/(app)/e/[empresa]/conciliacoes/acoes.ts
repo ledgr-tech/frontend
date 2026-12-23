@@ -797,7 +797,7 @@ export type ArquivoExtrato = Partial<Pick<ArquivoConciliado, "conciliadoEm" | "r
 export type ResumoDaRodada = {
   /** O arquivo do outro lado da conciliação. */
   com: string;
-  /** Percentual de 0 a 100 do que bateu (exato e na tolerância); null quando o backend não manda. */
+  /** Percentual de 0 a 100 do que bateu (exato e na tolerância); null sem lançamento. */
   acerto: number | null;
   divergencias: number;
   justificadas: number;

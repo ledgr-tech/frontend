@@ -107,6 +107,9 @@ export function pendencias(c: Conciliacao): number {
 /** Falta um lado, ou o maço ainda não entrou em conciliação. */
 export const incompleto = (c: Conciliacao) => !c.banco || !c.sistema || !c.banco.conciliado;
 
+/** Sem as conciliações, `/extratos` ainda diz se o arquivo entrou em alguma: só esse tem um par que não carregou. */
+export const parNaoLido = (c: Conciliacao) => (c.banco ?? c.sistema)?.conciliado === true;
+
 /** O problema de leitura que conta: o do banco ou o do sistema em uso (o de uma versão substituída, não). */
 export const problemaQueConta = (c: Conciliacao) => [c.banco, c.sistema].find((a): a is ArquivoExtrato => a !== null && temProblema(a)) ?? null;
 
@@ -119,7 +122,7 @@ export function selo(c: Conciliacao, fechado: boolean | null, semPares = false):
   const problema = problemaQueConta(c);
   if (problema) return situacao(problema);
   // sem as conciliações lidas, um lado sozinho pode ser só o par que não veio: a tela não afirma que falta (#457)
-  if (semPares && (!c.banco || !c.sistema)) return { rotulo: "Par não carregado", tom: "neutro" };
+  if (semPares && (!c.banco || !c.sistema)) return { rotulo: parNaoLido(c) ? "Par não carregado" : "Não conciliado", tom: "neutro" };
   if (!c.banco) return { rotulo: "Falta o banco", tom: "neutro" };
   if (!c.sistema) return { rotulo: "Falta o sistema", tom: "neutro" };
   if (!c.banco.conciliado) return { rotulo: "Não conciliado", tom: "neutro" };

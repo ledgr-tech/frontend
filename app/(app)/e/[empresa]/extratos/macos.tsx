@@ -20,6 +20,7 @@ import {
   SEM_PERIODO,
   arquivosDoMaco,
   numeroDaVersao,
+  parNaoLido,
   passaNoFiltro,
   porMes,
   selo as seloDoMaco,
@@ -40,9 +41,6 @@ import {
  */
 
 const AGRUPAMENTOS = ["ano", "nenhum"] as const;
-
-/** Os filtros que só as conciliações respondem: sem elas (`semPares`), a contagem seria falsa (#457). */
-const dependeDosPares = (filtro: Filtro) => filtro === "pendencia" || filtro === "incompletos";
 
 const diaEMes = (iso: string) => formatarDataHora(iso).slice(0, 5);
 const nomeDoMes = (mes: Mes) => (mes.chave === SEM_PERIODO ? "Sem período" : mes.titulo.split(" de ")[0]);
@@ -141,7 +139,7 @@ function PainelDaConciliacao({ mes, c, fechado, arquivos, semPares }: { mes: Mes
   const emUso = c.sistema;
   const rodada = emUso?.ultimaRodada ?? c.banco?.ultimaRodada;
   const completa = c.banco?.resultado && c.sistema;
-  const vazio = semPares ? "Não carregado" : "Não enviado";
+  const vazio = !semPares ? "Não enviado" : parNaoLido(c) ? "Não carregado" : "Não conciliado";
   return (
     <section className="extrato-painel" aria-label="Conciliação selecionada" data-tutorial="painel">
       <h6 style={{ margin: 0 }}>Conciliação · {seloDoMaco(c, fechado, semPares).rotulo.toLowerCase()}</h6>
@@ -217,7 +215,7 @@ export function Galeria({
   const router = useRoteador();
   const semPares = paresIncompletos;
   // só com as conciliações lidas dá para dizer que o lado sem arquivo não foi enviado (#457)
-  const ladoVazio = semPares ? "não carregado" : "não enviado";
+  const ladoVazio = (c: Conciliacao) => (!semPares ? "não enviado" : parNaoLido(c) ? "não carregado" : "não conciliado");
   // aqui, e não no painel, que é outro a cada arquivo: reabrir um já lido não volta ao servidor
   const [lerMotivos] = useState(criarLeitorDeMotivos);
   const [filtro, setFiltro] = useState<Filtro>("todos");
@@ -374,7 +372,7 @@ export function Galeria({
                     {c.banco ? (
                       folhaEspalhada({ a: c.banco, papel: "Banco", data: `Enviado em ${diaEMes(c.banco.enviadoEm)}`, i: 0 })
                     ) : (
-                      <span className="maco-vazio">Extrato do banco {ladoVazio}</span>
+                      <span className="maco-vazio">Extrato do banco {ladoVazio(c)}</span>
                     )}
                   </div>
                   <div className="maco-coluna maco-coluna-sistema">
@@ -399,7 +397,7 @@ export function Galeria({
                           })}
                         </Fragment>
                       ))}
-                      {versoes.length === 0 && <span className="maco-vazio">Extrato do sistema {ladoVazio}</span>}
+                      {versoes.length === 0 && <span className="maco-vazio">Extrato do sistema {ladoVazio(c)}</span>}
                     </div>
                   </div>
                 </div>
@@ -417,7 +415,8 @@ export function Galeria({
     const grupo = anos.find((a) => a.ano === ano) ?? (anos.push({ ano, itens: [] }), anos[anos.length - 1]);
     grupo.itens.push(item);
   }
-  const resumo = (n: number) => `${formatarInteiro(n)} ${n === 1 ? "conciliação" : "conciliações"}`;
+  const resumo = (n: number) =>
+    `${formatarInteiro(n)} ${semPares ? (n === 1 ? "arquivo" : "arquivos") : n === 1 ? "conciliação" : "conciliações"}`;
 
   return (
     <div className="extratos-corpo">
@@ -427,7 +426,8 @@ export function Galeria({
           {FILTROS.map((item) => (
             <button key={item.id} type="button" className="pill" aria-pressed={filtro === item.id} onClick={() => setFiltro(item.id)}>
               {item.rotulo}
-              {!(semPares && dependeDosPares(item.id)) && ` (${contar(item.id)})`}
+              {/* os filtros contam maços, e sem as conciliações (`semPares`) cada arquivo vira um: o número seria falso (#457) */}
+              {!semPares && ` (${contar(item.id)})`}
             </button>
           ))}
         </div>
