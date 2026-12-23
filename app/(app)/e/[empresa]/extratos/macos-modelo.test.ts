@@ -60,7 +60,9 @@ describe("selo do maço", () => {
   });
 
   it("sem as conciliações lidas, o lado sozinho não vira 'Falta o banco' (#457)", () => {
-    expect(selo(conciliacoesDe([solto])[0], false, true)).toEqual({ rotulo: "Par não carregado", tom: "neutro" });
+    expect(selo(conciliacoesDe([{ ...solto, conciliado: true }])[0], false, true)).toEqual({ rotulo: "Par não carregado", tom: "neutro" });
+    // este nunca entrou em conciliação: não há par para carregar
+    expect(selo(conciliacoesDe([solto])[0], false, true)).toEqual({ rotulo: "Não conciliado", tom: "neutro" });
   });
 
   it("mês fechado é assunto resolvido, e falta de lado se diz", () => {
