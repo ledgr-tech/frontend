@@ -15,3 +15,5 @@ A mesa reaproveita contagens, meses filtrados e grupos por ano enquanto as entra
 Em `/relatorio`, a troca de fragmento sem remontar a página inicia uma nova consulta. O visualizador retira o fragmento da barra, limpa a folha anterior e ignora respostas de tentativas superadas. A referência usada para tentar de novo existe apenas na instância montada. O efeito descartado pelo StrictMode termina antes de iniciar a consulta. Um acesso sem token mostra o aviso sem chamar a API. A saída para o site carrega apenas ao clicar.
 
 A folha pública e a interna continuam incluindo todas as linhas recebidas para busca e impressão. A data da decisão e a validade do link usam o dia em São Paulo. O rodapé mantém a hora real da geração.
+
+A grade de Fechamentos usa mínimo de 140px por mês (`.fech-area:not(.ass-mesa)`), para caberem dois por linha em 1280px; a Assinatura divide a `.fech-area` e fica nos 150. O número de "Saldo do banco", na Visão geral, mede-se pela largura do cartão (`cqi`), não da janela. Medidos em `e2e/largura-das-telas.spec.ts`.

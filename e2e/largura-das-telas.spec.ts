@@ -51,16 +51,15 @@ test("no /admin, a tabela rola dentro do cartão no celular, e os seletores fica
   expect(await topo("Ordem")).toBe(await topo("Estado"));
 });
 
-for (const largura of [768, 800, 820]) {
+for (const largura of [768, 820, 850, 881, 900]) {
   test(`Novidades em ${largura}px: a janela não cobre a frase da capa e os filtros cabem`, async ({ page }) => {
     await entrar(page);
     await page.setViewportSize({ width: largura, height: 900 });
     await page.goto("/novidades");
-    const base = await page.locator(".nov-capa-frase").evaluate((e) => e.getBoundingClientRect().bottom);
-    const janela = await page.locator(".nov-janela").evaluate((e) => e.getBoundingClientRect().top);
-    expect(janela).toBeGreaterThanOrEqual(base);
-    const filtros = await page.locator(".nov-filtros").evaluate((e) => e.getBoundingClientRect().right);
-    expect(filtros).toBeLessThanOrEqual(largura);
+    const lados = (seletor: string) => page.locator(seletor).last().evaluate((e) => e.getBoundingClientRect().toJSON() as DOMRect);
+    expect((await lados(".nov-janela")).top).toBeGreaterThanOrEqual((await lados(".nov-capa-frase")).bottom);
+    // o último botão dentro da pílula: a pílula sozinha nunca passa da coluna
+    expect((await lados(".nov-filtro")).right).toBeLessThanOrEqual((await lados(".nov-filtros")).right);
   });
 }
 
@@ -69,16 +68,16 @@ for (const tema of ["claro", "escuro"] as const) {
     await entrar(page);
     await page.goto("/novidades");
     await page.evaluate((t) => document.documentElement.setAttribute("data-tema", t), tema);
-    for (const seletor of [".nov-mes:not([aria-current])", ".nov-ed-data", ".nov-nota-quando", ".nov-link-ajuda", ".nov-foto figcaption", ".nov-quem"]) {
-      if ((await page.locator(seletor).count()) === 0) continue;
+    for (const seletor of [".nov-mes:not([aria-current])", ".nov-filtro-qtd", ".nov-ed-data", ".nov-nota-quando", ".nov-rotulo", ".nov-link-ajuda", ".nov-foto figcaption", ".nov-quem"]) {
       expect(await contraste(page, seletor), seletor).toBeGreaterThanOrEqual(4.5);
     }
   });
 }
 
 test("o saldo da Visão geral cabe no cartão, também na casa do milhão", async ({ page }) => {
-  const empresa = await entrar(page);
-  await page.goto(`/e/${empresa}/visao-geral`);
+  // a Horizonte: na Telha Certa, integracao-sistema.spec.ts concilia um mês sem saldo antes deste arquivo
+  await entrar(page);
+  await page.goto("/e/e0000000-0000-4000-8000-000000000002/visao-geral");
   const numero = page.locator(".vg-saldo > .vg-saldo-numero");
   await expect(numero).toBeVisible();
   for (const valor of [null, "-R$ 1.057.772,67"]) {
@@ -118,6 +117,7 @@ test("no relatório, a situação que desce para a linha de baixo alinha com o t
       texto.selectNodeContents(e.querySelector("p")!);
       return { desceu: e.getBoundingClientRect().top >= primeiro.bottom, dentro: Math.round(texto.getBoundingClientRect().left - primeiro.left) };
     });
+    if (largura === 768) expect(medida.desceu, "em 768px a situação tem de descer, senão a medida não prova nada").toBe(true);
     if (medida.desceu) expect(medida.dentro, `${largura}px`).toBeLessThanOrEqual(1);
   }
 });
@@ -125,7 +125,8 @@ test("no relatório, a situação que desce para a linha de baixo alinha com o t
 for (const documento of ["/termos", "/privacidade"]) {
   test(`em ${documento}, os links do texto são sublinhados`, async ({ page }) => {
     await page.goto(documento);
-    const semLinha = await page.locator(".legal :is(p, li) a").evaluateAll((links) =>
+    await expect(page.locator(".legal a")).not.toHaveCount(0);
+    const semLinha = await page.locator(".legal a").evaluateAll((links) =>
       links.filter((a) => !getComputedStyle(a).textDecorationLine.includes("underline")).map((a) => a.textContent),
     );
     expect(semLinha).toEqual([]);

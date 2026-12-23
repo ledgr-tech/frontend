@@ -31,7 +31,7 @@ export function CardDoPedido() {
         aria-hidden="true"
         width={977}
         height={1122}
-        sizes="(max-width: 840px) 84px, 200px"
+        sizes="(max-width: 880px) 84px, 200px"
         className="nov-pedido-mascote"
       />
     </section>

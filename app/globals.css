@@ -5719,7 +5719,6 @@ html[data-tema="escuro"] .app-shell {
   .rel-folha { padding: 24px 18px; }
   .rel-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rel-numeros.rel-saldos { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
-  .rel-situacao { align-items: flex-start; text-align: left; }
   .rel-tabela { display: block; overflow-x: auto; }
 }
 
@@ -7400,7 +7399,9 @@ html[data-tema="escuro"] .ajd-barra-menu {
 .adm-folga-baixo-16 { margin-bottom: 16px; }
 /* no celular a tabela rola dentro do cartão, e não a página inteira; relative porque o .sr-only do cabeçalho é
    absoluto e, sem isto, escapava do cartão e alargava a página */
-.adm-cartao-tabela { position: relative; padding: 0; overflow-x: auto; }
+.adm-cartao-tabela { position: relative; padding: 0; overflow: auto hidden; }
+/* a paginação fica à vista enquanto a tabela rola por baixo */
+.adm-cartao-tabela > .adm-rodape-tabela { position: sticky; left: 0; }
 .adm-cartao-corpo { padding: 18px; display: grid; gap: 10px; align-content: start; }
 .adm-cartao-folga { padding: 14px 16px; }
 .adm-numero { font-size: 26px; font-weight: 600; }
@@ -7451,7 +7452,7 @@ html[data-tema="escuro"] .ajd-barra-menu {
 /* ── Novidades (/novidades) ───────────────────────────────────────────────────
    O changelog do cliente, em edições (app/(ajuda)/novidades/, dados em lib/novidades.ts). Feito para ler:
    o texto primeiro, a imagem da tela depois. A capa e o card do pedido são iguais nos dois temas (cores
-   fixas); o resto segue os tokens do app-shell. O celular (até 720 px) e o movimento reduzido vêm no fim. */
+   fixas); o resto segue os tokens do app-shell. O celular (até 880 px) e o movimento reduzido vêm no fim. */
 
 /* o grão de papel da capa e do card: ruído de feTurbulence como máscara, pintado na cor do grão.
    --grao-cor, --grao-opacidade e --grao-mistura mudam por bloco; o conteúdo fica por cima */
@@ -7706,9 +7707,10 @@ html .ajd-sistema .selo.nov-origem { padding-block: 3px; }
   outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 999px;
 }
 
-/* celular: o Mobile.dc.html. Até 840px: entre 721 e 820 a janela cobria a frase da capa e os filtros não cabiam */
-@media (max-width: 840px) {
-  .nov-capa { padding: 76px 12px 0; }
+/* celular: o Mobile.dc.html. Até 880px: antes de 821 a janela cobria a frase da capa, e antes de 861 o último
+   filtro saía da pílula */
+@media (max-width: 880px) {
+  .nov-capa { padding: 96px 12px 0; }
   .nov-banner { height: 460px; border-radius: var(--radius-md); }
   .nov-banner-texto { padding: 30px 20px 0; gap: 10px; }
   .nov-capa-linha { font-size: var(--texto-micro); line-height: 1.6; }
@@ -7737,6 +7739,11 @@ html .ajd-sistema .selo.nov-origem { padding-block: 3px; }
   .nov-pedido { position: relative; grid-template-columns: 1fr; padding: 32px 24px 36px; gap: 8px; }
   .nov-pedido h2 { font-size: 30px; padding-right: 64px; }
   .nov-pedido-mascote { position: absolute; right: 12px; top: 14px; width: 84px; height: 84px; }
+}
+
+/* aqui o menu flutuante encolhe, e a capa sobe com ele */
+@media (max-width: 720px) {
+  .nov-capa { padding-top: 76px; }
 }
 
 /* movimento reduzido: nada se move */
