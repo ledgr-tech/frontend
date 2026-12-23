@@ -3402,7 +3402,9 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 }
 .vg-bloco-numero[data-tom="atencao"] { color: var(--color-accent-700); }
 /* o saldo do banco ocupa o cartão inteiro: o final grande, a variação, e o inicial e o final no pé */
-.vg-saldo-numero { font-size: clamp(36px, 3.6vw, 48px); }
+/* pela largura do cartão, não da janela: "R$ 57.772,67" saía do cartão em 1180px */
+.vg-saldo { container-type: inline-size; }
+.vg-saldo-numero { font-size: clamp(22px, 13cqi, 48px); }
 .vg-saldo-variacao {
   align-self: flex-start; padding: 4px 10px; border-radius: 999px;
   font-size: var(--texto-nota); font-weight: 500; font-variant-numeric: tabular-nums;
@@ -5516,6 +5518,8 @@ html[data-tema="escuro"] .app-shell {
    320px do painel de extratos, e os passos correm em duas colunas. Com 320px o fechamento em aberto
    descia uns 600px abaixo da tela, ao lado de uma grade quase vazia. Até 1000px o painel desce. */
 .fech-area { grid-template-columns: minmax(170px, 1fr) minmax(0, 2fr); }
+/* 150px deixava um mês por linha entre 1212 e 1280px; a Assinatura divide a .fech-area e fica como estava */
+.fech-area:not(.ass-mesa) .extratos-grade { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 /* o card do mês cresce com o conteúdo e rola com a página, por baixo da faixa dos filtros: grudado e
    mais alto que a janela, ele cobria a faixa e escondia o pé (ressalva, link do cliente) */
 .fech-painel { container-type: inline-size; position: static; z-index: auto; max-height: none; overflow-y: visible; }
@@ -5689,7 +5693,8 @@ html[data-tema="escuro"] .app-shell {
 .rel-topo h1 { margin: 4px 0 8px; font-size: 34px; font-weight: 400; }
 .rel-empresa { margin: 0; font-size: var(--texto-grande); }
 .rel-cnpj { margin: 2px 0 0; font-size: var(--texto-corpo); color: var(--texto-apagado); font-variant-numeric: tabular-nums; }
-.rel-situacao { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; text-align: right; }
+/* encosta à direita ao lado do título; quando desce para a linha de baixo, encosta à esquerda como ele */
+.rel-situacao { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .rel-situacao p { margin: 0; font-size: var(--texto-corpo); color: var(--texto-apagado); max-width: 280px; }
 .rel-secao { display: flex; flex-direction: column; gap: 12px; }
 .rel-secao h2 { margin: 0; font-size: 22px; font-weight: 400; overflow-wrap: anywhere; }
@@ -5716,7 +5721,6 @@ html[data-tema="escuro"] .app-shell {
   .rel-folha { padding: 24px 18px; }
   .rel-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rel-numeros.rel-saldos { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
-  .rel-situacao { align-items: flex-start; text-align: left; }
   .rel-tabela { display: block; overflow-x: auto; }
 }
 
@@ -5788,6 +5792,7 @@ html[data-tema="escuro"] .app-shell {
 .legal p { margin: 0 0 12px; }
 .legal ul { margin: 0 0 12px; padding-left: 20px; list-style: disc; }
 .legal li + li { margin-top: 6px; }
+.legal :is(p, li) a { text-decoration: underline; text-underline-offset: 3px; }
 .legal-pendente { padding-left: 12px; border-left: 2px solid var(--color-accent); color: var(--texto-apagado); }
 .legal-pendente strong { color: var(--color-text); }
 .legal-contato { margin-top: 40px !important; padding-top: 18px; border-top: 1px solid var(--color-divider); }
@@ -7394,7 +7399,11 @@ html[data-tema="escuro"] .ajd-barra-menu {
 .adm-folga-baixo { margin: 0 0 12px; }
 .adm-folga-baixo-8 { margin-bottom: 8px; }
 .adm-folga-baixo-16 { margin-bottom: 16px; }
-.adm-cartao-tabela { padding: 0; overflow: hidden; }
+/* no celular a tabela rola dentro do cartão, e não a página inteira; relative porque o .sr-only do cabeçalho é
+   absoluto e, sem isto, escapava do cartão e alargava a página */
+.adm-cartao-tabela { position: relative; padding: 0; overflow: auto hidden; }
+/* a paginação fica à vista enquanto a tabela rola por baixo */
+.adm-cartao-tabela > .adm-rodape-tabela { position: sticky; left: 0; }
 .adm-cartao-corpo { padding: 18px; display: grid; gap: 10px; align-content: start; }
 .adm-cartao-folga { padding: 14px 16px; }
 .adm-numero { font-size: 26px; font-weight: 600; }
@@ -7427,6 +7436,8 @@ html[data-tema="escuro"] .ajd-barra-menu {
 /* a busca vem depois das pílulas de situação, e quebra para a linha de baixo quando falta espaço */
 .adm-filtros-busca { order: 2; }
 .adm-filtros-largos { flex: 1 1 100%; }
+/* o .input ocupa 100%: sem isto cada seletor tomava uma linha inteira no computador */
+.adm-filtros-busca select.input { width: auto; max-width: 100%; }
 .adm-busca { flex: 1 1 300px; max-width: 420px; }
 /* no celular, os blocos de duas e quatro colunas viram uma e duas (a 390px os números cortavam) */
 @media (max-width: 640px) {
@@ -7443,7 +7454,7 @@ html[data-tema="escuro"] .ajd-barra-menu {
 /* ── Novidades (/novidades) ───────────────────────────────────────────────────
    O changelog do cliente, em edições (app/(ajuda)/novidades/, dados em lib/novidades.ts). Feito para ler:
    o texto primeiro, a imagem da tela depois. A capa e o card do pedido são iguais nos dois temas (cores
-   fixas); o resto segue os tokens do app-shell. O celular (até 720 px) e o movimento reduzido vêm no fim. */
+   fixas); o resto segue os tokens do app-shell. O celular (até 920 px) e o movimento reduzido vêm no fim. */
 
 /* o grão de papel da capa e do card: ruído de feTurbulence como máscara, pintado na cor do grão.
    --grao-cor, --grao-opacidade e --grao-mistura mudam por bloco; o conteúdo fica por cima */
@@ -7495,7 +7506,7 @@ html[data-tema="escuro"] .ajd-barra-menu {
 .nov-linha-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; border-left: 2px solid var(--color-divider); }
 .nov-mes {
   display: block; margin-left: -2px; padding: 2px 0 2px 14px; border-left: 2px solid transparent;
-  font-size: var(--texto-destaque); text-decoration: none; color: color-mix(in srgb, var(--color-text) 50%, transparent);
+  font-size: var(--texto-destaque); text-decoration: none; color: color-mix(in srgb, var(--color-text) 68%, transparent);
   transition: color var(--dur-padrao) ease, border-color var(--dur-padrao) ease;
 }
 .nov-mes:hover { color: var(--color-text); }
@@ -7521,12 +7532,12 @@ html[data-tema="escuro"] .ajd-barra-menu {
   color: color-mix(in srgb, var(--color-text) 70%, transparent); transition: color var(--dur-padrao) ease;
 }
 .nov-filtro[aria-pressed="true"] { color: var(--color-bg); }
-.nov-filtro-qtd { opacity: 0.55; font-variant-numeric: tabular-nums; }
+.nov-filtro-qtd { font-variant-numeric: tabular-nums; }
 
 /* edição */
 .nov-edicao { display: flex; flex-direction: column; }
 .nov-ed-cab { position: relative; display: flex; flex-direction: column; gap: 16px; padding-right: 130px; }
-.nov-ed-data { margin: 0; font-size: var(--texto-corpo); color: color-mix(in srgb, var(--color-text) 60%, transparent); }
+.nov-ed-data { margin: 0; font-size: var(--texto-corpo); color: color-mix(in srgb, var(--color-text) 68%, transparent); }
 .nov-ed-tit { margin: 0; font-family: var(--font-titulo); font-size: 46px; font-weight: 500; line-height: 1.06; letter-spacing: -0.01em; }
 :is(.nov-ed-tit, .nov-pedido h2) em {
   font-family: var(--font-destaque-family), var(--font-display), serif; font-style: italic; font-weight: 500; font-size: 1.08em;
@@ -7544,7 +7555,7 @@ html[data-tema="escuro"] .ajd-barra-menu {
   font-family: var(--font-mono); font-size: 10px; font-weight: 500; letter-spacing: 0.06em; box-shadow: 0 2px 4px rgb(45 43 43 / 0.3);
 }
 .nov-ed-notas { display: flex; flex-direction: column; gap: 72px; margin-top: 56px; }
-.nov-ed-vazia { margin: 24px 0 0; font-size: var(--texto-destaque); color: color-mix(in srgb, var(--color-text) 60%, transparent); }
+.nov-ed-vazia { margin: 24px 0 0; font-size: var(--texto-destaque); color: color-mix(in srgb, var(--color-text) 68%, transparent); }
 .nov-quebra { display: flex; align-items: center; gap: 18px; margin: 80px 0; }
 .nov-quebra i { flex: 1; height: 1px; background: var(--color-divider); }
 .nov-quebra-logo { width: 24px; height: auto; opacity: 0.85; }
@@ -7562,7 +7573,7 @@ html[data-tema="escuro"] .ajd-barra-menu {
    altura também: a densidade compacta das tabelas (.app-shell .selo) não vale fora delas */
 .nov-origem { font-weight: 600; }
 html .ajd-sistema .selo.nov-origem { padding-block: 3px; }
-.nov-nota-quando { font-size: var(--texto-nota); color: color-mix(in srgb, var(--color-text) 55%, transparent); }
+.nov-nota-quando { font-size: var(--texto-nota); color: color-mix(in srgb, var(--color-text) 68%, transparent); }
 .nov-nova { display: inline-flex; align-items: center; gap: 5px; font-size: var(--texto-nota); font-weight: 600; color: var(--color-accent-700); }
 .nov-nova::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--color-accent); }
 .nov-nota-titulo { margin: 14px 0 0; font-family: var(--font-titulo); font-size: 30px; font-weight: 500; line-height: 1.2; letter-spacing: -0.005em; }
@@ -7570,7 +7581,7 @@ html .ajd-sistema .selo.nov-origem { padding-block: 3px; }
 .nov-passos { margin-top: 18px; }
 .nov-rotulo {
   margin: 0; font-family: var(--font-mono); font-size: var(--texto-legenda); letter-spacing: 0.08em; text-transform: uppercase;
-  color: color-mix(in srgb, var(--color-text) 55%, transparent);
+  color: color-mix(in srgb, var(--color-text) 68%, transparent);
 }
 .nov-passos ol { margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
 .nov-passos li { display: flex; gap: 12px; font-size: 17px; line-height: 1.6; color: color-mix(in srgb, var(--color-text) 90%, transparent); }
@@ -7579,7 +7590,7 @@ html .ajd-sistema .selo.nov-origem { padding-block: 3px; }
   border: 1px solid color-mix(in srgb, var(--color-text) 25%, transparent);
   display: inline-flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: var(--texto-legenda);
 }
-.nov-quem { margin: 14px 0 0; font-size: var(--texto-destaque); color: color-mix(in srgb, var(--color-text) 65%, transparent); }
+.nov-quem { margin: 14px 0 0; font-size: var(--texto-destaque); color: color-mix(in srgb, var(--color-text) 68%, transparent); }
 
 /* a imagem da tela, numa foto levemente inclinada */
 .nov-foto {
@@ -7587,7 +7598,7 @@ html .ajd-sistema .selo.nov-origem { padding-block: 3px; }
   transform: rotate(-0.5deg); box-shadow: 0 20px 40px -18px rgb(45 43 43 / 0.3), 0 1px 3px rgb(45 43 43 / 0.1);
 }
 .nov-foto[data-inclinada="direita"] { transform: rotate(0.5deg); }
-.nov-foto figcaption { padding: 10px 4px 0; font-size: var(--texto-nota); color: color-mix(in srgb, var(--color-text) 60%, transparent); }
+.nov-foto figcaption { padding: 10px 4px 0; font-size: var(--texto-nota); color: color-mix(in srgb, var(--color-text) 68%, transparent); }
 .nov-foto-central { margin: 0 auto; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--color-divider); }
 .nov-foto-captura { display: block; width: 100%; height: auto; border-radius: var(--radius-sm); border: 1px solid var(--color-divider); }
 
@@ -7645,7 +7656,7 @@ html .ajd-sistema .selo.nov-origem { padding-block: 3px; }
   transition: gap var(--dur-padrao) ease, border-color var(--dur-padrao) ease;
 }
 .nov-link:hover { gap: 10px; border-color: var(--color-accent-700); }
-.nov-link-ajuda { font-weight: 500; text-decoration: none; color: color-mix(in srgb, var(--color-text) 65%, transparent); }
+.nov-link-ajuda { font-weight: 500; text-decoration: none; color: color-mix(in srgb, var(--color-text) 68%, transparent); }
 .nov-link-ajuda:hover { color: var(--color-text); text-decoration: underline; }
 
 /* card do pedido: preto com grão claro e um brilho dourado fraco, igual nos dois temas */
@@ -7698,9 +7709,10 @@ html .ajd-sistema .selo.nov-origem { padding-block: 3px; }
   outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 999px;
 }
 
-/* celular: o Mobile.dc.html */
-@media (max-width: 720px) {
-  .nov-capa { padding: 76px 12px 0; }
+/* celular: o Mobile.dc.html. Até 920px: antes de 821 a janela cobria a frase da capa, e antes de 902 o último
+   filtro saía da pílula (no Linux, onde a fonte sai mais larga; no Windows, antes de 861) */
+@media (max-width: 920px) {
+  .nov-capa { padding: 96px 12px 0; }
   .nov-banner { height: 460px; border-radius: var(--radius-md); }
   .nov-banner-texto { padding: 30px 20px 0; gap: 10px; }
   .nov-capa-linha { font-size: var(--texto-micro); line-height: 1.6; }
@@ -7729,6 +7741,11 @@ html .ajd-sistema .selo.nov-origem { padding-block: 3px; }
   .nov-pedido { position: relative; grid-template-columns: 1fr; padding: 32px 24px 36px; gap: 8px; }
   .nov-pedido h2 { font-size: 30px; padding-right: 64px; }
   .nov-pedido-mascote { position: absolute; right: 12px; top: 14px; width: 84px; height: 84px; }
+}
+
+/* aqui o menu flutuante encolhe, e a capa sobe com ele */
+@media (max-width: 720px) {
+  .nov-capa { padding-top: 76px; }
 }
 
 /* movimento reduzido: nada se move */

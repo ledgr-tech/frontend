@@ -44,7 +44,7 @@ export function Capa({ edicao, novas }: { edicao: Edicao; novas: number | null }
               alt={edicao.capa.alt}
               width={tamanho.largura}
               height={tamanho.altura}
-              sizes="(max-width: 720px) 100vw, 880px"
+              sizes="(max-width: 920px) 100vw, 880px"
               preload
             />
           )}
