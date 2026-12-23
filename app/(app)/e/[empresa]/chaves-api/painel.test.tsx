@@ -91,7 +91,7 @@ describe("PainelDeChavesApi", () => {
     const aviso = screen.getByRole("status");
     expect(aviso).toHaveTextContent("Chave “Power BI” criada");
     expect(within(aviso).getByText("ledgr_novo-token")).toBeInTheDocument();
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(within(screen.getByRole("list", { name: "Chaves da API" })).getAllByRole("listitem")).toHaveLength(2);
 
     await user.click(within(aviso).getByRole("button", { name: "Já guardei" }));
     expect(screen.queryByText("ledgr_novo-token")).not.toBeInTheDocument();
@@ -220,7 +220,7 @@ describe("PainelDeChavesApi", () => {
     const user = userEvent.setup();
     abrir();
 
-    const linhas = await screen.findAllByRole("listitem");
+    const linhas = within(await screen.findByRole("list", { name: "Chaves da API" })).getAllByRole("listitem");
     await user.click(within(linhas[0]).getByRole("button", { name: "Revogar" }));
     await user.click(within(linhas[0]).getByRole("button", { name: "Revogar" }));
     await user.click(within(linhas[1]).getByRole("button", { name: "Revogar" }));

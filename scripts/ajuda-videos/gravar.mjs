@@ -84,24 +84,28 @@ const ROTEIROS = {
   extratos: {
     inicio: "extratos",
     async cena(t, { page }) {
-      await t.passo(null, "", "Todos os arquivos que você enviou", "Do banco e do sistema, conciliados ou não.", 3600);
+      await t.passo(null, "", "Um maço por conciliação", "O extrato do banco e os do sistema do mês, com a capa dizendo como ele está.", 3600);
       const todos = botao(page, /^Todos \(/);
-      await t.passo(grupoDe(todos), "1", "Filtre por tipo", "**Todos**, **Do banco**, **Do sistema** ou **Com problema**.", 2600);
-      await t.clicar(botao(page, /^Do banco/));
+      await t.passo(grupoDe(todos), "1", "Ache o que pede atenção", "**Com pendência**, **Com problema** ou **Incompletos**.", 2600);
+      await t.clicar(botao(page, /^Com pendência/));
       await pausa(1600);
-      await t.clicar(botao(page, /^Com problema/));
-      await pausa(1800);
       await t.clicar(todos);
       await pausa(800);
-      await t.passo(alvo(page, "arquivos"), "2", "Um cartão por arquivo, agrupado pelo mês", "Em **Agrupar por**, troque para ano ou para nenhum grupo.", 4200);
-      const arquivo = cartao(page, /^Extrato do banco/);
-      await t.legenda("3", "Clique num arquivo para ver os detalhes");
+      // o maço de outubro tem duas versões do sistema: a linha do tempo aparece inteira
+      const maco = page.locator(".maco:visible").first();
+      await t.passo(maco, "2", "Clique no maço", "As folhas se espalham logo abaixo, da primeira versão à em uso.", 2600);
+      await t.clicar(maco);
+      await pausa(1400);
+      await t.passo(page.locator(".maco-mesa:visible").first(), "2", "O banco à parte, o sistema em linha do tempo", "A versão **Em uso** fica na ponta; as substituídas, escurecidas e carimbadas.", 4600);
+      await t.passo(alvo(page, "painel"), "3", "O painel mostra a conciliação do mês", "**Abrir a conciliação** leva sempre à versão em uso.", 4600);
+      const folha = page.locator(".maco-solta:visible").first();
+      await t.legenda("4", "Clique numa folha para ver o arquivo");
       await t.focar(null);
-      await t.clicar(arquivo);
+      await t.clicar(folha);
       await pausa(1200);
-      await t.passo(alvo(page, "painel"), "3", "O painel do arquivo", "Quanto bateu, origem, período, lançamentos e com qual arquivo foi conciliado.", 5200);
+      await t.passo(alvo(page, "painel"), "4", "O painel do arquivo", "Quanto bateu, período, lançamentos, as linhas não lidas e com qual arquivo foi conciliado.", 4800);
       const ver = page.getByRole("link", { name: /ver conciliação/i }).first();
-      await t.passo(ver, "4", "**Ver conciliação** abre a comparação", "Ou dê um duplo clique no arquivo.", 2600);
+      await t.passo(ver, "5", "**Ver conciliação** abre a comparação", "Ou dê um duplo clique no maço.", 2600);
       await t.clicar(ver);
       await t.esperar(/\/conciliacoes\/[0-9a-f-]{20,}/);
       await pausa(1600);
@@ -375,8 +379,11 @@ const FIGURAS = {
       { figuras: [{ id: "filtros", alvo: (p) => alvo(p, "filtros") }, { id: "arquivos", alvo: (p) => alvo(p, "arquivos"), max: 600 }] },
       {
         altura: 1000,
+        // o painel do arquivo: o maço aberto e a folha do banco escolhida
         antes: async ({ page }) => {
-          await cartao(page, /^Extrato do banco/).click();
+          await page.locator(".maco:visible").first().click();
+          await pausa(900);
+          await page.locator(".maco-solta:visible").first().click();
           await pausa(1200);
         },
         figuras: [{ id: "painel", alvo: (p) => alvo(p, "painel") }],

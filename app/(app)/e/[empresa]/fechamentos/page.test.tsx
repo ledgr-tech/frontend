@@ -843,9 +843,18 @@ describe("FechamentosPage", () => {
       expect(screen.queryByRole("button", { name: /Mostrar/ })).not.toBeInTheDocument();
     });
 
-    it("keeps a single year without a year heading", async () => {
+    // 22/12: o ano tem título mesmo sozinho, como em Extratos; "Agrupar por Nenhum" tira, e a escolha fica salva
+    it("titles a single year too, and drops the title when grouping by nothing", async () => {
+      window.localStorage.removeItem("ledgr_fechamentos_agrupamento");
+      const user = userEvent.setup();
       await renderizar();
+      expect(screen.getByRole("heading", { level: 2, name: "2026" })).toBeInTheDocument();
+
+      const agrupar = within(screen.getByRole("group", { name: "Agrupar por" }));
+      await user.click(agrupar.getByRole("button", { name: "Nenhum" }));
       expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+      expect(window.localStorage.getItem("ledgr_fechamentos_agrupamento")).toBe("nenhum");
+      window.localStorage.removeItem("ledgr_fechamentos_agrupamento");
     });
   });
 });

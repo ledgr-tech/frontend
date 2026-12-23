@@ -134,7 +134,9 @@ export function BarraSuperior({ contaInativa = false }: { contaInativa?: boolean
     function aoTeclar(evento: KeyboardEvent) {
       if (evento.key.toLowerCase() === "k" && (evento.metaKey || evento.ctrlKey)) {
         evento.preventDefault();
-        buscaRef.current?.focus();
+        // sem rolar: na comparação a barra pode estar escondida acima da tela (topo-que-some.ts), e o foco a traz
+        // de volta no lugar; o navegador rolaria a página até ela
+        buscaRef.current?.focus({ preventScroll: true });
       }
       if (evento.key === "Escape") {
         // O onFocus abre a busca: devolve primeiro e fecha depois, sem reabrir o painel.

@@ -13,6 +13,7 @@ import { lembrarDeOndeVeio } from "../../../../(ajuda)/ajuda/voltar";
 import { contarNaoVistas, EDICOES } from "@/lib/novidades";
 import { novidadesVistasEm } from "@/lib/novidades-vistas";
 import { useEmail } from "../conta";
+import { TROCA_DE_SISTEMA } from "../../../../transicao-de-tela";
 
 const ICONE = { size: 18, "aria-hidden": true } as const;
 
@@ -117,6 +118,7 @@ export function MenuDeAjuda() {
           <Link
             href={pagina ? `/ajuda/${pagina.id}` : "/ajuda"}
             className="ajd-menu-item"
+            transitionTypes={[TROCA_DE_SISTEMA]}
             onClick={() => {
               lembrarDeOndeVeio();
               setAberto(false);
@@ -129,6 +131,7 @@ export function MenuDeAjuda() {
           <Link
             href="/novidades"
             className="ajd-menu-item"
+            transitionTypes={[TROCA_DE_SISTEMA]}
             onClick={() => {
               lembrarDeOndeVeio();
               setAberto(false);

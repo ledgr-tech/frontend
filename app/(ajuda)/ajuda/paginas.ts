@@ -112,7 +112,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Para ver as mais antigas, clique em **Ver histórico**: a tabela mostra só as mais recentes.",
         ],
         nota: "Quando não há pendência, a tela diz “Nenhuma pendência agora.”",
-        figura: { largura: 485, altura: 681 },
+        figura: { largura: 485, altura: 687 },
       },
       // descomentar no dia em que o backend ligar ASSISTENTE_HABILITADO (#137)
       // {
@@ -143,36 +143,36 @@ export const PAGINAS: PaginaDeAjuda[] = [
     funcoes: [
       {
         id: "arquivos",
-        titulo: "A lista de arquivos",
-        faz: "Cada arquivo aparece como um cartão com a miniatura dele, agrupado pelo mês do extrato. Em **Agrupar por**, troque para ano ou para nenhum grupo.",
+        titulo: "Os maços de cada mês",
+        faz: "Cada conciliação é um maço: o extrato do banco e os do sistema do mês. A primeira folha do maço diz o mês, quantos lançamentos tem cada lado e quanto bateu. Ao clicar, as folhas se espalham logo abaixo: o banco à parte e as versões do sistema da primeira à **Em uso**, na ponta. As substituídas aparecem escurecidas, com o carimbo. Em **Agrupar por**, troque para nenhum grupo.",
         passos: [
-          "Role até o mês que procura.",
-          "Clique num arquivo para ver os detalhes no painel ao lado.",
-          "Dê um duplo clique para abrir direto a conciliação do arquivo.",
+          "Ache o mês pela primeira folha do maço; o selo embaixo diz se há pendência, problema na leitura ou se o mês está fechado.",
+          "Clique no maço para ver a conciliação no painel e as folhas espalhadas; clique de novo para fechar (ou **Esc**).",
+          "Clique numa folha para ver aquele arquivo. Dê um duplo clique no maço para abrir direto a conciliação.",
         ],
         figura: { largura: 613, altura: 624 },
       },
       {
         id: "filtros",
-        titulo: "Filtrar por tipo",
-        faz: "Os filtros mostram todos os arquivos, só os do banco, só os do sistema, só os que tiveram problema na leitura ou só os que ainda não entraram numa conciliação.",
+        titulo: "Filtrar os maços",
+        faz: "Os filtros mostram todos os maços, só os que têm pendência num mês aberto, só os com problema na leitura ou só os incompletos, a que falta o banco ou o sistema.",
         passos: [
-          "Escolha **Todos**, **Do banco**, **Do sistema**, **Com problema** ou **Não conciliados** no topo da lista.",
-          "O número entre parênteses diz quantos arquivos há em cada filtro. **Com problema** conta os que deram erro, os concluídos com erros e os que têm linhas não lidas.",
+          "Escolha **Todos**, **Com pendência**, **Com problema** ou **Incompletos** no topo da lista.",
+          "O número entre parênteses diz quantos maços há em cada filtro. **Com problema** olha o banco e o sistema em uso: uma versão já substituída não conta.",
         ],
         figura: { largura: 993, altura: 82 },
       },
       {
         id: "painel",
-        titulo: "O painel do arquivo",
-        faz: "O que aconteceu com o arquivo: quanto bateu, origem, período, quantos lançamentos, quando foi enviado e conciliado, com qual arquivo e a tolerância usada. Nos arquivos do banco, também o saldo final e a data do saldo.",
+        titulo: "O painel da conciliação e do arquivo",
+        faz: "No maço, o painel mostra a conciliação do mês: quanto bateu, as pendências, o banco, o sistema em uso e as versões, com **Abrir a conciliação** (sempre a versão em uso) e **Enviar nova versão do sistema**, que só aparece com o mês aberto. Numa folha, mostra o arquivo: origem, período, lançamentos, quando foi enviado e conciliado, com qual arquivo e a tolerância. Nos arquivos do banco, também o saldo final e a data do saldo.",
         passos: [
-          "Selecione o arquivo na lista.",
-          "Veja as linhas que não puderam ser lidas, cada uma com o motivo.",
-          "Clique em **Ver conciliação** para abrir a comparação.",
+          "Clique no maço para ver a conciliação, ou numa folha para ver o arquivo.",
+          "Numa versão substituída, o painel diz qual a substituiu e leva à **versão em uso**.",
+          "Veja as linhas que não puderam ser lidas, cada uma com o motivo, e volte pela **Conciliação de** do mês no alto do painel.",
         ],
         nota: "Quando o banco não manda o saldo no arquivo, o painel diz “Saldo não informado no arquivo”, e não R$ 0,00.",
-        figura: { largura: 344, altura: 690 },
+        figura: { largura: 344, altura: 724 },
       },
     ],
   },
@@ -195,9 +195,11 @@ export const PAGINAS: PaginaDeAjuda[] = [
         faz: "Mostra só o que tem pendência, só o que já está sem pendência, só os meses fechados ou todas.",
         passos: [
           "Escolha **Com pendência**, **Sem pendência**, **Mês fechado** ou **Todas** no topo da lista.",
+          "Para achar uma conciliação, digite em **Buscar por arquivo ou mês** o nome do arquivo do banco ou do sistema, ou o mês (setembro). A busca vale dentro do filtro escolhido.",
+          "Em **Agrupar por**, junte as folhas por **Mês**, por **Ano** ou em **Nenhum** grupo.",
           "Para ver tudo o que já rodou, clique em **Ver o histórico**.",
         ],
-        figura: { largura: 993, altura: 82 },
+        figura: { largura: 993, altura: 117 },
       },
       {
         id: "fila",
@@ -244,7 +246,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Arraste ou escolha o extrato do sistema: um **CSV** com data, descrição e valor.",
         ],
         nota: "O PDF não entra direto: para ele, use **Importar via IA**. O mês da conciliação é o do extrato do banco.",
-        figura: { largura: 557, altura: 302 },
+        figura: { largura: 557, altura: 347 },
       },
       {
         id: "exportar-banco",
@@ -331,7 +333,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Leia o resumo antes da lista.",
           "Clique numa categoria para ver só as linhas dela.",
         ],
-        figura: { largura: 638, altura: 310 },
+        figura: { largura: 849, altura: 168 },
       },
       {
         id: "saldo",
@@ -339,19 +341,19 @@ export const PAGINAS: PaginaDeAjuda[] = [
         faz: "Cada coluna mostra o saldo do seu extrato, quando o arquivo traz: o inicial no topo e o final, com a data, no pé. Entre as duas colunas, no pé, aparece a diferença entre os saldos finais do banco e do sistema, ou “Saldos finais batem” quando ela é zero. No celular, os saldos finais e a diferença ficam numa faixa acima do resumo.",
         passos: ["Confira o saldo final do banco com o do internet banking.", "Se os saldos finais não batem, a diferença mostra quanto falta explicar."],
         nota: "Se há linhas não lidas, o saldo inicial depende delas. Quando os dois saldos são de datas diferentes, a tela avisa em vez de comparar.",
-        figura: { largura: 636, altura: 69 },
+        figura: { largura: 845, altura: 59 },
       },
       {
         id: "filtros",
         titulo: "Filtrar e procurar",
         faz: "Os filtros mostram todas as linhas, só as pendências ou só as justificadas, com quantas há em cada um. A busca acha um lançamento desta conciliação pela descrição, pelo valor ou pela data.",
         passos: [
-          "Escolha **Todos**, **Só revisão** ou **Justificadas** acima da tabela.",
+          "Escolha **Todos**, **Só revisão** ou **Justificadas** acima da tabela. Quando há linha com o valor do banco aceito, aparece também **Valor aceito**.",
           "Para achar um lançamento, digite em **Buscar nesta conciliação** uma palavra da descrição, um valor (1.183,90) ou uma data (13/10). A busca vale dentro do filtro escolhido.",
           "Clique no nome de uma coluna para ordenar por ela.",
           "Em **Padrão** ou **Compacta**, deixe as linhas mais espaçadas ou mais juntas.",
         ],
-        figura: { largura: 512, altura: 62 },
+        figura: { largura: 849, altura: 114 },
       },
       {
         id: "selecionar",
@@ -364,7 +366,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Clique em **Limpar seleção**, na faixa, para recomeçar.",
         ],
         nota: "Só as divergências aceitam seleção, justificadas ou não; as que bateram ficam de fora. A seleção continua ao trocar de filtro, some ao trocar de rodada e não grava nada.",
-        figura: { largura: 948, altura: 404 },
+        figura: { largura: 1132, altura: 404 },
       },
       {
         id: "justificar-em-lote",
@@ -376,7 +378,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Clique em **Justificar**. A tela diz quantas foram justificadas e, se alguma ficou de fora, por quê.",
         ],
         nota: "Cada linha guarda a justificativa com o seu nome e o horário, e diz que foi justificada junto com outras. Uma linha que já tinha justificativa recebe a nova, menos a que já foi aprovada por quem aprova. Com o mês fechado ou numa rodada passada, o botão não aparece. Até 500 linhas por vez.",
-        figura: { largura: 634, altura: 79 },
+        figura: { largura: 845, altura: 79 },
       },
       {
         id: "conferir",
@@ -387,7 +389,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Clique no círculo da coluna **Visto** na linha que você já olhou.",
           "Para ficar só com o que falta olhar, marque **Ocultar conferidas**, ao lado da contagem de conferidas.",
         ],
-        figura: { largura: 640, altura: 179 },
+        figura: { largura: 849, altura: 179 },
       },
       {
         id: "painel",
@@ -398,7 +400,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Clique numa linha para fixar. Clique nela de novo para soltar.",
         ],
         nota: "Em telas estreitas, passe o mouse sobre uma divergência para ver o balão ou clique na descrição para abrir a janela. Quando a tabela vira cartões, use o clique.",
-        figura: { largura: 331, altura: 682 },
+        figura: { largura: 304, altura: 760 },
       },
       {
         id: "voltar-ao-topo",
@@ -416,7 +418,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Para voltar atrás, clique em **Desfazer justificativa** no mesmo lugar.",
         ],
         nota: "Fica no registro com o seu nome e o horário. Desfazer depois gera um novo registro.",
-        figura: { largura: 305, altura: 605 },
+        figura: { largura: 278, altura: 683 },
       },
       {
         id: "explicar",
@@ -457,7 +459,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Clique em **Ver o fechamento**.",
           "Reabra o mês em Fechamentos para mexer de novo.",
         ],
-        figura: { largura: 630, altura: 83 },
+        figura: { largura: 841, altura: 83 },
       },
       // descomentar no dia em que o backend ligar AGRUPAMENTO_HABILITADO (#131)
       // {
@@ -568,6 +570,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         faz: "A cor e a porcentagem mostram quanto do mês já bateu, e o selo diz se está com pendência ou fechado.",
         passos: [
           "Filtre por **Todos**, **Prontos para fechar**, **Com pendência** ou **Fechados**.",
+          "Em **Agrupar por**, deixe os meses juntos por **Ano** ou em **Nenhum** grupo.",
           "Clique no mês que quer fechar.",
         ],
         figura: { largura: 327, altura: 664 },
@@ -780,7 +783,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Para desistir de um convite, clique nele em **Convites pendentes** e depois em **Cancelar convite**.",
         ],
         nota: "Só o administrador troca papéis e passa a administração, e remove pessoas. Quem acabou de receber a administração vê os controles na hora. O analista vê a lista, concilia e justifica, mas não fecha o mês nem convida ninguém. Os convites pendentes contam no limite de pessoas do plano.",
-        figura: { largura: 961, altura: 501 },
+        figura: { largura: 961, altura: 562 },
       },
     ],
   },
@@ -800,7 +803,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "abrir",
         titulo: "Abrir e procurar",
-        faz: "As configurações abrem numa janela por cima da tela em que você está, com as seções à esquerda: Conta, Aparência, Conciliação, API e Conexões (para o admin e o gestor), Atalhos de teclado, Privacidade e Sobre.",
+        faz: "As configurações abrem numa janela por cima da tela em que você está, com o título e o fechar no alto e as seções à esquerda: Conta, Aparência, Conciliação, API e Conexões (para o admin e o gestor), Atalhos de teclado, Privacidade e Sobre.",
         passos: [
           "Clique no seu nome no menu lateral e em **Configurações**, ou aperte **Ctrl** e **,**.",
           "Escolha a seção, ou digite em **Procurar** o que quer mudar, por exemplo “senha”.",
@@ -809,14 +812,15 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "conta",
         titulo: "Conta",
-        faz: "O e-mail da conta e a senha.",
+        faz: "O e-mail da conta, a senha e o atalho para a equipe do escritório.",
         passos: [
           "Para trocar a senha, clique em **Trocar senha**.",
+          "Para ver ou convidar pessoas, clique em **Abrir a Equipe**: abre Empresas, na aba Equipe.",
           "Para trocar o e-mail, clique em **Trocar e-mail**, digite o novo e a sua senha e clique em **Enviar link**.",
           "Abra o link que chega no e-mail novo e clique em **Confirmar e-mail novo**. Ele vale por 60 minutos.",
         ],
         nota: "O e-mail só muda quando você confirma pelo link; depois, as sessões abertas são encerradas e você entra com o e-mail novo. Quem entra só com o Google não tem senha no Ledgr, então não vê Trocar senha nem Trocar e-mail: o e-mail é o da conta Google.",
-        figura: { largura: 960, altura: 640 },
+        figura: { largura: 1120, altura: 736 },
       },
       {
         id: "tolerancia",
@@ -828,7 +832,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Clique em **Salvar**.",
         ],
         nota: "Vale a partir da próxima conciliação. Com 0, só casam lançamentos do mesmo dia.",
-        figura: { largura: 960, altura: 640 },
+        figura: { largura: 1120, altura: 736 },
       },
       {
         id: "api",
@@ -837,6 +841,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         passos: [
           "Abra **API** e clique em **Criar chave**.",
           "Dê um nome que diga quem vai usar a chave e escolha a empresa que ela lê, ou **Todas as empresas do escritório**.",
+          "O guia no alto da seção mostra os três passos (criar, guardar e usar no seu sistema) e marca os que já foram feitos.",
           "Clique em **Criar chave**, depois em **Copiar chave**, e guarde a chave no sistema que vai usá-la.",
           "Para cortar o acesso, clique em **Revogar** na chave e confirme.",
         ],
@@ -848,7 +853,8 @@ export const PAGINAS: PaginaDeAjuda[] = [
         titulo: "Conectar o ChatGPT ou o Claude",
         faz: "Deixa o ChatGPT ou o Claude consultar o Ledgr numa conversa, só para ler: o resumo de cada mês, as conciliações, as divergências e os fechamentos das empresas que você liberar. Só o administrador e o gestor veem esta seção e autorizam conexões.",
         passos: [
-          "Abra **Conexões** e clique em **Copiar** no **Endereço do conector**.",
+          "Abra **Conexões** e escolha **ChatGPT** ou **Claude**: o guia mostra os quatro passos, com o desenho de cada tela, e marca todos quando a conexão está ativa.",
+          "Clique em **Copiar** no **Endereço do conector**, logo abaixo do guia.",
           "Siga o passo a passo da página **Conectar o ChatGPT ou o Claude** da Central: um para o ChatGPT, um para o Claude e um para o Claude Code.",
           "Para cortar o acesso, clique em **Revogar** na conexão e confirme.",
         ],
@@ -858,13 +864,14 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "aparencia",
         titulo: "Aparência",
-        faz: "O tema, a densidade das tabelas e o menu lateral.",
+        faz: "O tema, a densidade das tabelas, o menu lateral e os tutoriais.",
         passos: [
           "Em **Tema**, escolha **Claro**, **Escuro** ou **Sistema**, que segue o seu computador.",
           "Em **Densidade das tabelas**, escolha **Padrão** ou **Compacta**.",
           "Em **Menu lateral**, deixe **Aberto** ou **Recolhido**. O atalho é Ctrl e B.",
+          "Em **Tutoriais**, clique em **Mostrar de novo** para o tutorial de cada tela abrir outra vez na próxima visita a ela.",
         ],
-        figura: { largura: 960, altura: 640 },
+        figura: { largura: 1120, altura: 736 },
       },
     ],
   },

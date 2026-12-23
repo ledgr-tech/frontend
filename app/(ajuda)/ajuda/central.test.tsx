@@ -96,9 +96,9 @@ describe("CentralDeAjuda", () => {
   it("clicar numa imagem a abre grande, e Fechar fecha", async () => {
     const user = userEvent.setup();
     render(<CentralDeAjuda id="extratos" />);
-    await user.click(screen.getByRole("button", { name: /Ampliar a imagem de O painel do arquivo/ }));
+    await user.click(screen.getByRole("button", { name: /Ampliar a imagem de O painel da conciliação e do arquivo/ }));
     const janela = screen.getByRole("dialog", { hidden: true });
-    expect(janela).toHaveAttribute("aria-label", "O painel do arquivo");
+    expect(janela).toHaveAttribute("aria-label", "O painel da conciliação e do arquivo");
     await user.click(within(janela).getByRole("button", { name: "Fechar", hidden: true }));
     expect(screen.queryByRole("dialog", { hidden: true })).not.toBeInTheDocument();
   });

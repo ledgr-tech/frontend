@@ -66,6 +66,7 @@ import { DecisaoEmLote } from "../decisao-em-lote";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { limparSelecao, podeSelecionar, somarLinhas } from "./selecao";
 import { anuncioDaSoma, SomaDasSelecionadas } from "./soma-das-selecionadas";
+import { marcarPainelComOTopo, useTopoQueSome } from "./topo-que-some";
 
 /**
  * "Desde a rodada 1: 4 passaram a bater · 2 continuam divergindo · 1 nova divergência".
@@ -96,6 +97,7 @@ function textoDoVazio(
   if (termo) return `Nenhuma linha bate com “${termo}” nesta conciliação.`;
   if (ehDivergencia(filtro)) return `Nenhuma linha em “${seloDoStatus(filtro).rotulo}” nesta conciliação.`;
   if (filtro === "justificadas") return "Nenhuma linha justificada nesta conciliação.";
+  if (filtro === "aceitas") return "Nenhuma linha com valor do banco aceito nesta conciliação.";
   if (filtro === "aguardando") return "Nenhuma justificativa aguardando aprovação nesta conciliação.";
   // nem tudo bateu: o que sobrou foi justificado
   if (justificadas > 0) return "Nada em revisão nesta competência: o que não bateu está justificado.";
@@ -186,6 +188,8 @@ function RotuloDaDescricao() {
 }
 
 export default function ConciliacaoPage() {
+  // a barra do topo sai ao rolar para baixo: a tabela ganha a altura dela (topo-que-some.ts)
+  useTopoQueSome();
   // aprovar ou rejeitar a justificativa é do admin e do gestor, como fechar o mês (backend #132)
   const podeAprovar = usePodeFechar();
   // a conta inativa (backend #156/#214) recusa toda decisão: a tela nem oferece, como no mês fechado
@@ -378,6 +382,7 @@ export default function ConciliacaoPage() {
   const ligadas = decisoesLigadas(conciliacao, real);
   const emRevisao = filtrarLinhas(conciliacao.linhas, "revisao", rodadaDasLinhas);
   const justificadas = filtrarLinhas(conciliacao.linhas, "justificadas", rodadaDasLinhas);
+  const aceitas = filtrarLinhas(conciliacao.linhas, "aceitas", rodadaDasLinhas);
   const conferidas = emRevisao.filter((linha) => situacaoDaLinha(linha, rodadaDasLinhas) === "conferida").length;
   // justificadas que esperam aprovação: continuam em revisão, porque o mês não fecha com elas
   const aguardando = emRevisao.filter((linha) => situacaoDaLinha(linha, rodadaDasLinhas) === "aguardando").length;
@@ -867,6 +872,17 @@ export default function ConciliacaoPage() {
                   onClick={() => escolherFiltro("justificadas")}
                 >
                   Justificadas ({justificadas.length})
+                </button>
+              )}
+              {/* as de valor do banco aceito: resolvidas, e aqui para conferir ou achar um aceite a desfazer */}
+              {ligadas && (aceitas.length > 0 || filtro === "aceitas") && (
+                <button
+                  type="button"
+                  className="pill"
+                  aria-pressed={filtro === "aceitas"}
+                  onClick={() => escolherFiltro("aceitas")}
+                >
+                  Valor aceito ({aceitas.length})
                 </button>
               )}
               {/* as que esperam o admin ou o gestor, juntas: é aqui que se marcam para decidir de uma vez */}
@@ -1551,8 +1567,9 @@ export default function ConciliacaoPage() {
           />
         )}
       </div>
+      {/* o painel abre e fecha: nasce já sabendo se a barra do topo está escondida (topo-que-some.ts) */}
       {painel && (
-        <div className="comparacao-lateral">
+        <div className="comparacao-lateral" ref={marcarPainelComOTopo}>
           <PainelDoExtrato
             linha={linhaEmFoco}
             fixada={fixada}

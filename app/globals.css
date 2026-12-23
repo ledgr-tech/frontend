@@ -1056,8 +1056,10 @@ dialog::backdrop {
    nome próprio, o menu (com o painel do assistente, que mora nele) e a barra do topo iam no retrato
    da raiz, por baixo das telas: a que saía e o esqueleto da que entrava passavam por cima do menu
    aberto por cima e do assistente. Com nome, cada um vira um grupo, empilhado como na página. */
-.app-aside { view-transition-name: menu-lateral; }
-.app-topo { view-transition-name: barra-superior; }
+/* só o menu e a barra de verdade: as réplicas do app (.vitrine-app, nas figuras da Central, nas Novidades e na
+   landing) usam as mesmas classes, e um nome repetido na página aborta a transição inteira */
+.app-aside:not(.vitrine-app *) { view-transition-name: menu-lateral; }
+.app-topo:not(.vitrine-app *) { view-transition-name: barra-superior; }
 ::view-transition-group(barra-superior) { z-index: 1; }
 ::view-transition-group(menu-lateral) { z-index: 2; }
 /* e na troca de tela os dois ficam parados: só a imagem ao vivo, sem o fade nem o grupo andando */
@@ -2956,13 +2958,15 @@ html[data-tema="escuro"] .app-shell {
 .comp-detalhe { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .comp-detalhe, .painel-rolagem, .ia-prompt-rolagem, .fech-rolagem {
   --esfuma-cima: 0px; --esfuma-baixo: 0px; scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--esfuma-cima), #000 calc(100% - var(--esfuma-baixo)), transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--esfuma-cima), #000 calc(100% - var(--esfuma-baixo)), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--esfuma-cima), #000 calc(100% - var(--esfuma-baixo)), transparent calc(100% - var(--esfuma-vazio, 0px)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--esfuma-cima), #000 calc(100% - var(--esfuma-baixo)), transparent calc(100% - var(--esfuma-vazio, 0px)), transparent 100%);
 }
 .comp-detalhe::-webkit-scrollbar, .painel-rolagem::-webkit-scrollbar, .ia-prompt-rolagem::-webkit-scrollbar, .fech-rolagem::-webkit-scrollbar { display: none; }
 .comp-detalhe[data-acima], .painel-rolagem[data-acima], .ia-prompt-rolagem[data-acima], .fech-rolagem[data-acima] { --esfuma-cima: 22px; }
 .fech-rolagem[data-abaixo] { --esfuma-baixo: 72px; }
-.comp-detalhe[data-abaixo] { --esfuma-baixo: 44px; }
+/* o "Mais abaixo" fica sobre uma faixa já sem texto (--esfuma-vazio): com 44px de degradê, a frase de baixo
+   aparecia meio apagada atrás da pílula e parecia sobreposta (22/12) */
+.comp-detalhe[data-abaixo] { --esfuma-baixo: 76px; --esfuma-vazio: 34px; }
 /* 4px de folga nas laterais para o halo da explicação não ser cortado pela rolagem */
 .comp-detalhe { margin-inline: -4px; }
 .comp-detalhe-conteudo { display: flex; flex-direction: column; gap: 10px; padding-inline: 4px; }
@@ -4263,7 +4267,8 @@ html:not([data-menu="recolhido"]) .app-assistente-figura {
    põe a janela na camada de cima, prende o foco e fecha no Esc. Seções à
    esquerda, com busca; o conteúdo à direita, uma linha por ajuste. */
 .cfg {
-  width: min(960px, calc(100vw - 32px)); height: min(640px, calc(100dvh - 48px));
+  /* maior em 22/12 (era 960×640): API, Integração e Conexões vão explicar o passo a passo com figuras */
+  width: min(1120px, calc(100vw - 48px)); height: min(780px, calc(100dvh - 64px));
   max-width: none; max-height: none; margin: auto; padding: 0;
   /* o --radius-lg (28px), numa janela deste tamanho, deixa a janela com cara de bolha */
   border: 1px solid var(--color-divider); border-radius: var(--radius-md);
@@ -4273,7 +4278,14 @@ html:not([data-menu="recolhido"]) .app-assistente-figura {
 .cfg[open] { animation: cfg-surgir var(--dur-rapida) var(--ease-out); }
 @keyframes cfg-surgir { from { opacity: 0; transform: translateY(8px) scale(0.99); } to { opacity: 1; transform: none; } }
 
-.cfg-janela { display: grid; grid-template-columns: 240px minmax(0, 1fr); height: 100%; }
+.cfg-moldura { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+/* a barra de cima, como a das configurações do Claude: o nome da janela à esquerda, o fechar à direita, um filete */
+.cfg-topo {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 14px 12px 22px; border-bottom: 1px solid var(--color-divider);
+}
+.cfg-topo-titulo { margin: 0; font-size: var(--texto-destaque); font-weight: 600; }
+.cfg-janela { display: grid; grid-template-columns: 256px minmax(0, 1fr); min-height: 0; }
 .cfg-lado {
   display: flex; flex-direction: column; gap: 18px; padding: 18px 14px; overflow-y: auto;
   border-right: 1px solid var(--color-divider);
@@ -4305,11 +4317,11 @@ html:not([data-menu="recolhido"]) .app-assistente-figura {
 .cfg-item:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
 
 .cfg-conteudo { position: relative; min-height: 0; overflow: hidden; }
-/* quem rola é este miolo: o botão de fechar fica no .cfg-conteudo, parado, e a barra não aparece */
-.cfg-rolagem { height: 100%; overflow-y: auto; padding: 30px 34px 40px; scrollbar-width: none; }
+/* quem rola é este miolo: o fechar fica parado na barra de cima, e a barra de rolagem não aparece */
+.cfg-rolagem { height: 100%; overflow-y: auto; padding: 28px 44px 48px; scrollbar-width: none; }
 .cfg-rolagem::-webkit-scrollbar { display: none; }
 .cfg-fechar {
-  position: absolute; top: 16px; right: 16px; display: flex; padding: 7px; cursor: pointer;
+  display: flex; padding: 7px; cursor: pointer;
   border: none; border-radius: var(--radius-sm); background: transparent;
   color: color-mix(in srgb, var(--color-text) 70%, transparent);
 }
@@ -7341,7 +7353,8 @@ html[data-tema="escuro"] .ajd-barra-menu {
 }
 .nov-janela-barra { display: flex; gap: 7px; padding: 12px 16px; border-bottom: 1px solid rgb(32 31 29 / 0.1); }
 .nov-janela-barra i { width: 11px; height: 11px; border-radius: 50%; background: #e2ddd5; }
-.nov-janela img { display: block; width: 100%; height: auto; }
+/* só a captura de reserva: dentro da réplica em HTML (.ajd-tela) há imagens do app, como o logo */
+.nov-janela > img { display: block; width: 100%; height: auto; }
 .nov-jornaleiro {
   position: absolute; z-index: 2; left: 150px; bottom: -20px; width: 150px; height: auto;
   transform: rotate(-6deg); filter: drop-shadow(0 8px 12px rgb(45 43 43 / 0.25));
@@ -7612,3 +7625,706 @@ fieldset.acesso-pilha { border: 0; padding: 0; margin: 0; }
 .acesso-escolha.app-shell { display: grid; place-items: center; padding: var(--space-4); }
 .acesso-escolha .card { width: min(100%, 32rem); padding: var(--space-5); max-height: 88dvh; overflow: auto; }
 .acesso-escolha .btn { white-space: normal; }
+
+/* ── Refino visual (22/12) ────────────────────────────────────────────────────────────────────────────────
+   Página e cartão eram quase o mesmo cinza (#f3f2f2 e #eae9e9), e o app parecia uma superfície só. Os painéis
+   de trabalho sobem para o papel do banco (--folha-banco) com uma sombra curta, como no Stripe e no Linear;
+   os cinzas que ficam por dentro (resultado, rodadas, controle segmentado) passam a ler como fundo. */
+:is(.app-shell, .vitrine-app) {
+  --sombra-cartao: 0 1px 2px color-mix(in srgb, #2d2b2b 7%, transparent), 0 4px 14px color-mix(in srgb, #2d2b2b 5%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-tema="claro"]) .app-shell { --sombra-cartao: 0 1px 2px rgb(0 0 0 / 0.35); }
+}
+html[data-tema="escuro"] .app-shell { --sombra-cartao: 0 1px 2px rgb(0 0 0 / 0.35); }
+:is(.app-shell, .vitrine-app) :is(.vg-bloco, .conc-previa, .extrato-painel, .card, .faixa-plano):not(.vg-conexao) {
+  background: var(--folha-banco); box-shadow: var(--sombra-cartao);
+}
+/* o hover não pode trocar o papel por tinta translúcida: só a borda e a sombra respondem */
+:is(.app-shell, .vitrine-app) .vg-bloco-link:not(.vg-conexao):hover {
+  background: var(--folha-banco); box-shadow: var(--shadow-md);
+}
+
+/* Um botão principal de verdade: antes o .btn-primary era só contorno, do mesmo peso que o secundário, e nada
+   dizia "faça isto agora". No app e no Entrar ele é preenchido no ouro escuro (5,4:1 com o texto claro); no
+   tema escuro a rampa espelha e o fundo vira ouro claro com o texto escuro. A landing segue como está. */
+:is(.app-shell, .vitrine-app) .btn-primary,
+.login-entrar.btn-primary {
+  --primario: color-mix(in srgb, var(--color-accent-600) 50%, var(--color-accent-700));
+  background: var(--primario); border-color: var(--primario); color: var(--color-bg);
+  box-shadow: 0 1px 2px color-mix(in srgb, #2d2b2b 18%, transparent);
+}
+:is(.app-shell, .vitrine-app) .btn-primary:hover:not(:disabled),
+.login-entrar.btn-primary:hover:not(:disabled) {
+  background: var(--color-accent-700); border-color: var(--color-accent-700);
+}
+
+/* Números que pedem ação: o cartão de aprovação ganha o tom de atenção, e o vão que ele herdava do vizinho
+   deixa de parecer vazio */
+:is(.app-shell, .vitrine-app) .vg-aprovacao:not(:hover) {
+  background: color-mix(in srgb, var(--color-accent) 7%, var(--folha-banco));
+  border-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
+}
+.vg-aprovacao .vg-bloco-numero { font-size: clamp(44px, 4.4vw, 60px); }
+
+/* Extratos: a folha com problema se destaca da fila de folhas iguais, na cor do selo dela. Não em Fechamentos,
+   onde "fechado com ressalva" também é atenção e acenderia quase todos os meses */
+.extrato-cartao:is([data-tom="atencao"], [data-tom="risco"]):not([aria-pressed="true"]) .extrato-folha:not(.mes-folha) {
+  border-color: color-mix(in srgb, var(--tom-cartao) 60%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tom-cartao) 30%, transparent), var(--shadow-md);
+}
+
+/* A comparação ao lado do painel: o painel cede uns 60px à tabela, que cortava a descrição em 3 letras */
+@media (min-width: 1100px) and (max-width: 1699px) {
+  .comparacao-grade[data-painel] { --comp-largura-painel: clamp(280px, 20vw, 348px); }
+}
+
+/* Empresas: "Editar razão social" era um botão solto embaixo do valor; vira um link discreto ao lado */
+.conc-previa .empresas-celula .btn-ghost {
+  padding: 0; min-height: 0; font-size: var(--texto-nota); font-weight: 500;
+  color: var(--texto-apagado); text-decoration: underline; text-underline-offset: 3px;
+}
+.conc-previa .empresas-celula .btn-ghost:hover { background: none; color: var(--color-text); }
+
+/* o "Nova conciliação" do menu é a ação principal do app inteiro: preenchido como o .btn-primary */
+.app-nav-nova {
+  --primario: color-mix(in srgb, var(--color-accent-600) 50%, var(--color-accent-700));
+  background: var(--primario); border-color: var(--primario); color: var(--color-bg);
+}
+.app-nav-nova:hover { background: var(--color-accent-700); border-color: var(--color-accent-700); color: var(--color-bg); }
+/* na prévia de Conciliações a principal é "Abrir a comparação"; a nova versão fica secundária ao lado dela */
+:is(.app-shell, .vitrine-app) .conc-previa .nova-versao-botao {
+  background: transparent; border-color: var(--color-divider); color: var(--color-text); box-shadow: none;
+}
+:is(.app-shell, .vitrine-app) .conc-previa .nova-versao-botao:hover:not(:disabled) { background: var(--tinta-hover); border-color: var(--color-divider); }
+
+/* ── Acabamento (22/12, segunda rodada) ────────────────────────────────────────────────────────────────────
+   Detalhes que ninguém nota um a um e que, juntos, tiram o ar de modelo pronto. Sem cor nova nem componente
+   novo: só o que o sistema já tem (o "levantado" do controle segmentado, a sombra curta, o ouro da ação). */
+
+/* Com sombra, a borda cheia pesava: o cartão fica com um fio mais leve, e a sombra faz o contorno */
+:is(.app-shell, .vitrine-app) :is(.vg-bloco, .conc-previa, .extrato-painel, .card, .faixa-plano):not(.vg-conexao) {
+  border-color: color-mix(in srgb, var(--color-text) 10%, transparent);
+}
+/* o cartão que é link sobe um pouco no hover; só com mouse (no toque, o hover gruda depois do toque) */
+:is(.app-shell, .vitrine-app) .vg-bloco-link:not(.vg-conexao) {
+  transition: box-shadow var(--dur-padrao) ease, border-color var(--dur-padrao) ease, background-color var(--dur-padrao) ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.app-shell, .vitrine-app) .vg-bloco-link:not(.vg-conexao):hover {
+    border-color: color-mix(in srgb, var(--color-text) 18%, transparent);
+    box-shadow: 0 2px 4px color-mix(in srgb, #2d2b2b 6%, transparent), 0 10px 24px color-mix(in srgb, #2d2b2b 8%, transparent);
+  }
+}
+
+/* O botão principal ganha volume: luz de cima (um fio claro por dentro) e um brilho curto, como os botões
+   do Linear e da Vercel. O brilho é uma camada branca translúcida sobre a cor, e o hover troca só a cor: degradê
+   não anima, e trocar um pelo outro dava um salto seco. O aperto (scale 0,97) já vem do .btn */
+:is(.app-shell, .vitrine-app) .btn-primary,
+.login-entrar.btn-primary,
+.app-nav-nova,
+.vitrine-nova {
+  background-color: var(--primario);
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 2px color-mix(in srgb, #2d2b2b 22%, transparent);
+}
+.app-nav-nova { transition: background-color var(--dur-rapida) ease, border-color var(--dur-rapida) ease; }
+:is(.app-shell, .vitrine-app) .btn-primary:hover:not(:disabled),
+.login-entrar.btn-primary:hover:not(:disabled),
+.app-nav-nova:hover {
+  background-color: var(--color-accent-700); border-color: var(--color-accent-700); color: var(--color-bg);
+}
+/* desligado, o principal fica neutro: o ouro lavado parecia um botão quebrado, não um botão em espera */
+:is(.app-shell, .vitrine-app) .btn-primary:disabled {
+  background: var(--tinta-ativa); border-color: transparent; color: var(--texto-apagado); box-shadow: none;
+}
+/* a secundária, contorno e só: um fundo de papel a separa do cinza da página sem competir com a principal */
+:is(.app-shell, .vitrine-app) .btn-secondary { background: var(--folha-banco); }
+:is(.app-shell, .vitrine-app) .btn-secondary:hover:not(:disabled) { background: color-mix(in srgb, var(--color-text) 5%, var(--folha-banco)); }
+
+/* O item aceso do menu fala a mesma língua do controle segmentado: levantado, não pintado de cinza */
+.app-nav-item[data-ativo="true"] {
+  background: var(--superficie-elevada); box-shadow: var(--shadow-sm);
+  border-color: color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+
+/* A busca do topo vira um campo de papel, e o foco ganha um halo dourado em vez de só trocar a borda */
+.app-busca {
+  background: var(--folha-banco); border-color: color-mix(in srgb, var(--color-text) 12%, transparent);
+  transition: border-color var(--dur-rapida) ease, box-shadow var(--dur-rapida) ease;
+}
+.app-busca:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 22%, transparent); }
+
+/* Selos: a borda cheia na cor do status gritava numa coluna de "Conciliado"; fica o fundo suave e um fio leve */
+.selo-ok { border-color: color-mix(in srgb, var(--color-ok-600) 32%, transparent); }
+.selo-atencao { border-color: color-mix(in srgb, var(--color-accent) 45%, transparent); }
+.selo-risco { border-color: color-mix(in srgb, var(--color-risco-600) 40%, transparent); }
+
+/* Tipografia: o título grande de serifa fica melhor um pouco mais justo, e o texto selecionado leva o ouro */
+:is(.app-shell, .vitrine-app) .tela-titulo { letter-spacing: -0.012em; }
+:is(.app-shell, .vitrine-app) :is(.vg-bloco-numero, .conc-previa-numero strong, .mes-folha-taxa) { letter-spacing: -0.01em; }
+:is(.app-shell, .vitrine-app) ::selection { background: color-mix(in srgb, var(--color-accent) 28%, transparent); }
+.app-shell { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+/* Na coluna de status da comparação o Conciliado segue verde (pedido dos clientes), mas sem o contorno: numa
+   coluna de 40 linhas iguais, o contorno somado pesava mais que as divergências, que mantêm o delas */
+.celula-status .selo-ok { border-color: transparent; }
+
+/* O grão de papel da landing (--grao-claro), diluído na própria imagem (o alfa do ruído multiplicado por
+   ~0,3; um pouco mais forte em 22/12), só no fundo da área de conteúdo: menu, barra do topo e cartões têm fundo próprio e ficam lisos.
+   No escuro, o grão claro das faixas escuras, ainda mais fraco. Imagem de fundo não sai na impressão. */
+.app-shell {
+  --grao-fundo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .14 0 0 0 0 .06 .115 0 0 0 -.03'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-tema="claro"]) .app-shell {
+    --grao-fundo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .088 0 0 0 -.025'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  }
+}
+html[data-tema="escuro"] .app-shell {
+  --grao-fundo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .088 0 0 0 -.025'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+.app-principal { background-image: var(--grao-fundo); background-attachment: fixed; }
+/* A faixa de filtros que gruda no topo tinha fundo liso e virava um retângulo sobre o grão (22/12). Ela e o
+   degradê embaixo dela levam o mesmo grão preso à janela (fixed, como o fundo), então os pontos coincidem e
+   não há emenda; o degradê vira máscara, para o grão sumir junto com ele */
+.app-principal .extratos-filtros { background: var(--grao-fundo) fixed, var(--color-bg); }
+.app-principal .extratos-filtros::after {
+  background: var(--grao-fundo) fixed, var(--color-bg);
+  -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent);
+}
+
+/* Só o fundo leva grão (22/12): o que tinha fundo translúcido sobre ele (o trilho dos filtros, as pílulas, os
+   selos, as folhas de Conciliações e Histórico, a faixa das rodadas, os cartões de categoria) deixava o grão
+   aparecer por baixo. Cada um ganha o mesmo tom, agora opaco, misturado ao --color-bg em vez de ao
+   transparente: a cor e o contraste ficam iguais, e o grão para na borda deles */
+.app-principal .pills.segmentado { background: color-mix(in srgb, var(--color-text) 9%, var(--color-bg)); }
+.app-principal .pill:not(.segmentado .pill) { background: var(--color-bg); }
+.app-principal .pill:not(.segmentado .pill):hover { background: color-mix(in srgb, var(--color-text) 6%, var(--color-bg)); }
+.app-principal .pill:not(.segmentado .pill):is([aria-pressed="true"], [aria-current="page"]) {
+  background: color-mix(in srgb, var(--color-text) 9%, var(--color-bg));
+}
+.app-principal .selo { background: var(--color-bg); }
+.app-principal .selo-ok { background: color-mix(in srgb, var(--color-ok-700) 8%, var(--color-bg)); }
+.app-principal .selo-atencao { background: color-mix(in srgb, var(--color-accent-700) 8%, var(--color-bg)); }
+.app-principal .selo-risco { background: color-mix(in srgb, var(--color-risco-700) 8%, var(--color-bg)); }
+.app-principal :is(.conc-folha, .relatorio-categoria) { background: var(--color-bg); }
+.app-principal .rodada-faixa { background: color-mix(in srgb, var(--color-text) 9%, var(--color-bg)); }
+/* tabelas soltas na página (Empresas, Equipe): dentro de cartão elas já ficam sobre o papel */
+.app-principal table:not(:is(.vg-bloco, .conc-previa, .extrato-painel, .card, dialog) table) { background: var(--color-bg); }
+/* dentro dos cartões de papel os selos e pílulas voltam ao translúcido de antes: lá não há grão, e o tom
+   misturado ao cinza da página escureceria sobre o papel */
+.app-principal :is(.vg-bloco, .conc-previa, .extrato-painel, .card, .faixa-plano) .selo { background: transparent; }
+.app-principal :is(.vg-bloco, .conc-previa, .extrato-painel, .card, .faixa-plano) .selo-ok { background: color-mix(in srgb, var(--color-ok-700) 8%, transparent); }
+.app-principal :is(.vg-bloco, .conc-previa, .extrato-painel, .card, .faixa-plano) .selo-atencao { background: color-mix(in srgb, var(--color-accent-700) 8%, transparent); }
+.app-principal :is(.vg-bloco, .conc-previa, .extrato-painel, .card, .faixa-plano) .selo-risco { background: color-mix(in srgb, var(--color-risco-700) 8%, transparent); }
+/* campos soltos na página (a busca de Empresas, a da comparação): opacos como os controles acima */
+.app-principal :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea):not(:is(.vg-bloco, .conc-previa, .extrato-painel, .card, .faixa-plano, dialog, .app-topo) *) {
+  background-color: var(--color-bg);
+}
+
+/* ── Barra do topo que some na comparação (22/12, topo-que-some.ts) ───────────────────────────────────────
+   Rolando para baixo a barra desliza para fora e a tabela ganha a altura dela; ao primeiro gesto para cima ela
+   volta. Deslize curto e na curva de saída da casa, sem esmaecer: quase não se nota, só sobra mais tela. Com o
+   foco dentro dela (Ctrl K, Avisos) ela fica. O painel lateral, que gruda logo abaixo da barra, sobe junto, na
+   mesma duração. As margens de rolagem do foco seguem contando a barra: ao voltar, nada fica atrás dela.
+   Só no computador: até 900px a barra é a do celular, que já é uma só e curta. */
+@media (min-width: 901px) {
+  .app-topo { transition: transform 260ms var(--ease-out); }
+  .app-topo[data-oculto]:not(:focus-within) { transform: translateY(-100%); }
+  .comparacao-lateral { --topo-visivel: var(--app-topo-altura, 78px); top: calc(var(--topo-visivel) + 14px); transition: top 260ms var(--ease-out); }
+  .comparacao-lateral[data-topo-oculto] { --topo-visivel: 0px; }
+  /* com o foco na barra (Ctrl K, Avisos) ela fica, e o painel continua abaixo dela */
+  .app-principal:has(.app-topo:focus-within) .comparacao-lateral[data-topo-oculto] { --topo-visivel: var(--app-topo-altura, 78px); }
+}
+@media (min-width: 901px) and (prefers-reduced-motion: reduce) {
+  .app-topo, .comparacao-lateral { transition: none; }
+}
+
+/* O painel da comparação ocupa a altura que a janela deixa (22/12): o quadro tinha 690px fixos, e com a barra do
+   topo escondida sobrava um vão embaixo enquanto o detalhe pedia "Mais abaixo". Agora o painel vai até o pé da
+   tela (o mesmo cálculo do max-height de antes, com --topo-visivel no lugar da barra) e o quadro estica dentro
+   dele; numa janela de 900px de altura com a barra à vista dá os mesmos ~690px de antes. Teto de 1040px, para o
+   quadro não virar coluna vazia em monitor alto. A altura anda junto com a barra, na mesma duração e curva;
+   o aviso de rolagem se refaz sozinho (ResizeObserver em aviso-de-rolagem.ts). Fora da janela da landing,
+   que tem as regras dela (.janela-conciliacao). */
+.app-principal .comparacao-lateral .comp-painel.conc-previa {
+  height: clamp(420px, calc(100dvh - var(--topo-visivel, var(--app-topo-altura, 78px)) - 14px - 32px - 18px), 1040px);
+  max-height: none;
+  transition: height 260ms var(--ease-out);
+}
+.app-principal .comparacao-lateral .comp-painel > [aria-live] { flex: 1 1 auto; }
+.app-principal .comparacao-lateral .comp-foco { height: 100%; }
+@media (prefers-reduced-motion: reduce) {
+  .app-principal .comparacao-lateral .comp-painel.conc-previa { transition: none; }
+}
+/* tela baixa: o painel deixa de grudar (regra de 561px acima) e volta à altura do conteúdo */
+@media (max-height: 561px) {
+  .app-principal .comparacao-lateral .comp-painel.conc-previa { height: auto; }
+  .app-principal .comparacao-lateral .comp-foco { height: 690px; }
+}
+
+/* com o painel mais estreito (até 1700px) o "Mais abaixo" quebrava em duas linhas */
+.comp-mais { white-space: nowrap; }
+
+/* ── Troca de sistema: o app e a Central/Novidades (22/12, TROCA_DE_SISTEMA em transicao-de-tela.tsx) ──────
+   Eram dois layouts trocando a seco: o menu e a barra do app sumiam de uma vez (o retrato velho deles fica
+   escondido nas trocas de tela, acima) e a Central só aparecia. Nas navegações marcadas com o tipo `sistema`, a
+   página que sai esmaece com 2px de desfoque por cima da que chega (o desfoque funde as duas em vez de mostrar
+   uma sobre a outra), e o menu e a barra, que têm grupo próprio, saem e entram no mesmo esmaecer. Só opacidade:
+   a página que chega já está no lugar, e só o menu deslizando ficaria fora de compasso. Movimento reduzido:
+   o mesmo esmaecer, sem o desfoque. */
+html:active-view-transition-type(sistema)::view-transition-old(root),
+html:active-view-transition-type(sistema)::view-transition-old(menu-lateral),
+html:active-view-transition-type(sistema)::view-transition-old(barra-superior) {
+  display: block; animation: 200ms var(--ease-out) both sistema-sair;
+}
+html:active-view-transition-type(sistema)::view-transition-new(menu-lateral),
+html:active-view-transition-type(sistema)::view-transition-new(barra-superior) {
+  animation: 260ms var(--ease-out) both sistema-entrar;
+}
+@keyframes sistema-sair { to { opacity: 0; filter: blur(2px); } }
+@keyframes sistema-entrar { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  html:active-view-transition-type(sistema)::view-transition-old(root),
+  html:active-view-transition-type(sistema)::view-transition-old(menu-lateral),
+  html:active-view-transition-type(sistema)::view-transition-old(barra-superior) { animation-name: tela-sumir; }
+}
+
+/* A réplica do app (landing, figuras da Central) tem menu com classes próprias (.vitrine-*): o mesmo item aceso
+   em relevo e o mesmo "Nova conciliação" preenchido do app, para ela mostrar o produto como ele é */
+.vitrine-item[data-ativo] {
+  background: var(--superficie-elevada); box-shadow: var(--shadow-sm);
+  border-color: color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+.vitrine-nova {
+  --primario: color-mix(in srgb, var(--color-accent-600) 50%, var(--color-accent-700));
+  border-color: var(--primario); color: var(--color-bg);
+}
+
+/* o grão é do fundo da tela, não do papel: o relatório do mês fechado imprime de dentro do app */
+@media print { .app-principal, .app-principal .extratos-filtros { background-image: none; } }
+
+/* as pílulas da faixa de filtros um pouco mais para baixo (22/12): coladas no alto, pegavam o esmaecido de quem
+   rola por baixo da barra do topo */
+.app-principal .extratos-filtros { padding-top: 8px; }
+
+/* ── Extratos em maços (22/12, extratos/macos.tsx; desenho em docs/superpowers/specs/2026-12-22-extratos-em-macos-
+   design.md) ──────────────────────────────────────────────────────────────────────────────────────────────────────
+   Cada conciliação é um maço; a capa é a folha de calendário de Fechamentos (.mes-folha) com o sumário do que tem
+   dentro. O clique abre, logo abaixo da fileira, uma faixa com as folhas em linha do tempo. */
+/* 150px no mínimo: na coluna estreita do tablet (1024, com o painel ao lado) cabem dois maços, e um só não estica até
+   ficar uma folha alta e vazia; no desktop são os mesmos quatro por linha */
+.maco-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-flow: dense; gap: 26px 22px; }
+.maco-pilha { position: relative; display: block; width: calc(100% - 16px); margin: 14px 16px 0 0; transition: transform var(--dur-padrao) var(--ease-out); }
+.maco-pilha > .extrato-folha:not(.maco-atras) { position: relative; z-index: 4; }
+/* as outras folhas do maço espiam atrás da capa, 6px a cada uma */
+.maco-atras { position: absolute !important; inset: 0; z-index: calc(4 - var(--i)); transform: translate(calc(var(--i) * 6px), calc(var(--i) * -6px)); }
+.maco[aria-expanded="true"] .maco-pilha { transform: translateY(-3px); }
+
+/* a capa: o mês grande, o ano (ou o banco, com dois maços no mês), o sumário e quanto bateu */
+.maco-capa { gap: 2px; }
+.maco-capa .mes-folha-taxa { font-size: 24px; }
+.maco-capa .vg-progresso { margin-top: 8px; }
+.maco-capa-sumario { display: flex; flex-direction: column; gap: 3px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--color-divider); }
+.maco-capa-item { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 6px; font-size: var(--texto-legenda); color: var(--texto-apagado); }
+.maco-capa-item b { font-weight: 600; color: var(--color-text); font-variant-numeric: tabular-nums; }
+.maco-capa-item[data-falta] b { font-weight: 500; font-style: italic; color: var(--color-risco-700); }
+.maco-capa-versoes {
+  margin-left: 6px; padding: 0 5px; border-radius: 999px; font-size: 10px; font-weight: 600; line-height: 1.5;
+  background: color-mix(in srgb, var(--color-text) 10%, transparent); color: var(--color-text);
+}
+.maco-capa-bateu { font-family: var(--font-body); font-size: var(--texto-legenda); color: var(--texto-apagado); }
+
+/* A faixa cresce em vez de aparecer: o envelope anima as linhas da grade de 0fr a 1fr (a altura do conteúdo, sem
+   medir), e os maços de baixo descem junto, sem salto. Abre em 300ms; fecha mais rápido, em 220ms (saída antes da
+   entrada, como no resto da casa). As folhas entram depois, em leque curto, 8px cada. */
+.maco-envelope {
+  grid-column: 1 / -1; display: grid; grid-template-rows: 1fr; opacity: 1;
+  transition: grid-template-rows var(--dur-painel) var(--ease-out), opacity var(--dur-padrao) ease;
+}
+@starting-style { .maco-envelope { grid-template-rows: 0fr; opacity: 0; } }
+.maco-envelope[data-fechando] { grid-template-rows: 0fr; opacity: 0; transition-duration: 220ms, 160ms; }
+.maco-mesa {
+  min-height: 0; overflow: hidden; border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-text) 5%, var(--color-bg));
+  box-shadow: inset 0 1px 3px color-mix(in srgb, #2d2b2b 10%, transparent);
+}
+.maco-mesa-dentro { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px 18px; }
+.maco-mesa-titulo { margin: 0; font-size: var(--texto-nota); font-weight: 600; color: var(--texto-apagado); }
+@media (prefers-reduced-motion: no-preference) {
+  .maco-solta { animation: maco-folha-entra 360ms var(--ease-out) both; animation-delay: calc(80ms + var(--i) * 40ms); }
+}
+@keyframes maco-folha-entra { from { opacity: 0; transform: translateX(calc(var(--i) * -8px)); } }
+@media (prefers-reduced-motion: reduce) {
+  .maco-envelope { transition: opacity var(--dur-padrao) ease; }
+}
+
+/* a linha do tempo: o banco à parte, e as versões do sistema da primeira à em uso, ligadas pelo fio das rodadas */
+.maco-linha-do-tempo { display: grid; grid-template-columns: minmax(150px, 180px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.maco-coluna { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.maco-coluna-sistema { padding-left: 18px; border-left: 1px dashed color-mix(in srgb, var(--color-text) 22%, transparent); }
+/* as versões cabem na largura: a em uso, na ponta direita, nunca sai cortada */
+.maco-versoes { display: flex; align-items: flex-start; gap: 8px; padding: 4px 2px 6px; }
+.maco-versoes > .maco-solta { flex: 1 1 0; min-width: 0; max-width: 170px; }
+.maco-fio { flex: 0 0 34px; align-self: center; margin: -60px 0 0; }
+.maco-solta .extrato-folha-titulo { color: var(--color-text); }
+.maco-selos { display: flex; flex-wrap: wrap; gap: 4px; }
+.maco-vazio {
+  display: grid; place-items: center; width: 100%; max-width: 176px; aspect-ratio: 3 / 4; padding: 12px; text-align: center;
+  border: 1.5px dashed color-mix(in srgb, var(--color-text) 30%, transparent); border-radius: var(--radius-sm);
+  font-size: var(--texto-nota); color: var(--texto-apagado);
+}
+/* a substituída um pouco escurecida (um filtro de brilho, que convive com a borda de problema e escurece nos dois
+   temas); a em uso com um fio verde, a cor de "conciliado" (papel e cabeçalho verdes eram demais, 22/12) */
+.maco-solta[data-anterior] .extrato-folha { filter: brightness(0.92); }
+@media (prefers-color-scheme: dark) { html:not([data-tema="claro"]) .maco-solta[data-anterior] .extrato-folha { filter: brightness(0.78); } }
+html[data-tema="escuro"] .maco-solta[data-anterior] .extrato-folha { filter: brightness(0.78); }
+.maco-solta[data-em-uso]:not([aria-pressed="true"]) .extrato-folha { border-color: color-mix(in srgb, var(--color-ok) 70%, var(--color-divider)); }
+
+/* a folha diz o que o arquivo é: o banco como extrato (data · descrição · valor), o sistema como planilha */
+.maco-folha-topo { display: flex; align-items: center; gap: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--color-divider); color: var(--texto-apagado); }
+.maco-folha-topo .extrato-folha-titulo { color: var(--color-text); }
+.maco-extrato { display: flex; flex-direction: column; gap: 8px; }
+.maco-extrato-linha { display: grid; grid-template-columns: 14px minmax(0, 1fr) 24px; align-items: center; gap: 7px; }
+.maco-extrato-linha > i { height: 4px; border-radius: 1px; background: var(--color-neutral-300); }
+.maco-extrato-linha > i:first-child, .maco-extrato-linha > i:last-child { background: var(--color-neutral-400); }
+.maco-extrato-linha[data-marcada] > i { background: var(--color-accent-300); }
+.maco-extrato-linha[data-marcada] > i:last-child { background: var(--color-accent); }
+.maco-planilha {
+  display: grid; grid-template-columns: 0.8fr 1.7fr 0.9fr; overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--color-text) 18%, transparent); border-radius: 2px;
+}
+.maco-planilha > i { height: 12px; border-right: 1px solid color-mix(in srgb, var(--color-text) 14%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--color-text) 14%, transparent); }
+.maco-planilha > i:nth-child(3n) { border-right: 0; }
+.maco-planilha > i:nth-last-child(-n + 3) { border-bottom: 0; }
+.maco-planilha > i[data-cabecalho] { background: color-mix(in srgb, var(--color-text) 12%, transparent); }
+.maco-planilha > i[data-marcada] { background: color-mix(in srgb, var(--color-accent) 30%, transparent); }
+/* a substituída: canto dobrado e carimbo, como papel arquivado */
+.maco-folha[data-anterior] { clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%); }
+.maco-folha[data-anterior]::after {
+  content: ""; position: absolute; top: 0; right: 0; width: 18px; height: 18px;
+  background: linear-gradient(to bottom left, transparent 50%, color-mix(in srgb, var(--color-text) 16%, var(--folha-sistema)) 50%);
+  box-shadow: -1px 1px 2px color-mix(in srgb, #2d2b2b 18%, transparent);
+}
+.maco-carimbo {
+  position: absolute; left: 50%; top: 56%; transform: translate(-50%, -50%) rotate(-11deg);
+  padding: 3px 8px; border: 1.5px solid currentColor; border-radius: 4px;
+  font-family: var(--font-mono); font-size: var(--texto-micro); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+  color: color-mix(in srgb, var(--color-text) 48%, transparent); background: color-mix(in srgb, var(--folha-sistema) 70%, transparent);
+}
+
+/* o painel: o caminho de volta no alto, a substituída numa linha discreta abaixo do nome, as ações do maço */
+.maco-voltar { align-self: flex-start; gap: 6px; margin: -4px 0 2px; padding-inline: 0; font-size: var(--texto-nota); }
+.maco-substituida { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0; font-size: var(--texto-nota); color: var(--texto-apagado); }
+.maco-ir { padding: 0; gap: 4px; font-size: var(--texto-nota); text-decoration: underline; text-underline-offset: 3px; }
+.maco-acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.maco-nota { margin: 0; flex-basis: 100%; }
+
+/* no celular, a linha do tempo empilha o banco sobre o sistema, e as versões rolam de lado */
+@media (max-width: 680px) {
+  .maco-linha-do-tempo { grid-template-columns: minmax(0, 1fr); }
+  .maco-coluna-sistema { padding: 14px 0 0; border-left: 0; border-top: 1px dashed color-mix(in srgb, var(--color-text) 22%, transparent); }
+  .maco-versoes { overflow-x: auto; }
+  .maco-versoes > .maco-solta { flex: 0 0 140px; }
+  /* a folha do banco na largura de uma folha, não da tela */
+  .maco-coluna > .maco-solta { width: 140px; }
+}
+
+/* O que vem abaixo da faixa de filtros começa onde o degradê dela termina (22/12): com o gap de 22px e a faixa
+   descendo 10px (margin-block), o título do mês e o cartão lateral nasciam 16px dentro do degradê e ficavam
+   apagados no topo. 10 + 28 (o degradê) = 22 + 16. É também onde o painel gruda depois, então ele não pula */
+.extratos-corpo > .extratos-filtros + * { margin-top: 16px; }
+
+/* ── Guia em passos das Configurações (22/12, guia-de-passos.tsx) ─────────────────────────────────────────
+   Uma fileira de cartões numerados, cada um com o desenho da tela onde a pessoa age, ligados pela onda das
+   rodadas. O feito leva o ✓ verde; o de agora, a borda dourada; os seguintes ficam um tom abaixo. Até 720px
+   a fileira vira coluna e a onda some (ela liga lado a lado). */
+.guia {
+  margin: 0; padding: 0; list-style: none;
+  display: grid; grid-template-columns: repeat(var(--passos, 3), minmax(0, 1fr)); gap: 26px;
+}
+.guia-passo {
+  position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0;
+  padding: 10px 10px 14px; border: 1px solid var(--color-divider); border-radius: var(--radius-md);
+  background: var(--folha-banco);
+}
+.guia-passo[data-estado="agora"] {
+  border-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 12%, transparent);
+}
+.guia-passo:not([data-estado]) .guia-figura { opacity: 0.72; }
+/* a onda no vão entre dois cartões, na altura do desenho */
+.guia-fio { position: absolute; left: -26px; top: 70px; width: 26px; margin: 0; }
+.guia-figura {
+  height: 128px; padding: 10px; border-radius: calc(var(--radius-md) - 4px); overflow: hidden;
+  background: var(--folha-sistema); display: flex; align-items: center; justify-content: center;
+}
+.guia-titulo { margin: 4px 2px 0; display: flex; align-items: flex-start; gap: 8px; line-height: 20px; font-size: var(--texto-corpo); font-weight: 600; }
+.guia-numero {
+  flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  font-family: var(--font-mono); font-size: var(--texto-micro); font-weight: 600;
+  border: 1px solid var(--color-divider); color: color-mix(in srgb, var(--color-text) 70%, transparent);
+}
+.guia-passo[data-estado="agora"] .guia-numero { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-bg); }
+.guia-passo[data-estado="feito"] .guia-numero { border-color: var(--color-ok); background: var(--color-ok); color: #fff; }
+.guia-texto { margin: 0 2px; font-size: var(--texto-nota); line-height: 1.55; color: color-mix(in srgb, var(--color-text) 78%, transparent); }
+.guia-acao { margin: 2px 2px 0; display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* os desenhos: uma janela pequena, traços no lugar do texto e o alvo em dourado */
+.guia-janela {
+  width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid var(--color-divider); border-radius: 7px; background: var(--folha-banco);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+.guia-janela-barra {
+  display: flex; align-items: center; gap: 3px; padding: 4px 7px; border-bottom: 1px solid var(--color-divider);
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden;
+  color: color-mix(in srgb, var(--color-text) 60%, transparent);
+}
+.guia-janela-barra > i { width: 5px; height: 5px; border-radius: 50%; background: var(--color-divider); }
+.guia-janela-barra > span { margin-left: 5px; overflow: hidden; text-overflow: ellipsis; }
+.guia-janela-miolo { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 5px; padding: 6px 9px; font-size: 10px; line-height: 1.2; }
+/* nada no desenho encolhe: o que não couber fica de fora, não amassado */
+.guia-janela-miolo > * { flex: none; }
+.guia-traco { display: block; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--color-text) 14%, transparent); }
+.guia-traco[data-forte] { background: color-mix(in srgb, var(--color-text) 32%, transparent); }
+.guia-alvo {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px;
+  border-radius: 999px; font-size: 9.5px; font-weight: 600; white-space: nowrap;
+  background: var(--color-accent); color: var(--color-bg);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
+.guia-alvo[data-campo] {
+  display: block; padding: 2px 6px; box-shadow: none;
+  align-self: stretch; border-radius: 4px; font-family: var(--font-mono); font-size: 9px; font-weight: 500; overflow: hidden; text-overflow: ellipsis;
+  background: var(--folha-banco); color: var(--color-text);
+  border: 1px solid var(--color-accent);
+}
+.guia-linha { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.guia-caixa { width: 8px; height: 8px; flex: none; border-radius: 2px; border: 1px solid var(--color-accent); background: var(--color-accent); }
+.guia-caixa[data-vazia] { background: transparent; border-color: var(--color-divider); }
+.guia-balao {
+  align-self: flex-end; max-width: 92%; padding: 4px 8px; border-radius: 9px 9px 2px 9px;
+  background: color-mix(in srgb, var(--color-text) 9%, var(--folha-banco)); font-size: 9.5px;
+}
+.guia-mono { font-family: var(--font-mono); font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@container tela (max-width: 720px) {
+  .guia { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .guia-fio { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .guia-fio { animation: none; } }
+
+/* Com as Configurações abertas, só a janela rola (22/12): a roda sobre o fundo desfocado rolava a página de trás,
+   e a do miolo, ao chegar no fim, passava para ela. A calha da barra fica reservada (scrollbar-gutter do app),
+   então nada de trás pula de lugar ao abrir e fechar */
+/* a marca vem da própria janela ao abrir (configuracoes.tsx): um html:has() seria reavaliado a cada mudança na página */
+html[data-configuracoes-abertas] { overflow: hidden; }
+.cfg-rolagem, .cfg-lado { overscroll-behavior: contain; }
+
+/* ── Comparação direta, acabamento (22/12) ───────────────────────────────────────────────────────────────── */
+/* o topo de toda tela: o título e a linha de contexto encolhem antes das ações, que ficam à direita em vez de
+   cair embaixo do título quando a linha é longa (a da comparação traz o arquivo e a data da rodada) */
+.dash-cabecalho > div:first-child { flex: 1 1 360px; min-width: 0; }
+.dash-cabecalho > .tela-acoes { flex: 0 1 auto; min-width: 0; }
+/* a nova versão no topo da comparação volta ao desenho dela (canvas de 29/10): dourado claro com contorno, não o
+   primário cheio, que competia com o título e com as rodadas */
+.app-principal .dash-cabecalho .nova-versao-botao {
+  background: color-mix(in srgb, var(--color-accent) 10%, var(--color-bg)); background-image: none;
+  border-color: color-mix(in srgb, var(--color-accent) 70%, transparent); color: var(--color-accent-700); box-shadow: none;
+}
+.app-principal .dash-cabecalho .nova-versao-botao:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-accent) 18%, var(--color-bg)); color: var(--color-accent-700);
+}
+
+/* as categorias: a que tem 0 não pede nada, então encolhe e some o "Sem valor em aberto"; as com divergência
+   ficam com a largura, e "Sem correspondência" cabe numa linha */
+@container (min-width: 760px) {
+  .relatorio-lista { display: flex; }
+  .relatorio-lista > li { flex: 1.5 1 0; min-width: 0; }
+  .relatorio-lista > li:has(> .relatorio-categoria:disabled) { flex: 0.8 1 0; }
+}
+.relatorio-categoria:disabled { opacity: 0.62; border-style: dashed; }
+.relatorio-categoria:disabled .relatorio-valor { display: none; }
+/* o nome longo quebra em linhas curtas: menor, e a bolinha no alto da primeira linha */
+.relatorio-categoria:disabled .relatorio-rotulo { align-items: flex-start; font-size: var(--texto-nota); font-weight: 500; line-height: 1.35; }
+.relatorio-categoria:disabled .relatorio-rotulo .vg-ponto { margin-top: 5px; }
+.relatorio-categoria:disabled .relatorio-numero { font-size: 20px; }
+
+/* os controles da tabela em ordem fixa: os filtros (o que filtra, a direção, o progresso e o ocultar) numa faixa
+   própria, na largura toda; embaixo, a busca à esquerda e a ordem e a densidade à direita. A faixa dos filtros
+   continua sendo uma caixa (sem display: contents): o tutorial e a figura da Central recortam por ela */
+@media (min-width: 681px) {
+  .comparacao-tela .tabela-ferramentas { justify-content: flex-start; gap: 10px 14px; }
+  .comparacao-tela .tabela-ferramentas > .tabela-filtros { flex: 1 1 100%; }
+  .comparacao-tela .tabela-ferramentas > .tabela-busca { order: 2; }
+  .comparacao-tela .tabela-ferramentas > .pill { order: 3; margin-left: auto; }
+  .comparacao-tela .tabela-ferramentas > .pills[aria-label="Densidade da tabela"] { order: 4; }
+}
+
+/* o painel sem linha: em vez dos dois lados e da diferença em branco (três traços), um convite no meio do
+   quadro, sobre o papel, sem o contorno tracejado de coisa quebrada */
+.comp-foco[data-vazio] {
+  border-style: solid; border-color: var(--color-divider);
+  background: color-mix(in srgb, var(--folha-banco) 55%, transparent);
+}
+.comp-foco[data-vazio] .comp-lados, .comp-foco[data-vazio] .comp-diferenca { display: none; }
+.comp-foco[data-vazio] .comp-detalhe-conteudo {
+  min-height: 100%; justify-content: center; align-items: center; text-align: center; gap: 12px; padding-bottom: 40px;
+}
+.comp-foco[data-vazio] .comp-foco-titulo { min-height: 0; max-width: 16ch; }
+.comp-foco[data-vazio] .comp-dica { max-width: 26ch; line-height: 1.55; }
+.comp-foco[data-vazio] .comp-detalhe-conteudo::before {
+  /* o cursor do lucide (MousePointer2), pintado na cor do texto pela máscara: serve no claro e no escuro */
+  content: ""; width: 26px; height: 26px; opacity: 0.4; background: var(--color-text);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.586 12.586 19 19'/%3E%3Cpath d='M3.688 3.037a.497.497 0 0 0-.651.651l6.5 15.999a.501.501 0 0 0 .947-.062l1.569-6.083a2 2 0 0 1 1.448-1.479l6.124-1.579a.5.5 0 0 0 .063-.947z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.586 12.586 19 19'/%3E%3Cpath d='M3.688 3.037a.497.497 0 0 0-.651.651l6.5 15.999a.501.501 0 0 0 .947-.062l1.569-6.083a2 2 0 0 1 1.448-1.479l6.124-1.579a.5.5 0 0 0 .063-.947z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* ── Empresas, acabamento (22/12) ─────────────────────────────────────────────────────────────────────────────
+   A lista era uma tabela crua no fundo, com a faixa do plano boiando sozinha embaixo. Agora as duas são uma folha
+   só, como o painel ao lado: a tabela no papel, linhas com mais ar, e o plano no rodapé dela, sob um filete. */
+.app-principal .empresas-lista[data-tutorial="lista"] {
+  gap: 0; overflow: hidden;
+  border: 1px solid var(--color-divider); border-radius: var(--radius-md);
+  background: var(--folha-banco); box-shadow: var(--sombra-cartao);
+}
+.app-principal .empresas-lista[data-tutorial="lista"] .table thead th {
+  padding-top: 14px; padding-bottom: 10px; background: transparent;
+  border-bottom: 1px solid var(--color-divider);
+}
+.app-principal .empresas-lista[data-tutorial="lista"] .table :is(th, td):first-child { padding-left: 18px; }
+.app-principal .empresas-lista[data-tutorial="lista"] .table :is(th, td):last-child { padding-right: 18px; }
+.app-principal .empresas-lista[data-tutorial="lista"] .table tbody td { padding-top: 13px; padding-bottom: 13px; }
+.app-principal .empresas-lista[data-tutorial="lista"] .table tbody tr:last-child td { border-bottom: 0; }
+/* a escolhida: o filete dourado da casa no lugar da barra preta */
+.app-principal .empresas-lista[data-tutorial="lista"] .tabela-escolha tbody tr[aria-selected="true"] {
+  background: color-mix(in srgb, var(--color-accent) 7%, var(--folha-banco));
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+.app-principal .empresas-lista[data-tutorial="lista"] > .faixa-plano {
+  margin: 0; border: 0; border-top: 1px solid var(--color-divider); border-radius: 0;
+  padding: 14px 18px; box-shadow: none; background: color-mix(in srgb, var(--color-text) 2.5%, var(--folha-banco));
+}
+/* dentro da folha a tabela não leva o fundo opaco das tabelas soltas sobre o grão: o papel é o da folha */
+.app-principal .empresas-lista[data-tutorial="lista"] :is(.table, .table thead, .table tbody, .table th, .table td) { background-color: transparent; }
+.app-principal .empresas-lista[data-tutorial="lista"] .tabela-escolha tbody tr:not([aria-selected="true"]) { background-color: transparent; }
+.app-principal .empresas-lista[data-tutorial="lista"] .tabela-escolha tbody tr:not([aria-selected="true"]):hover { background-color: var(--tinta-hover); }
+
+/* ── Assinatura do piloto (demonstracao.tsx), acabamento (22/12) ─────────────────────────────────────────────
+   As folhas dos planos no papel, como as do modelo C: o plano atual com o filete verde da casa, o Volume
+   tingido de dourado claro, e o botão desligado no pé de todas na mesma altura */
+.app-principal .ass-corpo .ass-plano {
+  background: var(--folha-banco); box-shadow: var(--sombra-cartao); min-height: 220px;
+}
+.app-principal .ass-corpo .ass-plano[data-atual="true"] {
+  background: var(--folha-banco); border-color: color-mix(in srgb, var(--color-ok) 55%, var(--color-divider));
+  box-shadow: var(--sombra-cartao), inset 0 3px 0 var(--color-ok);
+}
+.app-principal .ass-corpo .ass-plano:has(.ass-plano-valor) {
+  background: color-mix(in srgb, var(--color-accent) 6%, var(--folha-banco));
+  border-color: color-mix(in srgb, var(--color-accent) 35%, var(--color-divider));
+}
+.app-principal .ass-corpo .ass-plano .ass-folha-linhas { margin-top: 4px; }
+.app-principal .ass-corpo .ass-plano-nome { font-size: 24px; font-weight: 500; }
+
+/* ── Nova conciliação, acabamento (22/12) ────────────────────────────────────────────────────────────────────
+   A folha vazia dizia "solte aqui" só no texto e sobrava papel em branco embaixo: agora o pé dela é o botão de
+   escolher, tracejado no ouro da casa (o clique é o da folha inteira, o input continua o mesmo). Some quando o
+   arquivo entra. */
+.nova-folha:not([data-pronto])::after {
+  content: "Escolher arquivo" / "";
+  margin-top: auto; align-self: flex-start; padding: 8px 16px;
+  border: 1px dashed color-mix(in srgb, var(--color-accent) 70%, transparent); border-radius: 999px;
+  background: color-mix(in srgb, var(--color-accent) 7%, transparent);
+  font: 600 var(--texto-corpo) var(--font-body); color: var(--color-accent-700);
+  transition: background-color var(--dur-rapida) ease, border-color var(--dur-rapida) ease;
+}
+.nova-folha:not([data-pronto]):hover::after, .nova-folha[data-arrastando]::after {
+  border-style: solid; background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+}
+/* "Conciliar extratos" em espera: o neutro da casa (como o primário desligado), não o contorno quase sumido */
+.app-principal .nova-conciliar:disabled {
+  opacity: 1; background: var(--tinta-ativa); border-color: transparent; color: var(--texto-apagado);
+}
+
+/* ── Visão geral, acabamento (22/12) ─────────────────────────────────────────────────────────────────────────
+   As pendências quebravam o nome em duas linhas na coluna estreita ("Sem correspondência / no banco"): o
+   "Revisar" vira a seta (o texto continua no nome do link, para o leitor de tela), e o nome desce um degrau. */
+.vg-item-titulo { font-size: var(--texto-destaque); }
+.vg-item-acao {
+  position: relative; width: 18px; height: 18px; overflow: hidden; white-space: nowrap; color: transparent;
+}
+.vg-item-acao::after {
+  content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--color-text) 55%, transparent);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: transform var(--dur-rapida) var(--ease-out);
+}
+.vg-item:hover .vg-item-acao { text-decoration: none; }
+.vg-item:hover .vg-item-acao::after { transform: translateX(2px); background: var(--color-text); }
+/* o cartão escuro de Conexões chamava mais que o número do mês: o título desce para o tamanho dos outros
+   cartões e o botão branco fica mais baixo; o escuro continua, é o que diz "isto é outra coisa" */
+.vg-conexao-titulo { font-size: 21px; }
+.app-principal .vg-conexao-botao { padding-block: 9px; }
+
+/* ── Equipe no formato de Empresas (22/12) ────────────────────────────────────────────────────────────────────
+   Cada grupo (Com acesso, Convites pendentes) é uma folha como a lista de Empresas: a tabela no papel, linhas com
+   ar, a pessoa escolhida com o filete dourado. O título do grupo fica acima, sem o filete dele (a folha já tem
+   a borda), e a faixa do plano é a mesma folha, no fim. */
+.app-principal .empresas-lista[data-tutorial="equipe"] { gap: 22px; }
+.app-principal .empresas-lista[data-tutorial="equipe"] .conc-mes { border-bottom: 0; padding-bottom: 0; margin-bottom: 10px; }
+.app-principal .empresas-lista[data-tutorial="equipe"] .empresas-tabela {
+  overflow: hidden; border: 1px solid var(--color-divider); border-radius: var(--radius-md);
+  background: var(--folha-banco); box-shadow: var(--sombra-cartao);
+}
+.app-principal .empresas-lista[data-tutorial="equipe"] :is(.table, .table thead, .table tbody, .table th, .table td) { background-color: transparent; }
+.app-principal .empresas-lista[data-tutorial="equipe"] .table thead th {
+  padding-top: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--color-divider);
+}
+.app-principal .empresas-lista[data-tutorial="equipe"] .table :is(th, td):first-child { padding-left: 18px; }
+.app-principal .empresas-lista[data-tutorial="equipe"] .table :is(th, td):last-child { padding-right: 18px; }
+.app-principal .empresas-lista[data-tutorial="equipe"] .table tbody td { padding-top: 12px; padding-bottom: 12px; }
+.app-principal .empresas-lista[data-tutorial="equipe"] .table tbody tr:last-child td { border-bottom: 0; }
+.app-principal .empresas-lista[data-tutorial="equipe"] .tabela-escolha tbody tr:not([aria-selected="true"]) { background-color: transparent; }
+.app-principal .empresas-lista[data-tutorial="equipe"] .tabela-escolha tbody tr:not([aria-selected="true"]):hover { background-color: var(--tinta-hover); }
+.app-principal .empresas-lista[data-tutorial="equipe"] .tabela-escolha tbody tr[aria-selected="true"] {
+  background: color-mix(in srgb, var(--color-accent) 7%, var(--folha-banco));
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+/* o avatar no papel: fundo da folha, não o cinza da página */
+.app-principal .empresas-lista[data-tutorial="equipe"] .equipe-avatar { background: var(--folha-banco); }
+.app-principal .empresas-lista[data-tutorial="equipe"] > .faixa-plano {
+  margin: 0; border-radius: var(--radius-md); padding: 14px 18px;
+}
+
+/* ── Animações das Configurações (22/12, verificação final) ─────────────────────────────────────────────────
+   A troca de seção era seca: a seção nova entra com um fade curto, subindo 4px (a seção volta de display:none,
+   e a animação recomeça a cada troca). O fundo escurece junto com a janela, como nas outras modais. O guia em
+   passos entra em leque, 40ms por cartão, só na primeira vez que a seção aparece em cada abertura. */
+@media (prefers-reduced-motion: no-preference) {
+  .cfg-rolagem > section:not([hidden]) { animation: cfg-secao-entra var(--dur-padrao) var(--ease-out); }
+  .cfg[open]::backdrop { animation: modal-suave-fundo var(--dur-padrao) var(--ease-out); }
+  .guia-passo { animation: guia-passo-entra var(--dur-painel) var(--ease-out) backwards; }
+  .guia-passo:nth-child(2) { animation-delay: 40ms; }
+  .guia-passo:nth-child(3) { animation-delay: 80ms; }
+  .guia-passo:nth-child(4) { animation-delay: 120ms; }
+}
+@keyframes cfg-secao-entra { from { opacity: 0; transform: translateY(4px); } }
+@keyframes guia-passo-entra { from { opacity: 0; transform: translateY(6px); } }
+
+/* o guia em passos responde à largura do miolo das Configurações, não da tela: na janela de tablet as quatro
+   colunas ficavam com 70px. Duas colunas no meio (a onda some, ela liga lado a lado), uma no estreito */
+.cfg-rolagem { container: cfg / inline-size; }
+@container cfg (max-width: 700px) {
+  .guia { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .guia-fio { display: none; }
+}
+@container cfg (max-width: 440px) {
+  .guia { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Conciliações com a busca (#647) e o Agrupar por na mesma faixa: a busca, o agrupar e, na ponta, o histórico */
+.extratos-filtros > .empresas-filtros:has(> .conc-historico) { flex: 1 1 auto; }
+.extratos-filtros > .empresas-filtros > .conc-historico { margin-left: auto; }

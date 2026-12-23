@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LogoBarras } from "../(app)/e/[empresa]/logo-barras";
 import { paraOndeVoltar } from "./ajuda/voltar";
+import { TROCA_DE_SISTEMA } from "../transicao-de-tela";
 
 /**
  * O menu da Central de ajuda e das Novidades: uma pílula de vidro flutuante com as duas seções (a aberta
@@ -37,7 +38,7 @@ export function BarraDaAjuda() {
           className="ajd-barra-link ajd-barra-voltar"
           onClick={(evento) => {
             evento.preventDefault();
-            router.push(paraOndeVoltar());
+            router.push(paraOndeVoltar(), { transitionTypes: [TROCA_DE_SISTEMA] });
           }}
         >
           Voltar <span className="ajd-barra-ao">ao Ledgr</span>

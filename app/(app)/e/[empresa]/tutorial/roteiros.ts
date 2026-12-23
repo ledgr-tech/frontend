@@ -74,9 +74,9 @@ export const TUTORIAIS: Record<TelaDoTutorial, TutorialDaTela> = {
     nome: "Extratos",
     mascote: "/mascotes/mascote-arquivo.png",
     passos: [
-      { alvo: "filtros", titulo: "Separe o banco do sistema.", texto: "Os filtros mostram só os arquivos do banco, só os do sistema ou os que tiveram problema na leitura.", mascote: "/mascotes/mascote-dupla.png" },
-      { alvo: "arquivos", titulo: "Todos os arquivos que você enviou.", texto: "Agrupados pelo mês do extrato. Clique num arquivo para ver os detalhes ao lado.", mascote: "/mascotes/mascote-arquivo.png" },
-      { alvo: "painel", titulo: "O que aconteceu com o arquivo.", texto: "Quantas linhas foram lidas, quando foi conciliado e o atalho para a conciliação dele.", mascote: "/mascotes/mascote-lupa.png" },
+      { alvo: "filtros", titulo: "Ache o que pede atenção.", texto: "Os filtros mostram o que tem pendência, problema na leitura ou ainda está sem par.", mascote: "/mascotes/mascote-dupla.png" },
+      { alvo: "arquivos", titulo: "Um maço por conciliação.", texto: "Cada maço junta o extrato do banco e os do sistema do mês. Clique para espalhar as folhas: a versão em uso fica na ponta.", mascote: "/mascotes/mascote-arquivo.png" },
+      { alvo: "painel", titulo: "A conciliação, ou o arquivo.", texto: "No maço, abra a conciliação do mês. Numa folha, veja o que aconteceu com aquele arquivo.", mascote: "/mascotes/mascote-lupa.png" },
     ],
   },
   historico: {
