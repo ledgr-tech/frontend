@@ -382,7 +382,7 @@ describe("NovaConciliacaoPage", () => {
 
       expect(await screen.findByRole("alert")).toHaveTextContent("1 linha do extrato do banco não foi lida.");
       expect(screen.getByText("Linha L12: valor inválido")).toBeInTheDocument();
-      expect(screen.getByText(/os dois arquivos enviados ficam em Extratos, sem conciliação\./)).toBeInTheDocument();
+      expect(screen.getByText(/os dois arquivos ficam em Extratos, sem conciliação\./)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Voltar para corrigir" })).toHaveFocus();
       expect(conciliar).not.toHaveBeenCalled();
     });
@@ -471,6 +471,7 @@ describe("NovaConciliacaoPage", () => {
       await enviarOsDois();
 
       expect(await screen.findByRole("heading", { name: "Os extratos são de períodos diferentes" })).toBeInTheDocument();
+      expect(screen.getByText(/Os períodos não têm nenhum dia em comum\./)).toBeInTheDocument();
       expect(screen.getByRole("alert")).toHaveTextContent(
         "Banco: 01/09/2026 a 30/09/2026. Sistema: 01/10/2026 a 31/10/2026.",
       );
@@ -1156,7 +1157,7 @@ describe("depois da importação via IA, só falta o banco", () => {
     render(<NovaConciliacaoPage />);
     await user.upload(screen.getByLabelText("Extrato do banco"), arquivo("banco.ofx"));
     await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
-    expect(await screen.findByText(/Se o errado for o do sistema, importe-o de novo via IA\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Volte para trocar o extrato do banco\. Para trocar o do sistema, faça uma nova importação\./)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Voltar para corrigir" }));
 
     expect(conciliar).not.toHaveBeenCalled();

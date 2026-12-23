@@ -491,17 +491,17 @@ function NovaConciliacao() {
               {parcial.periodos ? "Os extratos são de períodos diferentes" : "Nem todas as linhas foram lidas"}
             </h1>
             <p className="importacao-texto">
-              {parcial.periodos && "Os dois não têm nenhum dia em comum, e assim quase tudo vira divergência. "}
+              {parcial.periodos && "Os períodos não têm nenhum dia em comum. Isso pode gerar divergências na conciliação. "}
               {parcial.lidosEmParte.length > 0 &&
                 `${reenvio ? "A nova rodada" : "A conciliação"} usará somente as linhas válidas. `}
               {!parcial.periodos
                 ? "Volte para corrigir o arquivo ou confirme que deseja continuar sem as linhas rejeitadas. "
                 : sistemaDaIa
-                  ? "Volte para trocar o extrato do banco ou confirme que deseja conciliar assim. Se o errado for o do sistema, importe-o de novo via IA. "
-                  : "Volte para trocar o arquivo ou confirme que deseja conciliar assim. "}
+                  ? "Volte para trocar o extrato do banco. Para trocar o do sistema, faça uma nova importação. "
+                  : "Você pode voltar para trocar o arquivo ou conciliar mesmo assim. "}
               {reenvio
                 ? "Se sair desta tela sem escolher, o arquivo enviado fica em Extratos, sem conciliação."
-                : "Se sair desta tela sem escolher, os dois arquivos enviados ficam em Extratos, sem conciliação."}
+                : "Se sair desta tela sem escolher, os dois arquivos ficam em Extratos, sem conciliação."}
             </p>
           </div>
           {parcial.periodos && (
