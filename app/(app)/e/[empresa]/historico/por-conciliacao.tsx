@@ -417,7 +417,8 @@ export function linhasDoHistorico(execucoes: Execucao[], parcial = false): Valor
       execucao.lancamentos,
       conciliados(execucao),
       execucao.justificadas,
-      taxa === null ? null : Math.round(taxa * 10) / 1000,
+      // 100% só quando é tudo, como em formatarPercentual
+      taxa === null ? null : Math.min(Math.round(taxa * 10), taxa < 100 ? 999 : 1000) / 1000,
       execucao.toleranciaDias,
       SELO[situacaoVisivel(item.situacao, parcial)].rotulo,
     ];

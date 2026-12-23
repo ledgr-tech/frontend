@@ -199,8 +199,10 @@ export function formatarMoedaCurta(valor: number): string {
   });
 }
 
+/** "100,0%" só quando é tudo: 4.998 de 5.000 arredondaria para 100,0 ao lado de "2 pendências". */
 export function formatarPercentual(valor: number): string {
-  return `${valor.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+  const naTela = valor < 100 ? Math.min(valor, 99.9) : valor;
+  return `${naTela.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 }
 
 // O servidor da Vercel roda em UTC; data sem fuso explícito sairia 3h adiantada.

@@ -38,6 +38,7 @@ import {
 
 import { avisosDoMes } from "../avisos";
 import { montarContexto, responder, saudacao, sugestoes } from "../assistente/respostas";
+import { formatarPercentual } from "../dashboard/resumo";
 
 // A rede é a fronteira: o que se testa é o caminho pedido e o que as actions
 // fazem com a resposta. ErroBackend e a tradução de erro rodam de verdade.
@@ -533,6 +534,21 @@ describe("listarExtratos", () => {
     expect(solto).not.toHaveProperty("ultimaRodada");
     expect(sistema.periodo).toEqual({ inicio: "2026-09-01", fim: "2026-09-30" });
     expect(solto.periodo).toBeNull();
+  });
+
+  it("calcula quanto bateu pelas contagens, como as outras telas, e não pelo percentual já arredondado do backend", async () => {
+    // 12 de 22 são 54,545%: o 54,55 do backend, arredondado de novo, viraria 54,6%
+    const contagens = { ...execucao("e-2", BANCO_RECENTE).contagens, total: 22, match_exato: 12, sem_correspondencia: 10 };
+    chamarBackend.mockImplementation(async (caminho: string) =>
+      caminho.startsWith("/extratos?")
+        ? { total: 1, itens: [extrato(BANCO_RECENTE, { origem: "banco" })] }
+        : { total: 1, itens: [{ ...execucao("e-2", BANCO_RECENTE), contagens, percentual_acerto: "54.55" }] },
+    );
+
+    const resultado = await listarExtratos();
+
+    if (!resultado.ok) throw new Error(resultado.erro);
+    expect(formatarPercentual(resultado.dados.arquivos[0].ultimaRodada!.acerto!)).toBe("54,5%");
   });
 
   it("traz o saldo de cada arquivo quando o backend manda (#118), e nada sem os campos", async () => {

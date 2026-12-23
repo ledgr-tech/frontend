@@ -80,3 +80,13 @@ test.describe("painel da comparação em diferentes larguras", () => {
     });
   }
 });
+
+// F4 (22/12): o flex-basis de 360px do título valia de altura no painel lateral, que é uma coluna, e abria ~320px vazios
+test("o topo do painel lateral da linha não guarda altura vazia", async ({ page }) => {
+  await entrarNaComparacao(page, 1440, "aberto");
+  await page.getByRole("row").filter({ has: page.getByRole("button", { name: /^Marcar .* como conferida$/ }) }).first().dblclick();
+  const titulo = page.getByRole("dialog").locator(".dash-cabecalho > div:first-child");
+  await expect(titulo).toBeVisible();
+  const vazio = await titulo.evaluate((el) => el.getBoundingClientRect().bottom - el.lastElementChild!.getBoundingClientRect().bottom);
+  expect(vazio).toBeLessThan(8);
+});

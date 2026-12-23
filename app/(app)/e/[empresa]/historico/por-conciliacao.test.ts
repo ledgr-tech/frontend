@@ -29,6 +29,11 @@ describe("linhasDoHistorico", () => {
     expect([antiga[3], antiga[10]]).toEqual([null, "Substituída"]);
   });
 
+  it("4.998 de 5.000 vai como 99,9% para a planilha, como na tela", () => {
+    const [linha] = linhasDoHistorico([execucao({ lancamentos: 5000, divergencias: { divergente_valor: 2 } })]);
+    expect([linha[5], linha[6], linha[8]]).toEqual([5000, 4998, 0.999]);
+  });
+
   it("uma linha por execução, com números de verdade para a planilha formatar", () => {
     const linhas = linhasDoHistorico([
       execucao({ justificadas: 5, periodoInicio: "2026-09-01" }),

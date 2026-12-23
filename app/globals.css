@@ -2520,6 +2520,8 @@ html:has(.app-shell):has(.painel-lateral) { overflow: hidden; scrollbar-gutter: 
 .painel-nav { display: flex; align-items: center; gap: 4px; }
 .painel-nav-icone { padding: 6px 8px; }
 .painel-lateral .dash-cabecalho { padding: 18px 0; align-items: flex-start; flex-direction: column-reverse; }
+/* aqui o topo é uma coluna: os 360px que o título pede de largura (.dash-cabecalho) virariam altura vazia */
+.painel-lateral .dash-cabecalho > div:first-child { flex-basis: auto; }
 .painel-lateral .tela-titulo { font-size: 26px; }
 .painel-lateral .det-corpo { padding: 20px 0 40px; gap: 22px; }
 .painel-lateral .det-comparacao { grid-template-columns: minmax(0, 1fr); gap: 14px; }

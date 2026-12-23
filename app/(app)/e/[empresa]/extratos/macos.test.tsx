@@ -205,4 +205,45 @@ describe("Extratos em maços", () => {
     await user.click(screen.getByRole("button", { name: "Com problema (0)" }));
     expect(screen.getByText("Nenhum arquivo com problema na leitura.")).toBeInTheDocument();
   });
+
+  describe("sem as conciliações lidas (paresIncompletos, F9)", () => {
+    // /execucoes fora: nenhum arquivo traz `ligados` nem a rodada, e cada um vira um maço de um lado só
+    const semRodadas = ARQUIVOS.map((a) => ({ ...a, ligados: undefined, ultimaRodada: undefined, rodada: undefined }));
+    const falhou = () => {
+      window.localStorage.removeItem("ledgr_extratos_agrupamento");
+      return render(<Galeria arquivos={semRodadas} mesesFechados={["2026-09"]} paresIncompletos />);
+    };
+
+    it("não conta maços: sem as conciliações cada arquivo é um, e a versão substituída volta a contar", () => {
+      falhou();
+      const filtros = within(screen.getByRole("group", { name: "Filtrar extratos" }));
+      expect(filtros.getAllByRole("button").map((b) => b.textContent)).toEqual(["Todos", "Com pendência", "Com problema", "Incompletos"]);
+      expect(screen.getByText("7 arquivos")).toBeInTheDocument();
+      expect(screen.queryByText(/\d conciliaç/)).not.toBeInTheDocument();
+    });
+
+    it("não diz que falta nem que não foi enviado o lado que só não carregou", async () => {
+      const { container } = falhou();
+      expect(conciliacao().getByText("banco-out.ofx")).toBeInTheDocument();
+      expect(conciliacao().getByText("Não carregado")).toBeInTheDocument();
+      expect(container.querySelector("[data-falta]")).toBeNull();
+      await userEvent.setup().click(screen.getAllByRole("button", { name: /^Outubro de 2026/ })[0]);
+      expect(container.textContent).not.toMatch(/falta|não enviado|só o banco|só o sistema/i);
+    });
+
+    it("o arquivo que não entrou em conciliação nenhuma aparece como não conciliado, não como par que não carregou", async () => {
+      falhou();
+      await userEvent.setup().click(screen.getByRole("button", { name: /^Agosto de 2026, erp-ago/ }));
+      expect(conciliacao().getByRole("heading", { name: "Conciliação · não conciliado" })).toBeInTheDocument();
+      expect(conciliacao().getByText("Não conciliado")).toBeInTheDocument();
+      expect(conciliacao().queryByText("Não carregado")).not.toBeInTheDocument();
+    });
+
+    it("o filtro vazio não afirma que não há pendência", async () => {
+      falhou();
+      await userEvent.setup().click(screen.getByRole("button", { name: "Com pendência" }));
+      expect(screen.queryByText("Nenhuma conciliação com pendência em mês aberto.")).not.toBeInTheDocument();
+      expect(screen.getByText("Sem todas as conciliações, não dá para dizer quais têm pendência.")).toBeInTheDocument();
+    });
+  });
 });
