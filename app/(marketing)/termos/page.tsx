@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function TermosPage() {
   return (
-    <DocumentoLegal titulo="Termos de uso" versao="11 de novembro de 2026">
+    <DocumentoLegal titulo="Termos de uso" versao="23 de dezembro de 2026">
       <h2>O serviço</h2>
       <p>
         O Ledgr concilia o extrato do banco com o extrato do sistema de gestão da sua empresa: casa os
@@ -20,7 +20,7 @@ export default function TermosPage() {
       <h2>A fase atual</h2>
       <p>
         O Ledgr está em desenvolvimento. Funções podem mudar ou sair do ar para ajustes. As telas
-        marcadas como demonstração, como Assinatura e Regras, mostram dados de exemplo e não alteram nada.
+        marcadas como demonstração, como Assinatura, mostram dados de exemplo e não alteram nada.
         Nenhuma cobrança é feita pelo app hoje.
       </p>
 
@@ -71,13 +71,14 @@ export default function TermosPage() {
       <ul>
         <li>A conexão é opcional, e só o administrador ou o gestor da conta pode autorizá-la.</li>
         <li>
-          Quem autoriza declara que a empresa escolhida permite compartilhar os dados que a conexão lê com a
-          IA e com quem a oferece, como a OpenAI ou a Anthropic.
+          Quem autoriza declara que cada empresa escolhida permite compartilhar os dados que a conexão lê com
+          a IA e com quem a oferece, como a OpenAI ou a Anthropic.
         </li>
         <li>
-          A conexão só lê e vale para uma empresa. O administrador ou o gestor pode revogá-la a qualquer
-          momento em Configurações › Conexões, e o acesso acaba na hora. O Ledgr pode suspender ou desligar
-          a conexão, por exemplo para proteger a conta ou o serviço.
+          A conexão só lê e vale para uma ou várias empresas da conta, escolhidas por quem autoriza. O
+          administrador ou o gestor pode revogá-la a qualquer momento em Configurações › Conexões, e o acesso
+          a todas elas acaba na hora. O Ledgr pode suspender ou desligar a conexão, por exemplo para proteger
+          a conta ou o serviço.
         </li>
         <li>
           As respostas são da IA, não do Ledgr, e podem errar: confira os números no Ledgr antes de decidir.
@@ -112,6 +113,10 @@ export default function TermosPage() {
 
       <h2>Mudanças</h2>
       <ul>
+        <li>
+          23 de dezembro de 2026: a conexão com o ChatGPT ou o Claude pode valer para várias empresas,
+          escolhidas por quem autoriza, e saiu a menção à tela Regras, que não existe mais.
+        </li>
         <li>
           11 de novembro de 2026: as várias empresas e os papéis de uma conta, e a conexão com o ChatGPT ou o
           Claude.

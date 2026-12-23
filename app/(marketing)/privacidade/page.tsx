@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function PrivacidadePage() {
   return (
-    <DocumentoLegal titulo="Política de privacidade" versao="2 de dezembro de 2026">
+    <DocumentoLegal titulo="Política de privacidade" versao="23 de dezembro de 2026">
       <h2>Quem é quem</h2>
       <p>
         O Ledgr concilia o extrato do banco com o extrato do sistema de gestão da sua empresa. Nos
@@ -129,24 +129,24 @@ export default function PrivacidadePage() {
         </li>
         <li>
           <strong>Conexão com o ChatGPT ou o Claude:</strong> o administrador ou o gestor da conta pode
-          conectar uma dessas IAs a uma empresa, para perguntar sobre as conciliações dela numa conversa. O
-          que ela lê e para onde os dados vão estão na seção seguinte.
+          conectar uma dessas IAs a uma ou várias empresas da conta, para perguntar sobre as conciliações
+          delas numa conversa. O que ela lê e para onde os dados vão estão na seção seguinte.
         </li>
       </ul>
 
       <h2 id="conexao-ia">Conexão com o ChatGPT ou o Claude</h2>
       <p>
         A conexão é opcional e só lê: não confere, não justifica, não fecha mês e não muda nada no Ledgr. Só
-        o administrador ou o gestor da conta pode autorizá-la, cada conexão vale para uma empresa, e a conta
-        tem no máximo 10 conexões ativas.
+        o administrador ou o gestor da conta pode autorizá-la. Cada conexão vale para uma ou várias empresas
+        da conta, escolhidas por quem autoriza, e a conta tem no máximo 10 conexões ativas.
       </p>
       <ul>
         <li>
-          <strong>O que a IA lê:</strong> a razão social e o CNPJ da empresa escolhida (numa empresa
-          individual, a razão social costuma ser o nome do dono), os meses com conciliação e se estão
-          fechados, os números de cada mês e de cada conciliação, as divergências (categoria, data, valor,
-          situação e o lado, banco ou sistema), o período de cada extrato e a data de cada conciliação, e os
-          fechamentos, com a informação de se houve ressalva.
+          <strong>O que a IA lê:</strong> a razão social e o CNPJ das empresas escolhidas (numa empresa
+          individual, a razão social costuma ser o nome do dono) e, de cada uma, os meses com
+          conciliação e se estão fechados, os números de cada mês e de cada conciliação, as divergências
+          (categoria, data, valor, situação e o lado, banco ou sistema), o período de cada extrato e a data de
+          cada conciliação, e os fechamentos, com a informação de se houve ressalva.
         </li>
         <li>
           <strong>O que ela nunca recebe:</strong> a descrição dos lançamentos, o texto das justificativas e
@@ -170,7 +170,7 @@ export default function PrivacidadePage() {
         <li>
           <strong>O que o Ledgr registra:</strong> qual ferramenta foi usada, por qual conexão e se deu
           certo, sem guardar o que foi respondido. A lista de conexões mostra quem autorizou cada uma,
-          quando, a empresa e o último uso.
+          quando, as empresas e o último uso.
         </li>
       </ul>
 
@@ -300,6 +300,10 @@ export default function PrivacidadePage() {
         os <Link href="/termos">Termos de uso</Link>.
       </p>
       <ul>
+        <li>
+          23 de dezembro de 2026: a conexão com o ChatGPT ou o Claude pode valer para várias empresas,
+          escolhidas por quem autoriza.
+        </li>
         <li>
           2 de dezembro de 2026: o endereço IP, a contagem de visitas da Vercel, o cookie da última empresa,
           todos os direitos da LGPD com os prazos de resposta, e o que ainda está em definição sobre base
