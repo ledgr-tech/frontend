@@ -31,7 +31,7 @@ O que mantém a landing, o login e o app leves, e como não desfazer sem querer.
 
 ## Limites de abertura e execução isolada
 
-O job de navegador no CI ativa `LEDGR_MEDIR_ABERTURA=1` em `e2e/desempenho.spec.ts` depois do build de produção. No Chrome ou Chromium, a verificação desliga o cache de rede e soma os bytes descomprimidos dos scripts e das folhas de estilo do Next presentes no documento ao concluir a navegação. O script de compatibilidade `nomodule` fica de fora porque o navegador o ignora. Um arquivo esperado sem tamanho ou uma soma vazia faz o teste falhar. Os anexos de cada tela mostram os totais. O teste não inclui todos os imports posteriores nem mede a velocidade da conexão.
+O job de navegador no CI ativa `LEDGR_MEDIR_ABERTURA=1` em `e2e/desempenho.spec.ts` depois do build de produção. No Chrome ou Chromium, a verificação desliga o cache de rede e soma os bytes descomprimidos dos scripts e das folhas de estilo do Next presentes no documento no evento `load`. O script de compatibilidade `nomodule` fica de fora porque o navegador o ignora. Um arquivo esperado sem tamanho ou uma soma vazia faz o teste falhar. Os anexos de cada tela mostram os totais. O teste não inclui todos os imports posteriores nem mede a velocidade da conexão.
 
 Os limites ficam no próprio teste. Para revisá-los, compare três aberturas em produção local com o mesmo simulador e verifique quais arquivos passaram a entrar na página. As medições iniciais e as margens estão no plano de desempenho. Os cenários de movimento em `e2e/mascote.spec.ts` cobrem o motor depois de a cena entrar na tela.
 
@@ -45,7 +45,7 @@ Em `app/globals.css`, os controles abaixo da faixa de filtros ganham margem de r
 
 ## Medição dos recursos iniciais no Chrome (12B)
 
-O teste `e2e/desempenho.spec.ts` fixa as URLs de scripts e folhas de estilo do Next no carregamento da rota. Aguarda por até cinco segundos um registro de tamanho descomprimido positivo para cada URL. Arquivos inseridos depois desse instante ficam fora da amostra. Uma URL sem medição falha no teste. Os orçamentos por página permanecem os da 11A.
+O teste `e2e/desempenho.spec.ts` anota as URLs de scripts e folhas de estilo do Next no evento `load`, antes dos ouvintes da página: o Sentry entra logo depois dele e, lido mais tarde, às vezes contava como abertura. Aguarda por até cinco segundos um registro de tamanho descomprimido positivo para cada URL. Arquivos inseridos depois desse instante ficam fora da amostra. Uma URL sem medição falha no teste. Os orçamentos por página permanecem os da 11A.
 
 ## Ritmo do mascote em telas de toque (13)
 

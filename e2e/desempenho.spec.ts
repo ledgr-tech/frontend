@@ -16,17 +16,8 @@ async function medir(page: Page, caminho: string, tela: keyof typeof limites) {
   const resposta = await page.goto(caminho);
   expect(resposta?.ok()).toBe(true);
   expect(new URL(page.url()).pathname).toBe(caminho);
-  // Fixe o conjunto da abertura. O Chrome pode registrar o tamanho de um script
-  // depois do evento load. Esperar a medição não deve incluir cenas posteriores.
-  const iniciais = await page.evaluate(() => {
-    function urls(arquivos: (string | null)[]) {
-      return [...new Set(arquivos.filter((url): url is string => !!url?.includes("/_next/static/")))];
-    }
-    return {
-      js: urls(Array.from(document.scripts, (s) => s.noModule ? null : s.src)),
-      css: urls(Array.from(document.styleSheets, (s) => s.href)),
-    };
-  });
+  // O conjunto da abertura foi anotado no evento load (ver o init script do teste).
+  const iniciais = await page.evaluate(() => (window as unknown as { iniciais: { js: string[]; css: string[] } }).iniciais);
   const medicao = await page.waitForFunction(({ js, css }) => {
     function bytes(arquivos: string[]) {
       let total = 0;
@@ -57,6 +48,20 @@ test("JavaScript e CSS iniciais ficam dentro dos limites de cada página", async
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Network.enable");
   await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+  // Anotar no próprio load, antes dos ouvintes da página: o Sentry e as cenas entram logo depois dele, e lidos
+  // depois do goto() às vezes já estavam no documento e contavam como abertura.
+  await page.addInitScript(() => {
+    window.addEventListener("load", () => {
+      const urls = (arquivos: (string | null)[]) =>
+        [...new Set(arquivos.filter((url): url is string => !!url?.includes("/_next/static/")))];
+      Object.assign(window, {
+        iniciais: {
+          js: urls(Array.from(document.scripts, (s) => (s.noModule ? null : s.src))),
+          css: urls(Array.from(document.styleSheets, (s) => s.href)),
+        },
+      });
+    }, { once: true });
+  });
   await medir(page, "/", "landing");
   await medir(page, "/login", "login");
   await page.getByLabel(/e-?mail/i).first().fill("operador@prazo.test");

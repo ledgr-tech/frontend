@@ -40,7 +40,8 @@ async function entrarNaComparacao(page: Page, largura: number, menu: "aberto" | 
 
   await page.goto(`/e/${empresa}/dashboard`);
   await pularTutorial(page);
-  const setembro = page.getByRole("region", { name: /setembro/i });
+  // com o ano: os testes de fluxo sorteiam um mês de outro ano no mesmo servidor, e às vezes sai setembro
+  const setembro = page.getByRole("region", { name: "Setembro de 2026" });
   await expect(setembro).toBeVisible();
   await setembro.getByRole("button", { name: /09-setembro-banco-itau\.ofx/i }).dblclick();
   await page.waitForURL(/\/conciliacoes\/[0-9a-f-]{36}/);
