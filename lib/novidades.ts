@@ -141,13 +141,13 @@ export const EDICOES: Edicao[] = [
         id: "extratos-nao-conciliados",
         origem: "funcao",
         data: "2026-12-13",
-        titulo: "Veja só os extratos que faltam conciliar",
+        titulo: "Veja só as conciliações incompletas",
         texto:
-          "Em Extratos, um filtro novo mostra só os arquivos que ainda não entraram numa conciliação. Quando não sobra nenhum, a tela avisa que todos já foram conciliados.",
-        passos: ["Abra Extratos.", "Clique em “Não conciliados”."],
+          "Em Extratos, o filtro “Incompletos” mostra só os meses em que falta o arquivo do banco ou o do sistema, ou que ainda não foram conciliados. Quando não sobra nenhum, a tela avisa que todo extrato já tem o seu par.",
+        passos: ["Abra Extratos.", "Clique em “Incompletos”."],
         tela: { nome: "Extratos", caminho: "/extratos" },
         figura: { central: "extratos#filtros" },
-        legenda: "Os filtros de Extratos, com “Não conciliados”.",
+        legenda: "Os filtros de Extratos, com “Incompletos”.",
         ajuda: "/ajuda/extratos#filtros",
       },
       {

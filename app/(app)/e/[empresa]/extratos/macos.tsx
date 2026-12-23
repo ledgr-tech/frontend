@@ -41,6 +41,9 @@ import {
 
 const AGRUPAMENTOS = ["ano", "nenhum"] as const;
 
+/** Os filtros que só as conciliações respondem: sem elas (`semPares`), a contagem seria falsa (#457). */
+const dependeDosPares = (filtro: Filtro) => filtro === "pendencia" || filtro === "incompletos";
+
 const diaEMes = (iso: string) => formatarDataHora(iso).slice(0, 5);
 const nomeDoMes = (mes: Mes) => (mes.chave === SEM_PERIODO ? "Sem período" : mes.titulo.split(" de ")[0]);
 
@@ -97,18 +100,18 @@ function varianteDoMaco(mes: Mes, c: Conciliacao): string | null {
   return mes.conciliacoes.length > 1 ? (c.banco?.nome ?? c.sistema?.nome ?? "").replace(/\.[^.]+$/, "") : null;
 }
 
-function CapaDoMaco({ mes, c }: { mes: Mes; c: Conciliacao }) {
+function CapaDoMaco({ mes, c, semPares }: { mes: Mes; c: Conciliacao; semPares: boolean }) {
   const acerto = c.sistema?.ultimaRodada?.acerto ?? c.banco?.ultimaRodada?.acerto ?? null;
   const variante = varianteDoMaco(mes, c);
   const lado = (arquivo: ArquivoExtrato | null, origem: "banco" | "sistema") => (
-    <span className="maco-capa-item" data-falta={arquivo ? undefined : ""}>
+    <span className="maco-capa-item" data-falta={arquivo || semPares ? undefined : ""}>
       <IconeOrigem origem={origem} tamanho={13} />
       <span>
         {origem === "banco" ? "Banco" : "Sistema"}
         {/* as versões anteriores numa etiqueta na linha do sistema: uma linha a mais não cabia na folha */}
         {origem === "sistema" && c.anteriores.length > 0 && <span className="maco-capa-versoes">+{c.anteriores.length}</span>}
       </span>
-      <b>{arquivo ? (arquivo.lancamentos === null ? "—" : formatarInteiro(arquivo.lancamentos)) : "falta"}</b>
+      <b>{arquivo ? (arquivo.lancamentos === null ? "—" : formatarInteiro(arquivo.lancamentos)) : semPares ? "—" : "falta"}</b>
     </span>
   );
   return (
@@ -138,6 +141,7 @@ function PainelDaConciliacao({ mes, c, fechado, arquivos, semPares }: { mes: Mes
   const emUso = c.sistema;
   const rodada = emUso?.ultimaRodada ?? c.banco?.ultimaRodada;
   const completa = c.banco?.resultado && c.sistema;
+  const vazio = semPares ? "Não carregado" : "Não enviado";
   return (
     <section className="extrato-painel" aria-label="Conciliação selecionada" data-tutorial="painel">
       <h6 style={{ margin: 0 }}>Conciliação · {seloDoMaco(c, fechado, semPares).rotulo.toLowerCase()}</h6>
@@ -150,14 +154,14 @@ function PainelDaConciliacao({ mes, c, fechado, arquivos, semPares }: { mes: Mes
           <dt>Banco</dt>
           <dd className="extrato-par">
             <IconeOrigem origem="banco" tamanho={14} />
-            {c.banco?.nome ?? "Não enviado"}
+            {c.banco?.nome ?? vazio}
           </dd>
         </div>
         <div>
           <dt>Sistema em uso</dt>
           <dd className="extrato-par">
             <IconeOrigem origem="sistema" tamanho={14} />
-            {emUso ? (c.anteriores.length > 0 ? `${emUso.nome} (R${numeroDaVersao(emUso)})` : emUso.nome) : "Não enviado"}
+            {emUso ? (c.anteriores.length > 0 ? `${emUso.nome} (R${numeroDaVersao(emUso)})` : emUso.nome) : vazio}
           </dd>
         </div>
         {c.anteriores.length > 0 && (
@@ -212,6 +216,8 @@ export function Galeria({
 }) {
   const router = useRoteador();
   const semPares = paresIncompletos;
+  // só com as conciliações lidas dá para dizer que o lado sem arquivo não foi enviado (#457)
+  const ladoVazio = semPares ? "não carregado" : "não enviado";
   // aqui, e não no painel, que é outro a cada arquivo: reabrir um já lido não volta ao servidor
   const [lerMotivos] = useState(criarLeitorDeMotivos);
   const [filtro, setFiltro] = useState<Filtro>("todos");
@@ -343,13 +349,13 @@ export function Galeria({
             {todos.slice(1, 4).map((a, i) => (
               <span key={a.id} className="extrato-folha maco-atras" data-origem={a.origem} style={{ "--i": i + 1 } as CSSProperties} aria-hidden="true" />
             ))}
-            <CapaDoMaco mes={mes} c={c} />
+            <CapaDoMaco mes={mes} c={c} semPares={semPares} />
           </span>
           {/* a capa é desenho (aria-hidden): o nome do botão vem daqui */}
           <span className="sr-only">
             {mes.titulo}
             {/* dois maços no mesmo mês (duas contas): o nome do banco os separa também para o leitor de tela */}
-            {varianteDoMaco(mes, c) && `, ${varianteDoMaco(mes, c)}`}: {c.banco && c.sistema ? "banco e sistema" : c.banco ? "só o banco" : "só o sistema"}, {todos.length} {todos.length === 1 ? "arquivo" : "arquivos"}.
+            {varianteDoMaco(mes, c) && `, ${varianteDoMaco(mes, c)}`}: {c.banco && c.sistema ? "banco e sistema" : `${semPares ? "" : "só "}${c.banco ? "o banco" : "o sistema"}`}, {todos.length} {todos.length === 1 ? "arquivo" : "arquivos"}.
           </span>
           <Selo selo={seloDoMaco(c, fechado, semPares)} />
         </button>
@@ -368,7 +374,7 @@ export function Galeria({
                     {c.banco ? (
                       folhaEspalhada({ a: c.banco, papel: "Banco", data: `Enviado em ${diaEMes(c.banco.enviadoEm)}`, i: 0 })
                     ) : (
-                      <span className="maco-vazio">Extrato do banco não enviado</span>
+                      <span className="maco-vazio">Extrato do banco {ladoVazio}</span>
                     )}
                   </div>
                   <div className="maco-coluna maco-coluna-sistema">
@@ -393,7 +399,7 @@ export function Galeria({
                           })}
                         </Fragment>
                       ))}
-                      {versoes.length === 0 && <span className="maco-vazio">Extrato do sistema não enviado</span>}
+                      {versoes.length === 0 && <span className="maco-vazio">Extrato do sistema {ladoVazio}</span>}
                     </div>
                   </div>
                 </div>
@@ -420,7 +426,8 @@ export function Galeria({
         <div className="pills segmentado" role="group" aria-label="Filtrar extratos">
           {FILTROS.map((item) => (
             <button key={item.id} type="button" className="pill" aria-pressed={filtro === item.id} onClick={() => setFiltro(item.id)}>
-              {item.rotulo} ({contar(item.id)})
+              {item.rotulo}
+              {!(semPares && dependeDosPares(item.id)) && ` (${contar(item.id)})`}
             </button>
           ))}
         </div>
@@ -436,7 +443,11 @@ export function Galeria({
         </p>
       )}
       {visiveis.length === 0 ? (
-        <p className="extratos-vazio">{FILTROS.find((item) => item.id === filtro)?.vazio}</p>
+        <p className="extratos-vazio">
+          {semPares && filtro === "pendencia"
+            ? "Sem todas as conciliações, não dá para dizer quais têm pendência."
+            : FILTROS.find((item) => item.id === filtro)?.vazio}
+        </p>
       ) : (
         <div className="extratos-area" ref={area}>
           <div className="grupos" data-tutorial="arquivos">

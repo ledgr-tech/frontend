@@ -31,7 +31,7 @@ import { empresaDaRequisicao } from "@/lib/rotas-servidor";
 import { criarFila } from "@/lib/em-paralelo";
 import { compararRodadas, execucoesVigentes, rodadasDoBanco, type Mudancas } from "@/lib/rodadas";
 import type { Conciliacao, Decisao, LinhaComparacao, TipoEvento } from "@/lib/mock-data";
-import { conciliados, paraRevisar, porConciliacao } from "../historico/execucoes";
+import { conciliados, paraRevisar, porConciliacao, taxaDeMatch } from "../historico/execucoes";
 import { ordemDeTrabalho, pedemDecisao, type ConciliacaoNaLista } from "../dashboard/lista";
 import { estaResolvida, pedeDecisao } from "../dashboard/resumo";
 import { avisosDoMes, type Aviso } from "../avisos";
@@ -818,7 +818,7 @@ function rodadaDoArquivo(execucoes: Execucao[], id: string, origem: "banco" | "s
   if (!execucao) return undefined;
   return {
     com: origem === "banco" ? execucao.arquivoSistema : execucao.arquivoBanco,
-    acerto: execucao.acerto,
+    acerto: taxaDeMatch(execucao),
     divergencias: Object.values(execucao.divergencias).reduce((soma, n) => soma + (n ?? 0), 0),
     justificadas: execucao.justificadas,
     valoresAceitos: execucao.valoresAceitos ?? 0,

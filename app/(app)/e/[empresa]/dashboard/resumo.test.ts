@@ -76,6 +76,16 @@ describe("resumir", () => {
   });
 });
 
+describe("formatarPercentual", () => {
+  it("não escreve 100,0% enquanto falta alguma linha (F7: 4.998 de 5.000, com 2 pendências)", () => {
+    expect(formatarPercentual((4998 / 5000) * 100)).toBe("99,9%");
+    expect(formatarPercentual(99.95)).toBe("99,9%");
+    expect(formatarPercentual(99.94)).toBe("99,9%");
+    expect(formatarPercentual(99.84)).toBe("99,8%");
+    expect(formatarPercentual(100)).toBe("100,0%");
+  });
+});
+
 describe("statusDaLinha", () => {
   it("traz o rótulo e o tom semântico de cada categoria do backend", () => {
     expect(statusDaLinha(linha("divergente_valor", 12640, null))).toEqual({
