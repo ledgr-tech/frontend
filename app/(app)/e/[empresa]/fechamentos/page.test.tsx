@@ -204,6 +204,12 @@ describe("FechamentosPage", () => {
   });
 
   it("leva o foco ao título da competência escolhida pelo teclado no layout empilhado", async () => {
+    // o layout empilhado é o de até 1000px: dito aqui, e não pela falta de matchMedia (o jsdom 31.3 passou a
+    // responder como uma tela de 1024px, e o teste caía no layout lado a lado)
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      matches: false, media, onchange: null,
+      addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false,
+    }));
     const user = userEvent.setup();
     await renderizar();
 
@@ -211,6 +217,7 @@ describe("FechamentosPage", () => {
     await user.keyboard("{Enter}");
 
     await waitFor(() => expect(within(painel()).getByRole("heading", { name: "Agosto de 2026" })).toHaveFocus());
+    vi.unstubAllGlobals();
   });
 
   it("opens on the month named in the URL, where the line of rounds of a conciliação leads", async () => {

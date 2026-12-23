@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { adaptarPrecos, type Assinatura, type PrecoDoPlano } from "@/lib/assinatura";
+import { adaptarPrecos, formatarDiaCurto, type Assinatura, type PrecoDoPlano } from "@/lib/assinatura";
 import type { LimitesDaConta } from "@/lib/limites";
 import { lembrarPlano } from "@/lib/medidor-de-planos";
 import type { Papel } from "@/lib/papel";
@@ -265,10 +265,11 @@ describe("AssinaturaPage", () => {
       const user = userEvent.setup();
       const fim = emDias(9.5);
       await montar(conta({ situacao: "teste", testeTerminaEm: fim.slice(0, 10), fimDoTeste: fim }));
-      const [, mes, dia] = fim.slice(0, 10).split("-");
-      expect(within(cartao("Padrão")).getByText(`Grátis até ${dia}/${mes}`)).toBeInTheDocument();
+      // a mesma regra da tela: sem o ano quando o fim cai neste ano (em 22/12 o fim já caía em janeiro, com o ano)
+      const dia = formatarDiaCurto(fim.slice(0, 10), new Date());
+      expect(within(cartao("Padrão")).getByText(`Grátis até ${dia}`)).toBeInTheDocument();
       await abrir(user, "Essencial");
-      expect(within(cartao("Essencial")).getByText(`Grátis até ${dia}/${mes}`)).toBeInTheDocument();
+      expect(within(cartao("Essencial")).getByText(`Grátis até ${dia}`)).toBeInTheDocument();
       expect(within(cartao("Padrão")).queryByText(/^Grátis até/)).not.toBeInTheDocument();
       expect(within(painel()).getByRole("heading", { name: "Essencial" })).toBeInTheDocument();
     });
@@ -489,8 +490,8 @@ describe("AssinaturaPage", () => {
       iniciarCheckout.mockReturnValue(new Promise((r) => (abrir = r)));
       const fim = fimEm(9 * 24);
       await montar(conta({ situacao: "teste", ...fim }));
-      const [, mes, dia] = fim.testeTerminaEm.split("-");
-      expect(painel()).toHaveTextContent(`Em ${dia}/${mes}, quando o teste acaba.`);
+      // a partir de 23/12 o fim (9 dias) cai em janeiro, e a data vem com o ano
+      expect(painel()).toHaveTextContent(`Em ${formatarDiaCurto(fim.testeTerminaEm, new Date())}, quando o teste acaba.`);
 
       await user.click(within(painel()).getByRole("button", { name: "Assinar o Padrão" }));
       expect(iniciarCheckout).toHaveBeenCalledWith("padrao", "mensal");
