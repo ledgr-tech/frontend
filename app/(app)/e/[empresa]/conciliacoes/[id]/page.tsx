@@ -1173,7 +1173,7 @@ export default function ConciliacaoPage() {
                 </tr>
               </thead>
               {/* contínua, sem páginas: num extrato grande, folhear de 25 em 25 escondia o resto do mês.
-                  ponytail: tudo no DOM; se arquivos de milhares de linhas pesarem, virtualizar aqui */}
+                  Só as linhas de `montadas` vão para o DOM; as outras entram em blocos, ao rolar */}
               <tbody ref={corpo} role="rowgroup">
                 {montadas.map((linha) => {
                   const chave = chaveDaLinha(linha);

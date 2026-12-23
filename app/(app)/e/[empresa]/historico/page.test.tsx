@@ -133,7 +133,7 @@ function titulosDosMeses() {
 }
 
 describe("HistoricoPage", () => {
-  it.each(["0", "1"])("informa o alcance do gráfico e do CSV na página de índice %s", async (pagina) => {
+  it.each(["0", "1"])("informa o alcance do gráfico e da planilha na página de índice %s", async (pagina) => {
     com(RODADAS, 54, { B: "2026-09", A: "2026-08" });
     await renderizar(pagina);
     expect(screen.getByRole("button", { name: "Exportar esta página" })).toBeEnabled();

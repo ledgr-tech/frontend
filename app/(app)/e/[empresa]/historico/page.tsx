@@ -114,7 +114,7 @@ function Historico({
       <Reveal>
         {parcial && (
           <p className="vg-nota" role="note">
-            O histórico e o CSV incluem apenas esta página. Outras páginas podem conter mais rodadas
+            O histórico e a planilha incluem apenas esta página. Outras páginas podem conter mais rodadas
             da mesma conciliação. Abra a comparação para conferir a rodada vigente.
           </p>
         )}

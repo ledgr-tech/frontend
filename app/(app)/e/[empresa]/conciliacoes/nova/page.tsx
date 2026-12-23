@@ -9,8 +9,7 @@ import { TransicaoEntrePaginas } from "../../../../../transicao-de-tela";
 import { useEmpresaAtiva, useEmpresasDaConta } from "@/lib/empresa-ativa";
 import { ArrowRight, Check, Link2, Scale, ShieldCheck } from "lucide-react";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
-import { avisarConciliacaoMudou } from "@/lib/eventos";
-import { abrirConfiguracoes, TOLERANCIA_SALVA } from "@/lib/eventos";
+import { abrirConfiguracoes, avisarConciliacaoMudou, TOLERANCIA_SALVA } from "@/lib/eventos";
 import { comEmpresa, ehUuid } from "@/lib/rotas";
 import { extratoGrandeDemais, TAMANHO_MAXIMO_UPLOAD_BYTES } from "@/lib/limite-de-upload";
 import {
