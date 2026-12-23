@@ -7454,7 +7454,7 @@ html[data-tema="escuro"] .ajd-barra-menu {
 /* ── Novidades (/novidades) ───────────────────────────────────────────────────
    O changelog do cliente, em edições (app/(ajuda)/novidades/, dados em lib/novidades.ts). Feito para ler:
    o texto primeiro, a imagem da tela depois. A capa e o card do pedido são iguais nos dois temas (cores
-   fixas); o resto segue os tokens do app-shell. O celular (até 880 px) e o movimento reduzido vêm no fim. */
+   fixas); o resto segue os tokens do app-shell. O celular (até 920 px) e o movimento reduzido vêm no fim. */
 
 /* o grão de papel da capa e do card: ruído de feTurbulence como máscara, pintado na cor do grão.
    --grao-cor, --grao-opacidade e --grao-mistura mudam por bloco; o conteúdo fica por cima */
@@ -7709,9 +7709,9 @@ html .ajd-sistema .selo.nov-origem { padding-block: 3px; }
   outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 999px;
 }
 
-/* celular: o Mobile.dc.html. Até 880px: antes de 821 a janela cobria a frase da capa, e antes de 861 o último
-   filtro saía da pílula */
-@media (max-width: 880px) {
+/* celular: o Mobile.dc.html. Até 920px: antes de 821 a janela cobria a frase da capa, e antes de 902 o último
+   filtro saía da pílula (no Linux, onde a fonte sai mais larga; no Windows, antes de 861) */
+@media (max-width: 920px) {
   .nov-capa { padding: 96px 12px 0; }
   .nov-banner { height: 460px; border-radius: var(--radius-md); }
   .nov-banner-texto { padding: 30px 20px 0; gap: 10px; }
