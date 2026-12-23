@@ -65,6 +65,9 @@ export type SituacaoExtrato = CamposDeSaldoAPI & {
   status: "pendente" | "processando" | "concluido" | "concluido_com_erros" | "erro";
   origem: "banco" | "sistema";
   quantidade_lancamentos: number | null;
+  /** A menor e a maior data dos lançamentos, AAAA-MM-DD (backend #82); null sem lançamento lido. */
+  periodo_inicio?: string | null;
+  periodo_fim?: string | null;
   erros: { identificador: string; motivo: string }[];
 };
 
