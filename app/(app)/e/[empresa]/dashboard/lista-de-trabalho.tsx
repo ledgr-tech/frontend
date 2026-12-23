@@ -122,6 +122,8 @@ export function ListaDeTrabalho({
   const emVista = visiveis.flatMap(({ mes, linhas }) => linhas.map((conciliacao) => ({ conciliacao, mes })));
   const atual = emVista.find((item) => item.conciliacao.extratoBancoId === escolhida) ?? emVista[0] ?? null;
   const filtroAtual = FILTROS.find((item) => item.id === filtro);
+  const soMesesFechados = (filtro === "prontas" || filtro === "pendentes") &&
+    meses.length > 0 && meses.every((mes) => mes.fechamento !== null);
   useTrocaSuave(previa, atual?.conciliacao.extratoBancoId);
   const lista = useRef<HTMLDivElement>(null);
   useTrocaSuave(lista, `${filtro}:${agrupamento}`);
@@ -180,8 +182,12 @@ export function ListaDeTrabalho({
 
       {!atual ? (
         termoLimpo === "" ? (
-          // com a lista cortada, a dica de "tudo" falaria do que não veio
-          <ListaVazia titulo={filtroAtual?.vazio ?? ""} texto={parcial && filtro === "pendentes" ? undefined : filtroAtual?.dica}>
+          <ListaVazia
+            titulo={soMesesFechados ? "Todos os meses desta lista estão fechados." : filtroAtual?.vazio ?? ""}
+            texto={soMesesFechados
+              ? "Para ver as conciliações, escolha “Mês fechado”."
+              : parcial && filtro === "pendentes" ? undefined : filtroAtual?.dica}
+          >
             {filtro !== "todas" && (
               <button type="button" className="btn btn-secondary" onClick={() => setFiltro("todas")}>
                 Ver todas
