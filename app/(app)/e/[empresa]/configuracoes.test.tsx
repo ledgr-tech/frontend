@@ -763,3 +763,55 @@ describe("Configuracoes", () => {
     expect(montagensDaIntegracao).toBe(0);
   });
 });
+
+describe("Configurações: tutoriais, novidades, equipe e assinatura (22/12)", () => {
+  it("mostra os tutoriais de novo: zera os vistos desta pessoa, e o da tela volta a abrir", async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    render(
+      <ProvedorDaConta preferencias={{ tutoriaisDispensados: ["configuracoes", "extratos"], roteiroDispensado: false }} email={EMAIL}>
+        <Configuracoes aberta email={EMAIL} temSenha onFechar={vi.fn()} onSair={vi.fn()} onTema={vi.fn()} />
+      </ProvedorDaConta>,
+    );
+    await user.click(secao("Aparência"));
+    await user.click(within(linhaDe("Tutoriais")).getByRole("button", { name: "Mostrar de novo" }));
+
+    expect(within(linhaDe("Tutoriais")).getByRole("status")).toHaveTextContent("Feito");
+    const guardadas = JSON.parse(window.localStorage.getItem(`ledgr:preferencias:${EMAIL}`)!);
+    expect(guardadas.tutoriaisDispensados).toEqual([]);
+    // quem está nas Configurações já passou pela Visão geral: as boas-vindas não abrem por cima
+    expect(guardadas.boasVindasVista).toBe(true);
+  });
+
+  it("Sobre leva às Novidades com a data da última edição", async () => {
+    const user = userEvent.setup();
+    const { onFechar } = abrir();
+    await user.click(secao("Sobre"));
+    expect(linhaDe("Novidades")).toHaveTextContent(/Última atualização em \d{2}\/\d{2}\/\d{4}/);
+    const link = within(linhaDe("Novidades")).getByRole("link", { name: "Ver as novidades" });
+    expect(link).toHaveAttribute("href", "/novidades");
+    await user.click(link);
+    expect(onFechar).toHaveBeenCalled();
+  });
+
+  it("Conta leva à Equipe, e à Assinatura só com a cobrança ligada", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO}>
+        <Configuracoes aberta email={EMAIL} temSenha onFechar={vi.fn()} onSair={vi.fn()} onTema={vi.fn()} />
+      </ProvedorDaConta>,
+    );
+    await user.click(secao("Conta"));
+    expect(within(linhaDe("Equipe e papéis")).getByRole("link", { name: "Abrir a Equipe" })).toHaveAttribute("href", "/empresas?aba=equipe");
+    expect(screen.queryByText("Assinatura", { selector: ".cfg-linha-titulo" })).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO} cobrancaHabilitada>
+        <Configuracoes aberta email={EMAIL} temSenha onFechar={vi.fn()} onSair={vi.fn()} onTema={vi.fn()} />
+      </ProvedorDaConta>,
+    );
+    await user.click(secao("Conta"));
+    expect(within(linhaDe("Assinatura")).getByRole("link", { name: "Ver a assinatura" })).toHaveAttribute("href", "/assinatura");
+  });
+});

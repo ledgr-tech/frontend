@@ -65,9 +65,9 @@ export function ordenarLinhas(
 
 /**
  * Todas; só as que pedem revisão (o "só revisão" do design), que é o que ainda
- * impede o fechamento; as justificadas; ou uma categoria do relatório.
+ * impede o fechamento; as justificadas; as com o valor do banco aceito; ou uma categoria do relatório.
  */
-export type Filtro = "todos" | "revisao" | "justificadas" | "aguardando" | Divergencia;
+export type Filtro = "todos" | "revisao" | "justificadas" | "aceitas" | "aguardando" | Divergencia;
 
 export type Direcao = "todas" | "entradas" | "saidas";
 
@@ -96,6 +96,7 @@ export function filtrarLinhas(linhas: LinhaComparacao[], filtro: Filtro, rodada 
     // a que espera aprovação continua em revisão: o mês não fecha com ela
     if (filtro === "revisao") return situacao === "a_conferir" || situacao === "conferida" || situacao === "aguardando";
     if (filtro === "justificadas") return situacao === "justificada";
+    if (filtro === "aceitas") return situacao === "aceita";
     if (filtro === "aguardando") return situacao === "aguardando";
     // a justificada continua na categoria do motor, mas sai dela aqui: tem o filtro dela. A do valor do banco
     // aceito (backend #217) também: já está resolvida
@@ -103,7 +104,7 @@ export function filtrarLinhas(linhas: LinhaComparacao[], filtro: Filtro, rodada 
   });
 }
 
-function normalizarTexto(texto: string): string {
+export function normalizarTexto(texto: string): string {
   return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 

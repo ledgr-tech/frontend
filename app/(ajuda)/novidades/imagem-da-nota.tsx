@@ -1,13 +1,21 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import type { Figura, Ilustracao } from "@/lib/novidades";
-import { FiguraDaTela } from "../ajuda/demonstracao";
+import { FiguraDaTela, TelaDaDemonstracao } from "../ajuda/demonstracao";
 import { PAGINAS } from "../ajuda/paginas";
 
 /** O tamanho de uma captura de public/ajuda/: a da capa de uma página da Central. */
 export function tamanhoDaCaptura(src: string): { largura: number; altura: number } {
   // ponytail: toda captura usada aqui é a capa de uma página da Central; 16:10 só se um dia não for
   return PAGINAS.find((pagina) => pagina.capa.src === src)?.capa ?? { largura: 1600, altura: 1000 };
+}
+
+/**
+ * A demonstração da página da Central cuja capa é esta captura: a mesma tela em HTML, nítida e leve, no lugar
+ * da imagem. Sem demonstração (uma página que ainda não foi gravada), fica a imagem.
+ */
+export function demonstracaoDaCaptura(src: string): string | undefined {
+  return PAGINAS.find((pagina) => pagina.capa.src === src)?.demonstracao;
 }
 
 /** Como na Central: até 420 px de altura e no máximo 1,5× o tamanho no app. */
@@ -40,6 +48,8 @@ function Conteudo({ figura, legenda }: { figura: Figura; legenda: string }) {
     );
   }
   if ("captura" in figura) {
+    const demonstracao = demonstracaoDaCaptura(figura.captura);
+    if (demonstracao) return <TelaDaDemonstracao src={demonstracao} rotulo={legenda} className="nov-foto-captura" />;
     const tamanho = tamanhoDaCaptura(figura.captura);
     return (
       <Image

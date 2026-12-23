@@ -567,7 +567,7 @@ function PainelDaPessoa({
           <EmailQuebravel email={pessoa.email} />
         </dd>
       </dl>
-      {aoGerenciar && <button type="button" className="btn btn-secondary" disabled={inativa || !!emCurso} onClick={aoGerenciar}>Gerenciar acesso</button>}
+      {aoGerenciar && <button type="button" className="btn btn-secondary" disabled={!!emCurso} onClick={aoGerenciar}>Gerenciar acesso</button>}
       {gerenciavel && confirmando ? (
         <div className="equipe-confirma">
           <span>

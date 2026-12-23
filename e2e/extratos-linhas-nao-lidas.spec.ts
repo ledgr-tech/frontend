@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// Os motivos das linhas não lidas em Extratos (Rodada 6B-1 do plano de desempenho): a galeria abre sem buscá-los,
+// Os motivos das linhas não lidas em Extratos (Rodada 6B-1 do plano de desempenho): a tela abre sem buscá-los,
 // e o painel busca os do arquivo aberto, uma vez. Só lê: não muda o que os outros testes encontram no backend-fake.
 
 const TELHA_CERTA = "e0000000-0000-4000-8000-000000000001";
@@ -35,7 +35,16 @@ function contarLeituras(page: Page) {
   return leituras;
 }
 
-const cartao = (page: Page, nome: string) => page.locator(".extrato-cartao", { has: page.getByTitle(nome, { exact: true }) });
+const folha = (page: Page, nome: string) => page.locator(".extrato-cartao", { has: page.getByTitle(nome, { exact: true }) });
+/** O arquivo fica dentro do maço do mês dele: abre o maço, se a folha ainda não está à vista. */
+async function abrirMaco(page: Page, mes: string, nome: string) {
+  if ((await folha(page, nome).count()) === 0) await page.locator(".maco", { hasText: mes }).first().click();
+  await expect(folha(page, nome)).toBeVisible();
+}
+async function escolher(page: Page, mes: string, nome: string) {
+  await abrirMaco(page, mes, nome);
+  await folha(page, nome).click();
+}
 const painel = (page: Page) => page.getByRole("region", { name: "Arquivo selecionado" });
 
 for (const [tela, viewport] of [
@@ -50,17 +59,19 @@ for (const [tela, viewport] of [
     await page.waitForLoadState("networkidle");
     expect(leituras).toEqual([]);
 
-    // pelo teclado: Enter no cartão abre o painel
-    await cartao(page, COM_PROBLEMA).focus();
+    // pelo teclado: Enter na folha abre o painel do arquivo
+    await abrirMaco(page, "Setembro de 2026", COM_PROBLEMA);
+    expect(leituras).toEqual([]);
+    await folha(page, COM_PROBLEMA).focus();
     await page.keyboard.press("Enter");
     await expect(painel(page).getByRole("heading", { name: COM_PROBLEMA })).toBeVisible();
     await expect(painel(page).getByRole("heading", { name: "1 linha não lida" })).toBeVisible();
     await expect(painel(page).getByRole("listitem")).toHaveCount(1);
     expect(leituras).toHaveLength(1);
 
-    await cartao(page, "10-outubro-banco-itau.ofx").click();
+    await escolher(page, "Outubro de 2026", "10-outubro-banco-itau.ofx");
     await expect(painel(page).getByText(/não lida/)).toHaveCount(0);
-    await cartao(page, COM_PROBLEMA).click();
+    await escolher(page, "Setembro de 2026", COM_PROBLEMA);
     await expect(painel(page).getByRole("listitem")).toHaveCount(1);
     expect(leituras).toHaveLength(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -72,7 +83,7 @@ test("sem conexão a contagem fica, e o Tentar de novo recupera", async ({ page 
   await abrirExtratos(page, TELHA_CERTA);
   await page.waitForLoadState("networkidle");
   await page.route("**/extratos", (rota) => (rota.request().headers()["next-action"] ? rota.abort() : rota.continue()));
-  await cartao(page, COM_PROBLEMA).click();
+  await escolher(page, "Setembro de 2026", COM_PROBLEMA);
   await expect(painel(page).getByText("Não deu para carregar os motivos.")).toBeVisible();
   await expect(painel(page).getByRole("heading", { name: "1 linha não lida" })).toBeVisible();
 
@@ -85,7 +96,7 @@ test("trocar de empresa não leva os motivos lidos: a outra lê os dela", async 
   await entrar(page);
   const leituras = contarLeituras(page);
   await abrirExtratos(page, TELHA_CERTA);
-  await cartao(page, COM_PROBLEMA).click();
+  await escolher(page, "Setembro de 2026", COM_PROBLEMA);
   await expect(painel(page).getByRole("listitem")).toHaveCount(1);
 
   // pelo seletor, sem recarregar a página: é onde um estado do cliente poderia sobreviver
@@ -94,7 +105,7 @@ test("trocar de empresa não leva os motivos lidos: a outra lê os dela", async 
   await page.waitForURL(new RegExp(`/e/${HORIZONTE}/extratos`));
   await expect(page.getByText("15 arquivos").first()).toBeVisible();
   await expect(painel(page).getByRole("listitem")).toHaveCount(0);
-  await cartao(page, COM_PROBLEMA).click();
+  await escolher(page, "Setembro de 2026", COM_PROBLEMA);
   await expect(painel(page).getByRole("listitem")).toHaveCount(1);
   expect(new Set(leituras).size).toBe(2);
 });

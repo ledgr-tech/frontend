@@ -29,6 +29,7 @@ function Sonda() {
       <button onClick={() => p.dispensarTutorial("visao-geral")}>ver a visão geral</button>
       <button onClick={() => p.dispensarTutorial("extratos")}>dispensar tutorial</button>
       <button onClick={() => p.dispensarRoteiro()}>dispensar roteiro</button>
+      <button onClick={() => p.mostrarTutoriaisDeNovo()}>mostrar de novo</button>
       <button onClick={() => { p.dispensarTutorial("extratos"); p.dispensarRoteiro(); }}>dispensar os dois</button>
     </div>
   );
@@ -288,5 +289,23 @@ describe("a conta inativa (backend #214)", () => {
     unmount();
     render(<Escrita />);
     expect(screen.getByRole("button", { name: "Salvar" })).toBeEnabled();
+  });
+});
+
+describe("mostrar os tutoriais de novo (Configurações › Aparência)", () => {
+  it("o tutorial volta, a lista velha do GET /me não o devolve, e as boas-vindas não reabrem", async () => {
+    window.localStorage.clear();
+    render(
+      <ProvedorDaConta preferencias={{ tutoriaisDispensados: ["extratos", "visao-geral"], roteiroDispensado: false }} email="ana@x.com">
+        <Sonda />
+      </ProvedorDaConta>,
+    );
+    await waitFor(() => expect(screen.getByText("carregado")).toBeInTheDocument());
+    expect(screen.getByText("extratos dispensado")).toBeInTheDocument();
+    act(() => screen.getByRole("button", { name: "mostrar de novo" }).click());
+    // o GET /me desta carga ainda traz "extratos": somado, desfaria o que a pessoa pediu
+    expect(screen.getByText("extratos ativo")).toBeInTheDocument();
+    expect(screen.getByText("boas-vindas vistas")).toBeInTheDocument();
+    expect(salvarPreferencias).toHaveBeenLastCalledWith(expect.objectContaining({ tutoriaisDispensados: [], boasVindasVista: true }));
   });
 });

@@ -29,6 +29,7 @@ import {
   fecharMes,
   listarExecucoes,
   listarExtratos,
+  listarMesesFechados,
   reabrirMes,
   registrarDecisao,
   salvarToleranciaDias,
@@ -594,7 +595,7 @@ describe("listarExtratos", () => {
     ]);
     expect(chamarBackend.mock.calls.map(([caminho]) => caminho)).toEqual([
       "/extratos?limit=100&offset=0",
-      "/execucoes?limit=50&offset=0",
+      "/execucoes?limit=100&offset=0",
     ]);
   });
 
@@ -760,6 +761,63 @@ describe("listarExtratos", () => {
     chamarBackend.mockRejectedValue(new ErroBackend(401, "Token expirado"));
 
     expect(await listarExtratos()).toMatchObject({ ok: false, status: 401 });
+  });
+});
+
+describe("os maços de Extratos: ligados e paresIncompletos", () => {
+  beforeEach(() => {
+    chamarBackend.mockReset();
+  });
+  const BANCO = "b-1";
+  const item = (id: string, origem: string) => ({
+    extrato_id: id, nome_arquivo: `${id}.csv`, origem, formato: "csv", status: "concluido", quantidade_lancamentos: 3,
+    linhas_nao_lidas: 0, periodo_inicio: "2026-09-01", periodo_fim: "2026-09-30", enviado_em: "2026-09-24T17:00:00Z", conciliado: true,
+  });
+  const rodada = (id: string, sistema: string) => ({ ...execucao(id, BANCO), extrato_sistema_id: sistema });
+
+  it("junta o banco e as versões do sistema mesmo quando a rodada antiga está na segunda página de /execucoes", async () => {
+    chamarBackend.mockImplementation(async (caminho: string) => {
+      if (caminho.startsWith("/extratos?")) return { total: 3, itens: [item(BANCO, "banco"), item("s-2", "sistema"), item("s-1", "sistema")] };
+      if (caminho.startsWith("/execucoes")) {
+        const offset = Number(new URLSearchParams(caminho.split("?")[1]).get("offset"));
+        return offset === 0 ? { total: 2, itens: [rodada("e-2", "s-2")] } : { total: 2, itens: [rodada("e-1", "s-1")] };
+      }
+      throw new Error(`caminho inesperado: ${caminho}`);
+    });
+    const resultado = await listarExtratos();
+    if (!resultado.ok) throw new Error(resultado.erro);
+    const banco = resultado.dados.arquivos.find((a) => a.id === BANCO)!;
+    expect(new Set(banco.ligados)).toEqual(new Set(["s-2", "s-1"]));
+    expect(resultado.dados.paresIncompletos).toBeUndefined();
+  });
+
+  it("sem /execucoes, avisa que os pares podem faltar em vez de deixar o maço pela metade em silêncio (#457)", async () => {
+    chamarBackend.mockImplementation(async (caminho: string) => {
+      if (caminho.startsWith("/extratos?")) return { total: 2, itens: [item(BANCO, "banco"), item("s-1", "sistema")] };
+      throw new ErroBackend(502, "O servidor respondeu 502.");
+    });
+    const resultado = await listarExtratos();
+    if (!resultado.ok) throw new Error(resultado.erro);
+    expect(resultado.dados.paresIncompletos).toBe(true);
+    expect(resultado.dados.arquivos.every((a) => a.ligados === undefined)).toBe(true);
+  });
+});
+
+describe("listarMesesFechados", () => {
+  beforeEach(() => {
+    chamarBackend.mockReset();
+  });
+
+  it("vale o registro mais recente de cada mês: o reaberto depois de fechado não conta como fechado", async () => {
+    chamarBackend.mockResolvedValue({
+      itens: [fechamento("2026-09", { estado: "reaberto" }), fechamento("2026-09"), fechamento("2026-08")],
+    });
+    expect(await listarMesesFechados()).toEqual(["2026-08"]);
+  });
+
+  it("sem a rota, null: a tela não supõe mês aberto", async () => {
+    chamarBackend.mockRejectedValue(new ErroBackend(500, "O servidor respondeu 500."));
+    expect(await listarMesesFechados()).toBeNull();
   });
 });
 

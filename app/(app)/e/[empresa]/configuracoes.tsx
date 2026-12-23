@@ -13,6 +13,7 @@ import {
   Palette,
   Search,
   ShieldCheck,
+  Undo2,
   UserRound,
   X,
   type LucideIcon,
@@ -36,7 +37,10 @@ import { aplicarTema, escolhaDeTema, seguirSistema, temaDoSistema, type EscolhaD
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
 import { useTeclaDeAtalho } from "@/lib/plataforma";
 import { podeFecharMes, type Papel } from "@/lib/papel";
-import { useIntegracaoSistemaHabilitada } from "./conta";
+import { useCobranca, useIntegracaoSistemaHabilitada, usePreferencias } from "./conta";
+import { EDICOES } from "@/lib/novidades";
+import { TROCA_DE_SISTEMA } from "../../../transicao-de-tela";
+import { lembrarDeOndeVeio } from "../../../(ajuda)/ajuda/voltar";
 import { PainelDeChavesApi } from "./chaves-api/painel";
 import { carregarConexoesMcp, type ConexaoMcp } from "./conexoes-mcp/acoes";
 import { PainelDeConexoes } from "./conexoes-mcp/painel";
@@ -333,6 +337,11 @@ export function Configuracoes({
   const integracaoHabilitada = useIntegracaoSistemaHabilitada();
   const empresaAtiva = useEmpresaAtiva();
   const ctrl = useTeclaDeAtalho();
+  const cobranca = useCobranca();
+  const { mostrarTutoriaisDeNovo } = usePreferencias();
+  const [tutoriaisDeNovo, setTutoriaisDeNovo] = useState(false);
+  // a edição mais nova das Novidades: a data dela é a da última atualização que o cliente viu anunciada
+  const ultimaEdicao = EDICOES.reduce((maior, edicao) => (edicao.data > maior.data ? edicao : maior), EDICOES[0]);
 
   useEffect(() => {
     const elemento = dialogo.current;
@@ -353,6 +362,15 @@ export function Configuracoes({
       else elemento.removeAttribute("open");
     }
   }, [aberta, secaoPedida]);
+
+  // com a janela aberta só ela rola: a página de trás trava (globals.css, html[data-configuracoes-abertas]). O Esc
+  // do <dialog> passa por onFechar, então o fechar sempre desmarca
+  useEffect(() => {
+    if (!aberta) return;
+    const raiz = document.documentElement;
+    raiz.toggleAttribute("data-configuracoes-abertas", true);
+    return () => raiz.removeAttribute("data-configuracoes-abertas");
+  }, [aberta]);
 
   // as regras são do backend: busca na primeira vez que a janela abre
   useEffect(() => {
@@ -456,6 +474,29 @@ export function Configuracoes({
                     validar={validarSenhaNova}
                     enviar={(valores) => trocarSenha(valores.senha_atual, valores.senha_nova)}
                   />
+                ),
+              },
+            ]
+          : []),
+        {
+          titulo: "Equipe e papéis",
+          descricao: "As pessoas do escritório e o papel de cada uma.",
+          controle: (
+            <Link href="/empresas?aba=equipe" className="btn btn-secondary" onClick={onFechar}>
+              Abrir a Equipe
+            </Link>
+          ),
+        },
+        // a cobrança está desligada em produção: sem ela, não há assinatura para mostrar
+        ...(cobranca
+          ? [
+              {
+                titulo: "Assinatura",
+                descricao: "O plano da conta e o uso dele.",
+                controle: (
+                  <Link href="/assinatura" className="btn btn-secondary" onClick={onFechar}>
+                    Ver a assinatura
+                  </Link>
                 ),
               },
             ]
@@ -567,6 +608,29 @@ export function Configuracoes({
                 { id: "recolhido", rotulo: "Recolhido" },
               ]}
             />
+          ),
+        },
+        {
+          titulo: "Tutoriais",
+          descricao: tutoriaisDeNovo
+            ? "Pronto: o tutorial de cada tela abre de novo na próxima vez que você entrar nela."
+            : "Os tutoriais do mascote abrem sozinhos uma vez em cada tela. Para revê-los, mostre de novo.",
+          controle: tutoriaisDeNovo ? (
+            <span className="cfg-feito" role="status">
+              Feito
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                mostrarTutoriaisDeNovo();
+                setTutoriaisDeNovo(true);
+              }}
+            >
+              <Undo2 size={16} aria-hidden="true" />
+              Mostrar de novo
+            </button>
           ),
         },
       ],
@@ -720,6 +784,23 @@ export function Configuracoes({
       linhas: [
         { titulo: "Ledgr", descricao: "Conciliação do extrato do banco com o extrato do sistema." },
         {
+          titulo: "Novidades",
+          descricao: `Última atualização em ${new Date(`${ultimaEdicao.data}T12:00:00`).toLocaleDateString("pt-BR")}: ${ultimaEdicao.titulo.inicio} ${ultimaEdicao.titulo.destaque}.`,
+          controle: (
+            <Link
+              href="/novidades"
+              className="btn btn-secondary"
+              transitionTypes={[TROCA_DE_SISTEMA]}
+              onClick={() => {
+                lembrarDeOndeVeio();
+                onFechar();
+              }}
+            >
+              Ver as novidades
+            </Link>
+          ),
+        },
+        {
           titulo: "Site",
           controle: (
             <Link href="/" className="btn btn-secondary" onClick={onFechar}>
@@ -775,77 +856,83 @@ export function Configuracoes({
     >
       {/* fechada, a janela não tem conteúdo: nada dela fica no caminho do leitor de tela */}
       {aberta && (
-        <div className="cfg-janela">
-          <aside className="cfg-lado">
-            <label className="cfg-busca">
-              <Search size={16} aria-hidden="true" />
-              <input
-                type="search"
-                placeholder="Procurar"
-                aria-label="Procurar nas configurações"
-                value={busca}
-                onChange={(evento) => setBusca(evento.target.value)}
-              />
-            </label>
-            {(["Configurações", "Ledgr"] as const).map((grupo) => (
-              <div key={grupo} className="cfg-grupo">
-                <p className="cfg-grupo-nome">{grupo}</p>
-                <nav aria-label={grupo}>
-                  {secoes
-                    .filter((item) => item.grupo === grupo)
-                    .map((item) => {
-                      const Icone = item.icone;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className="cfg-item"
-                          aria-current={!achados && item.id === secao.id ? "page" : undefined}
-                          onClick={() => {
-                            setSecaoId(item.id);
-                            setBusca("");
-                          }}
-                        >
-                          <Icone size={17} aria-hidden="true" />
-                          {item.nome}
-                        </button>
-                      );
-                    })}
-                </nav>
-              </div>
-            ))}
-          </aside>
-
-          <div className="cfg-conteudo">
+        <div className="cfg-moldura">
+          {/* a barra de cima, de lado a lado: o nome da janela e o fechar ficam parados enquanto o resto rola */}
+          <header className="cfg-topo">
+            <p className="cfg-topo-titulo">Configurações</p>
             <button type="button" className="cfg-fechar" aria-label="Fechar configurações" onClick={onFechar}>
               <X size={18} aria-hidden="true" />
             </button>
+          </header>
+          <div className="cfg-janela">
+            <aside className="cfg-lado">
+              <label className="cfg-busca">
+                <Search size={16} aria-hidden="true" />
+                <input
+                  type="search"
+                  placeholder="Procurar"
+                  aria-label="Procurar nas configurações"
+                  value={busca}
+                  onChange={(evento) => setBusca(evento.target.value)}
+                />
+              </label>
+              {(["Configurações", "Ledgr"] as const).map((grupo) => (
+                <div key={grupo} className="cfg-grupo">
+                  <p className="cfg-grupo-nome">{grupo}</p>
+                  <nav aria-label={grupo}>
+                    {secoes
+                      .filter((item) => item.grupo === grupo)
+                      .map((item) => {
+                        const Icone = item.icone;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className="cfg-item"
+                            aria-current={!achados && item.id === secao.id ? "page" : undefined}
+                            onClick={() => {
+                              setSecaoId(item.id);
+                              setBusca("");
+                            }}
+                          >
+                            <Icone size={17} aria-hidden="true" />
+                            {item.nome}
+                          </button>
+                        );
+                      })}
+                  </nav>
+                </div>
+              ))}
+            </aside>
 
-            <div className="cfg-rolagem">
-              {secoes.map((item) => {
-                const abertaNestaSecao = item.id === secao.id;
-                const achado = achados?.find((resultado) => resultado.id === item.id);
-                const visivel = visiveis.includes(item.id);
-                if (!montadas.includes(item.id) && !visivel) return null;
-                return (
-                  <section
-                    key={item.id}
-                    aria-labelledby={`cfg-secao-${item.id}`}
-                    className={achados === null ? undefined : "cfg-achado"}
-                    hidden={!visivel}
-                  >
-                    <h2 id={`cfg-secao-${item.id}`} className="cfg-titulo">
-                      {item.titulo ?? item.nome}
-                    </h2>
-                    <Linhas linhas={item.linhas} visiveis={achado?.linhas} />
-                    {item.conteudo}
-                    {/* dentro da janela, para ficar na camada de cima com ela; só com ela aberta, ou o "?"
-                        da barra do topo abriria este também, escondido na janela fechada */}
-                    {achados === null && aberta && abertaNestaSecao && item.id === "conciliacao" && <Tutorial tela="configuracoes" />}
-                  </section>
-                );
-              })}
-              {achados?.length === 0 && <p className="cfg-vazio">{`Nada encontrado para “${busca.trim()}”.`}</p>}
+            <div className="cfg-conteudo">
+
+              <div className="cfg-rolagem">
+                {secoes.map((item) => {
+                  const abertaNestaSecao = item.id === secao.id;
+                  const achado = achados?.find((resultado) => resultado.id === item.id);
+                  const visivel = visiveis.includes(item.id);
+                  if (!montadas.includes(item.id) && !visivel) return null;
+                  return (
+                    <section
+                      key={item.id}
+                      aria-labelledby={`cfg-secao-${item.id}`}
+                      className={achados === null ? undefined : "cfg-achado"}
+                      hidden={!visivel}
+                    >
+                      <h2 id={`cfg-secao-${item.id}`} className="cfg-titulo">
+                        {item.titulo ?? item.nome}
+                      </h2>
+                      <Linhas linhas={item.linhas} visiveis={achado?.linhas} />
+                      {item.conteudo}
+                      {/* dentro da janela, para ficar na camada de cima com ela; só com ela aberta, ou o "?"
+                          da barra do topo abriria este também, escondido na janela fechada */}
+                      {achados === null && aberta && abertaNestaSecao && item.id === "conciliacao" && <Tutorial tela="configuracoes" />}
+                    </section>
+                  );
+                })}
+                {achados?.length === 0 && <p className="cfg-vazio">{`Nada encontrado para “${busca.trim()}”.`}</p>}
+              </div>
             </div>
           </div>
         </div>

@@ -3950,5 +3950,64 @@ describe("ConciliacaoPage", () => {
       );
       await waitFor(() => expect(carregarConciliacao).toHaveBeenCalled());
     });
+
+    it("filtra só as linhas com valor do banco aceito em Valor aceito (1), sem contar em Só revisão nem Justificadas (#646)", async () => {
+      carregar(comPar);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      const botao = await screen.findByRole("button", { name: "Valor aceito (1)" });
+      expect(botao).toHaveAttribute("aria-pressed", "false");
+      expect(screen.getByRole("button", { name: "Só revisão (2)" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Justificadas (0)" })).toBeInTheDocument();
+
+      await user.click(botao);
+      expect(botao).toHaveAttribute("aria-pressed", "true");
+      const corpo = screen.getAllByRole("rowgroup")[1];
+      expect(within(corpo).getAllByRole("row")).toHaveLength(1);
+      expect(within(corpo).getByRole("button", { name: "Fornecedor já aceito" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Boleto Aço Norte Bobinas" })).not.toBeInTheDocument();
+    });
+
+    it("não mostra Valor aceito sem linha aceita valendo, nem quando o aceite ainda aguarda aprovação (#646)", async () => {
+      carregar({ ...comPar, linhas: comPar.linhas.map((linha) => ({ ...linha, decisao: null })) });
+      const primeira = render(<ConciliacaoPage />);
+      expect(await screen.findByRole("button", { name: "Todos (4)" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Valor aceito/ })).not.toBeInTheDocument();
+      primeira.unmount();
+
+      carregar({
+        ...comPar,
+        linhas: comPar.linhas.map((linha) =>
+          linha.id === "lc-3" && linha.decisao ? { ...linha, decisao: { ...linha.decisao, situacao: "pendente" as const } } : linha,
+        ),
+      });
+      render(<ConciliacaoPage />);
+      expect(await screen.findByRole("button", { name: "Aguardando aprovação (1)" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Valor aceito/ })).not.toBeInTheDocument();
+    });
+
+    it("mantém o filtro Valor aceito aberto ao zerar numa releitura e some com ele ao trocar para Todos (#646)", async () => {
+      // CONCILIACAO_RELIDA não é exportada em ../usar-conciliacao.ts; Tentar de novo chama recarregar() pela tela
+      carregar(comPar, { fechamentoIndisponivel: true });
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Valor aceito (1)" }));
+      expect(screen.getByRole("button", { name: "Valor aceito (1)" })).toHaveAttribute("aria-pressed", "true");
+
+      carregar({
+        ...comPar,
+        linhas: comPar.linhas.map((linha) => (linha.id === "lc-3" ? { ...linha, decisao: null } : linha)),
+      });
+      await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+
+      const zerado = await screen.findByRole("button", { name: "Valor aceito (0)" });
+      expect(zerado).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByText("Nenhuma linha com valor do banco aceito nesta conciliação.")).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Todos (4)" }));
+      expect(screen.queryByRole("button", { name: /Valor aceito/ })).not.toBeInTheDocument();
+    });
   });
 });

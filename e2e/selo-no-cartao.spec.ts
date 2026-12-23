@@ -58,13 +58,16 @@ async function conferirCartoes(page: Page) {
   );
 }
 
-test("Extratos: o selo da versão anterior fica no cartão, numa linha, sem rolagem lateral em 375 px", async ({ page }) => {
+test("Extratos: o selo da versão substituída fica na folha, sem rolagem lateral em 375 px", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const empresa = await entrar(page);
   await page.goto(`/e/${empresa}/extratos`);
   await fecharTutorialSeAparecer(page);
 
-  await expect(page.locator('.extrato-cartao:visible .selo[title^="Versão anterior"]').first()).toBeVisible();
+  // em maços (22/12): a versão substituída aparece ao abrir um maço com mais de uma versão do sistema (o "+N" da
+  // capa), na linha do tempo das folhas; o selo dela pode ser o do problema de leitura, o carimbo é sempre o mesmo
+  await page.locator(".maco", { has: page.locator(".maco-capa-versoes") }).first().click();
+  await expect(page.locator(".maco-solta[data-anterior]").first()).toBeVisible();
   await conferirCartoes(page);
 });
 

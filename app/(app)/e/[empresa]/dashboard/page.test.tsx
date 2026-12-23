@@ -235,6 +235,28 @@ describe("DashboardPage", () => {
     expect(within(folhas()[1]).getByText("Sem pendência")).toHaveClass("selo", "selo-ok");
   });
 
+  // 22/12: como em Extratos, a lista também agrupa por ano ou por nada, e a escolha fica salva
+  it("groups the sheets by year or by nothing when asked, and remembers the choice", async () => {
+    window.localStorage.removeItem("ledgr_conciliacoes_agrupamento");
+    const user = userEvent.setup();
+    com();
+    await renderizar();
+    await user.click(screen.getByRole("button", { name: "Todas (2)" }));
+    const titulos = () => screen.queryAllByRole("heading", { level: 2 }).filter((titulo) => titulo.classList.contains("conc-mes-titulo"));
+    const agrupar = within(screen.getByRole("group", { name: "Agrupar por" }));
+
+    await user.click(agrupar.getByRole("button", { name: "Ano" }));
+    expect(titulos().map((titulo) => titulo.textContent)).toEqual(["2026"]);
+    expect(titulos()[0].parentElement).toHaveTextContent("2 conciliações · 9 pendências");
+    expect(folhas()).toHaveLength(2);
+
+    await user.click(agrupar.getByRole("button", { name: "Nenhum" }));
+    expect(titulos()).toHaveLength(0);
+    expect(folhas()).toHaveLength(2);
+    expect(window.localStorage.getItem("ledgr_conciliacoes_agrupamento")).toBe("nenhum");
+    window.localStorage.removeItem("ledgr_conciliacoes_agrupamento");
+  });
+
   it("swaps the preview when another sheet is chosen, and opens the comparison on a double click", async () => {
     const user = userEvent.setup();
     com();

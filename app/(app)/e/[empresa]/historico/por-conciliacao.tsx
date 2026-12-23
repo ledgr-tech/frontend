@@ -7,6 +7,8 @@ import type { Execucao } from "@/lib/adaptadores";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
 import { salvar } from "../conciliacoes/[id]/exportar-csv";
 import { formatarDataHora, formatarInteiro, plural } from "../dashboard/resumo";
+import { competencia, tituloDaCompetencia } from "../fechamentos/fechamento";
+import { planilha, serialDoExcel, TIPO_XLSX, type Coluna, type Valor } from "@/lib/planilha";
 import { FaixaFiltros } from "../faixa-filtros";
 import { IconeOrigem } from "../icone-origem";
 import { NomeDoArquivo } from "../nome-do-arquivo";
@@ -379,62 +381,61 @@ export function BarraDoResultado({ execucao }: { execucao: Execucao }) {
   );
 }
 
-// Arquivo com nome que começa em = + - @ (ou tab, ou retorno de carro) abriria
-// no Excel como fórmula: o apóstrofo na frente desliga isso, como o backend faz
-// no CSV da conciliação.
-function celula(valor: string): string {
-  const seguro = /^[=+\-@\t\r]/.test(valor) ? `'${valor}` : valor;
-  return /[;"\r\n]/.test(seguro) ? `"${seguro.replaceAll('"', '""')}"` : seguro;
-}
+/** As colunas da planilha do histórico: a largura cabe o valor mais comum sem cortar, e cada número no formato dele. */
+export const COLUNAS_DO_HISTORICO: Coluna[] = [
+  { titulo: "Mês", largura: 16 },
+  { titulo: "Executada em", largura: 17, formato: "dataHora" },
+  { titulo: "Arquivo do banco", largura: 34 },
+  { titulo: "Rodada", largura: 9, formato: "inteiro" },
+  { titulo: "Arquivo do sistema", largura: 34 },
+  { titulo: "Lançamentos", largura: 13, formato: "inteiro" },
+  { titulo: "Conciliados", largura: 13, formato: "inteiro" },
+  { titulo: "Justificadas", largura: 13, formato: "inteiro" },
+  { titulo: "Taxa de conciliação", largura: 20, formato: "porcentagem" },
+  { titulo: "Tolerância (dias)", largura: 17, formato: "inteiro" },
+  { titulo: "Situação", largura: 24 },
+];
 
-/** O histórico desta página em CSV, no padrão Excel BR: ponto e vírgula, BOM e CRLF. Uma linha por execução. */
-export function csvDoHistorico(execucoes: Execucao[], parcial = false): string {
+/**
+ * O histórico desta página, uma linha por execução, nos valores que a planilha formata (a taxa de 0 a 1). Numa
+ * página parcial a rodada fica vazia e a situação não afirma o que vale: a conciliação pode estar cortada.
+ */
+export function linhasDoHistorico(execucoes: Execucao[], parcial = false): Valor[][] {
   const porId = new Map(
     porConciliacao(execucoes).flatMap((conciliacao) => conciliacao.execucoes.map((item) => [item.execucao.id, item])),
   );
-  const cabecalho = [
-    "Executada em",
-    "Arquivo do banco",
-    "Rodada",
-    "Arquivo do sistema",
-    "Lançamentos",
-    "Conciliados",
-    "Justificadas",
-    "Match",
-    "Tolerância (dias)",
-    "Situação",
-  ];
-  const linhas = execucoes.map((execucao) => {
+  return execucoes.map((execucao) => {
     const item = porId.get(execucao.id)!;
     // pelas contagens, como as telas: o mesmo número da coluna Conciliados
     const taxa = taxaDeMatch(execucao);
     return [
-      formatarDataHora(execucao.executadaEm),
+      tituloDaCompetencia(competencia(execucao.periodoInicio, execucao.executadaEm)),
+      serialDoExcel(execucao.executadaEm),
       execucao.arquivoBanco,
-      parcial ? "" : String(item.rodada),
+      parcial ? null : item.rodada,
       execucao.arquivoSistema,
-      String(execucao.lancamentos),
-      String(conciliados(execucao)),
-      String(execucao.justificadas),
-      taxa === null ? "" : taxa.toFixed(2).replace(".", ","),
-      String(execucao.toleranciaDias),
+      execucao.lancamentos,
+      conciliados(execucao),
+      execucao.justificadas,
+      taxa === null ? null : Math.round(taxa * 10) / 1000,
+      execucao.toleranciaDias,
       SELO[situacaoVisivel(item.situacao, parcial)].rotulo,
-    ]
-      .map(celula)
-      .join(";");
+    ];
   });
-  return "﻿" + [cabecalho.join(";"), ...linhas].join("\r\n");
 }
 
 export function ExportarHistorico({ execucoes, pagina }: { execucoes: Execucao[]; pagina?: number }) {
   const parcial = pagina !== undefined;
-  const nome = parcial ? `ledgr-historico-pagina-${pagina + 1}.csv` : "ledgr-historico.csv";
+  const nome = parcial ? `ledgr-historico-pagina-${pagina + 1}.xlsx` : "ledgr-historico.xlsx";
   return (
     <button
       type="button"
       className="btn btn-secondary"
       onClick={() =>
-        salvar(new Blob([csvDoHistorico(execucoes, parcial)], { type: "text/csv;charset=utf-8" }), nome)
+        salvar(
+          new Blob([planilha("Histórico", COLUNAS_DO_HISTORICO, linhasDoHistorico(execucoes, parcial))], { type: TIPO_XLSX }),
+          nome,
+        )
       }
     >
       {parcial ? "Exportar esta página" : "Exportar histórico"}

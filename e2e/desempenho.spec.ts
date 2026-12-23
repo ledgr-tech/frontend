@@ -1,13 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 
 // Build de produção, três amostras por rota. Margem de cerca de 5% para variações do build.
+// 22/12: o CSS da landing (226 mil bytes) e o do app (336 mil) subiram com os maços de Extratos, os guias e o refino
+// visual; o do login ficou no limite de antes. O que cresceu está em docs/superpowers/arquitetura/desempenho.md.
 // O carregamento posterior de cenas e painéis não entra no limite dos arquivos iniciais.
 const limites = {
-  landing: { js: 831_000, css: 225_000 },
+  landing: { js: 831_000, css: 237_000 },
   login: { js: 592_000, css: 100_000 },
-  visao: { js: 825_000, css: 319_000 },
-  empresas: { js: 831_000, css: 319_000 },
-  admin: { js: 548_000, css: 319_000 },
+  visao: { js: 825_000, css: 353_000 },
+  empresas: { js: 831_000, css: 353_000 },
+  admin: { js: 548_000, css: 353_000 },
 };
 
 async function medir(page: Page, caminho: string, tela: keyof typeof limites) {

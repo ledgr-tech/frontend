@@ -786,6 +786,11 @@ export type ArquivoExtrato = Partial<Pick<ArquivoConciliado, "conciliadoEm" | "r
   ultimaRodada?: ResumoDaRodada;
   /** O original guardado no plano avançado (backend #139), que o admin e o gestor baixam. */
   arquivoOriginal?: boolean;
+  /**
+   * Os outros arquivos da mesma conciliação, pelos ids: o extrato do banco e os do sistema de todas as rodadas
+   * dele. A galeria destaca o par de quem está escolhido. Vazio fora de conciliação ou sem `/execucoes`.
+   */
+  ligados?: string[];
 };
 
 /** O que a rodada de um arquivo deu, das contagens de `/execucoes`, sem abrir a conciliação. */
@@ -825,6 +830,11 @@ export type ListaDeExtratos = {
   arquivos: ArquivoExtrato[];
   /** Quantos o backend tem; mais que `arquivos` quando a lista passou do teto de páginas. */
   total: number;
+  /**
+   * `/execucoes` não respondeu ou passou do teto de páginas: o par de alguns arquivos pode faltar, e a tela não
+   * pode dizer "Falta o banco" de um arquivo que só não teve o par lido (#457).
+   */
+  paresIncompletos?: true;
 };
 
 const EXTRATOS_POR_PAGINA = 100;
@@ -840,21 +850,24 @@ async function listarExtratosDoBackend(): Promise<ListaExtratosAPI> {
  * Os arquivos enviados, para a tela de extratos, de `GET /extratos` (backend #70): todos, do envio
  * mais recente ao mais antigo, inclusive os que ainda não entraram em conciliação.
  *
- * Onde o arquivo abre e em que rodada entrou a lista não diz: vem da primeira página de `/execucoes`
- * (o extrato do banco abre pelo próprio id, esteja ou não nela). O motivo de cada linha não lida fica
- * fora daqui: seria uma leitura por arquivo a cada abertura da tela, e o painel mostra um de cada vez.
+ * Onde o arquivo abre, em que rodada entrou e com quem forma a conciliação (`ligados`, os maços da tela) a
+ * lista não diz: vem de todas as páginas de `/execucoes` (o extrato do banco abre pelo próprio id, esteja ou
+ * não nelas). O motivo de cada linha não lida fica fora daqui: seria uma leitura por arquivo a cada abertura
+ * da tela, e o painel mostra um de cada vez.
  */
 export async function listarExtratos(): Promise<Resultado<ListaDeExtratos>> {
   let lista: ListaExtratosAPI;
-  let execucoes: Resultado<ListaExecucoes>;
+  let execucoes: Awaited<ReturnType<typeof listarExecucoesDosFechamentos>>;
   try {
-    [lista, execucoes] = await Promise.all([listarExtratosDoBackend(), listarExecucoes()]);
+    [lista, execucoes] = await Promise.all([listarExtratosDoBackend(), listarExecucoesDosFechamentos()]);
   } catch (erro) {
     return traduzir(erro);
   }
 
-  // sem as execuções a lista ainda serve: só o extrato do sistema fica sem saber onde abre
+  // sem as execuções a lista ainda serve: o extrato do sistema fica sem saber onde abre, e a tela avisa que os
+  // pares podem faltar (paresIncompletos), em vez de mostrar meio maço como se faltasse um lado
   const doBackend = execucoes.ok ? execucoes.dados.execucoes : [];
+  const paresIncompletos = !execucoes.ok || execucoes.dados.historicoIncompleto;
   const conciliacoes = new Map(extratosDasExecucoes(doBackend).map((arquivo) => [arquivo.id, arquivo]));
   // o mês de um extrato do sistema conciliado é o da conciliação, que é o do extrato do banco (o
   // período do sistema pode começar antes, numa linha que o banco não tem); vale a mais recente
@@ -864,17 +877,28 @@ export async function listarExtratos(): Promise<Resultado<ListaDeExtratos>> {
       inicioDaConciliacao.set(execucao.extratoSistemaId, execucao.periodoInicio);
     }
   }
+  // cada conciliação junta o extrato do banco e os do sistema de todas as rodadas dele
+  const conciliacaoDe = new Map<string, Set<string>>();
+  for (const execucao of doBackend) {
+    const grupo = conciliacaoDe.get(execucao.extratoBancoId) ?? new Set([execucao.extratoBancoId]);
+    grupo.add(execucao.extratoSistemaId);
+    conciliacaoDe.set(execucao.extratoBancoId, grupo);
+    conciliacaoDe.set(execucao.extratoSistemaId, grupo);
+  }
 
   return {
     ok: true,
     dados: {
       total: lista.total,
+      ...(paresIncompletos && { paresIncompletos: true as const }),
       arquivos: lista.itens.map((item) => {
         const saldo = adaptarSaldo(item);
         const ultimaRodada = item.conciliado ? rodadaDoArquivo(doBackend, item.extrato_id, item.origem) : undefined;
+        const ligados = [...(conciliacaoDe.get(item.extrato_id) ?? [])].filter((id) => id !== item.extrato_id);
         return {
           ...(saldo !== undefined && { saldo }),
           ...(ultimaRodada && { ultimaRodada }),
+          ...(ligados.length > 0 && { ligados }),
           ...ondeAbre(item, conciliacoes.get(item.extrato_id)),
           periodo: item.periodo_inicio && item.periodo_fim ? { inicio: item.periodo_inicio, fim: item.periodo_fim } : null,
           id: item.extrato_id,
@@ -1265,6 +1289,18 @@ export async function carregarFechamentos(): Promise<Resultado<DadosDoFechamento
       ...(naoLidasIndisponivel && { naoLidasIndisponivel: true }),
     },
   };
+}
+
+/**
+ * Os meses (AAAA-MM) fechados agora: o registro mais recente de cada mês em `/fechamentos` (a lista vem do mais
+ * recente) é o estado dele. Null quando a lista não carregou: quem usa não supõe o mês aberto (#457).
+ */
+export async function listarMesesFechados(): Promise<string[] | null> {
+  const fechamentos = await listarFechamentos();
+  if (!fechamentos) return null;
+  const vigente = new Map<string, Fechamento>();
+  for (const fechamento of fechamentos) if (!vigente.has(fechamento.competencia)) vigente.set(fechamento.competencia, fechamento);
+  return [...vigente.values()].filter((f) => f.estado === "fechado").map((f) => f.competencia);
 }
 
 async function listarFechamentos(): Promise<Fechamento[] | null> {

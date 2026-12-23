@@ -17,6 +17,7 @@ vi.mock("motion/react", async (original) => ({
   useInView: (_ref: unknown, opcoes: { once?: boolean }) => opcoes.once || naTela,
 }));
 
+const deVerdade = globalThis.setTimeout;
 const play = () => screen.getByRole("button", { name: "Começar a animação" });
 const carregarCenas = () => act(() => vi.dynamicImportSettled());
 const passar = (ms: number) => act(async () => {
@@ -27,6 +28,10 @@ beforeEach(() => {
   naTela = true;
   reduzido = false;
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  // o jsdom (31.3) desenha os quadros com setTimeout(1000/60): eles seguem no relógio de verdade, como antes, para
+  // a contagem de temporizadores ser só a da animação
+  const doTeste = globalThis.setTimeout;
+  vi.stubGlobal("setTimeout", (fazer: () => void, ms?: number) => (ms === 1000 / 60 ? deVerdade : doTeste)(fazer, ms));
   vi.stubGlobal("matchMedia", (media: string) => ({
     matches: reduzido && media.includes("prefers-reduced-motion"),
     media,
@@ -47,8 +52,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals(); // antes: o setTimeout trocado acima guardou o de mentira
   vi.useRealTimers();
-  vi.unstubAllGlobals();
 });
 
 it("shows only the comparison with reduced motion, without scheduling autoplay", async () => {

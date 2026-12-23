@@ -437,3 +437,54 @@ export function FiguraDaTela({ src, id, largura, altura, rotulo }: { src: string
     </div>
   );
 }
+
+/**
+ * A primeira cena da tela de uma demonstração, inteira e parada: o HTML no lugar da captura .webp da capa (que
+ * pesava e borrava), nas Novidades. A cena é a do primeiro passo já na tela de que a página fala (a do último
+ * passo): a de Nova conciliação começa na Visão geral, com o clique no menu. Ocupa a largura do quadro em 16:10.
+ */
+export function TelaDaDemonstracao({ src, rotulo, className }: { src: string; rotulo: string; className?: string }) {
+  const dados = useArquivo<DadosDaDemonstracao>(src);
+  const quadro = useRef<HTMLDivElement>(null);
+  const app = useRef<HTMLDivElement>(null);
+  const visor = useRef<HTMLDivElement>(null);
+  const cena = useRef<HTMLDivElement>(null);
+  const camada = useRef<HTMLDivElement>(null);
+  const tela = dados?.passos.at(-1)?.menu;
+  const passo = dados?.passos.find((p) => p.menu === tela) ?? dados?.passos[0];
+
+  const aplicar = useCallback(() => {
+    const [q, a] = [quadro.current, app.current];
+    if (!q || !a || !q.clientWidth) return;
+    for (const raiz of [cena.current, camada.current])
+      for (const e of raiz?.querySelectorAll<HTMLElement>("[data-rolagem]") ?? []) e.scrollTop = Number(e.dataset.rolagem);
+    a.style.transform = `scale(${q.clientWidth / LARGURA})`;
+  }, []);
+
+  useLayoutEffect(() => aplicar(), [aplicar, passo]);
+  useLayoutEffect(() => {
+    const q = quadro.current;
+    if (!q || typeof ResizeObserver === "undefined") return;
+    const observador = new ResizeObserver(() => aplicar());
+    observador.observe(q);
+    return () => observador.disconnect();
+  }, [aplicar]);
+
+  return (
+    <div className={`ajd-fig ajd-tela${className ? ` ${className}` : ""}`} ref={quadro} role="img" aria-label={rotulo} style={{ aspectRatio: `${LARGURA} / ${ALTURA}` }}>
+      {dados && passo ? (
+        <Replica
+          dados={dados}
+          cena={passo.cena}
+          camada={dados.camadas?.[passo.cena]}
+          chaveDaCamada={passo.cena}
+          menu={passo.menu}
+          appRef={app}
+          visorRef={visor}
+          cenaRef={cena}
+          camadaRef={camada}
+        />
+      ) : null}
+    </div>
+  );
+}

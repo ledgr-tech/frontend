@@ -3,6 +3,7 @@ import type { Execucao, Fechamento } from "@/lib/adaptadores";
 import type { StatusLinha } from "@/lib/mock-data";
 import {
   agruparPorMes,
+  buscarConciliacoes,
   ordemDeTrabalho,
   passaNoFiltro,
   pedemDecisao,
@@ -148,5 +149,56 @@ describe("passaNoFiltro", () => {
     expect(passaNoFiltro(aberta, true, "pendentes")).toBe(false);
     expect(passaNoFiltro(aberta, true, "fechadas")).toBe(true);
     expect(passaNoFiltro(pronta, true, "todas")).toBe(true);
+  });
+});
+
+describe("buscarConciliacoes (#647)", () => {
+  const lista = [
+    {
+      ...conciliacao("itau-10", "2026-10", "2026-10-15T12:00:00Z"),
+      arquivoBanco: "Extrato Itaú 10.ofx",
+      arquivoSistema: "conta-azul-10.csv",
+    },
+    {
+      ...conciliacao("itau-11", "2026-11", "2026-11-10T12:00:00Z"),
+      arquivoBanco: "extrato-itau-11.ofx",
+      arquivoSistema: "bling-11.csv",
+    },
+    {
+      ...conciliacao("sicredi-09", "2026-09", "2026-09-20T12:00:00Z"),
+      arquivoBanco: "sicredi_0926.ofx",
+      arquivoSistema: "omie_0926.csv",
+    },
+    {
+      ...conciliacao("bradesco-03", "2026-03", "2026-03-25T12:00:00Z"),
+      arquivoBanco: "bradesco_0326.ofx",
+      arquivoSistema: "erp_0326.csv",
+    },
+  ];
+
+  it("acha pelo arquivo do banco sem diferença de acento nem maiúsculas", () => {
+    expect(buscarConciliacoes(lista, "itau").map((item) => item.execucao.id)).toEqual(["itau-10", "itau-11"]);
+    expect(buscarConciliacoes(lista, "ITAÚ").map((item) => item.execucao.id)).toEqual(["itau-10", "itau-11"]);
+  });
+
+  it("acha pelo arquivo do sistema", () => {
+    expect(buscarConciliacoes(lista, "bling").map((item) => item.execucao.id)).toEqual(["itau-11"]);
+  });
+
+  it("acha pelo mês mesmo quando os arquivos não citam o mês", () => {
+    expect(buscarConciliacoes(lista, "setembro").map((item) => item.execucao.id)).toEqual(["sicredi-09"]);
+    expect(buscarConciliacoes(lista, "Setembro de 2026").map((item) => item.execucao.id)).toEqual(["sicredi-09"]);
+    expect(buscarConciliacoes(lista, "marco").map((item) => item.execucao.id)).toEqual(["bradesco-03"]);
+  });
+
+  it("termo vazio ou só com espaços devolve a lista inteira na ordem, e espaços nas pontas são ignorados", () => {
+    expect(buscarConciliacoes(lista, "")).toBe(lista);
+    expect(buscarConciliacoes(lista, "   ")).toBe(lista);
+    expect(buscarConciliacoes(lista, "  itau  ")).toEqual(buscarConciliacoes(lista, "itau"));
+  });
+
+  it("não encontra termo ausente nem a chave numérica do mês", () => {
+    expect(buscarConciliacoes(lista, "santander")).toEqual([]);
+    expect(buscarConciliacoes(lista, "2026-09")).toEqual([]);
   });
 });
