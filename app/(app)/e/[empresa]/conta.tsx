@@ -56,6 +56,8 @@ const ContextoIntegracaoConfigurada = createContext(false);
 const ContextoDaContaInativa = createContext(false);
 /** Se o plano inclui a conexão com o ChatGPT e o Claude (`mcp_liberado` do `GET /me`, backend #323); verdadeiro quando falta. */
 const ContextoDoMcp = createContext(true);
+/** Se o `GET /me` falhou: papel, plano e cobrança são o palpite menor, e a tela não os afirma. */
+const ContextoIndisponivel = createContext(false);
 
 /**
  * O texto curto de cada escrita desligada na conta inativa (backend #156): o resumo do `detail` do 403
@@ -82,6 +84,7 @@ export function ProvedorDaConta({
   integracaoSistemaConfigurada = false,
   contaInativa = false,
   mcpLiberado = true,
+  indisponivel = false,
   children,
 }: {
   preferencias: Preferencias | null;
@@ -107,6 +110,8 @@ export function ProvedorDaConta({
   contaInativa?: boolean;
   /** Do `GET /me`: o plano inclui a conexão com assistentes de IA (#323). */
   mcpLiberado?: boolean;
+  /** O `GET /me` falhou: o resto aqui é o palpite menor. */
+  indisponivel?: boolean;
   children: ReactNode;
 }) {
   const dono = email.toLowerCase();
@@ -177,7 +182,9 @@ export function ProvedorDaConta({
                       <ContextoIntegracaoHabilitada.Provider value={integracaoSistemaHabilitada}>
                         <ContextoIntegracaoConfigurada.Provider value={integracaoSistemaConfigurada}>
                           <ContextoDaContaInativa.Provider value={contaInativa}>
-                            <ContextoDoMcp.Provider value={mcpLiberado}>{children}</ContextoDoMcp.Provider>
+                            <ContextoDoMcp.Provider value={mcpLiberado}>
+                              <ContextoIndisponivel.Provider value={indisponivel}>{children}</ContextoIndisponivel.Provider>
+                            </ContextoDoMcp.Provider>
                           </ContextoDaContaInativa.Provider>
                         </ContextoIntegracaoConfigurada.Provider>
                       </ContextoIntegracaoHabilitada.Provider>
@@ -262,6 +269,11 @@ export function usePodeFechar(): boolean {
  */
 export function useContaInativa(): boolean {
   return useContext(ContextoDaContaInativa);
+}
+
+/** Se o `GET /me` falhou: a tela diz que não carregou, em vez de afirmar papel, plano ou cobrança. */
+export function useContaIndisponivel(): boolean {
+  return useContext(ContextoIndisponivel);
 }
 
 /** A conexão com assistentes de IA está fora do plano: só com a cobrança ligada e o `mcp_liberado` falso. */
