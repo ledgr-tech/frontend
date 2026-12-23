@@ -1,6 +1,7 @@
 import { analisarCsv, type Analise } from "@/lib/csv-extrato";
 import { enviarExtrato, situacaoDoExtrato, type Falha, type Resultado, type SituacaoExtrato } from "./acoes";
 import { lerBytes } from "./nova/ler-arquivo";
+import { periodo } from "../saldo";
 
 /**
  * O envio de um extrato, do arquivo escolhido até ele lido pelo backend. Mora fora
@@ -82,6 +83,20 @@ export function motivoDaRecusa(situacao: SituacaoExtrato): string {
   }
   // erro do arquivo inteiro: o backend não grava o motivo, só o status
   return `O servidor não conseguiu ler o extrato do ${situacao.origem}. Confira se é o arquivo certo, exportado em ${FORMATOS[situacao.origem]}.`;
+}
+
+/**
+ * O período de cada extrato, escrito para a tela, quando os dois não têm nenhum dia em comum: quase sempre é um
+ * arquivo do mês errado (#676). Null se eles se cruzam ou se falta o período de um lado.
+ */
+export function periodosSemDiaEmComum(banco: SituacaoExtrato, sistema: SituacaoExtrato): Record<Origem, string> | null {
+  if (!banco.periodo_inicio || !banco.periodo_fim || !sistema.periodo_inicio || !sistema.periodo_fim) return null;
+  // AAAA-MM-DD ordena como texto
+  if (banco.periodo_inicio <= sistema.periodo_fim && sistema.periodo_inicio <= banco.periodo_fim) return null;
+  return {
+    banco: periodo(banco.periodo_inicio, banco.periodo_fim),
+    sistema: periodo(sistema.periodo_inicio, sistema.periodo_fim),
+  };
 }
 
 export function subir(arquivo: File, origem: Origem) {
