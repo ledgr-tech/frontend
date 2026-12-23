@@ -57,7 +57,7 @@ function Conteudo({ figura, legenda }: { figura: Figura; legenda: string }) {
         alt={legenda}
         width={tamanho.largura}
         height={tamanho.altura}
-        sizes="(max-width: 720px) 100vw, 680px"
+        sizes="(max-width: 840px) 100vw, 680px"
         className="nov-foto-captura"
       />
     );

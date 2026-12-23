@@ -9,3 +9,5 @@ Como o front fala com o backend nesta área, o que está atrás de flag e o que 
 ## Navegação e formatação do painel
 
 Os links de seção, linha, paginação e retorno em `/admin` usam `prefetch={false}`. Em listas de contas, o Next consultava as rotas antes do clique só para preparar a navegação. A autorização e as consultas ao backend continuam nas páginas de destino. A formatação de reais reutiliza um único `Intl.NumberFormat`. Outras moedas seguem a moeda informada pela Stripe. Datas sem horário usam `formatarDataBrasilia` no mesmo fuso dos eventos completos.
+
+As tabelas de `/admin` rolam dentro do cartão (`.adm-cartao-tabela`), nunca a página. As medidas que só o navegador dá (rolagem lateral no celular, saldo dentro do cartão, colunas de Fechamentos, contraste de Novidades) ficam em `e2e/largura-das-telas.spec.ts`.

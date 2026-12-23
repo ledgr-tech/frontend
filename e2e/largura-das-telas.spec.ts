@@ -1,0 +1,133 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Medidas que só o navegador dá: o que cabe em cada largura e o que se lê (verificação de 23/12).
+const SENHA = "ledgr2026";
+
+async function entrar(page: Page, email = "financeiro@telhacerta.com.br") {
+  await page.goto("/login");
+  await page.getByLabel(/e-?mail/i).first().fill(email);
+  await page.getByLabel(/^senha$/i).fill(SENHA);
+  await page.getByRole("button", { name: /^entrar$/i }).click();
+  await page.waitForURL(/\/(e\/[0-9a-f-]{36}\/|acesso-empresas)/);
+  return page.url().match(/\/e\/([0-9a-f-]{36})\//)?.[1] ?? "";
+}
+
+const sobraDeLado = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+/** O contraste do texto com o fundo da página, com as cores já misturadas pelo navegador. */
+const contraste = (page: Page, seletor: string) =>
+  page.locator(seletor).first().evaluate((elemento) => {
+    const tela = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    const pintar = (cor: string) => {
+      tela.fillStyle = cor;
+      tela.fillRect(0, 0, 1, 1);
+      return [...tela.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => {
+        const c = v / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+    };
+    const luz = ([r, g, b]: number[]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    let dono: Element | null = elemento;
+    while (dono && /^(rgba\(0, 0, 0, 0\)|transparent)$/.test(getComputedStyle(dono).backgroundColor)) dono = dono.parentElement;
+    const fundo = luz(pintar(dono ? getComputedStyle(dono).backgroundColor : "#fff"));
+    const texto = luz(pintar(getComputedStyle(elemento).color));
+    return (Math.max(fundo, texto) + 0.05) / (Math.min(fundo, texto) + 0.05);
+  });
+
+test("no /admin, a tabela rola dentro do cartão no celular, e os seletores ficam na mesma linha no computador", async ({ page }) => {
+  await entrar(page, "operador@prazo.test");
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/admin");
+  const cartao = page.locator(".adm-cartao-tabela");
+  await expect(cartao).toBeVisible();
+  expect(await sobraDeLado(page)).toBeLessThanOrEqual(0);
+  const abrir = page.getByRole("link", { name: /^Abrir / }).first();
+  await abrir.scrollIntoViewIfNeeded();
+  await expect(abrir).toBeInViewport({ ratio: 1 });
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const topo = (rotulo: string) => page.getByLabel(rotulo, { exact: true }).evaluate((e) => Math.round(e.getBoundingClientRect().top));
+  expect(await topo("Ordem")).toBe(await topo("Estado"));
+});
+
+for (const largura of [768, 800, 820]) {
+  test(`Novidades em ${largura}px: a janela não cobre a frase da capa e os filtros cabem`, async ({ page }) => {
+    await entrar(page);
+    await page.setViewportSize({ width: largura, height: 900 });
+    await page.goto("/novidades");
+    const base = await page.locator(".nov-capa-frase").evaluate((e) => e.getBoundingClientRect().bottom);
+    const janela = await page.locator(".nov-janela").evaluate((e) => e.getBoundingClientRect().top);
+    expect(janela).toBeGreaterThanOrEqual(base);
+    const filtros = await page.locator(".nov-filtros").evaluate((e) => e.getBoundingClientRect().right);
+    expect(filtros).toBeLessThanOrEqual(largura);
+  });
+}
+
+for (const tema of ["claro", "escuro"] as const) {
+  test(`Novidades: os textos apagados têm contraste de 4,5:1 no tema ${tema}`, async ({ page }) => {
+    await entrar(page);
+    await page.goto("/novidades");
+    await page.evaluate((t) => document.documentElement.setAttribute("data-tema", t), tema);
+    for (const seletor of [".nov-mes:not([aria-current])", ".nov-ed-data", ".nov-nota-quando", ".nov-link-ajuda", ".nov-foto figcaption", ".nov-quem"]) {
+      if ((await page.locator(seletor).count()) === 0) continue;
+      expect(await contraste(page, seletor), seletor).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}
+
+test("o saldo da Visão geral cabe no cartão, também na casa do milhão", async ({ page }) => {
+  const empresa = await entrar(page);
+  await page.goto(`/e/${empresa}/visao-geral`);
+  const numero = page.locator(".vg-saldo > .vg-saldo-numero");
+  await expect(numero).toBeVisible();
+  for (const valor of [null, "-R$ 1.057.772,67"]) {
+    if (valor) await numero.evaluate((e, texto) => { e.textContent = texto; }, valor);
+    for (const largura of [375, 768, 1024, 1180, 1280, 1920]) {
+      await page.setViewportSize({ width: largura, height: 900 });
+      const sobra = await numero.evaluate((e) => {
+        const trecho = document.createRange();
+        trecho.selectNodeContents(e);
+        const cartao = e.closest(".vg-bloco")!;
+        return trecho.getBoundingClientRect().right - (cartao.getBoundingClientRect().right - parseFloat(getComputedStyle(cartao).paddingRight));
+      });
+      expect(sobra, `${valor ?? "saldo da conta"} em ${largura}px`).toBeLessThanOrEqual(1);
+    }
+  }
+});
+
+test("Fechamentos mostra dois meses por linha em 1280px", async ({ page }) => {
+  const empresa = await entrar(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/e/${empresa}/fechamentos`);
+  const grade = page.locator(".fech-area .extratos-grade:visible").first();
+  await expect(grade).toBeVisible();
+  const colunas = await grade.evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(" ").length);
+  expect(colunas).toBeGreaterThanOrEqual(2);
+});
+
+test("no relatório, a situação que desce para a linha de baixo alinha com o título", async ({ page }) => {
+  const empresa = await entrar(page);
+  for (const largura of [375, 768, 1024, 1920]) {
+    await page.setViewportSize({ width: largura, height: 900 });
+    await page.goto(`/e/${empresa}/fechamentos/2026-08/relatorio`);
+    const medida = await page.locator(".rel-situacao").evaluate((e) => {
+      const topo = e.closest(".rel-topo")!;
+      const primeiro = topo.firstElementChild!.getBoundingClientRect();
+      const texto = document.createRange();
+      texto.selectNodeContents(e.querySelector("p")!);
+      return { desceu: e.getBoundingClientRect().top >= primeiro.bottom, dentro: Math.round(texto.getBoundingClientRect().left - primeiro.left) };
+    });
+    if (medida.desceu) expect(medida.dentro, `${largura}px`).toBeLessThanOrEqual(1);
+  }
+});
+
+for (const documento of ["/termos", "/privacidade"]) {
+  test(`em ${documento}, os links do texto são sublinhados`, async ({ page }) => {
+    await page.goto(documento);
+    const semLinha = await page.locator(".legal :is(p, li) a").evaluateAll((links) =>
+      links.filter((a) => !getComputedStyle(a).textDecorationLine.includes("underline")).map((a) => a.textContent),
+    );
+    expect(semLinha).toEqual([]);
+  });
+}
