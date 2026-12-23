@@ -87,6 +87,7 @@ function lerFolha(relatorio: RelatorioDoFechamento) {
   const pendentes = folha.queryByRole("table", { name: "Linhas pendentes" });
   const dados = {
     conciliados: folha.getByText("Conciliados").nextElementSibling?.textContent,
+    notaDosAceites: folha.queryByText(/valor do banco aceito.*contam como 1 conciliado/)?.textContent ?? null,
     justificadas: justificadas
       ? Array.from(justificadas.querySelectorAll("tbody tr"), (linha) => linha.textContent)
       : folha.getByText("Nenhuma linha justificada.").textContent,
@@ -111,6 +112,9 @@ describe("paridade da folha interna com o link público", () => {
     const link = lerFolha(publico);
     expect(link).toEqual(app);
     expect(app.conciliados).toBe(conciliados);
+    // F5: 4 lançamentos, 3 conciliados e 0 pendentes não fecham a soma sem esta explicação
+    if (aceitas === 0) expect(app.notaDosAceites).toBeNull();
+    else expect(app.notaDosAceites).toContain(aceitas === 1 ? "1 linha com o valor do banco aceito" : "2 linhas com o valor do banco aceito");
     expect(app.pendentes.map((celulas) => celulas[1])).toEqual(pendentes);
     if (aceitas === 0) {
       expect(app.justificadas).toBe("Nenhuma linha justificada.");

@@ -13,9 +13,10 @@ beforeEach(() => {
 });
 
 describe("Visualizador, link que não abre", () => {
-  it("sem token, mostra o aviso com saída para o site e sem consultar", async () => {
+  it("sem token (F5 num link válido), pede para abrir o link de novo, sem dizer que expirou e sem consultar", async () => {
     render(<Visualizador />);
-    expect(await screen.findByRole("heading", { name: "Este link não abre mais." })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Abra de novo o link que você recebeu." })).toBeInTheDocument();
+    expect(screen.queryByText(/expirou|revogado|não abre mais/)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Conhecer o Ledgr" })).toHaveAttribute("href", "/");
     expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
     expect(consultar).not.toHaveBeenCalled();

@@ -93,6 +93,7 @@ export function adaptarRelatorioPublico(r: RelatorioPublicoAPI): RelatorioDoFech
     // Cada par aceito conta 1. Somar valores_aceitos contaria as duas pontas como 2.
     conciliadas: r.resumo.conciliadas + (r.resumo.valores_aceitos_pares ?? 0),
     agrupamentos: r.resumo.agrupamentos ?? 0,
+    valoresAceitos: r.resumo.valores_aceitos ?? 0,
     justificadas: r.resumo.justificadas,
     pendentes: r.resumo.pendentes,
     linhasNaoLidas: r.resumo.linhas_nao_lidas,
