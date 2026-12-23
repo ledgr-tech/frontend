@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Upload } from "lucide-react";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
 import { caminhoDoFechamento, caminhoDoReenvio } from "@/lib/caminhos";
+import { chegarNaRolagem } from "@/lib/chegada-na-rolagem";
 import { useTrocaSuave } from "@/lib/troca-suave";
 import type { ArquivoExtrato } from "../conciliacoes/acoes";
 import { formatarDataHora, formatarInteiro, formatarPercentual } from "../dashboard/resumo";
@@ -32,6 +33,7 @@ import {
   type Filtro,
   type Mes,
 } from "./macos-modelo";
+import { ListaVazia } from "../lista-vazia";
 
 /**
  * Extratos em maços (desenho em docs/superpowers/specs/2026-12-22-extratos-em-macos-design.md). Cada conciliação é
@@ -115,7 +117,7 @@ function CapaDoMaco({ mes, c, semPares }: { mes: Mes; c: Conciliacao; semPares: 
   return (
     <span className="extrato-folha mes-folha maco-capa" aria-hidden="true">
       <span className="mes-folha-nome">{nomeDoMes(mes)}</span>
-      <span className="mes-folha-ano">{variante ?? (mes.chave === SEM_PERIODO ? "" : mes.chave.slice(0, 4))}</span>
+      <span className="mes-folha-ano" title={variante ?? undefined}>{variante ?? (mes.chave === SEM_PERIODO ? "" : mes.chave.slice(0, 4))}</span>
       <span className="maco-capa-sumario">
         {lado(c.banco, "banco")}
         {lado(c.sistema, "sistema")}
@@ -219,6 +221,7 @@ export function Galeria({
   // aqui, e não no painel, que é outro a cada arquivo: reabrir um já lido não volta ao servidor
   const [lerMotivos] = useState(criarLeitorDeMotivos);
   const [filtro, setFiltro] = useState<Filtro>("todos");
+  const filtroAtual = FILTROS.find((item) => item.id === filtro);
   const [agrupamento, escolherAgrupamento] = useAgrupamento("extratos", AGRUPAMENTOS, "ano");
   const [fechados, setFechados] = useState<ReadonlySet<string>>(new Set());
   const fechadoEm = (mes: Mes): boolean | null => (mesesFechados === null ? null : mesesFechados.includes(mes.chave));
@@ -245,6 +248,9 @@ export function Galeria({
   const [painel] = useState(() => ({ get current() { return area.current?.querySelector<HTMLElement>(":scope > .extrato-painel") ?? null; } }) as RefObject<HTMLElement | null>);
   // a chave diz o que está no painel: o maço usa o id do banco, igual ao do arquivo do banco
   useTrocaSuave(painel, arquivoAberto ? `arquivo:${arquivoAberto.id}` : `maco:${macoNoPainel?.c.chave}`);
+
+  const lista = useRef<HTMLDivElement>(null);
+  useTrocaSuave(lista, `${filtro}:${agrupamento}`);
 
   // o painel troca como transição: a faixa que abre pinta primeiro, e o painel vem logo atrás (com a CPU lenta, o
   // clique no maço esperava os dois juntos, ~200ms)
@@ -333,6 +339,7 @@ export function Galeria({
     return (
       <Fragment key={c.chave}>
         <button
+          ref={chegarNaRolagem}
           id={`maco-${c.chave}`}
           type="button"
           className="extrato-cartao maco"
@@ -443,14 +450,20 @@ export function Galeria({
         </p>
       )}
       {visiveis.length === 0 ? (
-        <p className="extratos-vazio">
-          {semPares && filtro === "pendencia"
-            ? "Sem todas as conciliações, não dá para dizer quais têm pendência."
-            : FILTROS.find((item) => item.id === filtro)?.vazio}
-        </p>
+        <ListaVazia
+          {...(semPares && filtro === "pendencia"
+            ? { titulo: "Sem todas as conciliações, não dá para dizer quais têm pendência." }
+            : { titulo: filtroAtual?.vazio ?? "", texto: filtroAtual?.dica })}
+        >
+          {filtro !== "todos" && (
+            <button type="button" className="btn btn-secondary" onClick={() => setFiltro("todos")}>
+              Ver todos
+            </button>
+          )}
+        </ListaVazia>
       ) : (
         <div className="extratos-area" ref={area}>
-          <div className="grupos" data-tutorial="arquivos">
+          <div ref={lista} className="grupos" data-tutorial="arquivos">
             {agrupamento === "nenhum" ? (
               <div className="maco-grade">{visiveis.map(maco)}</div>
             ) : (

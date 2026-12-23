@@ -430,7 +430,12 @@ export function BarraSuperior({
                 Não foi possível ler os avisos agora.
               </p>
             )}
-            {leitura?.ok && avisos.length === 0 && <p className="app-avisos-vazio">Nenhum aviso agora.</p>}
+            {leitura?.ok && avisos.length === 0 && (
+              <p className="app-avisos-vazio">
+                Nenhum aviso agora.{" "}
+                <span>Divergências sem decisão e linhas não lidas da última conciliação aparecem aqui.</span>
+              </p>
+            )}
             {avisos.map((aviso) => (
               <Link
                 key={aviso.id}

@@ -568,13 +568,6 @@ describe("a faixa do plano para pessoas", () => {
     expect(within(janela).getByRole("button", { name: "Enviar convite" })).toBeEnabled();
   });
 
-  it("sem máximo e com uma pessoa só, a contagem fala no singular", async () => {
-    montar("admin", ADMIN.email, COM(1, null));
-
-    await screen.findByText("Bia", { selector: ".equipe-nome" });
-    expect(screen.getByText("1 pessoa")).toBeInTheDocument();
-  });
-
   it("convidar, cancelar e remover relêem a página, para a faixa e a barra não ficarem velhas; o erro não", async () => {
     const user = userEvent.setup();
     convidar.mockResolvedValueOnce({ ok: true, dados: { id: "c9", email: "eva@x.com", papel: "analista", enviadoEm: "16/10/2026", valeAte: "23/10/2026" } });
@@ -601,11 +594,10 @@ describe("a faixa do plano para pessoas", () => {
     expect(refresh).toHaveBeenCalledTimes(3);
   });
 
-  it("sem máximo mostra só a contagem, sem barra; sem o campo do /me, não há faixa", async () => {
+  it("sem máximo não há faixa: a contagem já está no título da lista", async () => {
     montar("admin", ADMIN.email, COM(5, null));
     await screen.findByText("Bia", { selector: ".equipe-nome" });
-    expect(screen.getByText("5 pessoas")).toBeInTheDocument();
-    expect(document.querySelector(".faixa-plano-barra")).toBeNull();
+    expect(document.querySelector(".faixa-plano")).toBeNull();
   });
 
   it("sem os limites do /me, não há faixa", async () => {
@@ -633,13 +625,11 @@ describe("a faixa do plano para pessoas", () => {
     expect(await screen.findByText("O plano permite até 3 pessoas.")).toBeInTheDocument();
   });
 
-  it.each<[number, number | null, string]>([
+  it.each<[number, number, string]>([
     [1, 5, "1 de 5 pessoas"],
     [1, 1, "1 de 1 pessoa"],
     [2, 1, "2 de 1 pessoa"],
     [2, 5, "2 de 5 pessoas"],
-    [1, null, "1 pessoa"],
-    [2, null, "2 pessoas"],
   ])("%s usadas, máximo %s: a contagem concorda (#512)", async (usadas, maximo, texto) => {
     montar("admin", ADMIN.email, COM(usadas, maximo));
 

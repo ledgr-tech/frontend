@@ -1,6 +1,7 @@
 import Link from "@/lib/link-do-app";
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { TelaDeAviso } from "@/app/tela-de-aviso";
+import { TelaCarregada } from "../../../../transicao-de-tela";
 import { Cabecalho } from "../cabecalho";
 import { FalhaAoCarregar } from "../falha-ao-carregar";
 import { carregarEmpresas } from "./acoes";
@@ -17,10 +18,16 @@ export default async function EmpresasPage() {
   const resposta = await carregarEmpresas();
   if (!resposta.ok && resposta.status === 401) await redirecionarNoApp("/login");
   // o painel leva o próprio cabeçalho: o botão da aba abre o formulário que ele mostra
-  if (resposta.ok) return <PainelDeEmpresas empresas={resposta.dados} />;
+  if (resposta.ok) {
+    return (
+      <TelaCarregada>
+        <PainelDeEmpresas empresas={resposta.dados} />
+      </TelaCarregada>
+    );
+  }
 
   return (
-    <div>
+    <TelaCarregada>
       <Cabecalho titulo="Empresas" />
       {resposta.status === 404 ? (
         <TelaDeAviso
@@ -35,6 +42,6 @@ export default async function EmpresasPage() {
       ) : (
         <FalhaAoCarregar oQue="as empresas" status={resposta.status} />
       )}
-    </div>
+    </TelaCarregada>
   );
 }

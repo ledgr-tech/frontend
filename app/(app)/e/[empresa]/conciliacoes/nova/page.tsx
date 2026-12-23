@@ -31,6 +31,7 @@ import {
   ERRO_SEM_RESPOSTA,
   marcarEtapa,
   motivoDaRecusa,
+  periodosSemDiaEmComum,
   segurarEtapa,
   enviarSeNecessario,
   type Enviados,
@@ -95,13 +96,15 @@ function NovaConciliacao() {
   const [recusa, setRecusa] = useState<string | null>(null);
   const [precos, setPrecos] = useState<PrecoDoPlano[] | null>(null);
   const [pendente, setPendente] = useState<Pendente | null>(null);
-  // os dois extratos subiram, mas algum veio lido em parte: a conciliação espera a pessoa decidir.
+  // os dois extratos estão lidos, mas algum veio em parte ou eles não têm nenhum dia em comum (`periodos`,
+  // #676): a conciliação espera a pessoa decidir.
   // `enviados` são os que esta tentativa subiu (nunca o banco mantido da nova versão nem o sistema da IA)
   const [parcial, setParcial] = useState<{
     banco: string;
     sistema: string;
     enviados: string[];
     lidosEmParte: SituacaoExtrato[];
+    periodos: Record<Origem, string> | null;
   } | null>(null);
   // a tolerância que esta conciliação vai usar; sem resposta (404, erro), a linha não aparece
   const [toleranciaDias, setToleranciaDias] = useState<number | null>(null);
@@ -297,13 +300,15 @@ function NovaConciliacao() {
     if (!sistema.ok) return falhar(sistema);
 
     if (!(await passarPara("processando"))) return;
+    // o lado que não subiu agora (o banco mantido, o sistema da IA) já está lido: vem só pelo período dele.
+    // Se essa leitura falha, a conciliação para com o erro, em vez de seguir sem a conferência
     const situacoes = await Promise.all([
-      ...(arquivoBanco ? [banco.dados.leitura ?? aguardarProcessamento(banco.dados.extratoId, () => vivo.current)] : []),
-      ...(arquivoSistema ? [sistema.dados.leitura ?? aguardarProcessamento(sistema.dados.extratoId, () => vivo.current)] : []),
+      banco.dados.leitura ?? aguardarProcessamento(banco.dados.extratoId, () => vivo.current),
+      sistema.dados.leitura ?? aguardarProcessamento(sistema.dados.extratoId, () => vivo.current),
     ]);
 
     if (!vivo.current) return;
-    const lidosEmParte: SituacaoExtrato[] = [];
+    const lidos: SituacaoExtrato[] = [];
     for (const situacao of situacoes) {
       if (situacao === null) {
         setEtapa("ocioso");
@@ -316,16 +321,22 @@ function NovaConciliacao() {
         setErro(motivoDaRecusa(situacao));
         return;
       }
-      if (situacao.status === "concluido_com_erros") lidosEmParte.push(situacao);
+      lidos.push(situacao);
     }
-    if (lidosEmParte.length > 0) {
-      // conciliar com linhas de fora não tem volta do lado do banco (não há nova versão dele nem rota
-      // para apagar a conciliação): a conciliação só nasce depois da decisão, e continuar reaproveita os uploads
+    const [doBanco, doSistema] = lidos;
+    const periodos = periodosSemDiaEmComum(doBanco, doSistema);
+    const lidosEmParte = [...(arquivoBanco ? [doBanco] : []), ...(arquivoSistema ? [doSistema] : [])].filter(
+      (situacao) => situacao.status === "concluido_com_erros",
+    );
+    if (lidosEmParte.length > 0 || periodos) {
+      // conciliar com linhas de fora ou com o mês errado não tem volta do lado do banco (não há nova versão dele nem
+      // rota para apagar a conciliação): ela só nasce depois da decisão, e continuar reaproveita os uploads
       setParcial({
         banco: banco.dados.extratoId,
         sistema: sistema.dados.extratoId,
         enviados: [...(arquivoBanco ? [banco.dados.extratoId] : []), ...(arquivoSistema ? [sistema.dados.extratoId] : [])],
         lidosEmParte,
+        periodos,
       });
       setEtapa("ocioso");
       return;
@@ -354,7 +365,7 @@ function NovaConciliacao() {
     router.push(caminhoDaConciliacao(bancoId, sistemaId));
   }
 
-  async function continuarComLinhasValidas() {
+  async function continuarMesmoAssim() {
     if (!parcial || emAndamento.current) return;
     emAndamento.current = true;
     setErro(null);
@@ -375,9 +386,15 @@ function NovaConciliacao() {
     // tela: se o descarte falha, o extrato só fica em Extratos, como antes
     enviados.current = {};
     for (const id of parcial.enviados) void descartarExtrato(id).catch(() => undefined);
-    for (const { origem } of parcial.lidosEmParte) {
-      if (origem === "banco") setArquivoBanco(null);
-      else setArquivoSistema(null);
+    if (parcial.periodos) {
+      // não dá para saber qual é o do período errado: as folhas ficam, e a pessoa troca a errada. No reenvio o
+      // banco é o da comparação, então o errado é o do sistema
+      if (reenvio) setArquivoSistema(null);
+    } else {
+      for (const { origem } of parcial.lidosEmParte) {
+        if (origem === "banco") setArquivoBanco(null);
+        else setArquivoSistema(null);
+      }
     }
     setParcial(null);
     setErro(null);
@@ -470,13 +487,28 @@ function NovaConciliacao() {
       <div style={{ padding: "36px 0 64px" }}>
         <div className="importacao">
           <div>
-            <h1 className="importacao-titulo">Nem todas as linhas foram lidas</h1>
+            <h1 className="importacao-titulo">
+              {parcial.periodos ? "Os extratos são de períodos diferentes" : "Nem todas as linhas foram lidas"}
+            </h1>
             <p className="importacao-texto">
+              {parcial.periodos && "Os períodos não têm nenhum dia em comum. Isso pode gerar divergências na conciliação. "}
+              {parcial.lidosEmParte.length > 0 &&
+                `${reenvio ? "A nova rodada" : "A conciliação"} usará somente as linhas válidas. `}
+              {!parcial.periodos
+                ? "Volte para corrigir o arquivo ou confirme que deseja continuar sem as linhas rejeitadas. "
+                : sistemaDaIa
+                  ? "Volte para trocar o extrato do banco. Para trocar o do sistema, faça uma nova importação. "
+                  : "Você pode voltar para trocar o arquivo ou conciliar mesmo assim. "}
               {reenvio
-                ? "A nova rodada usará somente as linhas válidas. Volte para corrigir o arquivo ou confirme que deseja continuar sem as linhas rejeitadas. Se sair desta tela sem escolher, o arquivo enviado fica em Extratos, sem conciliação."
-                : "A conciliação usará somente as linhas válidas. Volte para corrigir o arquivo ou confirme que deseja continuar sem as linhas rejeitadas. Se sair desta tela sem escolher, os dois arquivos enviados ficam em Extratos, sem conciliação."}
+                ? "Se sair desta tela sem escolher, o arquivo enviado fica em Extratos, sem conciliação."
+                : "Se sair desta tela sem escolher, os dois arquivos ficam em Extratos, sem conciliação."}
             </p>
           </div>
+          {parcial.periodos && (
+            <p role="alert" className="selo selo-risco nova-versao-erro">
+              {`Banco: ${parcial.periodos.banco}. Sistema: ${parcial.periodos.sistema}.`}
+            </p>
+          )}
           {parcial.lidosEmParte.map(({ origem, erros }) => (
             <LinhasNaoLidas key={origem} origem={origem} erros={erros} />
           ))}
@@ -490,8 +522,8 @@ function NovaConciliacao() {
             <button type="button" className="btn btn-secondary" autoFocus onClick={voltarParaCorrigir}>
               Voltar para corrigir
             </button>
-            <button type="button" className="btn btn-primary" onClick={() => void continuarComLinhasValidas()}>
-              Continuar com linhas válidas
+            <button type="button" className="btn btn-primary" onClick={() => void continuarMesmoAssim()}>
+              {parcial.periodos ? "Conciliar mesmo assim" : "Continuar com linhas válidas"}
             </button>
           </div>
         </div>

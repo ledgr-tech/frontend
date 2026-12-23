@@ -75,3 +75,24 @@ Os formatadores de data em `lib/adaptadores.ts` e de data e moeda em `lib/assina
 - `MascoteVivo` liga gestos, passos e perguntas e habilita o toque ao apresentar a primeira pose. Durante a espera pela animação anterior, a montagem do SVG ainda não indica que o botão está pronto. Ao voltar à ilustração, os eventos são removidos.
 - No login, `data-pronto` libera os SVGs do corpo e das mãos juntos após a primeira pose. Os dois contêineres continuam medindo a área visível. A reação após erro usa o relógio do ator (12 tempos/s). A animação da página puxada tem um relógio diferente.
 - No login não há respiração entre gestos: parado, o mascote custava cerca de 40% de um núcleo no computador e 12% no celular (medido em 22/12/2026); descansando, 0%.
+
+## Tabela grande e `:has()`
+
+Com 1.000 lançamentos, a comparação monta 50 linhas na hora do filtro e completa o bloco de 200 em seguida (`TRECHO` em `conciliacoes/[id]/page.tsx`). Isso só compensa se cada trecho recalcular apenas as linhas dele.
+
+- Um `:has()` seguido de alvo genérico (`:has(…) > *`, `:has(…) > :not(…)`, `:has(+ :not(…))`) faz o Chrome recalcular o estilo da página inteira a cada linha que entra, mesmo que a regra seja de outra tela. Eram 8 mil elementos para 10 linhas novas, em vez de 400. O alvo precisa de uma classe, ou o elemento de cima recebe uma. `guia-de-estilo.test.ts` confere.
+- Nas folhas (`.tabela-folhas`), nem `:has(tfoot)`: a tabela sem pé é `tbody:last-child`.
+- Uma variável CSS gravada num elemento acima da tabela é herdada por toda linha, e gravá-la recalcula tudo. A `--reserva-da-faixa` espera a pintura do clique e só muda quando o valor muda (`prenderFaixa`).
+- Para medir sem depender da máquina, contar `elementCount` dos eventos `UpdateLayoutTree` do trace, e não o tempo.
+
+## Movimento entre telas e na rolagem
+
+O movimento do app é calmo e entra uma vez só. Os tempos são os de `globals.css` (`--dur-*`, `--ease-out`).
+
+- **Troca de tela:** `TransicaoDeTela`, no `template.tsx` de cada grupo (o painel interno tem o dele em `(admin)/admin/`). A tela que sai esmaece em 200 ms e a que chega sobe 8 px em 300 ms, juntas.
+- **Esqueleto → conteúdo:** toda tela com `EsqueletoTela` no `loading.tsx` devolve o conteúdo dentro de `TelaCarregada`, a mesma caixa do `EsqueletoTela`. Sem ela, só o esqueleto anima e o conteúdo entra de um quadro para o outro. Quem carrega no navegador (`useConciliacao`) troca o estado com `startTransition`, senão o React não anima. No painel lateral a caixa é um `div` com `.painel-chegou`: a transição do navegador desenharia o conteúdo por cima da borda do painel.
+- **Voltar e avançar do navegador:** o React pinta na hora, para devolver a rolagem, e pula a transição. `useChegadaPeloVoltar` faz um fade de 200 ms no `<main>`.
+- **Rolagem:** no app e na Central, o `Reveal` e os itens das listas usam `ref={chegarNaRolagem}` (`lib/chegada-na-rolagem.ts`). Só o que está abaixo da dobra espera apagado e entra quando a rolagem chega nele. As linhas da tabela da comparação ficam de fora: são lidas o dia inteiro.
+- **Filtro, agrupamento e aba:** `useTrocaSuave` na lista. A busca não anima, para não piscar a cada letra.
+- **O que abre e fecha:** `<details>` do app anima o `::details-content`; o `Grupo` fecha com `inert` e altura zero, porque o `hidden` do Tailwind (`display: none !important`) não anima. A janela rápida da comparação entra suave e fecha na hora, porque se abre e fecha muitas vezes por dia.
+- **Movimento reduzido:** nada disso se move. A impressão ignora a espera da rolagem.

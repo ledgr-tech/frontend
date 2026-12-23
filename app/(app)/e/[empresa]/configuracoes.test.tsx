@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Configuracoes } from "./configuracoes";
 import { ProvedorDaConta } from "./conta";
@@ -119,6 +119,35 @@ describe("Configuracoes", () => {
     expect(janela).toHaveAttribute("open");
     expect(within(janela).getByRole("heading", { name: "Aparência" })).toBeInTheDocument();
     expect(within(janela).getByRole("button", { name: "Aparência" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("o navegador fecha no meio da saída (dois Esc seguidos): ao reabrir, a janela aparece e volta a fechar", async () => {
+    const user = userEvent.setup();
+    const cancelar = vi.fn();
+    const janela = (aberta: boolean, onFechar: () => void) => (
+      <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO}>
+        <Configuracoes aberta={aberta} email={EMAIL} temSenha onFechar={onFechar} onSair={vi.fn()} onTema={vi.fn()} />
+      </ProvedorDaConta>
+    );
+    const onFechar = vi.fn();
+    const { rerender } = render(janela(true, onFechar));
+    const dialogo = screen.getByRole<HTMLDialogElement>("dialog", { name: "Configurações" });
+    // a saída não chega ao fim: o segundo Esc fecha antes
+    dialogo.animate = vi.fn(() => ({ finished: new Promise(() => {}) })) as unknown as typeof dialogo.animate;
+    dialogo.getAnimations = () => [{ cancel: cancelar } as unknown as Animation];
+    fireEvent(dialogo, new Event("cancel", { cancelable: true }));
+    expect(dialogo.animate).toHaveBeenCalledTimes(2);
+    dialogo.removeAttribute("open");
+    fireEvent(dialogo, new Event("close"));
+    expect(onFechar).toHaveBeenCalledTimes(1);
+
+    cancelar.mockClear();
+    rerender(janela(false, onFechar));
+    expect(cancelar).toHaveBeenCalled();
+    rerender(janela(true, onFechar));
+    expect(dialogo).toHaveAttribute("open");
+    await user.click(within(dialogo).getByRole("button", { name: "Fechar configurações" }));
+    expect(dialogo.animate).toHaveBeenCalledTimes(4);
   });
 
   it("has nothing inside while closed", () => {
@@ -251,9 +280,7 @@ describe("Configuracoes", () => {
       await user.click(within(linha).getByRole("button", { name: "Salvar" }));
 
       expect(salvarToleranciaDias).toHaveBeenCalledWith(4);
-      expect(await within(linha).findByRole("status")).toHaveTextContent(
-        "Tolerância salva: até 4 dias para mais ou para menos. Vale a partir da próxima conciliação; as que já rodaram continuam com a de quando rodaram.",
-      );
+      expect(await within(linha).findByRole("status")).toHaveTextContent("Tolerância salva: ±4 dias");
       expect(linha).toHaveTextContent("Alterada por Ana");
       expect(within(linha).queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument();
     });

@@ -16,7 +16,7 @@ import { formatarDataHora, formatarInteiro, formatarPercentual } from "../dashbo
 import { tituloDaCompetencia } from "../fechamentos/fechamento";
 import { IconeOrigem } from "../icone-origem";
 import { formatarMoeda } from "@/lib/mock-data";
-import { data } from "../saldo";
+import { data, periodo } from "../saldo";
 import { LinhasNaoLidas, type LeitorDeMotivos } from "./linhas-nao-lidas";
 
 /**
@@ -85,9 +85,7 @@ export function Painel({
           <div>
             <dt>Período</dt>
             <dd>
-              {arquivo.periodo.inicio === arquivo.periodo.fim
-                ? data(arquivo.periodo.inicio)
-                : `${data(arquivo.periodo.inicio)} a ${data(arquivo.periodo.fim)}`}
+              {periodo(arquivo.periodo.inicio, arquivo.periodo.fim)}
             </dd>
           </div>
         )}

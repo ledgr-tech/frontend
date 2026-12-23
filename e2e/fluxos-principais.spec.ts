@@ -112,6 +112,9 @@ test("reenviar JSON na comparação mantém o banco e abre a nova rodada", async
     buffer: Buffer.from(extratoDoBanco(2025)),
   });
   await page.getByRole("button", { name: "Conciliar extratos" }).click();
+  // o fake importa sempre lançamentos de outubro de 2026, longe do banco de 2025: a tela para e pergunta (#676)
+  await expect(page.getByRole("heading", { name: "Os extratos são de períodos diferentes" })).toBeVisible();
+  await page.getByRole("button", { name: "Conciliar mesmo assim" }).click();
   await page.waitForURL(/\/conciliacoes\/[0-9a-f-]{36}/);
   await pularTutorial(page);
 

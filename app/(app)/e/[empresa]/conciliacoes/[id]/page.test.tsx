@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { flushSync } from "react-dom";
 import userEvent from "@testing-library/user-event";
 import type { Conciliacao, Decisao } from "@/lib/mock-data";
 import ConciliacaoPage from "./page";
@@ -164,6 +165,12 @@ const conciliacaoDoRelatorio: Conciliacao = {
     },
   ],
 };
+
+// O React monta o bloco em quatro trechos de 50. Com a suíte em paralelo, o jsdom
+// pode levar mais de um segundo (o limite padrão do waitFor) para exibir as 200 linhas.
+function aguardarBlocoCompleto(raiz: ParentNode) {
+  return waitFor(() => expect(raiz.querySelectorAll("tr[data-chave-linha]").length).toBe(200), { timeout: 5000 });
+}
 
 describe("ConciliacaoPage", () => {
   beforeEach(() => {
@@ -2075,7 +2082,7 @@ describe("ConciliacaoPage", () => {
           const todas = await screen.findByLabelText("Selecionar todas as divergências do filtro", {
             selector: "thead input",
           });
-          expect(document.querySelectorAll("tr[data-chave-linha]")).toHaveLength(200);
+          await aguardarBlocoCompleto(document);
           await user.click(todas);
           const aprovar = within(faixa()).getByRole("button", { name: "Aprovar as 501 justificativas selecionadas" });
           const rejeitar = within(faixa()).getByRole("button", { name: "Rejeitar…" });
@@ -2574,7 +2581,9 @@ describe("ConciliacaoPage", () => {
         const { container } = render(<ConciliacaoPage />);
         const mais = await screen.findByText("Mostrar mais lançamentos");
         const exibidas = () => container.querySelectorAll("tr[data-chave-linha]");
-        expect(exibidas()).toHaveLength(200);
+        // a contagem já fala do bloco inteiro, que entra em trechos de 50
+        expect(screen.getByText(/^Exibindo 200 de 201 lançamentos/)).toBeInTheDocument();
+        await aguardarBlocoCompleto(container);
         const iniciais = new Set(Array.from(exibidas(), (tr) => tr.getAttribute("data-chave-linha")));
         const ultima = linhas.find((l) => !iniciais.has(l.chave))!;
         fireEvent.click(mais);
@@ -2585,10 +2594,28 @@ describe("ConciliacaoPage", () => {
         expect(exibidas().length).toBe(1);
         expect(exibidas()[0]).toHaveAttribute("data-chave-linha", ultima.chave);
         fireEvent.change(screen.getByLabelText("Buscar nesta conciliação"), { target: { value: "" } });
-        expect(exibidas().length).toBe(200);
+        await aguardarBlocoCompleto(container);
         fireEvent.change(busca, { target: { value: ultima.descricao } });
         expect(exibidas()).toHaveLength(1);
         expect(exibidas()[0]).toHaveAttribute("data-chave-linha", ultima.chave);
+      }, 15000);
+
+      it("mostrar mais com o bloco ainda enchendo continua da linha 201, e não da 51", async () => {
+        vi.stubGlobal("IntersectionObserver", undefined);
+        const base = comSaldo.linhas.find((linha) => linha.descricao === "Boleto Aço Norte Bobinas")!;
+        const linhas = Array.from({ length: 201 }, (_, i) => ({ ...base, id: String(i), chave: "b:" + i, descricao: "Bobinas " + i }));
+        doBackend({ ...comSaldo, linhas });
+        const { container } = render(<ConciliacaoPage />);
+        await screen.findByText("Mostrar mais lançamentos");
+        const exibidas = () => container.querySelectorAll("tr[data-chave-linha]");
+        // trocar a ordem recomeça do primeiro trecho; os dois cliques no mesmo act não deixam o resto entrar entre eles
+        act(() => {
+          flushSync(() => screen.getByRole("button", { name: /^Banco/ }).click());
+          expect(exibidas()).toHaveLength(50);
+          screen.getByText("Mostrar mais lançamentos").click();
+        });
+        expect(exibidas()).toHaveLength(201);
+        expect(exibidas()[200]).toContainElement(document.activeElement as HTMLElement);
       }, 15000);
 
       it("o hover preenche o painel, no lugar do balão, e o último fica quando o ponteiro sai", async () => {
@@ -3316,7 +3343,7 @@ describe("ConciliacaoPage", () => {
       await user.click(caixa("06/09 Tarifa TED"));
       expect(faixa().parentElement).toBe(corpo);
       // a altura e mais 12px de ar (a folga do sticky até o pé vem do CSS, que o jsdom não carrega)
-      expect(reserva()).toBe("144px");
+      await waitFor(() => expect(reserva()).toBe("144px"));
       expect(document.documentElement.style.getPropertyValue("scroll-padding-bottom")).toBe("");
       await user.click(within(faixa()).getByRole("button", { name: "Limpar seleção" }));
       expect(reserva()).toBe("");

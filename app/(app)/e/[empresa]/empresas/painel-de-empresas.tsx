@@ -29,6 +29,7 @@ import { ModalDaTela } from "./modal-da-tela";
 import { FaixaDoPlano } from "./faixa-do-plano";
 import { PainelDaEquipe, useEquipe } from "./painel-da-equipe";
 import { useTrocaSuave } from "@/lib/troca-suave";
+import { ListaVazia } from "../lista-vazia";
 
 /**
  * A tela Empresas no padrão das outras (revisão de 29/10, versão A do artefato "Histórico e Empresas no
@@ -124,6 +125,11 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
   // a escolhida que o filtro ou a busca escondeu dá lugar à primeira à vista
   const atual = visiveis.find((empresa) => empresa.id === escolhida) ?? visiveis[0] ?? null;
   useTrocaSuave(previa, atual?.id);
+  const lista = useRef<HTMLDivElement>(null);
+  useTrocaSuave(lista, filtro);
+  // a ref está sempre na visão à mostra: ao trocar de aba, é ela que chega
+  const visao = useRef<HTMLDivElement>(null);
+  useTrocaSuave(visao, aba);
   useEffect(() => {
     if (focarAposRemocao.current) {
       focarAposRemocao.current = false;
@@ -272,7 +278,7 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
         </FaixaFiltros>
 
         {/* as duas visões ficam no DOM e a inativa fica escondida: o que foi digitado numa sobrevive à troca */}
-        <div hidden={aba !== "empresas"}>
+        <div ref={aba === "empresas" ? visao : undefined} hidden={aba !== "empresas"}>
           <p role="status" className={aviso ? "empresas-nota" : "sr-only"}>{aviso}</p>
           {removendo && gerencia && <ConfirmarRemocao empresa={removendo} aoFechar={() => setRemovendo(null)} aoRemover={(empresa) => void aposRemover(empresa)} />}
           {removidasAbertas && gerencia && <EmpresasRemovidas aoFechar={() => setRemovidasAbertas(false)} aoRestaurar={aposRestaurar} />}
@@ -292,10 +298,24 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
           )}
 
           {!atual ? (
-            <p className="extratos-vazio">Nenhuma empresa com esse filtro ou essa busca.</p>
+            <ListaVazia
+              titulo={termo.trim() ? `Nenhuma empresa bate com “${termo.trim()}”.` : "Nenhuma empresa nesta situação."}
+              texto={termo.trim() ? "Confira a razão social ou o CNPJ." : undefined}
+            >
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  setTermo("");
+                  setFiltro("todas");
+                }}
+              >
+                Ver todas
+              </button>
+            </ListaVazia>
           ) : (
             <div className="conc-mesa">
-              <div className="empresas-lista" data-tutorial="lista">
+              <div ref={lista} className="empresas-lista" data-tutorial="lista">
                 <div className="empresas-tabela">
                   <table className="table tabela-escolha">
                     <thead>
@@ -349,7 +369,7 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
             </div>
           )}
         </div>
-        <div hidden={aba !== "equipe"}>
+        <div ref={aba === "equipe" ? visao : undefined} hidden={aba !== "equipe"}>
           <PainelDaEquipe
             estado={equipe.estado}
             recarregar={equipe.recarregar}

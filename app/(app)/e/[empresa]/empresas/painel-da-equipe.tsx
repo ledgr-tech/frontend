@@ -373,16 +373,13 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
             <NotaDePapel>Só o administrador e o gestor convidam pessoas; só o administrador remove.</NotaDePapel>
           )}
 
-          {gerencia && limite && (
+          {/* sem máximo no plano, a contagem só repetiria a do título da lista */}
+          {gerencia && limite && limite.maximo !== null && (
             <FaixaDoPlano
-              contagem={
-                limite.maximo === null
-                  ? `${limite.usadas} ${limite.usadas === 1 ? "pessoa" : "pessoas"}`
-                  : `${limite.usadas} de ${limite.maximo} ${limite.maximo === 1 ? "pessoa" : "pessoas"}`
-              }
+              contagem={`${limite.usadas} de ${limite.maximo} ${limite.maximo === 1 ? "pessoa" : "pessoas"}`}
               usadas={limite.usadas}
               maximo={limite.maximo}
-              aviso={textoDoLimite("usuarios", limite, cobranca) ?? (limite.maximo === null ? null : "Os convites pendentes contam.")}
+              aviso={textoDoLimite("usuarios", limite, cobranca) ?? "Os convites pendentes contam."}
               verPlanos={situacao === "no-limite" || situacao === "acima"}
             />
           )}

@@ -9,6 +9,7 @@ Como o front fala com o backend nesta área, o que está atrás de flag e o que 
 
 - **Assinatura**. A Central exige sessão e inclui /ajuda/assinatura com instruções sobre conta sem plano, períodos, checkout, código de ativação e portal da Stripe. A página consta em PAGINAS mesmo quando a cobrança está desligada no ambiente de teste.
 - **Showing the tutorials again** (22/12): Configurações › Aparência › Tutoriais, "Mostrar de novo", calls `mostrarTutoriaisDeNovo` from `ProvedorDaConta` (`conta.tsx`): it empties `tutoriaisDispensados` (browser and `PATCH /me/preferencias`), keeps the roteiro and the welcome as they are, and for the rest of the session ignores the `GET /me` list of this load, which is stale and would add the tutorials back. Configurações › Sobre also shows the date of the newest Novidades edition with a link to `/novidades`, and Conta has shortcuts to Empresas › Equipe and, only with `useCobranca()`, to Assinatura.
+- **The tutorial card picks its side once** (23/12, `tutorial/tutorial.tsx`). The side is decided when the step starts, from where the target will be after the scroll (`desvioDaRolagem`), so the buttons do not move while the person reaches for them. `cartaoVaiParaEsquerda` keeps the current side unless the other one covers less than half as much of the target, and a later check never moves the card under the pointer.
 
 ## Carregamento da Central e do painel de Ajuda
 

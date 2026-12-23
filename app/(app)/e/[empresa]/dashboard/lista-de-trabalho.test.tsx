@@ -216,6 +216,20 @@ describe("ListaDeTrabalho — busca (#647)", () => {
     expect(folhas()).toHaveLength(4);
   });
 
+  it("orienta a ver os meses fechados quando não há mês aberto na lista", async () => {
+    const user = userEvent.setup();
+    renderizar(["2026-08", "2026-09", "2026-11"].map((competencia) => ({ ...FECHAMENTO_AGOSTO, competencia })));
+
+    for (const filtro of ["Sem pendência", "Com pendência"]) {
+      await user.click(screen.getByRole("button", { name: `${filtro} (0)` }));
+      expect(screen.getByText("Todos os meses desta lista estão fechados.")).toBeInTheDocument();
+      expect(screen.getByText("Para ver as conciliações, escolha “Mês fechado”.")).toBeInTheDocument();
+    }
+
+    await user.click(screen.getByRole("button", { name: "Mês fechado (4)" }));
+    expect(folhas()).toHaveLength(4);
+  });
+
   it("mantém a busca funcionando mesmo sem a lista de fechamentos", async () => {
     const user = userEvent.setup();
     renderizar(null);

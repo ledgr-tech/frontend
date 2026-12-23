@@ -39,6 +39,18 @@ describe("RedefinirSenhaPage", () => {
     expect(window.location.pathname).toBe("/redefinir-senha");
   });
 
+  it("avisa, antes de salvar, que as chaves de API e as conexões são desligadas (#632)", async () => {
+    render(<RedefinirSenhaPage />);
+
+    expect(await screen.findByRole("button", { name: "Salvar senha nova" })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Ao trocar a senha, as chaves de API e as conexões com o ChatGPT e o Claude que você criou são desligadas. Depois é só criar de novo.",
+      ),
+    ).toBeInTheDocument();
+    expect(redefinirSenha).not.toHaveBeenCalled();
+  });
+
   it("manda o token e a senha nova, e depois leva para o login", async () => {
     render(<RedefinirSenhaPage />);
 

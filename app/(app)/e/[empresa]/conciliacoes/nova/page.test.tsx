@@ -382,7 +382,7 @@ describe("NovaConciliacaoPage", () => {
 
       expect(await screen.findByRole("alert")).toHaveTextContent("1 linha do extrato do banco não foi lida.");
       expect(screen.getByText("Linha L12: valor inválido")).toBeInTheDocument();
-      expect(screen.getByText(/os dois arquivos enviados ficam em Extratos, sem conciliação\./)).toBeInTheDocument();
+      expect(screen.getByText(/os dois arquivos ficam em Extratos, sem conciliação\./)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Voltar para corrigir" })).toHaveFocus();
       expect(conciliar).not.toHaveBeenCalled();
     });
@@ -452,6 +452,74 @@ describe("NovaConciliacaoPage", () => {
       await waitFor(() => expect(push).toHaveBeenCalledWith("/conciliacoes/extrato-banco?sistema=extrato-sistema"));
       expect(conciliar).toHaveBeenCalledTimes(2);
       expect(enviarExtrato).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("extratos sem nenhum dia em comum (#676)", () => {
+    const SETEMBRO = { periodo_inicio: "2026-09-01", periodo_fim: "2026-09-30" };
+    const OUTUBRO = { periodo_inicio: "2026-10-01", periodo_fim: "2026-10-31" };
+
+    function lidos(doBanco: object, doSistema: object, errosDoBanco: { identificador: string; motivo: string }[] = []) {
+      situacaoDoExtrato.mockImplementation((id: string) => {
+        const lido = id === "extrato-banco" ? concluido("banco", errosDoBanco) : concluido("sistema");
+        return Promise.resolve({ ...lido, dados: { ...lido.dados, ...(id === "extrato-banco" ? doBanco : doSistema) } });
+      });
+    }
+
+    it("para antes de conciliar, mostra os dois períodos e põe o foco em voltar", async () => {
+      lidos(SETEMBRO, OUTUBRO);
+      await enviarOsDois();
+
+      expect(await screen.findByRole("heading", { name: "Os extratos são de períodos diferentes" })).toBeInTheDocument();
+      expect(screen.getByText(/Os períodos não têm nenhum dia em comum\./)).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Banco: 01/09/2026 a 30/09/2026. Sistema: 01/10/2026 a 31/10/2026.",
+      );
+      expect(screen.getByRole("button", { name: "Voltar para corrigir" })).toHaveFocus();
+      expect(conciliar).not.toHaveBeenCalled();
+    });
+
+    it("concilia mesmo assim, sem enviar os arquivos de novo", async () => {
+      lidos(SETEMBRO, OUTUBRO);
+      const user = await enviarOsDois();
+      await user.click(await screen.findByRole("button", { name: "Conciliar mesmo assim" }));
+
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/conciliacoes/extrato-banco?sistema=extrato-sistema"));
+      expect(conciliar).toHaveBeenCalledTimes(1);
+      expect(enviarExtrato).toHaveBeenCalledTimes(2);
+      expect(descartarExtrato).not.toHaveBeenCalled();
+    });
+
+    it("volta para corrigir: descarta os dois envios e mantém as folhas, para a pessoa trocar o errado", async () => {
+      lidos(SETEMBRO, OUTUBRO);
+      const user = await enviarOsDois();
+      await user.click(await screen.findByRole("button", { name: "Voltar para corrigir" }));
+
+      expect(conciliar).not.toHaveBeenCalled();
+      expect(descartarExtrato.mock.calls.map(([id]) => id)).toEqual(["extrato-banco", "extrato-sistema"]);
+      expect(screen.getByLabelText("Extrato do banco").closest("label")).toHaveAttribute("data-pronto");
+      expect(screen.getByLabelText("Extrato do sistema").closest("label")).toHaveAttribute("data-pronto");
+    });
+
+    it("com linhas não lidas também, mostra os dois avisos na mesma parada", async () => {
+      lidos(SETEMBRO, OUTUBRO, [{ identificador: "L12", motivo: "valor inválido" }]);
+      const user = await enviarOsDois();
+
+      expect(await screen.findByRole("heading", { name: "Os extratos são de períodos diferentes" })).toBeInTheDocument();
+      expect(screen.getByText("1 linha do extrato do banco não foi lida.")).toBeInTheDocument();
+      expect(screen.getByText(/somente as linhas válidas/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Conciliar mesmo assim" })).toBeInTheDocument();
+      // o errado pode ser o outro: nem a folha lida em parte sai
+      await user.click(screen.getByRole("button", { name: "Voltar para corrigir" }));
+      expect(screen.getByLabelText("Extrato do banco").closest("label")).toHaveAttribute("data-pronto");
+      expect(screen.getByLabelText("Extrato do sistema").closest("label")).toHaveAttribute("data-pronto");
+    });
+
+    it("com um dia em comum, concilia direto", async () => {
+      lidos({ ...SETEMBRO, periodo_fim: "2026-10-01" }, OUTUBRO);
+      await enviarOsDois();
+
+      await waitFor(() => expect(conciliar).toHaveBeenCalledWith("extrato-banco", "extrato-sistema"));
     });
   });
 
@@ -1061,8 +1129,8 @@ describe("depois da importação via IA, só falta o banco", () => {
     await waitFor(() => expect(conciliar).toHaveBeenCalledWith("extrato-banco", SISTEMA_DA_IA));
     expect(enviarExtrato).toHaveBeenCalledTimes(1);
     expect((enviarExtrato.mock.calls[0] as [FormData])[0].get("origem")).toBe("banco");
-    // o extrato do sistema já está lido: não há o que esperar por ele
-    expect(situacaoDoExtrato).toHaveBeenCalledTimes(1);
+    // o do sistema já está lido, mas o período dele é comparado com o do banco (#676)
+    expect(situacaoDoExtrato.mock.calls.map(([id]) => id)).toEqual(["extrato-banco", SISTEMA_DA_IA]);
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/conciliacoes/extrato-banco?sistema=${SISTEMA_DA_IA}`));
   });
 
@@ -1077,6 +1145,25 @@ describe("depois da importação via IA, só falta o banco", () => {
 
     expect(descartarExtrato.mock.calls.map(([id]) => id)).toEqual(["extrato-banco"]);
     expect(conciliar).not.toHaveBeenCalled();
+  });
+
+  it("banco de outro mês: para, diz como trocar cada lado e, ao voltar, descarta só o banco (#676)", async () => {
+    situacaoDoExtrato.mockImplementation((id: string) => {
+      const lido = concluido(id === "extrato-banco" ? "banco" : "sistema");
+      const mes = id === "extrato-banco" ? "2026-09" : "2026-10";
+      return Promise.resolve({ ...lido, dados: { ...lido.dados, periodo_inicio: `${mes}-01`, periodo_fim: `${mes}-30` } });
+    });
+    const user = userEvent.setup();
+    render(<NovaConciliacaoPage />);
+    await user.upload(screen.getByLabelText("Extrato do banco"), arquivo("banco.ofx"));
+    await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
+    expect(await screen.findByText(/Volte para trocar o extrato do banco\. Para trocar o do sistema, faça uma nova importação\./)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Voltar para corrigir" }));
+
+    expect(conciliar).not.toHaveBeenCalled();
+    expect(descartarExtrato.mock.calls.map(([id]) => id)).toEqual(["extrato-banco"]);
+    expect(screen.getByLabelText("Extrato do banco").closest("label")).toHaveAttribute("data-pronto");
+    expect(screen.getByText("Importado e confirmado")).toBeInTheDocument();
   });
 
   it("ignora um ?sistema= que não é um id", () => {

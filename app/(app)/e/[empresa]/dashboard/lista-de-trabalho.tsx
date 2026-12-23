@@ -16,6 +16,7 @@ import { NomeDoArquivo } from "../nome-do-arquivo";
 import { conciliados, segmentos } from "../historico/execucoes";
 import { BarraDoResultado } from "../historico/por-conciliacao";
 import { formatarDataHora, formatarInteiro, plural } from "./resumo";
+import { chegarNaRolagem } from "@/lib/chegada-na-rolagem";
 import { useTrocaSuave } from "@/lib/troca-suave";
 import {
   agruparPorMes,
@@ -27,6 +28,7 @@ import {
   type FiltroDaLista,
   type MesNaLista,
 } from "./lista";
+import { ListaVazia } from "../lista-vazia";
 
 /**
  * A lista de trabalho como folhas (revisão de 27/10, ideia 13 do artefato da tela): cada conciliação
@@ -37,10 +39,10 @@ import {
  * página, que roda no servidor.
  */
 
-const FILTROS: { id: FiltroDaLista; rotulo: string; vazio: string }[] = [
-  { id: "pendentes", rotulo: "Com pendência", vazio: "Nenhuma conciliação com pendência." },
-  { id: "prontas", rotulo: "Sem pendência", vazio: "Toda conciliação de mês aberto ainda tem alguma pendência." },
-  { id: "fechadas", rotulo: "Mês fechado", vazio: "Nenhum mês fechado ainda." },
+const FILTROS: { id: FiltroDaLista; rotulo: string; vazio: string; dica?: string }[] = [
+  { id: "pendentes", rotulo: "Com pendência", vazio: "Nenhuma conciliação com pendência.", dica: "Nos meses abertos, tudo o que você conciliou bateu ou já tem decisão." },
+  { id: "prontas", rotulo: "Sem pendência", vazio: "Toda conciliação de mês aberto ainda tem alguma pendência.", dica: "Quando você decidir as divergências de uma delas, ela aparece aqui." },
+  { id: "fechadas", rotulo: "Mês fechado", vazio: "Nenhum mês fechado ainda.", dica: "Quando você fechar um mês em Fechamentos, as conciliações dele ficam aqui." },
   { id: "todas", rotulo: "Todas", vazio: "Nenhuma conciliação." },
 ];
 
@@ -120,7 +122,11 @@ export function ListaDeTrabalho({
   const emVista = visiveis.flatMap(({ mes, linhas }) => linhas.map((conciliacao) => ({ conciliacao, mes })));
   const atual = emVista.find((item) => item.conciliacao.extratoBancoId === escolhida) ?? emVista[0] ?? null;
   const filtroAtual = FILTROS.find((item) => item.id === filtro);
+  const soMesesFechados = (filtro === "prontas" || filtro === "pendentes") &&
+    meses.length > 0 && meses.every((mes) => mes.fechamento !== null);
   useTrocaSuave(previa, atual?.conciliacao.extratoBancoId);
+  const lista = useRef<HTMLDivElement>(null);
+  useTrocaSuave(lista, `${filtro}:${agrupamento}`);
 
   function escolher(id: string, peloTeclado: boolean) {
     setEscolhida(id);
@@ -176,7 +182,18 @@ export function ListaDeTrabalho({
 
       {!atual ? (
         termoLimpo === "" ? (
-          <p className="extratos-vazio">{filtroAtual?.vazio}</p>
+          <ListaVazia
+            titulo={soMesesFechados ? "Todos os meses desta lista estão fechados." : filtroAtual?.vazio ?? ""}
+            texto={soMesesFechados
+              ? "Para ver as conciliações, escolha “Mês fechado”."
+              : parcial && filtro === "pendentes" ? undefined : filtroAtual?.dica}
+          >
+            {filtro !== "todas" && (
+              <button type="button" className="btn btn-secondary" onClick={() => setFiltro("todas")}>
+                Ver todas
+              </button>
+            )}
+          </ListaVazia>
         ) : (
           <div className="tabela-vazia">
             <p>
@@ -198,13 +215,13 @@ export function ListaDeTrabalho({
         )
       ) : (
         <div className="conc-mesa">
-          <div className="conc-meses" data-tutorial="lista">
+          <div ref={lista} className="conc-meses" data-tutorial="lista">
             {blocosDaLista(visiveis, agrupamento, fechamentos === null).map(({ chave, cabecalho, itens }) => (
               <section key={chave} aria-labelledby={cabecalho ? `conc-mes-${chave}` : undefined} aria-label={cabecalho ? undefined : "Conciliações"}>
                 {cabecalho}
                 <ul className="conc-folhas">
                   {itens.map(({ conciliacao, mes }) => (
-                    <li key={conciliacao.extratoBancoId}>
+                    <li key={conciliacao.extratoBancoId} ref={chegarNaRolagem}>
                       <Folha
                         conciliacao={conciliacao}
                         mesFechado={mes.fechamento !== null}

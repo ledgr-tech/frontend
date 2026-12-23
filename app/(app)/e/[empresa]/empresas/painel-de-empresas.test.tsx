@@ -289,7 +289,10 @@ describe("a lista das empresas e o painel", () => {
 
     await user.clear(busca);
     await user.type(busca, "zzz");
-    expect(screen.getByText("Nenhuma empresa com esse filtro ou essa busca.")).toBeInTheDocument();
+    expect(screen.getByText("Nenhuma empresa bate com “zzz”.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ver todas" }));
+    expect(busca).toHaveValue("");
+    expect(screen.getByRole("row", { name: /Padaria Ltda/ })).toBeInTheDocument();
   });
 
   it("sem a situação e a favorita do backend #157, não há filtro, estrela nem coluna Mês", () => {

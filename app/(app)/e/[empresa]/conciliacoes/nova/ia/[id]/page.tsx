@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { pareceUuid } from "@/lib/adaptadores";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
+import { TelaCarregada } from "../../../../../../../transicao-de-tela";
 import { Cabecalho } from "../../../../cabecalho";
 import { FalhaAoCarregar } from "../../../../falha-ao-carregar";
 import { verificarNovaVersao } from "../../../acoes";
@@ -70,12 +71,12 @@ export default async function RevisaoPage({
   }
 
   return (
-    <div className="nova-tela">
+    <TelaCarregada className="nova-tela">
       <Cabecalho
         titulo="Conferir a importação"
         contexto={[origem ? "Nova versão do extrato do sistema" : "rascunho · nada entra no Ledgr antes de você confirmar"]}
       />
       {conteudo}
-    </div>
+    </TelaCarregada>
   );
 }
