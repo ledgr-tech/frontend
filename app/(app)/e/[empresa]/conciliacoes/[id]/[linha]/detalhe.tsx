@@ -161,7 +161,18 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
   }
 
   if (estado.situacao === "pronta" && estado.truncada && !linha) {
-    return <LinhasParciais detalhe estado={estado} carregarMais={carregarMais} recarregar={recarregar} />;
+    // a releitura de uma decisão volta ao bloco inicial: o que ela disse aparece aqui, não na linha que saiu
+    return (
+      <>
+        {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
+        {aviso && (
+          <p role="status" className="vg-nota">
+            {aviso}
+          </p>
+        )}
+        <LinhasParciais detalhe estado={estado} carregarMais={carregarMais} recarregar={recarregar} />
+      </>
+    );
   }
 
   if (estado.situacao === "ausente" || linha === undefined) {
