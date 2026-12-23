@@ -166,6 +166,12 @@ const conciliacaoDoRelatorio: Conciliacao = {
   ],
 };
 
+// O React monta o bloco em quatro trechos de 50. Com a suíte em paralelo, o jsdom
+// pode levar mais de um segundo (o limite padrão do waitFor) para exibir as 200 linhas.
+function aguardarBlocoCompleto(raiz: ParentNode) {
+  return waitFor(() => expect(raiz.querySelectorAll("tr[data-chave-linha]").length).toBe(200), { timeout: 5000 });
+}
+
 describe("ConciliacaoPage", () => {
   beforeEach(() => {
     rota.id = "conc-1";
@@ -2076,8 +2082,7 @@ describe("ConciliacaoPage", () => {
           const todas = await screen.findByLabelText("Selecionar todas as divergências do filtro", {
             selector: "thead input",
           });
-          // o bloco entra em trechos de 50
-          await waitFor(() => expect(document.querySelectorAll("tr[data-chave-linha]")).toHaveLength(200));
+          await aguardarBlocoCompleto(document);
           await user.click(todas);
           const aprovar = within(faixa()).getByRole("button", { name: "Aprovar as 501 justificativas selecionadas" });
           const rejeitar = within(faixa()).getByRole("button", { name: "Rejeitar…" });
@@ -2578,7 +2583,7 @@ describe("ConciliacaoPage", () => {
         const exibidas = () => container.querySelectorAll("tr[data-chave-linha]");
         // a contagem já fala do bloco inteiro, que entra em trechos de 50
         expect(screen.getByText(/^Exibindo 200 de 201 lançamentos/)).toBeInTheDocument();
-        await waitFor(() => expect(exibidas()).toHaveLength(200));
+        await aguardarBlocoCompleto(container);
         const iniciais = new Set(Array.from(exibidas(), (tr) => tr.getAttribute("data-chave-linha")));
         const ultima = linhas.find((l) => !iniciais.has(l.chave))!;
         fireEvent.click(mais);
@@ -2589,7 +2594,7 @@ describe("ConciliacaoPage", () => {
         expect(exibidas().length).toBe(1);
         expect(exibidas()[0]).toHaveAttribute("data-chave-linha", ultima.chave);
         fireEvent.change(screen.getByLabelText("Buscar nesta conciliação"), { target: { value: "" } });
-        await waitFor(() => expect(exibidas()).toHaveLength(200));
+        await aguardarBlocoCompleto(container);
         fireEvent.change(busca, { target: { value: ultima.descricao } });
         expect(exibidas()).toHaveLength(1);
         expect(exibidas()[0]).toHaveAttribute("data-chave-linha", ultima.chave);
