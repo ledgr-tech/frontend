@@ -15,6 +15,7 @@ import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
 import { formatarCnpj } from "../../../../(auth)/cadastro/passos";
 import { Cabecalho } from "../cabecalho";
 import type { Resultado } from "../conciliacoes/acoes";
+import { NotaDePapel } from "./nota-de-papel";
 import { AvisoDeContaInativa, useContaInativa, useCobranca, useLimites, usePapel, usePodeFechar } from "../conta";
 import { formatarDataHora } from "../dashboard/resumo";
 import { FaixaFiltros } from "../faixa-filtros";
@@ -275,7 +276,7 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
           <p role="status" className={aviso ? "empresas-nota" : "sr-only"}>{aviso}</p>
           {removendo && gerencia && <ConfirmarRemocao empresa={removendo} aoFechar={() => setRemovendo(null)} aoRemover={(empresa) => void aposRemover(empresa)} />}
           {removidasAbertas && gerencia && <EmpresasRemovidas aoFechar={() => setRemovidasAbertas(false)} aoRestaurar={aposRestaurar} />}
-          {!gerencia && <p className="empresas-nota">Só o admin e o gestor cadastram empresas.</p>}
+          {!gerencia && <NotaDePapel>Só o admin e o gestor cadastram empresas.</NotaDePapel>}
           {erroDaFavorita && (
             <p role="alert" className="empresas-nota">
               {erroDaFavorita}

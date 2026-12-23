@@ -111,6 +111,14 @@ describe("AppLayout", () => {
     expect(shell(await AppLayout({ children: "conteúdo", params })).mcpLiberado).toBe(true);
   });
 
+  it("o GET /me que falhou chega ao shell como indisponível", async () => {
+    auth.mockResolvedValue({ user: { email: "financeiro@telhacerta.com.br" } });
+    expect(shell(await AppLayout({ children: "conteúdo", params })).indisponivel).toBe(false);
+
+    contaDaSessao.mockResolvedValue({ empresa: "", temSenha: true, papel: "analista", empresas: [], preferencias: null, assinatura: null, indisponivel: true });
+    expect(shell(await AppLayout({ children: "conteúdo", params })).indisponivel).toBe(true);
+  });
+
   it("manda para o login quando não há sessão", async () => {
     auth.mockResolvedValue(null);
     // a checagem é no servidor: a página protegida nem chega a ser montada

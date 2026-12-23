@@ -73,6 +73,7 @@ export default async function AppLayout({
         contaInativa={conta.contaInativa === true}
         // o campo vem de contaDaSessao (app/(auth)/acoes.ts); sem ele, como num backend antes do #323, a conexão está liberada
         mcpLiberado={conta.mcpLiberado !== false}
+        indisponivel={conta.indisponivel === true}
       >
         {children}
       </Shell>

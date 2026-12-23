@@ -19,9 +19,11 @@ import {
   type PrecoDoPlano,
 } from "@/lib/assinatura";
 import type { Limite } from "@/lib/limites";
+import { useRoteador } from "@/lib/roteador";
 import { planoLembrado } from "@/lib/medidor-de-planos";
-import { useAssinatura, useLimites, usePapel } from "../conta";
+import { useAssinatura, useContaIndisponivel, useLimites, usePapel } from "../conta";
 import { Cabecalho } from "../cabecalho";
+import { FalhaAoCarregar } from "../falha-ao-carregar";
 import { FaixaFiltros } from "../faixa-filtros";
 import { CodigoDeAtivacao } from "./codigo-de-ativacao";
 import { AssinaturaDeDemonstracao } from "./demonstracao";
@@ -30,6 +32,8 @@ import { SeletorDePeriodo } from "./seletor-de-periodo";
 import { VoltaDaStripe } from "./volta-da-stripe";
 
 const MOTIVO_ID = "assinatura-motivo";
+// não o texto padrão, "Nenhum dado foi alterado": aqui se chega logo depois de pagar ou de usar um código
+const SEM_RESPOSTA = "O Ledgr não conseguiu ler esses dados agora. Tente de novo em instantes.";
 // o mesmo corte do .fech-area em globals.css: até aí o painel desce para baixo das folhas
 const PAINEL_AO_LADO = "(min-width: 1001px)";
 
@@ -66,7 +70,11 @@ function contexto(assinatura: Assinatura): string[] {
  * abaixo das folhas. Sem a situação, ou `ativo` sem cobrança na Stripe (o piloto ativado à mão), segue a
  * tela de demonstração.
  */
-export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }) {
+export function PainelDaAssinatura({ precos: lidos }: { precos: PrecoDoPlano[] | null | "falhou" }) {
+  const falhou = lidos === "falhou";
+  const precos = lidos === "falhou" ? null : lidos;
+  const router = useRoteador();
+  const indisponivel = useContaIndisponivel();
   const assinatura = useAssinatura();
   const papel = usePapel();
   const limites = useLimites();
@@ -90,6 +98,19 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
   const planoDoLink = usePlanoDoLink();
   // a conta ainda sem plano abre no que a pessoa escolheu na landing, antes do cadastro
   const daLanding = useSyncExternalStore(semAvisos, planoLembrado, () => null);
+
+  // sem o /me não se sabe nem se há cobrança: a demonstração diria que ela não está no ar
+  if (indisponivel) {
+    return (
+      <>
+        {aviso}
+        <div>
+          <Cabecalho titulo="Assinatura" />
+          <FalhaAoCarregar oQue="a assinatura" texto={SEM_RESPOSTA} />
+        </div>
+      </>
+    );
+  }
 
   if (!assinatura || (assinatura.situacao === "ativo" && !assinatura.cobranca)) {
     return (
@@ -116,6 +137,27 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
   const volume = PLANOS.find((p) => p.contato)!;
   // "Grátis até": só no teste que ainda não cobra na hora (48 h da Stripe mais 1 min de margem do backend; `cobrancaImediata`)
   const gratisAte = situacao === "teste" && testeTerminaEm && !cobrancaImediata(assinatura, new Date()) ? formatarDiaCurto(testeTerminaEm, new Date()) : null;
+
+  // só o admin, e só na conta sem plano, em teste ou com o teste encerrado, sem assinatura na Stripe
+  const codigo = papel === "admin" && usaCodigo && <CodigoDeAtivacao aoLiberar={setLiberado} />;
+
+  // sem preço não há o que assinar: a falha ocupa o lugar dos planos (o código de ativação não depende deles);
+  // quem já assina segue vendo a assinatura
+  if (falhou && !assinando) {
+    return (
+      <>
+        {aviso}
+        <div>
+          <Cabecalho titulo="Assinatura" contexto={contexto(assinatura)} />
+          <div className="extratos-corpo ass-mesa-corpo">
+            <VoltaDaStripe />
+            <FalhaAoCarregar oQue="os preços dos planos" texto={SEM_RESPOSTA} />
+            {codigo}
+          </div>
+        </div>
+      </>
+    );
+  }
 
   function abrir(plano: PlanoId) {
     setMudou(true);
@@ -147,6 +189,15 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
                 <a href="mailto:ledgrtech@gmail.com?subject=Assinar%20um%20plano">Fale com a gente para assinar</a>
               </>
             )}
+          </p>
+        )}
+
+        {falhou && (
+          <p role="status" className="mes-aviso">
+            Não foi possível carregar os preços dos planos.{" "}
+            <button type="button" className="btn btn-secondary" onClick={() => router.refresh()}>
+              Tentar de novo
+            </button>
           </p>
         )}
 
@@ -205,8 +256,7 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
               </a>
             </section>
 
-            {/* só o admin, e só na conta sem plano, em teste ou com o teste encerrado, sem assinatura na Stripe */}
-            {papel === "admin" && usaCodigo && <CodigoDeAtivacao aoLiberar={setLiberado} />}
+            {codigo}
           </div>
 
           <PainelDoPlano

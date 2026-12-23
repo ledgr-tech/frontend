@@ -17,6 +17,7 @@ import { AvisoDeContaInativa, useContaInativa, useCobranca, useEmail, useLimites
 import { cancelarConvite, carregarEquipe, convidar, removerPessoa, trocarPapel, type Equipe } from "../equipe/acoes";
 import { FaixaDoPlano } from "./faixa-do-plano";
 import { DESCRICAO_DO_PAPEL, MenuDePapel } from "./menu-de-papel";
+import { NotaDePapel } from "./nota-de-papel";
 import { BotaoFecharJanela, ModalDaTela } from "./modal-da-tela";
 import { TransferirAdmin } from "./transferir-admin";
 import { useTrocaSuave } from "@/lib/troca-suave";
@@ -62,6 +63,14 @@ export function useEquipe(): {
     setEstado("carregando");
     carregar();
   }, [estado, carregar]);
+
+  // o papel que voltou depois de uma falha do /me, ou mudou por fora: a lista lida como analista não traz os convites
+  const papelLido = useRef(papel);
+  useEffect(() => {
+    if (papelLido.current === papel) return;
+    papelLido.current = papel;
+    carregar();
+  }, [papel, carregar]);
 
   const recarregar = useCallback(() => setEstado(undefined), []);
   const aplicar = useCallback((depois: (equipe: Equipe) => Equipe) => {
@@ -361,7 +370,7 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
           )}
 
           {!gerencia && (
-            <p className="empresas-nota">Só o administrador e o gestor convidam pessoas; só o administrador remove.</p>
+            <NotaDePapel>Só o administrador e o gestor convidam pessoas; só o administrador remove.</NotaDePapel>
           )}
 
           {gerencia && limite && (
