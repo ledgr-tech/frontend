@@ -2,11 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConviteAPI, PessoaAPI } from "@/lib/adaptadores";
 import { ErroBackend } from "@/lib/backend";
 import { alterarAcesso, listarAcessos, cancelarConvite, carregarEquipe, convidar, removerPessoa, transferirAdmin, trocarPapel } from "./acoes";
+import { PAPEL_INDISPONIVEL, type Papel } from "@/lib/papel";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 // a rede é a fronteira; ErroBackend e a tradução dos erros rodam de verdade
 const chamarBackend = vi.fn();
 const emailDaSessao = vi.fn();
+const contaDaSessao = vi.fn();
+vi.mock("../../../../(auth)/acoes", () => ({ contaDaSessao: () => contaDaSessao() }));
 vi.mock("@/lib/backend", async (original) => ({
   ...(await original<typeof import("@/lib/backend")>()),
   chamarBackend: (...args: unknown[]) => chamarBackend(...args),
@@ -23,6 +26,7 @@ const convite = { id: "c1", email: "bia@x.com", papel: null, enviadoEm: "16/10/2
 beforeEach(() => {
   chamarBackend.mockReset();
   emailDaSessao.mockResolvedValue("ana@x.com");
+  contaDaSessao.mockResolvedValue({ papel: "admin" });
 });
 
 afterEach(() => {
@@ -47,6 +51,42 @@ describe("na conta de demonstração", () => {
     chamarBackend.mockResolvedValueOnce(undefined);
 
     expect(await removerPessoa(PESSOA)).toEqual({ ok: true, dados: null });
+  });
+});
+
+// as mesmas regras do backend: obter_admin_ou_gestor nos convites e acessos, obter_admin_autenticado no resto
+describe("a recusa por papel, antes do backend", () => {
+  const PAPEL_NEGADO = { ok: false, status: 403, erro: "Seu papel no escritório não permite fazer isso." };
+  const ACOES: [string, Papel[], () => Promise<{ ok: boolean }>][] = [
+    ["convidar analista", ["admin", "gestor"], () => convidar("bia@x.com", "analista", { tipo: "todas" })],
+    ["convidar gestor", ["admin"], () => convidar("bia@x.com", "gestor")],
+    ["cancelarConvite", ["admin", "gestor"], () => cancelarConvite(CONVITE)],
+    ["removerPessoa", ["admin"], () => removerPessoa(PESSOA)],
+    ["trocarPapel", ["admin"], () => trocarPapel(PESSOA, "analista")],
+    ["transferirAdmin", ["admin"], () => transferirAdmin(PESSOA, "segredo")],
+    ["listarAcessos", ["admin", "gestor"], () => listarAcessos(PESSOA)],
+    ["alterarAcesso", ["admin", "gestor"], () => alterarAcesso(PESSOA, { acao: "revogar", id: CONVITE })],
+  ];
+  const CASOS = ACOES.flatMap(([nome, podem, acao]) =>
+    (["admin", "gestor", "analista"] as const).map((papel) => [nome, papel, podem.includes(papel), acao] as const),
+  );
+
+  it.each(CASOS)("%s como %s: chega ao backend? %s", async (_, papel, pode, acao) => {
+    contaDaSessao.mockResolvedValue({ papel });
+    chamarBackend.mockResolvedValue({ itens: [], ...conviteApi, ...pessoaApi });
+
+    const resposta = await acao();
+
+    if (pode) expect(resposta).toMatchObject({ ok: true });
+    else expect(resposta).toEqual(PAPEL_NEGADO);
+    expect(chamarBackend).toHaveBeenCalledTimes(pode ? 1 : 0);
+  });
+
+  it.each(ACOES)("%s com o GET /me fora: diz que não confirmou o papel, sem acusar falta de permissão", async (_, __, acao) => {
+    contaDaSessao.mockResolvedValue({ papel: "analista", indisponivel: true });
+
+    expect(await acao()).toEqual({ ok: false, status: 503, erro: PAPEL_INDISPONIVEL });
+    expect(chamarBackend).not.toHaveBeenCalled();
   });
 });
 
