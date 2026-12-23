@@ -17,7 +17,7 @@ const FOLGA = 8;
 const RAIO = 20;
 /** A distância do cartão até a borda da tela. */
 const MARGEM = 24;
-/** Por quantos quadros o alvo fica parado antes de o cartão escolher o lado. */
+/** Por quantos quadros o alvo fica parado antes de o cartão conferir o lado de novo. */
 const QUADROS_PARADO = 10;
 
 /** No celular, o cartão ocupa a largura toda: não há lado para onde desviar. */
@@ -34,13 +34,15 @@ function areaEmComum(a: Caixa, b: Caixa): number {
 }
 
 /**
- * Se o cartão deve ir para o canto esquerdo: quando ali ele e o mascote cobririam menos da metade
- * do que cobrem do alvo no canto direito. Por pouco, não vale o cartão pular de um canto para o outro.
+ * Se o cartão fica no canto esquerdo. Ele continua onde está e só troca quando, no outro canto, ele e o
+ * mascote cobririam menos da metade do que cobrem do alvo neste: por pouco, ou para voltar ao canto de
+ * antes, não vale tirar o botão de baixo do ponteiro de quem vai clicar.
  */
 export function cartaoVaiParaEsquerda(
   alvo: Caixa,
   cartao: { top: number; width: number; height: number },
   mascote: { acima: number; largura: number },
+  naEsquerda = false,
 ): boolean {
   if (naLarguraToda(cartao.width)) return false;
   const cobertoCom = (left: number) => {
@@ -51,8 +53,10 @@ export function cartaoVaiParaEsquerda(
       areaEmComum(alvo, { left: right - mascote.largura, top: top - mascote.acima, right, bottom: top })
     );
   };
+  const esquerda = cobertoCom(MARGEM);
   const direita = cobertoCom(window.innerWidth - MARGEM - cartao.width);
-  return direita > 0 && cobertoCom(MARGEM) < direita / 2;
+  const [aqui, la] = naEsquerda ? [esquerda, direita] : [direita, esquerda];
+  return aqui > 0 && la < aqui / 2 ? !naEsquerda : naEsquerda;
 }
 
 /** O elemento do passo, se está desenhado: no celular, a coluna Visto da comparação some, e em Empresas a aba fechada fica com `hidden`. */
@@ -76,13 +80,24 @@ function furo(x: number, y: number, largura: number, altura: number): string {
   return `path(evenodd, "${tela} ${buraco}")`;
 }
 
+/** Quanto o alvo anda na tela com o `block: "nearest"`, na faixa livre de `cima` a `baixo`, até onde a página rola. */
+export function desvioDaRolagem(topo: number, base: number, cima: number, baixo: number): number {
+  const saiEmCima = topo < cima;
+  const saiEmbaixo = base > baixo;
+  if (saiEmCima === saiEmbaixo) return 0;
+  const cabe = base - topo <= baixo - cima;
+  const desvio = saiEmCima === cabe ? cima - topo : baixo - base;
+  const rolagemMaxima = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  return window.scrollY - Math.min(rolagemMaxima, Math.max(0, window.scrollY - desvio));
+}
+
 /**
  * Rola até o alvo ficar na parte livre da tela: abaixo da barra do topo, que gruda na rolagem, e
  * acima do cartão e do mascote que sai por cima dele, quando o cartão ocupa a largura toda (celular).
  * Com "nearest", o que já está à vista não se mexe; o alvo mais alto que o espaço livre fica com o
- * começo à vista.
+ * começo à vista. Devolve onde o alvo vai parar: o lado do cartão sai daí, sem esperar a rolagem.
  */
-function trazerParaAVista(alvo: HTMLElement, cartao: HTMLElement | null, mascote: HTMLElement | null) {
+function trazerParaAVista(alvo: HTMLElement, cartao: HTMLElement | null, mascote: HTMLElement | null): Caixa {
   const naJanela = alvo.closest("dialog") !== null;
   // no celular a barra que gruda é a do menu (.app-aside-topo), e a .app-topo some com o menu fechado
   const topo = naJanela
@@ -92,10 +107,16 @@ function trazerParaAVista(alvo: HTMLElement, cartao: HTMLElement | null, mascote
   // offsetTop, não o retângulo: o mascote pode estar no meio da subida da animação
   const acima = Math.max(0, -(mascote?.offsetTop ?? 0));
   const embaixo = caixa && naLarguraToda(caixa.width) ? window.innerHeight - caixa.top + acima : 0;
-  alvo.style.scrollMarginTop = `${Math.max(0, topo) + 2 * FOLGA}px`;
-  alvo.style.scrollMarginBottom = `${Math.max(0, embaixo) + 2 * FOLGA}px`;
+  const cima = Math.max(0, topo) + 2 * FOLGA;
+  const baixo = Math.max(0, embaixo) + 2 * FOLGA;
+  alvo.style.scrollMarginTop = `${cima}px`;
+  alvo.style.scrollMarginBottom = `${baixo}px`;
+  const { left, right, top, bottom } = alvo.getBoundingClientRect();
+  // dentro de uma janela quem rola é ela: ali o lado se acerta quando o alvo para
+  const desvio = naJanela ? 0 : desvioDaRolagem(top, bottom, cima, window.innerHeight - baixo);
   const suave = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   alvo.scrollIntoView?.({ block: "nearest", behavior: suave ? "smooth" : "auto" });
+  return { left, right, top: top + desvio, bottom: bottom + desvio };
 }
 
 /**
@@ -211,6 +232,13 @@ export function Tutorial({
     let quadro = 0;
     let ultimo = "";
     let parado = 0;
+    const escolherLado = (caixa: Caixa) => {
+      const medida = cartao.current?.getBoundingClientRect();
+      if (!medida) return;
+      const imagem = mascoteAtras.current;
+      const tamanho = { acima: Math.max(0, -(imagem?.offsetTop ?? 0)), largura: imagem?.offsetWidth ?? 0 };
+      setNaEsquerda((atual) => cartaoVaiParaEsquerda(caixa, medida, tamanho, atual));
+    };
     const seguir = () => {
       if (!alvo || !veu) return;
       const { top, left, width, height } = alvo.getBoundingClientRect();
@@ -220,16 +248,9 @@ export function Tutorial({
         veu.style.clipPath = ultimo = recorte;
         parado = 0;
       }
-      // só com o alvo parado: no meio da rolagem, o cartão trocaria de lado à toa
-      if (++parado === QUADROS_PARADO && cartao.current) {
-        const imagem = mascoteAtras.current;
-        setNaEsquerda(
-          cartaoVaiParaEsquerda(alvo.getBoundingClientRect(), cartao.current.getBoundingClientRect(), {
-            acima: Math.max(0, -(imagem?.offsetTop ?? 0)),
-            largura: imagem?.offsetWidth ?? 0,
-          }),
-        );
-      }
+      // o lado já saiu na troca de passo; aqui só se a tela mudou depois (a pessoa rolou, algo carregou), com o
+      // alvo parado e nunca com o ponteiro no cartão: ele fugiria do clique
+      if (++parado === QUADROS_PARADO && !cartao.current?.matches(":hover")) escolherLado(alvo.getBoundingClientRect());
       quadro = requestAnimationFrame(seguir);
     };
     const destacar = () => {
@@ -239,7 +260,7 @@ export function Tutorial({
         return;
       }
       alvo.setAttribute(ATIVO, "");
-      trazerParaAVista(alvo, cartao.current, mascoteAtras.current);
+      escolherLado(trazerParaAVista(alvo, cartao.current, mascoteAtras.current));
       seguir();
     };
     destacar();

@@ -1,13 +1,14 @@
 "use client";
 
 import { Reveal } from "@/app/reveal";
-import { NOME_DO_PLANO, planosDoTeste } from "@/lib/assinatura";
+import { NOME_DO_PLANO, planosDoTeste, type PlanoId } from "@/lib/assinatura";
 import type { Limite } from "@/lib/limites";
-import { PLANOS } from "@/lib/planos";
+import { PLANOS, type Plano } from "@/lib/planos";
 import { useAssinatura, useLimites } from "../conta";
 import { formatarInteiro } from "../dashboard/resumo";
 import { CancelarAssinatura } from "./cancelar-assinatura";
 import { Cabecalho } from "../cabecalho";
+import { ItensDoPlano } from "./itens-do-plano";
 
 /**
  * A assinatura sem cobrança na Stripe: aparece sem a situação no `GET /me` (backend antigo) e para o
@@ -33,7 +34,7 @@ export function AssinaturaDeDemonstracao() {
   const limites = useLimites();
   const planoAtual = assinatura?.plano ?? null;
   const nomeAtual = planoAtual ? NOME_DO_PLANO[planoAtual] : null;
-  const planos = [...planosDoTeste(), PLANOS.find((p) => p.contato)!];
+  const planos: (Plano & { id?: PlanoId })[] = [...planosDoTeste(), PLANOS.find((p) => p.contato)!];
   const numeros = [
     nomeAtual && { rotulo: "Plano atual", valor: nomeAtual, nota: "Da sua conta" },
     uso("Empresas", limites?.empresas),
@@ -96,14 +97,7 @@ export function AssinaturaDeDemonstracao() {
                     )}
                     <span className="ass-plano-filete" aria-hidden="true" />
                     {opcao.descricao && <p className="ass-plano-texto">{opcao.descricao}</p>}
-                    {/* sem preço nem franquia, as linhas do papel, como nas folhas do modelo C e de Conciliações */}
-                    {!opcao.contato && !opcao.descricao && (
-                      <span className="conc-folha-linhas ass-folha-linhas" aria-hidden="true">
-                        <i />
-                        <i />
-                        <i />
-                      </span>
-                    )}
+                    {opcao.id && <ItensDoPlano plano={opcao.id} />}
                     {/* o plano atual não é ação, é estado; os outros seriam troca de plano */}
                     <button
                       type="button"

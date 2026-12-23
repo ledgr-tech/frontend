@@ -7,6 +7,7 @@ import { formatarInteiro } from "../dashboard/resumo";
 import { Reveal } from "@/app/reveal";
 import { GraficoDeMatch } from "./grafico";
 import { ExportarHistorico, HistoricoPorConciliacao } from "./por-conciliacao";
+import { TelaCarregada } from "../../../../transicao-de-tela";
 import { Cabecalho } from "../cabecalho";
 import { FalhaAoCarregar } from "../falha-ao-carregar";
 import { SemNada } from "../sem-nada";
@@ -39,7 +40,7 @@ export default async function HistoricoPage({ searchParams }: PageProps<"/e/[emp
   const parcial = pagina > 0 || (resposta.ok && resposta.dados.total > resposta.dados.execucoes.length);
 
   return (
-    <div>
+    <TelaCarregada key={pagina}>
       <Cabecalho
         titulo="Histórico"
         contexto={[
@@ -67,7 +68,7 @@ export default async function HistoricoPage({ searchParams }: PageProps<"/e/[emp
           porPagina={resposta.dados.porPagina}
         />
       )}
-    </div>
+    </TelaCarregada>
   );
 }
 

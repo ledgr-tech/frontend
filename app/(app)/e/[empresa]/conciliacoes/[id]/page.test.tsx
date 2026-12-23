@@ -2075,7 +2075,8 @@ describe("ConciliacaoPage", () => {
           const todas = await screen.findByLabelText("Selecionar todas as divergências do filtro", {
             selector: "thead input",
           });
-          expect(document.querySelectorAll("tr[data-chave-linha]")).toHaveLength(200);
+          // o bloco entra em trechos de 50
+          await waitFor(() => expect(document.querySelectorAll("tr[data-chave-linha]")).toHaveLength(200));
           await user.click(todas);
           const aprovar = within(faixa()).getByRole("button", { name: "Aprovar as 501 justificativas selecionadas" });
           const rejeitar = within(faixa()).getByRole("button", { name: "Rejeitar…" });
@@ -2574,7 +2575,9 @@ describe("ConciliacaoPage", () => {
         const { container } = render(<ConciliacaoPage />);
         const mais = await screen.findByText("Mostrar mais lançamentos");
         const exibidas = () => container.querySelectorAll("tr[data-chave-linha]");
-        expect(exibidas()).toHaveLength(200);
+        // a contagem já fala do bloco inteiro, que entra em trechos de 50
+        expect(screen.getByText(/^Exibindo 200 de 201 lançamentos/)).toBeInTheDocument();
+        await waitFor(() => expect(exibidas()).toHaveLength(200));
         const iniciais = new Set(Array.from(exibidas(), (tr) => tr.getAttribute("data-chave-linha")));
         const ultima = linhas.find((l) => !iniciais.has(l.chave))!;
         fireEvent.click(mais);
@@ -2585,7 +2588,7 @@ describe("ConciliacaoPage", () => {
         expect(exibidas().length).toBe(1);
         expect(exibidas()[0]).toHaveAttribute("data-chave-linha", ultima.chave);
         fireEvent.change(screen.getByLabelText("Buscar nesta conciliação"), { target: { value: "" } });
-        expect(exibidas().length).toBe(200);
+        await waitFor(() => expect(exibidas()).toHaveLength(200));
         fireEvent.change(busca, { target: { value: ultima.descricao } });
         expect(exibidas()).toHaveLength(1);
         expect(exibidas()[0]).toHaveAttribute("data-chave-linha", ultima.chave);
@@ -3316,7 +3319,7 @@ describe("ConciliacaoPage", () => {
       await user.click(caixa("06/09 Tarifa TED"));
       expect(faixa().parentElement).toBe(corpo);
       // a altura e mais 12px de ar (a folga do sticky até o pé vem do CSS, que o jsdom não carrega)
-      expect(reserva()).toBe("144px");
+      await waitFor(() => expect(reserva()).toBe("144px"));
       expect(document.documentElement.style.getPropertyValue("scroll-padding-bottom")).toBe("");
       await user.click(within(faixa()).getByRole("button", { name: "Limpar seleção" }));
       expect(reserva()).toBe("");

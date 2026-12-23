@@ -14,6 +14,8 @@ import { ExportarCsv } from "../conciliacoes/[id]/exportar-csv";
 import { formatarDataHora, formatarInteiro, formatarPercentual } from "../dashboard/resumo";
 import { paraRevisar } from "../historico/execucoes";
 import { LinkPublico } from "./link-publico";
+import { chegarNaRolagem } from "@/lib/chegada-na-rolagem";
+import { useTrocaSuave } from "@/lib/troca-suave";
 import { FaixaFiltros } from "../faixa-filtros";
 import { AgruparPor, useAgrupamento } from "../agrupar-por";
 import { Grupo, alternarNoConjunto, mostrarPainelDoEscolhido } from "../grupo";
@@ -23,6 +25,7 @@ import { AvisoDeContaInativa, useContaInativa, usePodeFechar } from "../conta";
 import { SO_O_GESTOR_APROVA, SO_O_GESTOR_FECHA } from "@/lib/gestor";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { usePaginaRolaPrimeiro } from "./pagina-rola-primeiro";
+import { ListaVazia } from "../lista-vazia";
 
 /**
  * A mesa de fechamento: cada mês é uma folha, e o selecionado abre ao lado o
@@ -33,11 +36,11 @@ import { usePaginaRolaPrimeiro } from "./pagina-rola-primeiro";
 
 type Filtro = "todos" | "prontos" | "pendentes" | "fechados";
 
-const FILTROS: { id: Filtro; rotulo: string; vazio: string }[] = [
+const FILTROS: { id: Filtro; rotulo: string; vazio: string; dica?: string }[] = [
   { id: "todos", rotulo: "Todos", vazio: "Nenhum mês." },
-  { id: "prontos", rotulo: "Prontos para fechar", vazio: "Nenhum mês pronto para fechar ainda." },
-  { id: "pendentes", rotulo: "Com pendência", vazio: "Nenhum mês com pendência." },
-  { id: "fechados", rotulo: "Fechados", vazio: "Nenhum mês fechado ainda." },
+  { id: "prontos", rotulo: "Prontos para fechar", vazio: "Nenhum mês pronto para fechar ainda.", dica: "Um mês fica pronto quando toda divergência tem decisão e todas as linhas foram lidas." },
+  { id: "pendentes", rotulo: "Com pendência", vazio: "Nenhum mês com pendência.", dica: "Nenhum mês aberto espera decisão sua." },
+  { id: "fechados", rotulo: "Fechados", vazio: "Nenhum mês fechado ainda.", dica: "Quando você fechar um mês, ele fica aqui com o relatório para o contador." },
 ];
 
 /** Fechado agora: o registro mais recente do mês não foi reaberto. */
@@ -134,6 +137,7 @@ export function MesaDeFechamento({
 }) {
   const router = useRoteador();
   const [filtro, setFiltro] = useState<Filtro>("todos");
+  const filtroAtual = FILTROS.find((item) => item.id === filtro);
   // o backend não diz se o link público está ligado: o 404 do primeiro "Gerar link" vale para todos os
   // meses até recarregar (fica aqui, e não no cartão, que monta de novo a cada mês)
   const [linkSemCriacao, setLinkSemCriacao] = useState(false);
@@ -171,6 +175,8 @@ export function MesaDeFechamento({
     () => (agrupamento === "nenhum" ? [{ ano: "todos", meses: visiveis }] : agruparPorAno(visiveis)),
     [agrupamento, visiveis],
   );
+  const lista = useRef<HTMLDivElement>(null);
+  useTrocaSuave(lista, `${filtro}:${agrupamento}`);
   const comTitulo = agrupamento === "ano";
   const anoCorrente = meses[0]?.ano;
 
@@ -212,10 +218,16 @@ export function MesaDeFechamento({
       )}
 
       {aberto === null ? (
-        <p className="extratos-vazio">{FILTROS.find((item) => item.id === filtro)?.vazio}</p>
+        <ListaVazia titulo={filtroAtual?.vazio ?? ""} texto={filtroAtual?.dica}>
+          {filtro !== "todos" && (
+            <button type="button" className="btn btn-secondary" onClick={() => setFiltro("todos")}>
+              Ver todos
+            </button>
+          )}
+        </ListaVazia>
       ) : (
         <div className="extratos-area fech-area">
-          <div className="grupos" data-tutorial="meses">
+          <div ref={lista} className="grupos" data-tutorial="meses">
             {anos.map(({ ano, meses: doAno }) => {
               const recolhivel = comTitulo && filtro === "todos" && ano !== anoCorrente;
               const expandido = !recolhivel || prontosAbertos.has(ano);
@@ -302,6 +314,7 @@ const CartaoDoMes = memo(function CartaoDoMes({
   const selo = seloDoMes(mes, naoLidasIndisponivel, podeFechar);
   return (
     <button
+      ref={chegarNaRolagem}
       type="button"
       className="extrato-cartao"
       // hover e seleção na cor do selo, como na galeria de extratos
@@ -486,7 +499,7 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
 
         <Passo feito={pendentes(mes) === 0} titulo="Divergências decididas">
           {pendentes(mes) === 0 ? (
-            <span className="fech-passo-texto">Nenhuma pendência.</span>
+            <span className="fech-passo-texto">Nenhuma divergência espera decisão.</span>
           ) : (
             <>
               <ul className="fech-passo-lista">
@@ -565,7 +578,7 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
           {/* o documento do mês (#117): só existe com o mês fechado, porque leva o resumo do fechamento */}
           <div className="fech-relatorio">
             <span className="fech-passo-texto">
-              {fechado ? "Resumo do mês, divergências e como cada uma foi resolvida." : "Disponível depois de fechar o mês."}
+              {fechado ? "Resumo do mês, divergências e como cada uma foi resolvida." : `O PDF sai depois de fechar o mês.${conciliadas.length > 0 ? " O CSV já pode ser baixado." : ""}`}
             </span>
             {fechado ? (
               <Link

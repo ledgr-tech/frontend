@@ -27,6 +27,7 @@ import { FalhaAoCarregar } from "../falha-ao-carregar";
 import { FaixaFiltros } from "../faixa-filtros";
 import { CodigoDeAtivacao } from "./codigo-de-ativacao";
 import { AssinaturaDeDemonstracao } from "./demonstracao";
+import { ItensDoPlano } from "./itens-do-plano";
 import { PainelDoPlano, POR_EXTENSO, TextoDaFranquia } from "./painel-do-plano";
 import { SeletorDePeriodo } from "./seletor-de-periodo";
 import { VoltaDaStripe } from "./volta-da-stripe";
@@ -312,7 +313,8 @@ function FolhaDoPlano({
         <span className="extrato-folha mes-folha ass-folha">
           <span className="extrato-folha-titulo">{seu ? "Seu plano" : "Plano"}</span>
           <span className="mes-folha-nome">{nome}</span>
-          <MeioDaFolha franquia={franquia} uso={uso} />
+          {(comPrecos || franquia || uso) && <MeioDaFolha franquia={franquia} uso={uso} />}
+          {!comPrecos && <ItensDoPlano plano={id} />}
           {/* sem os preços da Stripe, nenhum valor: os de lib/planos não valem (#296) */}
           {comPrecos && (
             <span className="ass-folha-pe">

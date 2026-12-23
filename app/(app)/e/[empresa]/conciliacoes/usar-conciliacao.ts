@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { useRoteador } from "@/lib/roteador";
 import { pareceUuid, type Fechamento } from "@/lib/adaptadores";
 import { avisarConciliacaoMudou } from "@/lib/eventos";
@@ -119,6 +119,8 @@ export function useConciliacao(
     // A leitura principal pode manter a tela anterior montada até a resposta.
     // Nesse intervalo não se pode iniciar uma continuação com os dados antigos.
     pedido.current = Symbol();
+    // a primeira leitura troca o esqueleto pelo conteúdo: como transição, para a TelaCarregada animar a troca
+    const mostrar = (proximo: EstadoConciliacao) => (vez === 0 ? startTransition(() => setEstado(proximo)) : setEstado(proximo));
     carregarConciliacaoEmRodadas(id, sistema).then(
       (resposta) => {
         if (cancelado) return;
@@ -126,14 +128,14 @@ export function useConciliacao(
         if (!resposta.ok) {
           if (resposta.status === 401) irPara.current.push("/login");
           // só o 404 é "não existe": com o servidor fora, a conciliação continua lá
-          setEstado(
+          mostrar(
             resposta.status === 404 || resposta.status === 401
               ? { situacao: "ausente" }
               : { situacao: "falhou", status: resposta.status },
           );
           return;
         }
-        setEstado({
+        mostrar({
           situacao: "pronta",
           conciliacao: resposta.dados.conciliacao,
           real: true,
@@ -147,7 +149,7 @@ export function useConciliacao(
         });
       },
       () => {
-        if (!cancelado) setEstado({ situacao: "falhou" });
+        if (!cancelado) mostrar({ situacao: "falhou" });
       },
     );
     return () => {

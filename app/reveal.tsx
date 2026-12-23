@@ -6,6 +6,7 @@ import { LazyMotion, MotionConfig, domAnimation, useMotionValue, useTransform } 
 import * as m from "motion/react-m";
 import { createContext, useContext, useRef } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { chegarNaRolagem } from "@/lib/chegada-na-rolagem";
 import { PONTOS_DA_CURVA } from "@/lib/troca-suave";
 import { useMovimentoReduzido } from "./movimento-reduzido";
 
@@ -17,7 +18,10 @@ const RevelarContexto = createContext(true);
 
 // ponytail: domAnimation (animação + gestos, ~15kb) em vez de domMax.
 // Trocar só se a landing precisar de drag ou layout animation.
-/** `revelar={false}` desliga a entrada dos `Reveal` de dentro: os blocos já chegam no lugar. */
+/**
+ * `revelar={false}` (o app): os `Reveal` à vista já chegam no lugar, com a troca de tela; os de baixo da dobra entram
+ * quando a rolagem chega neles (`chegarNaRolagem`).
+ */
 export function MotionRoot({ children, revelar = true }: { children: ReactNode; revelar?: boolean }) {
   return (
     <RevelarContexto.Provider value={revelar}>
@@ -66,7 +70,7 @@ export function Reveal({
   const revelar = useContext(RevelarContexto);
   if (!revelar) {
     return (
-      <div data-tutorial={tutorial} className={className} style={style}>
+      <div ref={chegarNaRolagem} data-tutorial={tutorial} className={className} style={style}>
         {children}
       </div>
     );

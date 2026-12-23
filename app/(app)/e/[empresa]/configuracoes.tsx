@@ -37,6 +37,7 @@ import { aplicarTema, escolhaDeTema, seguirSistema, temaDoSistema, type EscolhaD
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
 import { useTeclaDeAtalho } from "@/lib/plataforma";
 import { podeFecharMes, type Papel } from "@/lib/papel";
+import { sairComSuavidade } from "@/lib/troca-suave";
 import { useCobranca, useIntegracaoSistemaHabilitada, usePreferencias } from "./conta";
 import { EDICOES } from "@/lib/novidades";
 import { TROCA_DE_SISTEMA } from "../../../transicao-de-tela";
@@ -319,6 +320,7 @@ export function Configuracoes({
   onTema: (tema: Tema) => void;
 }) {
   const dialogo = useRef<HTMLDialogElement>(null);
+  const saindo = useRef(false);
   const [secaoId, setSecaoId] = useState("aparencia");
   const [busca, setBusca] = useState("");
   const [montadas, setMontadas] = useState<string[]>([]);
@@ -360,8 +362,28 @@ export function Configuracoes({
     if (!aberta && elemento.open) {
       if (typeof elemento.close === "function") elemento.close();
       else elemento.removeAttribute("open");
+      // a saída fica parada no último quadro (transparente): sem cancelar, a janela reabriria invisível
+      elemento.getAnimations?.({ subtree: true }).forEach((animacao) => animacao.cancel());
+      saindo.current = false;
     }
   }, [aberta, secaoPedida]);
+
+  // o Esc, o × e o fundo tocam a saída antes de fechar, como nas outras janelas (ModalDaTela)
+  function fecharSuave() {
+    if (saindo.current) return;
+    saindo.current = true;
+    void Promise.all([
+      sairComSuavidade(
+        dialogo.current,
+        [
+          { opacity: 1, transform: "translateY(0) scale(1)" },
+          { opacity: 0, transform: "translateY(8px) scale(0.99)" },
+        ],
+        140,
+      ),
+      sairComSuavidade(dialogo.current, [{ opacity: 1 }, { opacity: 0 }], 140, "::backdrop"),
+    ]).then(onFechar);
+  }
 
   // com a janela aberta só ela rola: a página de trás trava (globals.css, html[data-configuracoes-abertas]). O Esc
   // do <dialog> passa por onFechar, então o fechar sempre desmarca
@@ -850,9 +872,15 @@ export function Configuracoes({
       ref={dialogo}
       className="cfg"
       aria-label="Configurações"
+      onCancel={(evento) => {
+        // o cancel de um campo de arquivo dentro da janela também borbulha até aqui
+        if (evento.target !== evento.currentTarget) return;
+        evento.preventDefault();
+        fecharSuave();
+      }}
       onClose={onFechar}
       // o clique no fundo escuro cai no próprio <dialog>; dentro da janela, cai num filho
-      onClick={(evento) => evento.target === evento.currentTarget && onFechar()}
+      onClick={(evento) => evento.target === evento.currentTarget && fecharSuave()}
     >
       {/* fechada, a janela não tem conteúdo: nada dela fica no caminho do leitor de tela */}
       {aberta && (
@@ -860,7 +888,7 @@ export function Configuracoes({
           {/* a barra de cima, de lado a lado: o nome da janela e o fechar ficam parados enquanto o resto rola */}
           <header className="cfg-topo">
             <p className="cfg-topo-titulo">Configurações</p>
-            <button type="button" className="cfg-fechar" aria-label="Fechar configurações" onClick={onFechar}>
+            <button type="button" className="cfg-fechar" aria-label="Fechar configurações" onClick={fecharSuave}>
               <X size={18} aria-hidden="true" />
             </button>
           </header>

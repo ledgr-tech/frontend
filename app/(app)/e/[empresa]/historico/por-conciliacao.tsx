@@ -12,6 +12,7 @@ import { planilha, serialDoExcel, TIPO_XLSX, type Coluna, type Valor } from "@/l
 import { FaixaFiltros } from "../faixa-filtros";
 import { IconeOrigem } from "../icone-origem";
 import { NomeDoArquivo } from "../nome-do-arquivo";
+import { chegarNaRolagem } from "@/lib/chegada-na-rolagem";
 import { useTrocaSuave } from "@/lib/troca-suave";
 import {
   LEGENDA_DOS_TONS,
@@ -26,6 +27,7 @@ import {
   type MesDoHistorico,
   type SituacaoNoHistorico,
 } from "./execucoes";
+import { ListaVazia } from "../lista-vazia";
 
 /**
  * O histórico em folhas, como Conciliações (revisão de 29/10, versão B do artefato "Histórico e
@@ -37,9 +39,9 @@ import {
 
 type Filtro = "todas" | "pendentes";
 
-const FILTROS: { id: Filtro; rotulo: string; vazio: string }[] = [
+const FILTROS: { id: Filtro; rotulo: string; vazio: string; dica?: string }[] = [
   { id: "todas", rotulo: "Todas", vazio: "Nenhuma conciliação nesta página." },
-  { id: "pendentes", rotulo: "Com pendência", vazio: "Nenhuma conciliação com pendência nesta página." },
+  { id: "pendentes", rotulo: "Com pendência", vazio: "Nenhuma conciliação com pendência nesta página.", dica: "O que está nela bateu ou já tem decisão." },
 ];
 
 // abaixo disso a prévia sobe para antes das folhas (o mesmo corte do .conc-mesa em globals.css)
@@ -86,6 +88,7 @@ function metaDoMes(mes: MesDoHistorico): string {
 
 export function HistoricoPorConciliacao({ execucoes, parcial = false }: { execucoes: Execucao[]; parcial?: boolean }) {
   const [filtro, setFiltro] = useState<Filtro>("todas");
+  const filtroAtual = FILTROS.find((item) => item.id === filtro);
   const [escolhida, setEscolhida] = useState<string | null>(null);
   const previa = useRef<HTMLElement>(null);
   const grupos = useMemo(() => {
@@ -100,6 +103,8 @@ export function HistoricoPorConciliacao({ execucoes, parcial = false }: { execuc
   // a escolhida que o filtro escondeu dá lugar à primeira à vista
   const atual = emVista.find((item) => item.conciliacao.extratoBancoId === escolhida) ?? emVista[0] ?? null;
   useTrocaSuave(previa, atual?.conciliacao.extratoBancoId);
+  const lista = useRef<HTMLDivElement>(null);
+  useTrocaSuave(lista, filtro);
 
   const escolher = useCallback((id: string) => {
     setEscolhida(id);
@@ -134,10 +139,16 @@ export function HistoricoPorConciliacao({ execucoes, parcial = false }: { execuc
       </FaixaFiltros>
 
       {!atual ? (
-        <p className="extratos-vazio">{FILTROS.find((item) => item.id === filtro)?.vazio}</p>
+        <ListaVazia titulo={filtroAtual?.vazio ?? ""} texto={filtroAtual?.dica}>
+          {filtro !== "todas" && (
+            <button type="button" className="btn btn-secondary" onClick={() => setFiltro("todas")}>
+              Ver todas
+            </button>
+          )}
+        </ListaVazia>
       ) : (
         <div className="conc-mesa">
-          <div className="conc-meses" data-tutorial="lista">
+          <div ref={lista} className="conc-meses" data-tutorial="lista">
             {meses.map((mes) => (
               <section key={mes.chave} aria-labelledby={`hist-mes-${mes.chave}`}>
                 <div className="conc-mes">
@@ -148,7 +159,7 @@ export function HistoricoPorConciliacao({ execucoes, parcial = false }: { execuc
                 </div>
                 <ul className="conc-folhas">
                   {mes.conciliacoes.map((conciliacao) => (
-                    <li key={conciliacao.extratoBancoId}>
+                    <li key={conciliacao.extratoBancoId} ref={chegarNaRolagem}>
                       <Folha
                         conciliacao={conciliacao}
                         ano={mes.chave.slice(0, 4)}

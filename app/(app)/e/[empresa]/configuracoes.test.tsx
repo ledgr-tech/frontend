@@ -251,9 +251,7 @@ describe("Configuracoes", () => {
       await user.click(within(linha).getByRole("button", { name: "Salvar" }));
 
       expect(salvarToleranciaDias).toHaveBeenCalledWith(4);
-      expect(await within(linha).findByRole("status")).toHaveTextContent(
-        "Tolerância salva: até 4 dias para mais ou para menos. Vale a partir da próxima conciliação; as que já rodaram continuam com a de quando rodaram.",
-      );
+      expect(await within(linha).findByRole("status")).toHaveTextContent("Tolerância salva: ±4 dias");
       expect(linha).toHaveTextContent("Alterada por Ana");
       expect(within(linha).queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument();
     });

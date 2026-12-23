@@ -136,7 +136,7 @@ export function PainelDeChavesApi() {
       />
 
       {itens.length === 0 ? (
-        <p className="cfg-valor">Nenhuma chave criada ainda.</p>
+        <p className="cfg-valor">Nenhuma chave ainda. Crie uma para outro sistema consultar as suas conciliações.</p>
       ) : (
         <ul className="api-lista" aria-label="Chaves da API">
           {itens.map((chave) => (
