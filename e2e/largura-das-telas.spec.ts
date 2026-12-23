@@ -51,7 +51,7 @@ test("no /admin, a tabela rola dentro do cartão no celular, e os seletores fica
   expect(await topo("Ordem")).toBe(await topo("Estado"));
 });
 
-for (const largura of [768, 820, 850, 881, 900]) {
+for (const largura of [768, 820, 850, 900, 921]) {
   test(`Novidades em ${largura}px: a janela não cobre a frase da capa e os filtros cabem`, async ({ page }) => {
     await entrar(page);
     await page.setViewportSize({ width: largura, height: 900 });
