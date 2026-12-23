@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 // Medidas que só o navegador dá: o que cabe em cada largura e o que se lê (verificação de 23/12).
+// Os seletores levam :visible: enquanto a tela chega por partes, o React guarda uma cópia escondida dela.
 const SENHA = "ledgr2026";
 
 async function entrar(page: Page, email = "financeiro@telhacerta.com.br") {
@@ -17,7 +18,7 @@ const sobraDeLado = (page: Page) =>
 
 /** O contraste do texto com o fundo da página, com as cores já misturadas pelo navegador. */
 const contraste = (page: Page, seletor: string) =>
-  page.locator(seletor).first().evaluate((elemento) => {
+  page.locator(`${seletor}:visible`).first().evaluate((elemento) => {
     const tela = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
     const pintar = (cor: string) => {
       tela.fillStyle = cor;
@@ -39,7 +40,7 @@ test("no /admin, a tabela rola dentro do cartão no celular, e os seletores fica
   await entrar(page, "operador@prazo.test");
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/admin");
-  const cartao = page.locator(".adm-cartao-tabela");
+  const cartao = page.locator(".adm-cartao-tabela:visible");
   await expect(cartao).toBeVisible();
   expect(await sobraDeLado(page)).toBeLessThanOrEqual(0);
   const abrir = page.getByRole("link", { name: /^Abrir / }).first();
@@ -56,7 +57,7 @@ for (const largura of [768, 820, 850, 900, 921]) {
     await entrar(page);
     await page.setViewportSize({ width: largura, height: 900 });
     await page.goto("/novidades");
-    const lados = (seletor: string) => page.locator(seletor).last().evaluate((e) => e.getBoundingClientRect().toJSON() as DOMRect);
+    const lados = (seletor: string) => page.locator(`${seletor}:visible`).last().evaluate((e) => e.getBoundingClientRect().toJSON() as DOMRect);
     expect((await lados(".nov-janela")).top).toBeGreaterThanOrEqual((await lados(".nov-capa-frase")).bottom);
     // o último botão dentro da pílula: a pílula sozinha nunca passa da coluna
     expect((await lados(".nov-filtro")).right).toBeLessThanOrEqual((await lados(".nov-filtros")).right);
@@ -78,7 +79,7 @@ test("o saldo da Visão geral cabe no cartão, também na casa do milhão", asyn
   // a Horizonte: na Telha Certa, integracao-sistema.spec.ts concilia um mês sem saldo antes deste arquivo
   await entrar(page);
   await page.goto("/e/e0000000-0000-4000-8000-000000000002/visao-geral");
-  const numero = page.locator(".vg-saldo > .vg-saldo-numero");
+  const numero = page.locator(".vg-saldo > .vg-saldo-numero:visible");
   await expect(numero).toBeVisible();
   for (const valor of [null, "-R$ 1.057.772,67"]) {
     if (valor) await numero.evaluate((e, texto) => { e.textContent = texto; }, valor);
@@ -110,7 +111,7 @@ test("no relatório, a situação que desce para a linha de baixo alinha com o t
   for (const largura of [375, 768, 1024, 1920]) {
     await page.setViewportSize({ width: largura, height: 900 });
     await page.goto(`/e/${empresa}/fechamentos/2026-08/relatorio`);
-    const medida = await page.locator(".rel-situacao").evaluate((e) => {
+    const medida = await page.locator(".rel-situacao:visible").evaluate((e) => {
       const topo = e.closest(".rel-topo")!;
       const primeiro = topo.firstElementChild!.getBoundingClientRect();
       const texto = document.createRange();
