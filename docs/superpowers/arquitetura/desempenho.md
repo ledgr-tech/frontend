@@ -45,7 +45,7 @@ Em `app/globals.css`, os controles abaixo da faixa de filtros ganham margem de r
 
 ## Medição dos recursos iniciais no Chrome (12B)
 
-O teste `e2e/desempenho.spec.ts` fixa as URLs de scripts e folhas de estilo do Next no carregamento da rota. Aguarda por até cinco segundos um registro de tamanho descomprimido positivo para cada URL. Arquivos inseridos depois desse instante ficam fora da amostra. Uma URL sem medição falha no teste. Os orçamentos por página permanecem os da 11A.
+O teste `e2e/desempenho.spec.ts` anota as URLs de scripts e folhas de estilo do Next no evento `load`, antes dos ouvintes da página: o Sentry entra logo depois dele e, lido mais tarde, às vezes contava como abertura. Aguarda por até cinco segundos um registro de tamanho descomprimido positivo para cada URL. Arquivos inseridos depois desse instante ficam fora da amostra. Uma URL sem medição falha no teste. Os orçamentos por página permanecem os da 11A.
 
 ## Ritmo do mascote em telas de toque (13)
 
