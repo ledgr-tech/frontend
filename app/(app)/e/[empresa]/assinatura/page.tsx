@@ -1,5 +1,6 @@
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { contaDaSessao } from "../../../../(auth)/acoes";
+import { TelaCarregada } from "../../../../transicao-de-tela";
 import { precosDaAssinatura } from "./acoes";
 import { PainelDaAssinatura } from "./painel";
 
@@ -13,5 +14,9 @@ export default async function AssinaturaPage() {
   // se o /me falhou, não dá para saber: a tela segue (a volta da Stripe não pode cair na Visão geral)
   const conta = await contaDaSessao();
   if (!conta.cobrancaHabilitada && !conta.indisponivel) return redirecionarNoApp("/visao-geral");
-  return <PainelDaAssinatura precos={await precosDaAssinatura()} />;
+  return (
+    <TelaCarregada>
+      <PainelDaAssinatura precos={await precosDaAssinatura()} />
+    </TelaCarregada>
+  );
 }

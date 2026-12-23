@@ -21,7 +21,7 @@ The detail of each area lives in `docs/superpowers/arquitetura/`. **Before chang
 | `assinatura-e-cobranca.md` | Billing flag (`cobranca_habilitada`), Stripe checkout, plans (the 14-day trial and `/plano` are in `ajuda-e-primeiro-uso.md`, "First use") |
 | `ajuda-e-primeiro-uso.md` | Signup steps, mascot tutorials, Central de ajuda (`paginas.ts`, figures, recordings), Novidades (`/novidades`), `FalhaAoCarregar` |
 | `admin.md` | `/admin` city/state and payments (inactivating an account: `sessao-e-conta.md`) |
-| `desempenho.md` | What keeps the first load light: `globals.css` split per route group at build time, Motion and Sentry imports, the landing's progressive opening, how to measure |
+| `desempenho.md` | What keeps the first load light: `globals.css` split per route group at build time, Motion and Sentry imports, the landing's progressive opening, how to measure, motion between screens and on scroll |
 
 Rules that apply across areas (the area files have the detail and the exceptions):
 

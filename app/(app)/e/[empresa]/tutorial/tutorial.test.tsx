@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { cartaoVaiParaEsquerda, Tutorial } from "./tutorial";
+import { cartaoVaiParaEsquerda, desvioDaRolagem, Tutorial } from "./tutorial";
 import { ProvedorDaConta } from "../conta";
 import { abrirTutorial } from "@/lib/eventos";
 import { TUTORIAIS } from "./roteiros";
@@ -356,6 +356,20 @@ describe("Tutorial", () => {
     it("fica à direita quando o outro canto cobriria quase o mesmo", () => {
       expect(cartaoVaiParaEsquerda({ top: 500, bottom: 700, left: 24, right: 1000 }, cartao, mascote)).toBe(false);
       expect(cartaoVaiParaEsquerda({ top: 500, bottom: 700, left: 200, right: 1000 }, cartao, mascote)).toBe(false);
+    });
+
+    it("já à esquerda, só volta quando ali cobre o alvo: não pula de lado à toa", () => {
+      expect(cartaoVaiParaEsquerda({ top: 40, bottom: 300, left: 600, right: 1000 }, cartao, mascote, true)).toBe(true);
+      expect(cartaoVaiParaEsquerda({ top: 500, bottom: 700, left: 24, right: 440 }, cartao, mascote, true)).toBe(false);
+    });
+
+    it("prevê onde o alvo para, para escolher o lado antes de a página rolar", () => {
+      const altura = vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(5000);
+      expect(desvioDaRolagem(200, 300, 100, 700)).toBe(0);
+      expect(desvioDaRolagem(900, 1000, 100, 700)).toBe(-300);
+      expect(desvioDaRolagem(900, 1900, 100, 700)).toBe(-800); // não cabe: fica com o começo à vista
+      expect(desvioDaRolagem(-50, 50, 100, 700)).toBe(0); // já no topo, a página não rola mais
+      altura.mockRestore();
     });
 
     it("fica onde está com o cartão na largura toda", () => {

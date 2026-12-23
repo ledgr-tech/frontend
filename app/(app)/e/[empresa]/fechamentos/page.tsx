@@ -4,6 +4,7 @@ import { formatarInteiro } from "../dashboard/resumo";
 import { agruparPorMes } from "./fechamento";
 import { Reveal } from "@/app/reveal";
 import { MesaDeFechamento } from "./mesa";
+import { TelaCarregada } from "../../../../transicao-de-tela";
 import { Cabecalho } from "../cabecalho";
 import { FalhaAoCarregar } from "../falha-ao-carregar";
 import { SemNada } from "../sem-nada";
@@ -37,7 +38,7 @@ export default async function FechamentosPage({
   const { mes } = await searchParams;
 
   return (
-    <div>
+    <TelaCarregada>
       <Cabecalho
         titulo="Fechamentos"
         contexto={[
@@ -62,10 +63,10 @@ export default async function FechamentosPage({
           />
         </Reveal>
       )}
-    </div>
+    </TelaCarregada>
   );
 }
 
 function SemConciliacao() {
-  return <SemNada titulo="Nenhum mês para fechar ainda." texto="Envie o extrato do banco e o extrato do sistema. A primeira conciliação fica pronta em poucos minutos." />;
+  return <SemNada titulo="Nenhum mês para fechar ainda." texto="Um mês aparece aqui depois da primeira conciliação. Envie os dois extratos, decida as divergências e feche o mês." />;
 }

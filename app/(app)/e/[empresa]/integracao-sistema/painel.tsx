@@ -292,7 +292,7 @@ export function PainelDeIntegracao() {
           {atualizacao && <p className="cfg-linha-descricao">{atualizacao}</p>}
         </div>
       ) : (
-        <p className="cfg-valor">Nenhuma integração configurada para esta empresa.</p>
+        <p className="cfg-valor">Nenhuma integração configurada para esta empresa. Informe abaixo o endereço e a chave do seu sistema.</p>
       )}
 
       <form className="cfg-form" onSubmit={salvar} noValidate autoComplete="off" aria-label="Configuração da integração">

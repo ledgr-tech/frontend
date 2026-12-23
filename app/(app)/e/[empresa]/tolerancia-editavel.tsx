@@ -7,10 +7,12 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { salvarToleranciaDias, type RegrasDaEmpresa, type Resultado } from "./conciliacoes/acoes";
 import { AvisoDeContaInativa, useContaInativa } from "./conta";
 
-/** A confirmação ao salvar repete o valor nos dois sentidos: "1 dia" sozinho soa como só para frente. */
+/**
+ * A confirmação ao salvar repete o valor nos dois sentidos ("1 dia" sozinho soa como só para frente) e cabe
+ * numa linha: que vale a partir da próxima conciliação já está escrito ao lado.
+ */
 function toleranciaSalva(dias: number): string {
-  const regra = dias === 0 ? "só no mesmo dia" : `até ${dias} ${dias === 1 ? "dia" : "dias"} para mais ou para menos`;
-  return `Tolerância salva: ${regra}. Vale a partir da próxima conciliação; as que já rodaram continuam com a de quando rodaram.`;
+  return `Tolerância salva: ${dias === 0 ? "mesmo dia" : `±${dias} ${dias === 1 ? "dia" : "dias"}`}`;
 }
 
 /**
@@ -70,7 +72,7 @@ export function ToleranciaEditavel({
   }
 
   return (
-    <div className="cfg-acao">
+    <div className="cfg-acao cfg-acao-numero">
       <div className="cfg-numero">
         <button
           type="button"

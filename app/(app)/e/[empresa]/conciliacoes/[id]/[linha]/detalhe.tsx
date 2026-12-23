@@ -39,6 +39,7 @@ import { cabecalhoDoGrupo } from "../grupos";
 import { Cabecalho } from "../../../cabecalho";
 import { InkHover, Reveal } from "@/app/reveal";
 import { SeloIa } from "../../../selo-ia";
+import { TelaCarregada } from "../../../../../../transicao-de-tela";
 
 function CartaoExtrato({
   titulo,
@@ -131,9 +132,12 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
       ? estado.conciliacao.linhas.find((item) => item.id === params.linha)
       : undefined;
 
+  // no painel, a transição do navegador desenharia o conteúdo por cima da borda dele: ali é só CSS
+  const Caixa = painel ? "div" : TelaCarregada;
+
   if (estado.situacao === "carregando") {
     return (
-      <EsqueletoTela>
+      <EsqueletoTela caixa={Caixa}>
         <div className="det-comparacao">
           {[0, 1].map((i) => (
             <div key={i} className="det-cartao" style={{ gap: 16 }}>
@@ -338,7 +342,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
   }
 
   return (
-    <div>
+    <Caixa className={painel ? "painel-chegou" : undefined}>
       <Cabecalho
         titulo={linha.descricao}
         sobretitulo={
@@ -624,7 +628,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
           </div>
         )}
       </div>
-    </div>
+    </Caixa>
   );
 }
 

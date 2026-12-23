@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo, useLayoutEffect, useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { memo, startTransition, useMemo, useLayoutEffect, useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { useParams, useSearchParams } from "next/navigation";
 import { useRoteador } from "@/lib/roteador";
@@ -59,6 +59,7 @@ import { MensagemErro } from "@/app/(auth)/_compartilhado/mensagem-erro";
 import { Cabecalho } from "../../cabecalho";
 import { DiferencaDosSaldos, FaixaDoSaldo, SaldoDaFolha, temTextoDaDiferenca } from "../../saldo";
 import { SeloIa } from "../../selo-ia";
+import { TelaCarregada } from "../../../../../transicao-de-tela";
 import { AvisoDeContaInativa, useContaInativa, useNome, usePodeFechar } from "../../conta";
 import { aprovadaDepois, podeDesfazerAprovacao } from "@/lib/aprovacao";
 import { aprovarLote, decidirLinhas, justificarLinhas, rejeitarLote } from "../acoes";
@@ -274,13 +275,21 @@ export default function ConciliacaoPage() {
     faixaDaSelecao.current = faixa;
     const corpo = faixa?.parentElement;
     if (!faixa || !corpo || typeof ResizeObserver === "undefined") return;
-    const observador = new ResizeObserver(() => {
+    let espera: ReturnType<typeof setTimeout>;
+    const medir = () => {
       // a folga da faixa até o pé (o bottom do sticky, maior que 12px com a barra do iPhone) e mais 12px de ar
       const folga = parseFloat(getComputedStyle(faixa).bottom) || 0;
-      corpo.style.setProperty("--reserva-da-faixa", `${faixa.offsetHeight + folga + 12}px`);
+      const reserva = `${faixa.offsetHeight + folga + 12}px`;
+      if (corpo.style.getPropertyValue("--reserva-da-faixa") !== reserva) corpo.style.setProperty("--reserva-da-faixa", reserva);
+    };
+    // depois da pintura: toda linha herda a variável, e gravá-la recalcula a tabela inteira antes de o clique aparecer
+    const observador = new ResizeObserver(() => {
+      clearTimeout(espera);
+      espera = setTimeout(medir);
     });
     observador.observe(faixa);
     return () => {
+      clearTimeout(espera);
       observador.disconnect();
       corpo.style.removeProperty("--reserva-da-faixa");
       faixaDaSelecao.current = null;
@@ -348,10 +357,10 @@ export default function ConciliacaoPage() {
     chavesSelecionadas, soma, todasSelecionadas, paraAprovar, paraJustificar, quantidadeJustificadas,
   } = useLinhas(linhas, rodadaDasLinhas, filtro, termoAtivo, direcaoAtiva, mesmaRodada && ocultarConferidas, ordem, selecionadas);
   const termoLimpo = termoAtivo.trim();
-  const { montadas, corpo, proximoBloco, mostrarMais, revelar } = useBlocosDaTabela(
+  const { montadas, quantas, corpo, proximoBloco, mostrarMais, revelar } = useBlocosDaTabela(
     ordenadas, JSON.stringify([rodadaAberta, filtro, termoAtivo, direcaoAtiva, ocultarAtivo, ordem]),
   );
-  const parcial = montadas.length < ordenadas.length;
+  const parcial = quantas < ordenadas.length;
 
   // Só os eventos consultam esta referência. Uma linha que não redesenhou também usa a decisão,
   // a seleção e o destino da última tela confirmada pelo React.
@@ -741,7 +750,7 @@ export default function ConciliacaoPage() {
   }
 
   return (
-    <div className="comparacao-tela">
+    <TelaCarregada className="comparacao-tela">
       <Cabecalho
         titulo="Comparação direta"
         contexto={[
@@ -981,7 +990,7 @@ export default function ConciliacaoPage() {
 
         {parcial && (
           <p className="tabela-progresso">
-            Exibindo {formatarInteiro(montadas.length)} de {formatarInteiro(ordenadas.length)} lançamentos.
+            Exibindo {formatarInteiro(quantas)} de {formatarInteiro(ordenadas.length)} lançamentos.
             A busca e a seleção de todas as divergências incluem todo o filtro.{" "}
             <button type="button" className="btn btn-secondary" onClick={() => revelar(ordenadas.length)}>
               Mostrar todos os lançamentos
@@ -1223,7 +1232,7 @@ export default function ConciliacaoPage() {
               <button ref={proximoBloco} type="button" className="btn btn-secondary" onClick={mostrarMais}>
                 Mostrar mais lançamentos
               </button>{" "}
-              {formatarInteiro(montadas.length)} de {formatarInteiro(ordenadas.length)} no filtro
+              {formatarInteiro(quantas)} de {formatarInteiro(ordenadas.length)} no filtro
             </div>
           )}
 
@@ -1372,7 +1381,7 @@ export default function ConciliacaoPage() {
         </div>
       )}
       </div>
-    </div>
+    </TelaCarregada>
   );
 }
 
@@ -1943,33 +1952,45 @@ function Fechamento({
 // A busca, a ordenação, a soma e a seleção continuam sobre a lista inteira.
 // Acrescentar blocos mantém as linhas anteriores no DOM, inclusive o foco de teclado.
 const TAMANHO_DO_BLOCO = 200;
+// O bloco entra em trechos: o clique num filtro só espera o primeiro, que já enche a tela, e os outros vêm em
+// transições, que o próximo clique interrompe. Com as 200 linhas de uma vez, um computador lento travava ~0,9 s.
+const TRECHO = 50;
 
 function useBlocosDaTabela(ordenadas: LinhaComparacao[], vista: string) {
   // Uma decisão atualiza as linhas sem mudar a vista. Não desmontar o trecho em que o usuário trabalha.
   const corpo = useRef<HTMLTableSectionElement>(null);
-  const [janela, setJanela] = useState({ vista, limite: TAMANHO_DO_BLOCO });
+  const [janela, setJanela] = useState({ vista, limite: TRECHO, alvo: TAMANHO_DO_BLOCO });
   const proximoBloco = useRef<HTMLButtonElement>(null);
   const focarNova = useRef<number | null>(null);
   if (janela.vista !== vista) {
-    setJanela({ vista, limite: TAMANHO_DO_BLOCO });
+    setJanela({ vista, limite: TRECHO, alvo: TAMANHO_DO_BLOCO });
   }
+  const { limite, alvo } = janela;
+  const enchendo = limite < Math.min(alvo, ordenadas.length);
+  useEffect(() => {
+    if (!enchendo) return;
+    startTransition(() => setJanela((atual) =>
+      atual.vista === vista ? { ...atual, limite: Math.min(atual.alvo, atual.limite + TRECHO) } : atual));
+  }, [enchendo, limite, vista]);
   const montadas = useMemo(() => {
-    let fim = janela.limite;
+    let fim = limite;
     if (fim >= ordenadas.length) return ordenadas;
     // Não cortar um lote entre a ponta única e os seus membros.
     const grupo = ordenadas[fim - 1].grupoId;
     if (grupo) while (ordenadas[fim]?.grupoId === grupo) fim++;
     return ordenadas.slice(0, fim);
-  }, [ordenadas, janela.limite]);
+  }, [ordenadas, limite]);
+  const quantas = enchendo ? Math.min(alvo, ordenadas.length) : montadas.length;
 
   const revelar = useCallback((indice: number) => {
     if (indice < montadas.length) return;
-    setJanela({ vista, limite: indice + TAMANHO_DO_BLOCO });
-  }, [montadas.length, vista]);
+    // a linha pedida entra já (o painel rola até ela); o resto do bloco vem em trechos
+    setJanela({ vista, limite: Math.min(indice, ordenadas.length - 1) + 1, alvo: indice + TAMANHO_DO_BLOCO });
+  }, [montadas.length, ordenadas.length, vista]);
 
   useEffect(() => {
     const botao = proximoBloco.current;
-    if (!botao || typeof IntersectionObserver === "undefined") return;
+    if (enchendo || !botao || typeof IntersectionObserver === "undefined") return;
     let ativo = true;
     const observador = new IntersectionObserver(([entrada]) => {
       if (ativo && entrada.isIntersecting && document.activeElement !== botao) revelar(montadas.length);
@@ -1979,7 +2000,7 @@ function useBlocosDaTabela(ordenadas: LinhaComparacao[], vista: string) {
       ativo = false;
       observador.disconnect();
     };
-  }, [revelar, montadas.length]);
+  }, [enchendo, revelar, montadas.length]);
 
   useLayoutEffect(() => {
     const indice = focarNova.current;
@@ -1997,12 +2018,14 @@ function useBlocosDaTabela(ordenadas: LinhaComparacao[], vista: string) {
   }, [montadas]);
 
   function mostrarMais() {
+    // com o bloco ainda enchendo, o botão já conta as 200: monta o que falta antes de medir onde começam as novas
+    if (enchendo) flushSync(() => setJanela({ vista, limite: alvo, alvo }));
     // Um lote recolhido ocupa menos linhas no DOM que no resultado.
     focarNova.current = corpo.current?.rows.length ?? null;
-    revelar(montadas.length);
+    revelar(quantas);
   }
 
-  return { montadas, corpo, proximoBloco, mostrarMais, revelar };
+  return { montadas, quantas, corpo, proximoBloco, mostrarMais, revelar };
 }
 
 /** Mantém os cálculos independentes de foco, painel e abertura do cartão. */
@@ -2334,7 +2357,7 @@ const LinhaDaTabela = memo(function LinhaDaTabela({
             className="folha-sistema celula-descricao"
             title={dica(sistema.descricao)}
           >
-            {banco ? sistema.descricao : abrir(sistema.descricao)}
+            {banco ? <span className="celula-texto">{sistema.descricao}</span> : abrir(sistema.descricao)}
           </td>
           <td
             role="cell"

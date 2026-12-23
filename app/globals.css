@@ -563,15 +563,15 @@ p.eyebrow {
 .ia-prompt h2, .ia-erros h2 { margin: 0; font-size: 20px; font-weight: 600; }
 /* o prompt rola sem barra (pedido de 17/11): a máscara esfuma a borda e o "Mais abaixo" fica no pé do quadro */
 .ia-prompt-texto { position: relative; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--color-text) 5%, transparent); }
-.ia-prompt-rolagem { max-height: 150px; overflow-y: auto; overscroll-behavior: contain; border-radius: inherit; }
+/* é o prompt que cresce com a janela (~560px são o resto da tela): a página não rola */
+.ia-prompt-rolagem { max-height: clamp(150px, 100dvh - 560px, 340px); overflow-y: auto; overscroll-behavior: contain; border-radius: inherit; }
 /* o foco vai na caixa de fora: a máscara do esfumado recortaria o contorno desenhado na que rola */
 .ia-prompt-rolagem:focus-visible { outline: none; }
 .ia-prompt-texto:has(.ia-prompt-rolagem:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .ia-prompt-rolagem[data-abaixo] { --esfuma-baixo: 48px; }
 .ia-prompt pre { margin: 0; padding: 14px 14px 18px; font: 12.5px/1.6 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
-/* a folha usa a altura que sobra embaixo do prompt (~480px do topo, 28px de respiro): a página não rola */
 .ia-folha {
-  position: relative; display: flex; flex-direction: column; gap: 10px; width: min(100% - 12px, 460px); min-height: clamp(220px, 100dvh - 520px, 420px); padding: 28px 30px; cursor: pointer;
+  position: relative; display: flex; flex-direction: column; gap: 10px; width: calc(100% - 11px); padding: 28px 30px 32px; cursor: pointer;
   border: 1.5px dashed var(--nova-tracejado); border-radius: var(--radius-sm); background: var(--folha-sistema);
   box-shadow: 10px 10px 0 -1px var(--folha-banco), 10px 10px 0 0 var(--color-divider);
   transition: border-color var(--dur-rapida) ease;
@@ -1084,20 +1084,23 @@ dialog::backdrop {
 }
 
 /* transição entre telas (ViewTransition do React, disparada pelas navegações do Next): a tela que sai
-   some em 120ms e a nova já começa a subir junto, em 200ms. Antes eram 160ms de saída acelerando, 120ms de
-   espera e 320ms de entrada com desfoque: com os blocos em cascata por cima, o conteúdo levava quase um
-   segundo para assentar numa tela que se troca o dia inteiro (revisão de 29/10) */
-::view-transition-old(.tela) {
-  animation: var(--dur-rapida) var(--ease-out) both tela-sumir;
+   some em 200ms e a nova já começa a subir junto, em 300ms, sem espera nem cascata por cima (em 29/10 as três
+   somadas levavam quase um segundo). De 29/10 a 23/12 eram 150 e 200ms, e a troca parecia um corte: a tela que
+   chegava era só o esqueleto, e o conteúdo entrava seco no lugar dele. `conteudo` é essa segunda troca, do
+   esqueleto para o que carregou (TelaCarregada), no mesmo passo */
+::view-transition-old(.tela),
+::view-transition-old(.conteudo) {
+  animation: var(--dur-padrao) var(--ease-out) both tela-sumir;
 }
-::view-transition-new(.tela) {
-  animation: var(--dur-padrao) var(--ease-out) both tela-surgir;
+::view-transition-new(.tela),
+::view-transition-new(.conteudo) {
+  animation: var(--dur-painel) var(--ease-out) both tela-surgir;
 }
 @keyframes tela-sumir {
   to { opacity: 0; }
 }
 @keyframes tela-surgir {
-  from { opacity: 0; transform: translateY(6px); }
+  from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
 }
 /* As telas que trocam são desenhadas numa camada acima da página, onde o z-index não vale. Sem
@@ -2846,16 +2849,16 @@ html[data-tema="escuro"] .app-shell {
 .tabela-folhas tbody tr:last-child > td { border-bottom: none; }
 /* Os cantos de baixo de cada folha, pela classe e não pela posição: o lado que falta é uma
    célula só, o status fica no meio e, na comparação do app, a seleção (#475) vem antes do banco. */
-.tabela-folhas:not(:has(tfoot)) tbody tr:last-child > td:is(
+.tabela-folhas tbody:last-child tr:last-child > td:is(
   .folha-banco:first-child,
   :not(.folha-banco) + .folha-banco,
   :not(.folha-sistema) + .folha-sistema
 ) { border-bottom-left-radius: var(--radius-md); }
-.tabela-folhas:not(:has(tfoot)) tbody tr:last-child > td:is(
-  .folha-banco:has(+ :not(.folha-banco)),
-  .folha-sistema:has(+ :not(.folha-sistema)),
-  .folha-sistema:last-child
-) { border-bottom-right-radius: var(--radius-md); }
+/* cada folha termina no valor ou numa célula só. `tbody:last-child` é a tabela sem pé: com `:has(tfoot)`, o
+   navegador recalcularia a tabela inteira a cada linha que entra (desempenho.md) */
+.tabela-folhas tbody:last-child tr:last-child > td:is(.folha-banco, .folha-sistema):is(.dash-valor-celula, [colspan]) {
+  border-bottom-right-radius: var(--radius-md);
+}
 /* com o saldo final (#474), o pé fecha cada folha: uma célula por folha, com os dois cantos */
 .tabela-folhas tfoot td:is(.folha-banco, .folha-sistema) {
   border-top: 1px solid var(--color-divider); border-bottom: none;
@@ -2995,6 +2998,10 @@ html[data-tema="escuro"] .app-shell {
 @media (min-width: 1100px) {
   .app-principal:has(.comparacao-grade[data-painel]) { --recuo-lateral: 24px; }
 }
+/* em 1024px com o menu aberto faltavam poucos pixels, e a coluna Visto saía cortada */
+@media (min-width: 901px) and (max-width: 1099px) {
+  .app-principal:has(.comparacao-grade) { --recuo-lateral: 22px; }
+}
 @media (min-width: 1700px) {
   .app-principal:has(.comparacao-grade[data-painel]) { --recuo-lateral: 32px; }
   .app-principal .comparacao-grade[data-painel] {
@@ -3007,6 +3014,27 @@ html[data-tema="escuro"] .app-shell {
    rolava de lado e cortava o Sistema). Fora do modo cartão (até 680px), que tira a largura mínima da tabela. */
 @container tela (width > 680px) {
   .app-principal .comparacao-grade .dash-tabela-rolagem { container: tabela-comparacao / inline-size; }
+}
+/* No meio (1366px com o menu aberto dá ~1020px de tabela), as colunas de tamanho certo cedem às descrições, que
+   mostravam só "PIX ENVIADO A…": o valor em 15px, e cada descrição ganha uns 50px */
+@container tabela-comparacao (900px <= width < 1120px) {
+  .app-principal .folhas-com-eixo col.col-selecao { width: 2.25rem; }
+  .app-principal .folhas-com-eixo col.col-data { width: 3.75rem; }
+  .app-principal .folhas-com-eixo col.col-valor { width: calc(var(--valor-largura-estreita, 8rem) + 0.75rem); }
+  .app-principal .folhas-com-eixo col.col-eixo { width: 8.5rem; }
+  .app-principal .folhas-com-eixo :is(col.col-conferir, .th-conferir) { width: 3.5rem; }
+  .app-principal .folhas-com-eixo :is(th, td) { padding-inline: 7px; }
+  .app-principal .folhas-com-eixo .dash-celula-fraca { white-space: nowrap; }
+  .app-principal .folhas-com-eixo .dash-valor-celula { font-size: 15px; }
+}
+/* Ao lado do painel (1440px) cabem umas doze letras por linha, e "PIX ENVIADO…" não diz de quem é: a descrição usa até
+   duas linhas. Abaixo disso (1024px) as palavras quebrariam no meio, e ela volta a uma só */
+@container tabela-comparacao (780px <= width < 900px) {
+  .app-principal .folhas-com-eixo .celula-descricao { white-space: normal; }
+  .app-principal .folhas-com-eixo .celula-descricao :is(.celula-abrir, .celula-texto) {
+    display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    white-space: normal; overflow-wrap: anywhere; line-height: 1.25;
+  }
 }
 @container tabela-comparacao (width < 900px) {
   /* Seleção, data, valor, veredito e Visto têm espaço próprio; as descrições repartem o restante. A seleção
@@ -3027,7 +3055,7 @@ html[data-tema="escuro"] .app-shell {
   .folhas-com-eixo :is(.dash-celula-fraca, .dash-valor-celula) { white-space: nowrap; }
   .folhas-com-eixo .dash-celula-fraca { font-size: var(--texto-legenda); }
   .folhas-com-eixo .dash-valor-celula { font-size: var(--texto-corpo); }
-  .folhas-com-eixo .celula-status .selo { padding-inline: 5px; }
+  .folhas-com-eixo .celula-status .selo { padding-inline: 5px; font-size: var(--texto-legenda); }
   .folhas-com-eixo .th-ordena { gap: 3px; font-size: 10px; letter-spacing: 0.04em; }
   .folhas-com-eixo .th-ordena > span:first-child { overflow: hidden; text-overflow: ellipsis; }
   /* "DESCRIÇÃO" com a seta pede ~76px e a coluna guarda 4,5rem: na tabela estreita o cabeçalho encurta (#608) */
@@ -3411,6 +3439,15 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 /* pela largura do cartão, não da janela: "R$ 57.772,67" saía do cartão em 1180px */
 .vg-saldo { container-type: inline-size; }
 .vg-saldo-numero { font-size: clamp(22px, 13cqi, 48px); }
+/* sem saldo no arquivo: o motivo e o que fazer, no meio do cartão que a fileira esticou */
+.vg-saldo-vazio {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; padding: 12px 0; text-align: center;
+}
+.vg-saldo-vazio > img { width: 96px; height: auto; margin-bottom: 6px; }
+.vg-saldo-vazio > p { margin: 0; max-width: 44ch; text-wrap: balance; }
+.vg-saldo-vazio-titulo { font-family: var(--font-titulo); font-size: 22px; line-height: 1.25; }
+.vg-tudo-certo .vg-nota { display: block; margin-top: 2px; }
 .vg-saldo-variacao {
   align-self: flex-start; padding: 4px 10px; border-radius: 999px;
   font-size: var(--texto-nota); font-weight: 500; font-variant-numeric: tabular-nums;
@@ -3454,6 +3491,21 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 .vg-blocos-lado > .vg-bloco { flex: 1; }
 .vg-blocos-meio {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; align-items: stretch;
+}
+/* sem saldo no arquivo, o bloco dele não tem o que mostrar na altura das Pendências: vira uma faixa embaixo delas,
+   e a lista ocupa a largura em duas colunas */
+.vg-blocos-meio:has(> .vg-saldo > .vg-saldo-vazio) { display: flex; flex-wrap: wrap; }
+.vg-blocos-meio:has(> .vg-saldo > .vg-saldo-vazio) > .vg-bloco { flex: 1 1 260px; }
+.vg-blocos-meio > .vg-saldo:has(> .vg-saldo-vazio) { order: 1; flex-basis: 100%; }
+.vg-blocos-meio > .vg-saldo > .vg-saldo-vazio {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 20px; justify-items: start; padding: 0; text-align: left;
+}
+.vg-blocos-meio > .vg-saldo > .vg-saldo-vazio > img { grid-row: 1 / span 3; width: 64px; margin: 0; }
+.vg-blocos-meio > .vg-saldo > .vg-saldo-vazio > p { max-width: none; }
+@container tela (min-width: 761px) {
+  .vg-blocos-meio:has(> .vg-saldo > .vg-saldo-vazio):not(:has(> .vg-aprovacao)) .vg-lista {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px;
+  }
 }
 .vg-blocos-par { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
 
@@ -3563,7 +3615,12 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 }
 /* a rodada que vale, quando a conciliação já teve mais de uma (atividade recente) */
 .vg-rodada { color: color-mix(in srgb, var(--color-text) 68%, transparent); }
-.vg-tendencia .hist-grafico-bloco { border-top: none; padding-top: 4px; }
+.vg-tendencia .hist-grafico-bloco { flex: 1; display: flex; flex-direction: column; border: none; padding: 4px 0 0; }
+/* o gráfico cresce até o pé do cartão, que tem a altura dos Atalhos ao lado */
+.vg-tendencia .grafico-fio { flex: 1; display: flex; flex-direction: column; }
+.vg-tendencia .grafico-fio-area { flex: 1 0 120px; height: auto; }
+/* mais alto, o fio sobe mais inclinado e cruzava o número do mês anterior */
+.vg-tendencia .grafico-fio-valor { padding-inline: 3px; border-radius: var(--radius-xs); background: var(--folha-banco); }
 
 .vg-lista { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--color-divider); }
 .vg-item {
@@ -3598,7 +3655,7 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 /* o hub: um cartao por tela, com o estado dela; o cartao inteiro e o link */
 .vg-atalhos {
   list-style: none; margin: 0; padding: 0;
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px;
 }
 .vg-atalhos > li { display: flex; }
 .vg-atalho {
@@ -3772,6 +3829,19 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 @media (prefers-reduced-motion: reduce) {
   .grupo-seta { transition: none; }
 }
+/* recolher o ano encolhe o bloco em vez de sumir com ele. É `inert`, e não `hidden`: o display:none dele não anima.
+   A margem desconta o vão do .grupo. Sem interpolate-size (Safari, Firefox), fecha de uma vez */
+.grupo > .grupo-corpo {
+  min-height: 0; interpolate-size: allow-keywords;
+  transition: height var(--dur-painel) var(--ease-out), margin-top var(--dur-painel) var(--ease-out),
+    opacity var(--dur-padrao) ease, visibility var(--dur-painel),
+    /* ao abrir, o recorte só sai no fim: antes, o conteúdo passaria por cima do grupo seguinte */
+    overflow 0s var(--dur-painel) allow-discrete;
+}
+.grupo > .grupo-corpo[inert] { height: 0; margin-top: -14px; opacity: 0; visibility: hidden; overflow: clip; transition-delay: 0s; }
+@media (prefers-reduced-motion: reduce) {
+  .grupo > .grupo-corpo { transition: none; }
+}
 .grupo-meta {
   font-size: var(--texto-nota); font-variant-numeric: tabular-nums;
   color: color-mix(in srgb, var(--color-text) 68%, transparent);
@@ -3780,7 +3850,13 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 .extratos-grade {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 18px;
 }
-.extratos-vazio { margin: 0; padding: 48px 0; color: color-mix(in srgb, var(--color-text) 70%, transparent); }
+/* a lista sem nada neste filtro ou nesta busca (lista-vazia.tsx) */
+.lista-vazia { display: flex; align-items: center; gap: 20px; padding: 40px 0; }
+.lista-vazia > img { flex: none; width: 72px; height: auto; }
+.lista-vazia p { margin: 0; }
+.lista-vazia-titulo { font-size: var(--texto-grande); font-weight: 600; }
+.lista-vazia-texto { max-width: 56ch; font-size: var(--texto-corpo); line-height: 1.6; color: color-mix(in srgb, var(--color-text) 68%, transparent); }
+.lista-vazia .btn { margin-top: 12px; }
 .extrato-cartao {
   display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0;
   padding: 0; border: none; background: transparent; cursor: pointer; text-align: left;
@@ -3867,9 +3943,9 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 }
 .extrato-campos dt { flex: none; color: color-mix(in srgb, var(--color-text) 68%, transparent); }
 .extrato-campos dd { margin: 0; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
-/* o ícone fica na primeira linha do nome, não solto no meio quando ele quebra */
-.extrato-par { display: inline-flex; align-items: flex-start; gap: 6px; overflow-wrap: anywhere; }
-.extrato-par .icone-origem { flex: none; margin-top: 0.3em; color: color-mix(in srgb, var(--color-text) 68%, transparent); }
+/* o ícone corre junto do texto: numa caixa flex, o nome em duas linhas deixava o ícone longe dele */
+.extrato-par { overflow-wrap: anywhere; }
+.extrato-par .icone-origem { display: inline-block; vertical-align: -0.15em; margin-right: 6px; color: color-mix(in srgb, var(--color-text) 68%, transparent); }
 /* o que a conciliação do arquivo deu: o número grande e a barra no verde de "bateu", como a Visão geral */
 .extrato-resultado { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: var(--radius-md); background: var(--color-surface); }
 .extrato-resultado-numero { margin: 0; font-family: var(--font-titulo); font-size: 26px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -4007,6 +4083,9 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
   border-radius: var(--radius-md); padding: 8px 11px;
   background: transparent; border: 1px solid transparent;
   color: color-mix(in srgb, var(--color-text) 78%, transparent);
+  /* o item aceso passa de um para o outro junto com a troca de tela */
+  transition: background-color var(--dur-padrao) ease, border-color var(--dur-padrao) ease,
+    box-shadow var(--dur-padrao) ease, color var(--dur-padrao) ease;
 }
 .app-nav-item > svg { flex: none; }
 /* numa coluna estreita o nome encolhe com reticências em vez de vazar */
@@ -4491,6 +4570,8 @@ html:not([data-menu="recolhido"]) .app-assistente-figura {
 .cfg-linha-controle:has(.cfg-form) { flex-basis: 100%; }
 .cfg-acao { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 14px; }
 .cfg-feito { font-size: var(--texto-corpo); color: var(--color-ok-700); }
+/* a resposta longa quebra em linhas curtas em vez de espremer o texto da linha */
+.cfg-acao > .cfg-feito:not(.cfg-numero-aviso) { max-width: 26ch; text-align: right; text-wrap: balance; }
 .cfg-form { display: flex; flex-direction: column; gap: 12px; max-width: 380px; }
 .cfg-form-aviso { margin: 0; font-size: var(--texto-corpo); line-height: 1.55; color: var(--color-erro); }
 .cfg-form-botoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
@@ -4632,6 +4713,11 @@ html:not([data-menu="recolhido"]) .app-assistente-figura {
 .cfg-numero-campo::-webkit-inner-spin-button,
 .cfg-numero-campo::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .cfg-numero-unidade { font-size: var(--texto-corpo); }
+/* o que aparece embaixo não conta na largura do controle: a mensagem longa o alargava, ele não cabia mais ao lado
+   da descrição e a linha inteira pulava para baixo */
+.cfg-acao-numero > :not(.cfg-numero) { flex-basis: 100%; contain: inline-size; }
+/* preso em cima: centrado, o − e o + subiam quando os botões apareciam, e o segundo clique caía fora */
+.cfg-linha:has(.cfg-numero) { align-items: flex-start; }
 .cfg-numero-botoes { flex-basis: 100%; display: flex; justify-content: flex-end; gap: 8px; }
 .cfg-numero-aviso { flex-basis: 100%; margin: 0; max-width: 40ch; margin-left: auto; text-align: right; font-size: var(--texto-corpo); line-height: 1.5; }
 .cfg-numero-aviso[role="alert"], .cfg-numero-aviso:not([role]) { color: var(--color-erro); }
@@ -4790,7 +4876,8 @@ html:has(.app-shell) { scrollbar-gutter: stable; }
   scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px);
 }
 
-.app-busca-envelope { position: relative; flex: 1 1 320px; min-width: 0; }
+/* 240px: com 320 os Avisos caíam para outra linha em 1024px */
+.app-busca-envelope { position: relative; flex: 1 1 240px; min-width: 0; }
 .app-busca {
   display: flex; align-items: center; gap: 10px;
   padding: 8px 12px; border-radius: var(--radius-md);
@@ -5024,8 +5111,18 @@ html:not([data-densidade="padrao"]) .app-shell .selo { padding-block: 1px; }
 .recolhivel[open] > .recolhivel-titulo::after { transform: rotate(45deg); }
 .recolhivel-titulo:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; }
 
+/* o miolo desliza ao abrir e ao fechar, como no FAQ da landing. `clip`, e não `hidden`: não vira caixa de rolagem
+   e deixa 4px para o contorno do foco */
+.recolhivel, .ass-codigo, .conexao-empresas, .acesso-pilha details { interpolate-size: allow-keywords; }
+:is(.recolhivel, .ass-codigo, .conexao-empresas, .acesso-pilha details)::details-content {
+  block-size: 0; overflow: clip; overflow-clip-margin: 4px;
+  transition: block-size var(--dur-painel) var(--ease-out), content-visibility var(--dur-painel) allow-discrete;
+}
+:is(.recolhivel, .ass-codigo, .conexao-empresas, .acesso-pilha details)[open]::details-content { block-size: auto; }
+
 @media (prefers-reduced-motion: reduce) {
   .recolhivel-titulo::after { transition: none; }
+  :is(.recolhivel, .ass-codigo, .conexao-empresas, .acesso-pilha details)::details-content { transition: none; }
 }
 
 @media (max-width: 900px) {
@@ -5212,8 +5309,9 @@ html:not([data-densidade="padrao"]) .app-shell .selo { padding-block: 1px; }
   display: flex; align-items: center; gap: 8px; font-size: var(--texto-corpo); font-weight: 600;
   color: color-mix(in srgb, var(--color-text) 78%, transparent);
 }
+/* no pé do cartão: com o nome em duas linhas, o número segue na altura do vizinho */
 .relatorio-numero {
-  font-family: var(--font-titulo); font-size: 26px; line-height: 1.1;
+  margin-top: auto; font-family: var(--font-titulo); font-size: 26px; line-height: 1.1;
   font-variant-numeric: lining-nums tabular-nums;
 }
 .pills { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -5244,6 +5342,24 @@ a.pill { text-decoration: none; }
 .segmentado .pill[aria-pressed="true"], .segmentado .pill[aria-current="page"] {
   background: var(--superficie-elevada); box-shadow: var(--shadow-sm); font-weight: 500;
 }
+/* A parte levantada desliza de uma opção para a outra. Ela é um só fundo, preso à opção escolhida por âncora;
+   onde o navegador não tem âncoras com escopo, vale a regra de cima, que acende cada opção no lugar dela */
+@supports (anchor-scope: --opcao) {
+  .pills.segmentado { position: relative; anchor-scope: --opcao; }
+  .segmentado .pill { position: relative; z-index: 1; }
+  .segmentado .pill[aria-pressed="true"], .segmentado .pill[aria-current="page"] {
+    anchor-name: --opcao; background: transparent; box-shadow: none;
+  }
+  .pills.segmentado:has(> .pill:is([aria-pressed="true"], [aria-current="page"]))::before {
+    content: ""; position: absolute; position-anchor: --opcao; pointer-events: none;
+    left: anchor(left); top: anchor(top); width: anchor-size(width); height: anchor-size(height);
+    border-radius: var(--radius-sm); background: var(--superficie-elevada); box-shadow: var(--shadow-sm);
+    transition: left var(--dur-padrao) var(--ease-out), top var(--dur-padrao) var(--ease-out), width var(--dur-padrao) var(--ease-out);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pills.segmentado::before { transition: none !important; }
+}
 /* No celular o trilho fica numa linha só e corre para o lado, como os chips do Gmail e do Mercado
    Pago: quebrado em duas linhas ele virava um bloco cinza, com a opção escolhida solta no canto
    (24/11). O contorno do foco vai para dentro, porque a rolagem o cortaria */
@@ -5251,10 +5367,24 @@ a.pill { text-decoration: none; }
   .pills.segmentado { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
   .pills.segmentado::-webkit-scrollbar { display: none; }
   .segmentado .pill { flex: none; white-space: nowrap; }
+  /* a borda que ainda tem opção escondida esmaece; sem o que rolar, a animação não roda e nada muda */
+  @supports (animation-timeline: scroll()) {
+    .pills.segmentado {
+      --fade-esq: 0px; --fade-dir: 0px;
+      mask-image: linear-gradient(to right, transparent, #000 var(--fade-esq), #000 calc(100% - var(--fade-dir)), transparent);
+      animation: filtros-fade linear both; animation-timeline: scroll(self inline);
+    }
+  }
   .segmentado .pill:focus-visible { outline-offset: -2px; }
   /* o trilho só rola se o pai não crescer junto: um filho de flex mede o próprio conteúdo, e os
      filtros de situação de Empresas, dentro de .empresas-filtros, alargavam a página (24/11) */
   .extratos-filtros > *, .empresas-filtros > * { min-width: 0; max-width: 100%; }
+}
+
+@keyframes filtros-fade {
+  0% { --fade-esq: 0px; --fade-dir: 36px; }
+  15%, 85% { --fade-esq: 36px; --fade-dir: 36px; }
+  100% { --fade-esq: 36px; --fade-dir: 0px; }
 }
 
 /* cabecalho ordenavel: o botao ocupa a celula toda para o alvo ser generoso */
@@ -5881,6 +6011,9 @@ html[data-tema="escuro"] .app-shell {
 .ass-folha-meio { margin-top: 8px; font-size: var(--texto-nota); line-height: 1.4; color: color-mix(in srgb, var(--color-text) 78%, transparent); }
 .ass-folha-meio b { font-weight: 700; color: var(--color-text); font-variant-numeric: tabular-nums; }
 .ass-folha-linhas { margin-top: 14px; }
+.ass-folha-itens { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; font-size: var(--texto-nota); line-height: 1.4; color: color-mix(in srgb, var(--color-text) 78%, transparent); }
+.ass-folha-itens > span { display: flex; gap: 6px; }
+.ass-folha-itens svg { flex: none; width: 13px; height: 13px; margin-top: 3px; color: var(--color-ok-700); }
 .ass-folha-pe { display: flex; flex-direction: column; gap: 1px; margin-top: auto; min-height: 44px; }
 [data-longo] .ass-folha-pe { min-height: 74px; }
 .ass-folha .ass-folha-preco { margin: 0; font-size: 22px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
@@ -6097,7 +6230,6 @@ html[data-tema="escuro"] .app-shell {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding-right: 150px;
 }
 .tutorial-mascote {
   width: 52px;
@@ -6192,10 +6324,11 @@ html[data-tema="escuro"] .app-shell {
     }
   }
   .tutorial-envelope {
-    transition: transform var(--dur-painel) var(--ease-out);
+    /* curta: quem lê já vai com o ponteiro para o botão */
+    transition: transform var(--dur-rapida) var(--ease-out);
   }
   .tutorial-mascote-atras {
-    animation: tutorial-mascote-sobe var(--dur-painel) var(--ease-out) both;
+    animation: tutorial-mascote-sobe var(--dur-padrao) var(--ease-out) both;
   }
   @keyframes tutorial-mascote-sobe {
     from {
@@ -6215,9 +6348,6 @@ html[data-tema="escuro"] .app-shell {
     right: 14px;
     top: -84px;
     width: 112px;
-  }
-  .tutorial-topo {
-    padding-right: 96px;
   }
 }
 /* Ajuda (#171): o botão da barra com o menu, o painel da tela e a Central de ajuda (app/(app)/ajuda/).
@@ -7208,6 +7338,15 @@ html[data-tema="escuro"] .ajd-barra-menu {
 .ajd-sanfona { margin-top: 16px; border-top: 1px solid var(--color-divider); }
 .ajd-sanfona details { padding: 15px 0; border-bottom: 1px solid var(--color-divider); font-size: var(--texto-grande); }
 .ajd-sanfona summary { cursor: pointer; font-weight: 500; }
+.ajd-sanfona details { interpolate-size: allow-keywords; }
+.ajd-sanfona details::details-content {
+  block-size: 0; overflow: clip; overflow-clip-margin: 4px;
+  transition: block-size var(--dur-painel) var(--ease-out), content-visibility var(--dur-painel) allow-discrete;
+}
+.ajd-sanfona details[open]::details-content { block-size: auto; }
+@media (prefers-reduced-motion: reduce) {
+  .ajd-sanfona details::details-content { transition: none; }
+}
 .ajd-funcao .ajd-sanfona p { margin: 10px 0 0; line-height: 1.6; }
 @media (max-width: 640px) {
   .ajd-colunas > div { padding-left: 0; }
@@ -7963,6 +8102,8 @@ html[data-tema="escuro"] .app-shell {
 .app-principal .rodada-faixa { background: color-mix(in srgb, var(--color-text) 9%, var(--color-bg)); }
 /* tabelas soltas na página (Empresas, Equipe): dentro de cartão elas já ficam sobre o papel */
 .app-principal table:not(:is(.vg-bloco, .conc-previa, .extrato-painel, .card, dialog) table) { background: var(--color-bg); }
+/* o fundo atrás das duas folhas da comparação, com o canto dos cartões; a caixa que rola corta junto */
+.comparacao-tela :is(.dash-tabela-rolagem, .tabela-folhas) { border-radius: var(--radius-lg); }
 /* dentro dos cartões de papel os selos e pílulas voltam ao translúcido de antes: lá não há grão, e o tom
    misturado ao cinza da página escureceria sobre o papel */
 .app-principal :is(.vg-bloco, .conc-previa, .extrato-painel, .card, .faixa-plano) .selo { background: transparent; }
@@ -8076,6 +8217,8 @@ html:active-view-transition-type(sistema)::view-transition-new(barra-superior) {
 /* a capa: o mês grande, o ano (ou o banco, com dois maços no mês), o sumário e quanto bateu */
 .maco-capa { gap: 2px; }
 .maco-capa .mes-folha-taxa { font-size: 24px; }
+/* o nome do arquivo separa dois maços do mesmo mês; além de duas linhas ele empurrava os números para fora da folha */
+.maco-capa .mes-folha-ano { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.25; }
 .maco-capa .vg-progresso { margin-top: 8px; }
 .maco-capa-sumario { display: flex; flex-direction: column; gap: 3px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--color-divider); }
 .maco-capa-item { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 6px; font-size: var(--texto-legenda); color: var(--texto-apagado); }
@@ -8296,12 +8439,21 @@ html[data-configuracoes-abertas] { overflow: hidden; }
   .relatorio-lista > li { flex: 1.5 1 0; min-width: 0; }
   .relatorio-lista > li:has(> .relatorio-categoria:disabled) { flex: 0.8 1 0; }
 }
+/* onde "R$ 41.069 em aberto" quebra, todo valor guarda as duas linhas, para os números ficarem na mesma altura */
+@container (760px <= width < 900px) {
+  .relatorio-categoria .relatorio-valor { min-height: 2lh; }
+  .relatorio-categoria .relatorio-rotulo { font-size: var(--texto-nota); }
+}
+@container (width < 520px) {
+  .relatorio-lista > li:not(:last-child) .relatorio-valor { min-height: 2lh; }
+}
 .relatorio-categoria:disabled { opacity: 0.62; border-style: dashed; }
-.relatorio-categoria:disabled .relatorio-valor { display: none; }
+/* some, mas guarda a linha, para o número não descer abaixo dos vizinhos */
+.relatorio-categoria:disabled .relatorio-valor { visibility: hidden; max-width: 100%; overflow: hidden; white-space: nowrap; }
 /* o nome longo quebra em linhas curtas: menor, e a bolinha no alto da primeira linha */
 .relatorio-categoria:disabled .relatorio-rotulo { align-items: flex-start; font-size: var(--texto-nota); font-weight: 500; line-height: 1.35; }
 .relatorio-categoria:disabled .relatorio-rotulo .vg-ponto { margin-top: 5px; }
-.relatorio-categoria:disabled .relatorio-numero { font-size: 20px; }
+.relatorio-categoria:disabled .relatorio-numero { font-size: 20px; line-height: 29px; }
 
 /* os controles da tabela em ordem fixa: os filtros (o que filtra, a direção, o progresso e o ocultar) numa faixa
    própria, na largura toda; embaixo, a busca à esquerda e a ordem e a densidade à direita. A faixa dos filtros
@@ -8377,7 +8529,7 @@ html[data-configuracoes-abertas] { overflow: hidden; }
   background: color-mix(in srgb, var(--color-accent) 6%, var(--folha-banco));
   border-color: color-mix(in srgb, var(--color-accent) 35%, var(--color-divider));
 }
-.app-principal .ass-corpo .ass-plano .ass-folha-linhas { margin-top: 4px; }
+.app-principal .ass-corpo .ass-plano .ass-folha-itens { margin: 0 0 12px; font-size: var(--texto-corpo); }
 .app-principal .ass-corpo .ass-plano-nome { font-size: 24px; font-weight: 500; }
 
 /* ── Nova conciliação, acabamento (22/12) ────────────────────────────────────────────────────────────────────
@@ -8479,3 +8631,19 @@ html[data-configuracoes-abertas] { overflow: hidden; }
 /* Conciliações com a busca (#647) e o Agrupar por na mesma faixa: a busca, o agrupar e, na ponta, o histórico */
 .extratos-filtros > .empresas-filtros:has(> .conc-historico) { flex: 1 1 auto; }
 .extratos-filtros > .empresas-filtros > .conc-historico { margin-left: auto; }
+
+/* ── Suavização da movimentação (23/12) ────────────────────────────────────────────────────────────────────
+   O bloco abaixo da dobra espera apagado até a rolagem chegar nele (lib/chegada-na-rolagem.ts). Só na tela: a
+   impressão, que não rola, sai inteira. */
+@media screen {
+  .app-shell [data-chegada="espera"] { opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* a janela rápida da comparação abria seca; ao fechar segue na hora, porque se abre e fecha o dia inteiro.
+     As outras .espia são .modal-suave, com a entrada delas. Os seletores levam uma classe do app para não caírem
+     na folha comum, que o login baixa (desempenho.md) */
+  .comparacao-tela .espia[open] { animation: modal-suave-entra var(--dur-rapida) var(--ease-out); }
+  .comparacao-tela .espia[open]::backdrop { animation: modal-suave-fundo var(--dur-rapida) var(--ease-out); }
+  /* o detalhe no painel lateral, quando o esqueleto dá lugar ao conteúdo */
+  .painel-chegou { animation: cfg-secao-entra var(--dur-painel) var(--ease-out); }
+}

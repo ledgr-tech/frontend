@@ -293,7 +293,7 @@ describe("FechamentosPage", () => {
 
     const pronto = painel();
     expect(within(pronto).getByText("Fechamento · pronto para fechar")).toBeInTheDocument();
-    expect(within(pronto).getByText("Nenhuma pendência.")).toBeInTheDocument();
+    expect(within(pronto).getByText("Nenhuma divergência espera decisão.")).toBeInTheDocument();
     expect(within(pronto).getByRole("button", { name: "Fechar agosto" })).toBeInTheDocument();
     // pronto para fechar é um joinha; o cadeado fica para depois de fechado
     expect(pronto.querySelector("img")?.getAttribute("src")).toContain("mao-joinha");
@@ -752,7 +752,7 @@ describe("FechamentosPage", () => {
     await renderizar(undefined, { mes: "2026-08" }, [fechamento("2026-08", { estado: "reaberto" })]);
 
     expect(within(painel()).getByRole("button", { name: "Baixar PDF" })).toBeDisabled();
-    expect(within(painel()).getByText("Disponível depois de fechar o mês.")).toBeInTheDocument();
+    expect(within(painel()).getByText(/^O PDF sai depois de fechar o mês\./)).toBeInTheDocument();
   });
 
   it("guides the first upload when nothing was conciliated yet", async () => {
