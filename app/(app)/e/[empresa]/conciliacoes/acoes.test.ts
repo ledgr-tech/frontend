@@ -10,10 +10,13 @@ import {
   decidirLinhas,
   justificarLinhas,
   rejeitarPendentes,
+  carregarAvisos,
   carregarConciliacao,
+  carregarMaisLinhas,
   carregarConciliacaoEmRodadas,
   carregarFechamentos,
   carregarConciliacoes,
+  carregarContextoDoAssistente,
   carregarContextoDoReenvio,
   carregarRegras,
   carregarRoteiro,
@@ -32,6 +35,9 @@ import {
   salvarToleranciaDias,
   situacaoDoExtrato,
 } from "./acoes";
+
+import { avisosDoMes } from "../avisos";
+import { montarContexto, responder, saudacao, sugestoes } from "../assistente/respostas";
 
 // A rede é a fronteira: o que se testa é o caminho pedido e o que as actions
 // fazem com a resposta. ErroBackend e a tradução de erro rodam de verdade.
@@ -229,6 +235,66 @@ describe("listarExecucoes", () => {
   });
 });
 
+describe("carregarMaisLinhas", () => {
+  beforeEach(() => {
+    chamarBackend.mockReset();
+  });
+
+  function servir(total: number) {
+    chamarBackend.mockImplementation(async (caminho: string) => {
+      const offset = Number(new URLSearchParams(caminho.split("?")[1]).get("offset"));
+      const itens = Array.from({ length: Math.min(1000, total - offset) }, (_, i) => ({
+        ...itemConciliacao, id: `linha-${offset + i}`,
+      }));
+      return { total, itens, offset, limit: 1000, extrato_id: BANCO_RECENTE, aguardando_aprovacao: 3 };
+    });
+  }
+
+  it("abre dez páginas e busca só a borda e a última linha do par a pedido", async () => {
+    servir(10001);
+    const primeira = await carregarConciliacao(BANCO_RECENTE, SISTEMA);
+    expect(primeira).toMatchObject({ ok: true, dados: { truncada: true, totalLinhas: 10001 } });
+    expect(chamarBackend).toHaveBeenCalledTimes(10);
+    const fim = await carregarMaisLinhas(BANCO_RECENTE, SISTEMA, 10000, 10001);
+    expect(chamarBackend).toHaveBeenLastCalledWith(
+      `/conciliacoes/${BANCO_RECENTE}?limit=1000&offset=9999&extrato_sistema_id=${SISTEMA}`,
+    );
+    expect(fim).toMatchObject({ ok: true, dados: {
+      anterior: "linha-9999", linhas: [{ id: "linha-10000" }], aguardandoAprovacao: 3,
+    } });
+  });
+
+  it("limita o trabalho por clique sem pular ou repetir a borda seguinte", async () => {
+    servir(15001);
+    const trecho = await carregarMaisLinhas(BANCO_RECENTE, undefined, 10000, 15001);
+    expect(chamarBackend).toHaveBeenCalledTimes(5);
+    expect(trecho.ok && trecho.dados.linhas.map((linha) => linha.id))
+      .toEqual(Array.from({ length: 4999 }, (_, i) => `linha-${10000 + i}`));
+    expect(await carregarMaisLinhas(BANCO_RECENTE, undefined, 14999, 15001))
+      .toMatchObject({ ok: true, dados: { anterior: "linha-14998", linhas: [{ id: "linha-14999" }, { id: "linha-15000" }] } });
+  });
+
+  it("interrompe ao mudar o total ou faltar uma linha", async () => {
+    servir(10002);
+    expect(await carregarMaisLinhas(BANCO_RECENTE, SISTEMA, 10000, 10001)).toMatchObject({ ok: false, status: 409 });
+    chamarBackend.mockResolvedValueOnce({ extrato_id: BANCO_RECENTE, total: 10001, offset: 9999, itens: [itemConciliacao] });
+    expect(await carregarMaisLinhas(BANCO_RECENTE, SISTEMA, 10000, 10001)).toMatchObject({ ok: false, status: 409 });
+  });
+
+  it("recusa ids, contagens e offsets inválidos antes de chamar a API", async () => {
+    for (const args of [
+      ["../", SISTEMA, 10000, 10001],
+      [BANCO_RECENTE, "x&offset=0", 10000, 10001],
+      [BANCO_RECENTE, SISTEMA, 10000.5, 10001],
+      [BANCO_RECENTE, SISTEMA, -1, 10001],
+      [BANCO_RECENTE, SISTEMA, 10000, 10000],
+    ] as const) {
+      expect(await carregarMaisLinhas(args[0], args[1], args[2], args[3])).toMatchObject({ ok: false, status: 400 });
+    }
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+});
+
 describe("carregarConciliacao", () => {
   beforeEach(() => {
     chamarBackend.mockReset();
@@ -255,6 +321,19 @@ describe("carregarConciliacao", () => {
     if (!resultado.ok) throw new Error(resultado.erro);
     // a tela precisa do par para montar os links das linhas
     expect(resultado.dados.conciliacao.extratoSistemaId).toBe(SISTEMA);
+  });
+
+  it("ao repetir a comparação, usa as linhas e as aprovações da mesma leitura", async () => {
+    chamarBackend.mockImplementation(async (caminho: string, opcoes?: unknown) => ({
+      extrato_id: BANCO_RECENTE, total: 2, aguardando_aprovacao: opcoes ? 1 : 0,
+      itens: [{ ...itemConciliacao, id: opcoes ? caminho : "repetida" }],
+    }));
+    const resultado = await carregarConciliacao(BANCO_RECENTE, SISTEMA);
+    if (!resultado.ok) throw new Error(resultado.erro);
+    expect(resultado.dados.truncada).toBe(false);
+    expect(resultado.dados.conciliacao.aguardandoAprovacao).toBe(1);
+    expect(resultado.dados.conciliacao.linhas).toHaveLength(2);
+    expect(chamarBackend).toHaveBeenCalledTimes(4);
   });
 
   it("sem o extrato do sistema, pede todas as linhas do extrato do banco", async () => {
@@ -385,9 +464,9 @@ describe("listarExtratos", () => {
 
   /**
    * `GET /extratos` com `extratos` (paginado de 100 em 100), `/execucoes` com a rodada do banco
-   * recente e o detalhe de cada extrato em `detalhes`.
+   * recente. Nenhum arquivo é aberto: `GET /extratos/{id}` cai no "caminho inesperado".
    */
-  function backendComExtratos(extratos: unknown[], detalhes: Record<string, unknown> = {}) {
+  function backendComExtratos(extratos: unknown[]) {
     chamarBackend.mockImplementation(async (caminho: string) => {
       if (caminho.startsWith("/extratos?")) {
         const offset = Number(new URLSearchParams(caminho.split("?")[1]).get("offset"));
@@ -396,9 +475,6 @@ describe("listarExtratos", () => {
       if (caminho.startsWith("/execucoes")) {
         return { total: 1, limit: 50, offset: 0, itens: [execucao("e-2", BANCO_RECENTE)] };
       }
-      const detalhe = detalhes[caminho.replace("/extratos/", "")];
-      if (detalhe instanceof Error) throw detalhe;
-      if (detalhe) return detalhe;
       throw new Error(`caminho inesperado: ${caminho}`);
     });
   }
@@ -421,7 +497,6 @@ describe("listarExtratos", () => {
       situacao: "concluido",
       lancamentos: 12,
       naoLidas: 0,
-      erros: [],
       competencia: "2026-10",
       enviadoEm: "2026-09-24T17:00:00Z",
       conciliado: false,
@@ -503,33 +578,25 @@ describe("listarExtratos", () => {
     expect(anterior.conciliadoEm).toBeUndefined();
   });
 
-  it("pede o detalhe só dos arquivos com linha não lida, para mostrar o motivo de cada uma", async () => {
-    const erros = [{ identificador: "linha 14", motivo: "valor ilegível" }];
-    backendComExtratos(
-      [
-        extrato(SISTEMA, { status: "concluido_com_erros", linhas_nao_lidas: 1 }),
-        extrato(BANCO_RECENTE, { origem: "banco" }),
-      ],
-      { [SISTEMA]: { extrato_id: SISTEMA, status: "concluido_com_erros", origem: "sistema", quantidade_lancamentos: 12, erros } },
-    );
+  it("traz a contagem de linhas não lidas da lista, sem abrir arquivo nenhum", async () => {
+    backendComExtratos([
+      extrato(SISTEMA, { status: "concluido_com_erros", linhas_nao_lidas: 1234 }),
+      extrato(NAO_CONCILIADO, { status: "concluido_com_erros", linhas_nao_lidas: 3, conciliado: false }),
+      extrato(BANCO_RECENTE, { origem: "banco" }),
+    ]);
 
     const resultado = await listarExtratos();
 
     if (!resultado.ok) throw new Error(resultado.erro);
-    expect(resultado.dados.arquivos[0]).toMatchObject({ naoLidas: 1, erros });
-    expect(chamarBackend).toHaveBeenCalledWith(`/extratos/${SISTEMA}`);
-    expect(chamarBackend).not.toHaveBeenCalledWith(`/extratos/${BANCO_RECENTE}`);
-  });
-
-  it("mantém a contagem das linhas não lidas quando o detalhe delas não carrega", async () => {
-    backendComExtratos([extrato(SISTEMA, { status: "concluido_com_erros", linhas_nao_lidas: 3 })], {
-      [SISTEMA]: new ErroBackend(500, "O servidor respondeu 500."),
-    });
-
-    const resultado = await listarExtratos();
-
-    if (!resultado.ok) throw new Error(resultado.erro);
-    expect(resultado.dados.arquivos[0]).toMatchObject({ naoLidas: 3, erros: [] });
+    expect(resultado.dados.arquivos.map((arquivo) => [arquivo.situacao, arquivo.naoLidas])).toEqual([
+      ["concluido_com_erros", 1234],
+      ["concluido_com_erros", 3],
+      ["concluido", 0],
+    ]);
+    expect(chamarBackend.mock.calls.map(([caminho]) => caminho)).toEqual([
+      "/extratos?limit=100&offset=0",
+      "/execucoes?limit=100&offset=0",
+    ]);
   });
 
   it("põe o extrato do sistema no mês da conciliação em que entrou, que é o do extrato do banco", async () => {
@@ -574,6 +641,105 @@ describe("listarExtratos", () => {
     if (!resultado.ok) throw new Error(resultado.erro);
     expect(chamarBackend).toHaveBeenCalledWith("/extratos?limit=100&offset=100");
     expect(resultado.dados.arquivos).toHaveLength(150);
+  });
+
+  describe("com várias páginas", () => {
+    const idDe = (i: number) => `${String(i).padStart(8, "0")}-1e3f-4a5b-8c6d-9e0f1a2b3c4d`;
+    const enviados = (de: number, ate: number) =>
+      Array.from({ length: ate - de }, (_, i) => extrato(idDe(de + i), { conciliado: false }));
+    const deslocamento = (caminho: string) => Number(new URLSearchParams(caminho.split("?")[1]).get("offset"));
+    const paginasPedidas = () =>
+      chamarBackend.mock.calls.map(([caminho]) => caminho as string).filter((c) => c.startsWith("/extratos")).map(deslocamento);
+
+    /** `GET /extratos` página a página: `pagina(offset)` devolve os itens ou falha. */
+    function backendPaginado(total: number, pagina: (offset: number) => Promise<unknown[]> | unknown[]) {
+      chamarBackend.mockImplementation(async (caminho: string) => {
+        if (caminho.startsWith("/execucoes")) return { total: 0, limit: 50, offset: 0, itens: [] };
+        const offset = deslocamento(caminho);
+        return { total, limit: 100, offset, itens: await pagina(offset) };
+      });
+    }
+    async function listar() {
+      const resultado = await listarExtratos();
+      if (!resultado.ok) throw new Error(resultado.erro);
+      return resultado.dados;
+    }
+
+    it.each([
+      [0, 1],
+      [1, 1],
+      [100, 1],
+      [101, 2],
+      [200, 2],
+      [999, 10],
+      [1000, 10],
+    ])("com %i arquivos pede %i página(s) e traz todos, na ordem do backend", async (quantos, paginas) => {
+      const todos = enviados(0, quantos);
+      backendPaginado(quantos, (offset) => todos.slice(offset, offset + 100));
+      const { arquivos, total } = await listar();
+      expect(arquivos.map(({ id }) => id)).toEqual(todos.map((_, i) => idDe(i)));
+      expect(paginasPedidas()).toEqual(Array.from({ length: paginas }, (_, i) => i * 100));
+      expect(total).toBe(quantos);
+    });
+
+    it("para em 10 páginas e diz o total de verdade, para a tela avisar que há mais", async () => {
+      const todos = enviados(0, 2500);
+      backendPaginado(2500, (offset) => todos.slice(offset, offset + 100));
+      const { arquivos, total } = await listar();
+      expect(paginasPedidas()).toHaveLength(10);
+      expect([arquivos.length, total, arquivos.at(-1)!.id]).toEqual([1000, 2500, idDe(999)]);
+    });
+
+    it.each([401, 403, 404, 500])("uma página do meio com %i derruba a lista, sem mostrar a metade, e para de pedir", async (status) => {
+      backendPaginado(1000, async (offset) => {
+        if (offset === 200) throw new ErroBackend(status, "recusado");
+        return enviados(offset, offset + 100);
+      });
+      expect(await listarExtratos()).toMatchObject({ ok: false, status });
+      expect(paginasPedidas()).toEqual([0, 100, 200]);
+    });
+
+    it("relê sem cache após um envio entre páginas e entrega a lista nova inteira", async () => {
+      const todos = enviados(0, 102);
+      chamarBackend.mockImplementation(async (caminho: string, opcoes?: unknown) => {
+        if (caminho.startsWith("/execucoes")) return { total: 0, itens: [] };
+        const offset = deslocamento(caminho);
+        const lista = !opcoes && offset === 0 ? todos.slice(1) : todos;
+        return { total: lista.length, offset, itens: lista.slice(offset, offset + 100) };
+      });
+      const { arquivos, total } = await listar();
+      expect(paginasPedidas()).toEqual([0, 100, 0, 100]);
+      expect(total).toBe(102);
+      expect(arquivos.map((a) => a.id)).toEqual(todos.map((a) => a.extrato_id));
+      expect(chamarBackend).toHaveBeenCalledWith("/extratos?limit=100&offset=100", {});
+    });
+
+    it("uma segunda sobreposição mantém só os distintos e sinaliza a lista parcial", async () => {
+      backendPaginado(101, (offset) => offset === 0 ? enviados(0, 100) : enviados(99, 100));
+      const { arquivos, total } = await listar();
+      expect(paginasPedidas()).toEqual([0, 100, 0, 100]);
+      expect([arquivos.length, total, arquivos.at(-1)?.id]).toEqual([100, 101, idDe(99)]);
+    });
+
+    it("uma recusa ao reler descarta a tentativa anterior", async () => {
+      let leituras = 0;
+      backendPaginado(101, (offset) => {
+        if (++leituras === 3) throw new ErroBackend(403, "recusado");
+        return offset === 0 ? enviados(0, 100) : enviados(99, 100);
+      });
+      expect(await listarExtratos()).toMatchObject({ ok: false, status: 403 });
+      expect(paginasPedidas()).toEqual([0, 100, 0]);
+    });
+
+    it("um descarte no meio da leitura deixa a lista menor que o total, e a tela avisa", async () => {
+      const antes = enviados(0, 201);
+      const depois = antes.slice(1);
+      backendPaginado(201, (offset) => (offset === 0 ? antes : depois).slice(offset, offset + 100));
+      const { arquivos, total } = await listar();
+      // o 101º passou para a página já lida; a última página veio vazia
+      expect(arquivos.map(({ id }) => id)).not.toContain(idDe(100));
+      expect([arquivos.length, total]).toEqual([200, 201]);
+    });
   });
 
   it("segue sem a conciliação do extrato do sistema quando as execuções não carregam", async () => {
@@ -1048,6 +1214,180 @@ describe("carregarVisaoGeral", () => {
     // 49 de setembro com período (uma só do filtro) e a sem período, uma vez só; agosto e julho ficam de fora
     expect(resultado.dados.mes?.conciliacoes).toHaveLength(50);
     expect(chamarBackend.mock.calls.filter(([caminho]) => caminho.startsWith(`/conciliacoes/${BANCO_RECENTE}`))).toHaveLength(1);
+  });
+});
+
+describe("as leituras do mês em foco", () => {
+  const id = (prefixo: string, n: number) => `${prefixo}0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const pares = (quantos: number): ExecucaoAPI[] =>
+    Array.from({ length: quantos }, (_, n) => ({
+      ...execucao(`e${n}`, id("b", n)),
+      extrato_sistema_id: id("5", n),
+      executada_em: `2026-09-24T17:${String(59 - n).padStart(2, "0")}:00Z`,
+    }));
+  const daLista = (n: string, naoLidas = 0) => ({ extrato_id: n, linhas_nao_lidas: naoLidas }) as ItemExtratoAPI;
+  let emCurso = 0;
+  let pico = 0;
+
+  /** `lista` são todos os extratos da empresa; null: GET /extratos fora do ar. */
+  function backend(execucoes: ExecucaoAPI[], lista: ItemExtratoAPI[] | null, errosPorId = 0) {
+    emCurso = pico = 0;
+    chamarBackend.mockReset().mockImplementation(async (caminho: string) => {
+      pico = Math.max(pico, ++emCurso);
+      await new Promise((resolver) => setTimeout(resolver, 1));
+      emCurso--;
+      const url = new URL(caminho, "http://x");
+      if (url.pathname === "/execucoes") return { itens: execucoes, total: execucoes.length };
+      if (url.pathname === "/fechamentos") return { itens: [], total: 0 };
+      if (url.pathname === "/extratos") {
+        if (!lista) throw new ErroBackend(500, "fora");
+        const de = Number(url.searchParams.get("offset"));
+        return { itens: lista.slice(de, de + 100), total: lista.length };
+      }
+      if (url.pathname.startsWith("/extratos/")) return { erros: Array.from({ length: errosPorId }, () => ({})) };
+      if (url.pathname.startsWith("/conciliacoes/")) return { itens: [itemConciliacao], total: 1 };
+      throw new Error(`caminho inesperado: ${caminho}`);
+    });
+  }
+  const pedidas = (inicio: string) => chamarBackend.mock.calls.map(([caminho]) => caminho as string).filter((caminho) => caminho.startsWith(inicio));
+  const arquivosDe = (execucoes: ExecucaoAPI[]) => execucoes.flatMap((e) => [e.extrato_banco_id, e.extrato_sistema_id]);
+
+  it("a visão geral conta as linhas não lidas pela lista e compartilha as oito vagas com os pares", async () => {
+    const execucoes = pares(30);
+    backend(execucoes, arquivosDe(execucoes).map((arquivo, i) => daLista(arquivo, i === 1 ? 3 : 0)));
+    const visao = await carregarVisaoGeral();
+    expect(visao).toMatchObject({ ok: true, dados: { arquivosComLinhasNaoLidas: [{ nome: "e0-sistema.csv", linhas: 3 }] } });
+    expect(visao.ok && visao.dados.leituraIncompleta).toBeUndefined();
+    expect(visao.ok && visao.dados.mes?.conciliacoes).toHaveLength(30);
+    expect(pedidas("/extratos/")).toEqual([]);
+    expect(pedidas("/conciliacoes/")).toHaveLength(30);
+    expect(pico).toBe(8);
+  });
+
+  it("o arquivo que a lista não traz é lido pelo id", async () => {
+    const execucoes = pares(2);
+    backend(execucoes, arquivosDe(execucoes).slice(1).map((arquivo) => daLista(arquivo)), 2);
+    expect(await carregarVisaoGeral()).toMatchObject({
+      dados: { arquivosComLinhasNaoLidas: [{ nome: "e0-banco.ofx", linhas: 2 }] },
+    });
+    expect(pedidas("/extratos/")).toEqual([`/extratos/${id("b", 0)}`]);
+  });
+
+  it("sem a lista, lê todos pelo id sem somar outro lote de oito aos pares", async () => {
+    const execucoes = pares(30);
+    backend(execucoes, null, 1);
+    const visao = await carregarVisaoGeral();
+    expect(visao.ok && visao.dados.arquivosComLinhasNaoLidas).toHaveLength(60);
+    expect(pedidas("/extratos/")).toHaveLength(60);
+    expect(pedidas("/conciliacoes/")).toHaveLength(30);
+    expect(pico).toBe(8);
+  });
+
+  it("os arquivos além da primeira página vêm das outras páginas quando isso custa menos", async () => {
+    const execucoes = pares(30);
+    const antigos = Array.from({ length: 950 }, (_, n) => daLista(id("a", n)));
+    backend(execucoes, [...antigos, ...arquivosDe(execucoes).map((arquivo) => daLista(arquivo, 1))]);
+    const visao = await carregarVisaoGeral();
+    expect(visao.ok && visao.dados.arquivosComLinhasNaoLidas).toHaveLength(60);
+    expect(pedidas("/extratos?")).toHaveLength(11);
+    expect(pedidas("/extratos/")).toEqual([]);
+    expect(pico).toBe(8);
+  });
+
+  it("os avisos leem as linhas só do par mais recente e devolvem só o aviso pronto", async () => {
+    const execucoes = pares(10);
+    const lista = arquivosDe(execucoes).map((arquivo, i) => daLista(arquivo, i === 19 ? 2 : 0));
+    backend(execucoes, lista);
+    const visao = await carregarVisaoGeral();
+    const contexto = await carregarContextoDoAssistente();
+    backend(execucoes, lista);
+    const avisos = await carregarAvisos();
+    expect(chamarBackend).toHaveBeenCalledTimes(4);
+    expect(pedidas("/conciliacoes/")).toHaveLength(1);
+    if (!visao.ok || !avisos.ok || !contexto.ok) throw new Error("não leu");
+    // Além dos avisos de antes, um só para as outras nove conciliações, sem buscar as linhas delas.
+    expect(avisos.dados).toEqual(expect.arrayContaining(avisosDoMes(visao.dados)));
+    expect(avisos.dados).toHaveLength(3);
+    expect(avisos.dados).toContainEqual(expect.objectContaining({ titulo: "9 pendências nas demais conciliações", href: "/dashboard" }));
+    expect(avisos.dados.map((aviso) => aviso.titulo)).toContain("2 linhas não lidas em e9-sistema.csv");
+    expect(contexto.dados).toEqual({ ...montarContexto(visao.dados), pendenciasEmOutras: 9, aguardandoAprovacao: 0 });
+  });
+
+  function ultimaSemPendencias(cenario: "inteiro" | "outra" | "linhas" | "extratos" | "fechamentos" | "execucoes" | "divergencia") {
+    const execucoes = pares(cenario === "outra" ? 2 : 1);
+    const recente = execucoes[0];
+    if (cenario !== "divergencia") recente.contagens = { ...recente.contagens, total: 1, sem_correspondencia: 0 };
+    if (execucoes[1]) {
+      execucoes[1].contagens = { ...execucoes[1].contagens, total: 42, match_exato: 36, match_tolerancia: 1, sem_correspondencia: 5 };
+    }
+    const casada = { ...itemConciliacao, status: "match_exato", lancamento_sistema: itemConciliacao.lancamento_banco };
+    chamarBackend.mockReset().mockImplementation(async (caminho: string) => {
+      const url = new URL(caminho, "http://x");
+      if (url.pathname === "/execucoes") {
+        if (url.searchParams.has("competencia")) throw new ErroBackend(503, "fora");
+        return { itens: execucoes, total: cenario === "execucoes" ? 51 : execucoes.length };
+      }
+      if (url.pathname === "/fechamentos" && cenario !== "fechamentos") return { itens: [] };
+      if (url.pathname === "/extratos" && cenario !== "extratos") {
+        return { itens: arquivosDe(execucoes).map((id) => daLista(id)), total: execucoes.length * 2 };
+      }
+      if (url.pathname === `/conciliacoes/${recente.extrato_banco_id}`) {
+        if (cenario === "linhas") return { itens: Array(1000).fill(casada), total: 10_001 };
+        return { itens: [casada], total: 1 };
+      }
+      throw new ErroBackend(503, "fora");
+    });
+  }
+
+  it("uma única conciliação completa e sem pendências continua pronta", async () => {
+    ultimaSemPendencias("inteiro");
+    const contexto = await carregarContextoDoAssistente();
+    if (!contexto.ok || !contexto.dados) throw new Error("não leu");
+    expect(responder("O que falta para fechar?", contexto.dados)?.texto).toContain("pronto para fechar");
+    expect(await carregarAvisos()).toEqual({ ok: true, dados: [] });
+  });
+
+  it("a mais recente está resolvida, mas o sino e o assistente encontram as cinco pendências da outra", async () => {
+    ultimaSemPendencias("outra");
+    const contexto = await carregarContextoDoAssistente();
+    if (!contexto.ok || !contexto.dados) throw new Error("não leu");
+    expect(saudacao(contexto.dados)).toContain("5 pendências");
+    for (const pergunta of ["O que falta para fechar?", "Resumo de setembro", "Pendências"]) {
+      const resposta = responder(pergunta, contexto.dados)!;
+      expect(resposta.texto).toContain("5 pendências");
+      expect(resposta.texto).not.toMatch(/pronto para fechar|nenhuma pendência|nada ficou em aberto/i);
+    }
+    expect(await carregarAvisos()).toMatchObject({ ok: true, dados: [{ titulo: "5 pendências nas demais conciliações" }] });
+    expect(pedidas("/conciliacoes/")).toHaveLength(2); // uma por ação
+  });
+
+  it.each([
+    ["linhas", "apenas em parte"],
+    ["extratos", "linhas não lidas"],
+    ["fechamentos", "meses estão fechados"],
+    ["execucoes", "todas as conciliações"],
+    ["divergencia", "não coincidem"],
+  ] as const)("leitura incompleta de %s não vira mês pronto ou zero avisos", async (cenario, explicacao) => {
+    ultimaSemPendencias(cenario);
+    const contexto = await carregarContextoDoAssistente();
+    if (!contexto.ok || !contexto.dados) throw new Error("não leu");
+    expect(saudacao(contexto.dados)).toContain(explicacao);
+    expect(sugestoes(contexto.dados)).toEqual(["O que falta para fechar?"]);
+    for (const pergunta of ["O que falta para fechar?", "Resumo do mês", "Pendências", "Tarifas", "Explique a maior divergência"]) {
+      expect(responder(pergunta, contexto.dados)).toMatchObject({ texto: expect.stringContaining(explicacao), link: { href: "/fechamentos" } });
+    }
+    expect(await carregarAvisos()).toMatchObject({
+      ok: true, dados: [{ titulo: "Leitura do mês incompleta", texto: expect.stringContaining(explicacao) }],
+    });
+  });
+
+  it("sem conciliação não há aviso nem outra leitura; falha ao ler o mês é falha, não zero avisos", async () => {
+    backend([], []);
+    expect(await carregarAvisos()).toEqual({ ok: true, dados: [] });
+    expect(await carregarContextoDoAssistente()).toEqual({ ok: true, dados: null });
+    expect(chamarBackend).toHaveBeenCalledTimes(4);
+    chamarBackend.mockReset().mockRejectedValue(new ErroBackend(500, "fora"));
+    expect((await carregarAvisos()).ok).toBe(false);
   });
 });
 
@@ -1569,6 +1909,13 @@ describe("carregarFechamentos", () => {
 
     expect(resultado).toMatchObject({ ok: true, dados: { pares: [{ execucao: { id: "v2" } }] } });
     expect(chamarBackend).toHaveBeenCalledWith("/execucoes?limit=100&offset=100");
+  });
+
+  it("não trata execuções repetidas entre páginas como um histórico completo", async () => {
+    const primeira = Array.from({ length: 100 }, (_, i) => execucao("e-" + i, BANCO_RECENTE));
+    execucoesPaginadas([...primeira, primeira[99]]);
+    expect(await carregarFechamentos()).toMatchObject({ ok: true, dados: { historicoIncompleto: true } });
+    expect(chamarBackend.mock.calls.filter(([url]) => url.startsWith("/execucoes?"))).toHaveLength(4);
   });
 
   it("devolve os pares disponíveis com aviso quando o histórico passa do limite de páginas", async () => {

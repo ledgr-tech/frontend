@@ -1,10 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { m, useInView, useScroll, useTransform } from "motion/react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useInView, useTransform } from "motion/react";
+import { useProgressoDaRolagem } from "./progresso-da-rolagem";
+import * as m from "motion/react-m";
 import { LogoBarras } from "@/app/(app)/e/[empresa]/logo-barras";
 import { useMovimentoReduzido } from "@/app/reveal";
 import { cobrancaNoSite } from "@/lib/assinatura";
+import { MascoteDoControle } from "./mascote-vivo/mascote-do-controle";
 import { DicaDeArrastar, LARGURA_DO_CELULAR, usePasseioNoCelular } from "./rolagem-lateral";
 
 /**
@@ -15,6 +18,8 @@ import { DicaDeArrastar, LARGURA_DO_CELULAR, usePasseioNoCelular } from "./rolag
  * `scripts/ajuda-videos/gravar.mjs --landing` (HTML estático, sem script), com o que o cursor procura marcado
  * em data-mockup.
  *
+ * A janela espera o play na abertura: do mascote, que entra com o controle remoto, do botão, ou sozinha depois
+ * de um tempo (PLAY_SOZINHO).
  * O roteiro (`rodar`) só anda enquanto a janela está na tela. Com movimento reduzido não anda: fica a
  * comparação com a linha aberta no painel.
  *
@@ -24,6 +29,8 @@ import { DicaDeArrastar, LARGURA_DO_CELULAR, usePasseioNoCelular } from "./rolag
 const LARGURA = 1280;
 // a altura das telas gravadas (MOCKUP em gravar.mjs): a Nova conciliação cabe inteira
 const ALTURA = 860;
+// quanto a abertura espera o play antes de começar sozinha
+const PLAY_SOZINHO = 12_000;
 
 type Cenas = typeof import("./cenas");
 type Cena =
@@ -55,9 +62,22 @@ class Interrompido extends Error {}
 function dorme(ms: number, sinal: AbortSignal) {
   return new Promise<void>((ok, nao) => {
     if (sinal.aborted) return nao(new Interrompido());
-    const t = window.setTimeout(ok, ms);
-    sinal.addEventListener("abort", () => (window.clearTimeout(t), nao(new Interrompido())), { once: true });
+    const interromper = () => {
+      window.clearTimeout(t);
+      nao(new Interrompido());
+    };
+    const t = window.setTimeout(() => {
+      // O mesmo sinal dura muitas voltas. Só a espera em curso precisa ouvir o cancelamento.
+      sinal.removeEventListener("abort", interromper);
+      ok();
+    }, ms);
+    sinal.addEventListener("abort", interromper, { once: true });
   });
+}
+
+function observarAba(avisar: () => void) {
+  document.addEventListener("visibilitychange", avisar);
+  return () => document.removeEventListener("visibilitychange", avisar);
 }
 
 export function MockupDemo({ descricao }: { descricao: string }) {
@@ -68,22 +88,28 @@ export function MockupDemo({ descricao }: { descricao: string }) {
   const reduzido = useMovimentoReduzido();
   const perto = useInView(palco, { margin: "600px 0px", once: true });
   const naTela = useInView(quadro, { amount: 0.4 });
+  const abaVisivel = useSyncExternalStore(observarAba, () => !document.hidden, () => false);
+  const animar = naTela && abaVisivel && !reduzido;
 
   const [cenas, setCenas] = useState<Cenas | null>(null);
   const [escala, setEscala] = useState<number | null>(null);
   const escalaRef = useRef(1);
 
   const [cena, setCena] = useState<Cena>("comparacaoFoco");
+  const [tocando, setTocando] = useState(false);
+  const darPlay = useCallback(() => setTocando(true), []);
+  // a pessoa clicou no play antes do mascote
+  const [adiantou, setAdiantou] = useState(false);
+  const primeiraVez = useRef(true);
   const [intro, setIntro] = useState(false);
   const [fim, setFim] = useState(false);
-  const [digitado, setDigitado] = useState("");
   const [cursor, setCursor] = useState<{ x: number; y: number; visivel: boolean; clique: number }>({ x: 640, y: 420, visivel: false, clique: 0 });
   const cenaVisivel = reduzido ? "comparacaoFoco" : cena;
 
   // as cenas pesam ~140 KB: só baixam quando a janela chega perto da tela
   useEffect(() => {
-    if (perto) void import("./cenas").then(setCenas);
-  }, [perto]);
+    if (perto && abaVisivel && !cenas) void import("./cenas").then(setCenas);
+  }, [perto, abaVisivel, cenas]);
 
   // no celular a janela fica com 220% da largura e rola para o lado, como a do hero (#496): encolhida inteira
   // nos ~350px da tela, os textos não se liam
@@ -98,7 +124,7 @@ export function MockupDemo({ descricao }: { descricao: string }) {
       escalaRef.current = largura / LARGURA;
       setEscala(largura / LARGURA);
     };
-    medir(elemento.clientWidth);
+    // a primeira medida também vem do observador, com o layout pronto: até lá a tela fica escondida (data-medida)
     const observador = new ResizeObserver(([entrada]) => medir(entrada.contentRect.width));
     observador.observe(elemento);
     return () => observador.disconnect();
@@ -129,11 +155,12 @@ export function MockupDemo({ descricao }: { descricao: string }) {
       for (;;) {
         // abertura
         esconder();
-        setDigitado("");
         setCena("novaVazia");
         setFim(false);
         setIntro(true);
-        await dorme(3600, sinal);
+        // na primeira volta a abertura já foi lida, à espera do play
+        await dorme(primeiraVez.current ? 900 : 3600, sinal);
+        primeiraVez.current = false;
         setIntro(false);
         await dorme(900, sinal);
 
@@ -165,8 +192,10 @@ export function MockupDemo({ descricao }: { descricao: string }) {
         await clicar();
         setCena("justificando");
         await dorme(700, sinal);
+        // A gravação é HTML estático. Digitar direto no campo evita renderizar a janela a cada letra.
+        const campo = cenaRef.current?.querySelector("textarea");
         for (let i = 1; i <= c.TEXTO_DA_JUSTIFICATIVA.length; i++) {
-          setDigitado(c.TEXTO_DA_JUSTIFICATIVA.slice(0, i));
+          if (campo) campo.value = c.TEXTO_DA_JUSTIFICATIVA.slice(0, i);
           await dorme(38, sinal);
         }
         await dorme(700, sinal);
@@ -192,7 +221,13 @@ export function MockupDemo({ descricao }: { descricao: string }) {
   }, []);
 
   useEffect(() => {
-    if (!cenas || !naTela || reduzido || !escala) return;
+    if (!animar || tocando) return;
+    const sozinho = window.setTimeout(darPlay, PLAY_SOZINHO);
+    return () => window.clearTimeout(sozinho);
+  }, [animar, tocando, darPlay]);
+
+  useEffect(() => {
+    if (!cenas || !animar || !escala || !tocando) return;
     const controle = new AbortController();
     // fora do corpo do efeito: o roteiro escreve estado a cada passo
     const partida = window.setTimeout(() => void rodar(cenas, controle.signal), 0);
@@ -200,10 +235,10 @@ export function MockupDemo({ descricao }: { descricao: string }) {
       window.clearTimeout(partida);
       controle.abort();
     };
-  }, [cenas, naTela, reduzido, escala, rodar]);
+  }, [cenas, animar, escala, tocando, rodar]);
 
   // a janela endireita conforme entra na tela, como a do vídeo
-  const { scrollYProgress } = useScroll({ target: palco, offset: ["start end", "start 0.3"] });
+  const scrollYProgress = useProgressoDaRolagem(palco, "start end", "start 0.3");
   const inclinada = useTransform(scrollYProgress, (v) =>
     v >= 1 ? "none" : `perspective(1600px) translateY(${70 * (1 - v)}px) rotateX(${20 * (1 - v)}deg) scale(${0.86 + 0.14 * v})`,
   );
@@ -211,10 +246,6 @@ export function MockupDemo({ descricao }: { descricao: string }) {
   // a justificativa aparece letra a letra no campo que a gravação marcou: só o valor muda. Trocar o HTML a cada letra
   // refaria a tela, e a entrada do painel (comp-foco-entra) recomeçaria a cada uma, deixando-o apagado
   const html = cenaVisivel === "justificando" ? cenas?.justificando.replace("{{TEXTO}}", "") : cenas?.[cenaVisivel];
-  useLayoutEffect(() => {
-    const campo = cenaRef.current?.querySelector("textarea");
-    if (campo) campo.value = digitado;
-  }, [digitado]);
 
   return (
     <>
@@ -264,7 +295,7 @@ export function MockupDemo({ descricao }: { descricao: string }) {
               </svg>
             </div>
 
-            <div className="mockup-intro" data-aberta={intro || !cenas ? "" : undefined} aria-hidden="true">
+            <div className="mockup-intro" data-aberta={intro || !cenas || !tocando ? "" : undefined} aria-hidden="true">
               <LogoBarras className="mockup-intro-logo" />
               <p className="titulo-misto mockup-intro-titulo">
                 Do extrato ao <em>fechamento do mês.</em>
@@ -288,10 +319,18 @@ export function MockupDemo({ descricao }: { descricao: string }) {
               <p className="mockup-intro-sub">Em minutos, o Ledgr confere linha por linha{cobrancaNoSite() && " · 14 dias grátis, sem cartão"}</p>
             </div>
           </div>
+          {!reduzido && (
+            <button type="button" className="mockup-play" aria-label="Começar a animação" disabled={tocando} onClick={() => (setAdiantou(true), darPlay())}>
+              <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+                <path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+              </svg>
+            </button>
+          )}
         </div>
       </m.div>
       <figcaption className="video-demo-legenda">As telas do Ledgr, com dados de teste · animação de cerca de 40 segundos</figcaption>
     </figure>
+    <MascoteDoControle tocando={tocando} adiantou={adiantou} aoTocar={darPlay} />
     {/* só no celular (CSS), onde a janela rola para o lado */}
     <DicaDeArrastar />
     </>

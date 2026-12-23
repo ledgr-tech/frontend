@@ -3,17 +3,22 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ArquivoExtrato } from "../conciliacoes/acoes";
 import { Painel } from "./galeria";
+import { criarLeitorDeMotivos } from "./linhas-nao-lidas";
 import { ProvedorDaConta } from "../conta";
 import type { Papel } from "@/lib/papel";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 // conciliar um arquivo já enviado chama a action; aqui ela só responde como o backend
 const conciliar = vi.fn();
+// os motivos das linhas não lidas, que o painel pede ao abrir (linhas-nao-lidas.test.tsx)
+const situacaoDoExtrato = vi.fn(async (id: string) => ({ ok: false, status: 503, erro: `sem o detalhe de ${id}` }));
 vi.mock("../conciliacoes/acoes", () => ({
   conciliar: (banco: string, sistema: string) => conciliar(banco, sistema),
+  situacaoDoExtrato: (id: string) => situacaoDoExtrato(id),
 }));
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const router = { push }; // o do Next é sempre o mesmo objeto
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 function arquivo(parcial: Partial<ArquivoExtrato> & Pick<ArquivoExtrato, "id" | "nome">): ArquivoExtrato {
   return {
@@ -23,7 +28,6 @@ function arquivo(parcial: Partial<ArquivoExtrato> & Pick<ArquivoExtrato, "id" | 
     situacao: "concluido",
     lancamentos: 4218,
     naoLidas: 0,
-    erros: [],
     competencia: "2026-09",
     enviadoEm: "2026-09-24T16:58:00Z",
     conciliado: true,
@@ -41,10 +45,6 @@ const ARQUIVOS: ArquivoExtrato[] = [
     situacao: "concluido_com_erros",
     lancamentos: 4203,
     naoLidas: 2,
-    erros: [
-      { identificador: "linha 14", motivo: "valor ilegível" },
-      { identificador: "linha 98", motivo: "data fora do formato" },
-    ],
   }),
   arquivo({
     id: "b-ago",
@@ -71,7 +71,7 @@ const por = (id: string, lista = ARQUIVOS) => lista.find((a) => a.id === id)!;
 
 /** O painel do arquivo, como a tela de Extratos o mostra ao escolher uma folha. */
 function mostrar(a: ArquivoExtrato, arquivos: ArquivoExtrato[] = ARQUIVOS) {
-  return render(<Painel arquivo={a} arquivos={arquivos} />);
+  return render(<Painel lerMotivos={criarLeitorDeMotivos()} arquivo={a} arquivos={arquivos} />);
 }
 
 function painel() {
@@ -96,18 +96,11 @@ describe("O painel do arquivo", () => {
     expect(painel().queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it("conta as linhas não lidas mesmo quando o detalhe delas não carregou", () => {
-    mostrar(arquivo({ id: "s-set", nome: "erp-setembro.csv", situacao: "concluido_com_erros", naoLidas: 3, erros: [] }));
+  it("conta as linhas não lidas mesmo quando o detalhe delas não carregou", async () => {
+    mostrar(arquivo({ id: "s-set", nome: "erp-setembro.csv", situacao: "concluido_com_erros", naoLidas: 3 }));
+    expect(await painel().findByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
     expect(painel().getByText("3 linhas não lidas")).toBeInTheDocument();
     expect(painel().queryByRole("listitem")).not.toBeInTheDocument();
-  });
-
-  it("lista as linhas que o leitor não conseguiu ler, cada uma com o motivo", () => {
-    mostrar(por("s-set"));
-    expect(painel().getByText("2 linhas não lidas")).toBeInTheDocument();
-    expect(painel().getByText("linha 14")).toBeInTheDocument();
-    expect(painel().getByText("valor ilegível")).toBeInTheDocument();
-    expect(painel().getByText("data fora do formato")).toBeInTheDocument();
   });
 
   // a rodada substituída não é o caminho principal: em botão secundário, para ninguém abrir a velha achando que vale
@@ -181,7 +174,7 @@ describe("O painel do arquivo", () => {
   });
 
   it("põe o caminho de volta antes do título e o aviso depois do nome", () => {
-    render(<Painel arquivo={por("b-set")} arquivos={ARQUIVOS} antes={<button type="button">Voltar</button>} aviso={<p>Substituída</p>} />);
+    render(<Painel lerMotivos={criarLeitorDeMotivos()} arquivo={por("b-set")} arquivos={ARQUIVOS} antes={<button type="button">Voltar</button>} aviso={<p>Substituída</p>} />);
     const regiao = screen.getByRole("region", { name: "Arquivo selecionado" });
     const ordem = [...regiao.querySelectorAll("button, h6, h3, p")].map((el) => el.textContent);
     expect(ordem.indexOf("Voltar")).toBeLessThan(ordem.findIndex((t) => t?.startsWith("Arquivo ·")));
@@ -209,12 +202,22 @@ describe("O painel do arquivo", () => {
       expect(push).toHaveBeenCalledWith("/conciliacoes/b-ago?sistema=s-ago");
     });
 
+    it("as opções para conciliar chegam todas, na ordem: o mesmo mês, depois a ordem de chegada", () => {
+      const doBanco = ["2026-07", "2026-08", "2026-07", "2026-08"].map((competencia, i) => arquivo({ id: `b-${i}`, nome: `banco-${i}.ofx`, competencia }));
+      const novo = arquivo({ id: "s-novo", nome: "erp-novo.csv", origem: "sistema", conciliado: false, resultado: undefined, competencia: "2026-08" });
+      mostrar(novo, [...doBanco, novo]);
+
+      const escolha = painel().getByRole("combobox", { name: "Com o extrato do banco" });
+      expect(within(escolha).getAllByRole("option").map((opcao) => (opcao as HTMLOptionElement).value)).toEqual(["b-1", "b-3", "b-0", "b-2"]);
+      expect(escolha).toHaveValue("b-1");
+    });
+
     it("teste acabado (402): diz o motivo e leva aos planos", async () => {
       const user = userEvent.setup();
       conciliar.mockResolvedValue({ ok: false, status: 402, erro: "O teste acabou. Escolha um plano para conciliar." });
       render(
         <ProvedorDaConta cobrancaHabilitada preferencias={null}>
-          <Painel arquivo={por("s-ago")} arquivos={ARQUIVOS} />
+          <Painel lerMotivos={criarLeitorDeMotivos()} arquivo={por("s-ago")} arquivos={ARQUIVOS} />
         </ProvedorDaConta>,
       );
       await user.click(painel().getByRole("button", { name: "Conciliar" }));
@@ -290,7 +293,7 @@ describe("O painel do arquivo", () => {
     function comConta(a: ArquivoExtrato, { papel = "admin", guarda = true }: { papel?: Papel; guarda?: boolean } = {}) {
       return render(
         <ProvedorDaConta cobrancaHabilitada preferencias={null} papel={papel} guardaArquivoOriginal={guarda}>
-          <Painel arquivo={a} arquivos={[a]} />
+          <Painel lerMotivos={criarLeitorDeMotivos()} arquivo={a} arquivos={[a]} />
         </ProvedorDaConta>,
       );
     }

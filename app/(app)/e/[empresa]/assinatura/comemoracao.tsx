@@ -1,6 +1,7 @@
 "use client";
 
-import Image from "next/image";
+import { useMovimentoDoMascote } from "../movimento-do-mascote";
+import { MascoteDoApp } from "../mascote-do-app";
 import type { CSSProperties } from "react";
 import { Check, X } from "lucide-react";
 import Link from "@/lib/link-do-app";
@@ -11,7 +12,7 @@ import { BotaoFecharJanela, ModalDaTela } from "../empresas/modal-da-tela";
 
 type Peca = { tipo: "papel" | "folha" | "tinta" | "ouro"; estilo: CSSProperties };
 
-// O confete de papel da medalha, caindo pela tela até a janela fechar. As posições saem de um gerador
+// Uma única chuva curta de confete acompanha o salto. As posições saem de um gerador
 // fixo, não de Math.random: o servidor e o cliente desenham o mesmo, e cada abertura é igual.
 const CONFETE: Peca[] = (() => {
   let semente = 7;
@@ -22,7 +23,7 @@ const CONFETE: Peca[] = (() => {
     const largura = tipo === "tinta" ? 6 : Math.round(6 + sortear() * 10);
     const altura = tipo === "tinta" ? 6 : largura < 10 ? Math.round(14 + sortear() * 6) : 6;
     const giro = Math.round(sortear() * 360 - 180);
-    const duracao = 5 + sortear() * 5;
+    const duracao = 2 + sortear();
     return {
       tipo,
       estilo: {
@@ -49,6 +50,7 @@ const PERIODO: Record<Cobranca["periodo"], string> = { mensal: "Mensal", trimest
  * no teste (`trialing` na Stripe), a primeira cobrança é no fim dele; fora do teste, ela já foi feita.
  */
 export function ComemoracaoDaAssinatura({ cobranca, aoFechar }: { cobranca: Cobranca; aoFechar: () => void }) {
+  const animar = useMovimentoDoMascote();
   const franquia = useLimites()?.conciliacoes?.maximo ?? null;
   const nome = NOME_DO_PLANO[cobranca.plano];
   const noTeste = cobranca.status === "trialing";
@@ -59,7 +61,7 @@ export function ComemoracaoDaAssinatura({ cobranca, aoFechar }: { cobranca: Cobr
       titulo="Assinatura confirmada"
       aoFechar={aoFechar}
       classe="comemoracao"
-      fundo={
+      fundo={animar &&
         <div className="comemoracao-chuva" aria-hidden="true">
           {CONFETE.map((peca, i) => (
             <span key={i} className={`confete confete-${peca.tipo}`} style={peca.estilo} />
@@ -79,7 +81,7 @@ export function ComemoracaoDaAssinatura({ cobranca, aoFechar }: { cobranca: Cobr
               : "A primeira cobrança foi feita agora. O que você já fez continua aqui."}
           </p>
         </div>
-        <Image src="/mascotes/medalha-comemorando.png" alt="" width={132} height={132} className="comemoracao-medalha" />
+        <MascoteDoApp gesto="comemorar" />
       </div>
       <dl className="comemoracao-razao">
         <Linha rotulo="Plano" valor={nome} />

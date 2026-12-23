@@ -1,6 +1,7 @@
 "use client";
 
-import { AnimatePresence, LazyMotion, MotionConfig, domAnimation, m } from "motion/react";
+import { AnimatePresence, LazyMotion, MotionConfig, domAnimation } from "motion/react";
+import * as m from "motion/react-m";
 import Image from "next/image";
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { PONTOS_DA_CURVA } from "@/lib/troca-suave";

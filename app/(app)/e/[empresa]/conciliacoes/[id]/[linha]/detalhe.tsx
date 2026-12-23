@@ -19,6 +19,7 @@ import { estaResolvida, pedeDecisao, statusDaLinha } from "../../../dashboard/re
 import { Barra, EsqueletoTela } from "../../../esqueleto";
 import { NumeroAnimado } from "../../../numero-animado";
 import { FalhaAoCarregar } from "../../../falha-ao-carregar";
+import { LinhasParciais } from "../../linhas-parciais";
 import { recarregarOhNavegador, useConciliacao } from "../../usar-conciliacao";
 import { IconeOrigem, type Origem } from "../../../icone-origem";
 import { ExplicacaoDaDivergencia } from "./explicacao";
@@ -102,9 +103,9 @@ function CartaoExtrato({
  * "Abrir em página inteira" (revisão de estilo de 15/10).
  */
 export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
-  const params = useParams<{ id: string; linha: string }>();
+  const params = useParams<{ id: string; linha: string; empresa?: string }>();
   const sistema = useSearchParams().get("sistema") || undefined;
-  const { estado, substituir, recarregar } = useConciliacao(params.id, sistema);
+  const { estado, substituir, recarregar, carregarMais } = useConciliacao(params.id, sistema, params.empresa);
   // retrato da linha antes da decisão; existir significa "dá para desfazer"
   const [desfazivel, setDesfazivel] = useState<LinhaComparacao | null>(null);
   // com dado do backend (backend #217): o formulário de aceitar aberto, a observação, a gravação e o que ela disse
@@ -157,6 +158,10 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
         nivel="h1"
       />
     );
+  }
+
+  if (estado.situacao === "pronta" && estado.truncada && !linha) {
+    return <LinhasParciais detalhe estado={estado} carregarMais={carregarMais} recarregar={recarregar} />;
   }
 
   if (estado.situacao === "ausente" || linha === undefined) {
@@ -283,7 +288,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
   async function relerLinhasDoAceite() {
     try {
       const resposta = await carregarConciliacaoEmRodadas(conciliacao.id, sistema);
-      return resposta.ok ? resposta.dados.conciliacao.linhas : null;
+      return resposta.ok && !resposta.dados.truncada ? resposta.dados.conciliacao.linhas : null;
     } catch {
       return null;
     }

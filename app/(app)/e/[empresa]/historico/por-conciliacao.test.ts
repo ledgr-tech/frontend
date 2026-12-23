@@ -23,6 +23,12 @@ function execucao(parcial: Partial<Execucao>): Execucao {
 }
 
 describe("linhasDoHistorico", () => {
+  it("deixa a rodada em branco na página parcial e preserva o que já foi substituído", () => {
+    const [atual, antiga] = linhasDoHistorico([execucao({}), execucao({ id: "e0", atual: false })], true);
+    expect([atual[3], atual[10]]).toEqual([null, "Vigência não confirmada"]);
+    expect([antiga[3], antiga[10]]).toEqual([null, "Substituída"]);
+  });
+
   it("uma linha por execução, com números de verdade para a planilha formatar", () => {
     const linhas = linhasDoHistorico([
       execucao({ justificadas: 5, periodoInicio: "2026-09-01" }),

@@ -1,10 +1,14 @@
+import "@/app/estilos/telas.css";
+import "@/app/estilos/app.css";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { auth } from "@/auth";
 import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import { ehUuid } from "@/lib/rotas";
+import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { contaDaSessao } from "../../../(auth)/acoes";
+import { carregarAvisos } from "./conciliacoes/acoes";
 import { Shell } from "./shell";
 
 /**
@@ -33,6 +37,10 @@ export default async function AppLayout({
   const { empresa } = await params;
   if (!ehUuid(empresa)) notFound();
 
+  // começa já, em paralelo com o GET /me, e a barra recebe a promessa: a abertura não pede outra Server Action,
+  // e o que a Visão geral também lê é lido uma vez só (o `cache` de `lib/backend.ts`). Nunca rejeita: num 404 ou
+  // num redirect abaixo ninguém a espera
+  const avisos = carregarAvisos().catch(() => ({ ok: false as const, status: 0, erro: SEM_SERVIDOR }));
   const conta = await contaDaSessao();
   if (conta.acessoRestrito && !conta.empresas.some(c => c.id === empresa)) {
     return redirecionarNoApp("/acesso-empresas");
@@ -48,6 +56,7 @@ export default async function AppLayout({
   return (
     <ProvedorDaEmpresa acessoPorEmpresa={conta.acessoPorEmpresa} restrito={conta.acessoRestrito} ativa={ativa} empresas={conta.empresas.length > 0 ? conta.empresas : [ativa]}>
       <Shell
+        avisos={avisos}
         email={sessao.user.email}
         nome={conta.nome}
         empresa={ativa.nome}

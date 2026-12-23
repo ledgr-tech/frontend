@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { apiDoSimulador } from "./servidor-falso";
 
 // A Assinatura contra o backend de mentira (scripts/backend-fake.mjs): o portal da Stripe de quem já
 // assina e o código de ativação das empresas piloto. As respostas da Stripe são as do fake: o portal
@@ -69,7 +70,7 @@ test("o código de ativação: o 422, os dois 409 e o código válido, com os te
 
 test("o plano Essencial bloqueia apenas a autorização e oferece o link para os planos", async ({ page, request }) => {
   await entrarNaAssinatura(page, ASSINANTE);
-  const pedido = await request.get("http://localhost:8000/dev/pedido-mcp");
+  const pedido = await request.get(`${apiDoSimulador}/dev/pedido-mcp`);
   const url = new URL((await pedido.json()).url);
   await page.goto(url.pathname + url.search);
   await expect(page.getByRole("button", { name: "Autorizar a leitura" })).toBeDisabled();

@@ -1,3 +1,5 @@
+import "@/app/estilos/telas.css";
+import "@/app/estilos/app.css";
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import type { PrecoDoPlano } from "@/lib/assinatura";
 import { estaResolvida, seloDoStatus } from "@/app/(app)/e/[empresa]/dashboard/resumo";
 import { IconeOrigem } from "@/app/(app)/e/[empresa]/icone-origem";
@@ -213,11 +213,23 @@ function CartaoBeneficio({ beneficio, children }: { beneficio: Beneficio; childr
   );
 }
 
+type Precificados = PrecoDoPlano[] | null;
+
+async function ReguaQuandoChegar({ precos }: { precos: Promise<Precificados> }) {
+  return <ReguaQueMede precos={await precos} />;
+}
+
 /** Onde o fio termina: os planos, como uma escolha guiada (regua-que-mede.tsx). */
-function ReguaDePlanos({ precos }: { precos: PrecoDoPlano[] | null }) {
+function ReguaDePlanos({ precos }: { precos: Precificados | Promise<Precificados> }) {
   return (
     <Reveal viewport={NA_PONTA_DO_FIO} className="preco-regua">
-      <ReguaQueMede precos={precos} />
+      {precos instanceof Promise ? (
+        <Suspense fallback={<ReguaQueMede precos={null} />}>
+          <ReguaQuandoChegar precos={precos} />
+        </Suspense>
+      ) : (
+        <ReguaQueMede precos={precos} />
+      )}
     </Reveal>
   );
 }
@@ -234,8 +246,11 @@ export function Precos({
   /** A descrição da linha que o card II explica (a #1082 que a página inteira acompanha). */
   destaque: string;
   resumo: ResumoDoMes;
-  /** De `GET /assinatura/precos`; null sem cobrança ou com o backend fora, e a folha fica sem preço. */
-  precos: PrecoDoPlano[] | null;
+  /**
+   * De `GET /assinatura/precos`; null sem cobrança ou com o backend fora, e a folha fica sem preço. A promessa é de
+   * quando eles ainda não chegaram: a folha sai sem preço e os ganha depois.
+   */
+  precos: Precificados | Promise<Precificados>;
   children: ReactNode;
 }) {
   const demonstracoes: Record<Demonstracao, ReactNode> = {

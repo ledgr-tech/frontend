@@ -1,6 +1,6 @@
 import { Barra, EsqueletoTela } from "../esqueleto";
 
-// A lista espera o backend no servidor (uma chamada por arquivo); enquanto isso,
+// A lista espera o backend no servidor (os arquivos e as conciliações); enquanto isso,
 // a forma da galeria já aparece no lugar.
 export default function CarregandoExtratos() {
   return (

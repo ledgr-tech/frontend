@@ -35,7 +35,6 @@ import {
 } from "lucide-react";
 import { PainelAssistente } from "./assistente/painel";
 import { SeletorDeEmpresa } from "./seletor-de-empresa";
-import { Configuracoes } from "./configuracoes";
 import { useCobranca } from "./conta";
 import { LogoBarras } from "./logo-barras";
 import { alternarMenu, menuRecolhido } from "./menu";
@@ -43,6 +42,55 @@ import { aplicarTema, temaAtual, type Tema } from "./tema";
 import { ABRIR_CONFIGURACOES } from "@/lib/eventos";
 import type { Papel } from "@/lib/papel";
 import { CURVA_DE_SAIDA, usePresenca } from "@/lib/troca-suave";
+
+const importarConfiguracoes = () => import("./configuracoes");
+
+function prepararConfiguracoes() {
+  // Se a rede falhar, a abertura ainda pode tentar de novo.
+  void importarConfiguracoes().catch(() => undefined);
+}
+
+/** A primeira abertura carrega o módulo. Depois a janela guarda a seção e as regras da empresa. */
+function ConfiguracoesSobDemanda(props: React.ComponentProps<typeof import("./configuracoes").Configuracoes>) {
+  const [Janela, setJanela] = useState<typeof import("./configuracoes").Configuracoes>();
+  const [falhou, setFalhou] = useState(false);
+  const aviso = useRef<HTMLDialogElement>(null);
+  const { aberta, onFechar } = props;
+
+  useEffect(() => {
+    if (!aberta || Janela) return;
+    let vigente = true;
+    const dialogo = aviso.current;
+    // Na abertura rápida, evita piscar um segundo diálogo antes da janela.
+    const espera = setTimeout(() => dialogo?.showModal?.(), 150);
+    importarConfiguracoes().then(
+      ({ Configuracoes }) => { if (vigente) setJanela(() => Configuracoes); },
+      () => { if (vigente) setFalhou(true); },
+    );
+    return () => {
+      vigente = false;
+      clearTimeout(espera);
+    };
+  }, [aberta, Janela]);
+
+  if (Janela) return <Janela {...props} />;
+  if (!aberta) return null;
+  function fechar() {
+    setFalhou(false);
+    onFechar();
+  }
+
+  return (
+    <dialog className="espia" ref={aviso} aria-label="Abrindo configurações" onCancel={fechar}>
+      <div className="dialog">
+        <p role="status" className="dialog-body">
+          {falhou ? "Não foi possível carregar as configurações. Feche e tente de novo." : "Carregando configurações…"}
+        </p>
+        <button type="button" className="btn btn-secondary" onClick={fechar}>Fechar</button>
+      </div>
+    </dialog>
+  );
+}
 
 type ItemMenu = {
   nome: string;
@@ -489,6 +537,8 @@ export function MenuLateral({
               <button
                 type="button"
                 className="app-conta-sair"
+                onPointerEnter={prepararConfiguracoes}
+                onFocus={prepararConfiguracoes}
                 onClick={() => {
                   setContaAberta(false);
                   setConfigAberta(true);
@@ -521,7 +571,7 @@ export function MenuLateral({
         )}
       </div>
 
-      <Configuracoes
+      <ConfiguracoesSobDemanda
         aberta={configAberta}
         secao={secaoPedida}
         onFechar={() => {

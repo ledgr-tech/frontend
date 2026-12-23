@@ -69,7 +69,7 @@ function contexto(linhas = LINHAS, naoLidas: VisaoGeral["arquivosComLinhasNaoLid
 
 describe("montarContexto", () => {
   it("não tem contexto sem conciliação", () => {
-    expect(montarContexto({ execucoes: [], total: 0, recente: null, arquivosComLinhasNaoLidas: [] })).toBeNull();
+    expect(montarContexto({ recente: null, arquivosComLinhasNaoLidas: [] })).toBeNull();
   });
 
   it("lê o mês e os números da conciliação mais recente", () => {
@@ -166,6 +166,38 @@ describe("responder", () => {
 
   it("indica que o mês em foco já foi fechado", () => {
     expect(responder("O que falta para fechar?", { ...contexto(), fechado: true })?.texto).toBe("Mês fechado.");
+  });
+
+  it("não declara o mês pronto quando há aprovações ou outras conciliações sem linhas detalhadas", () => {
+    const resolvida = contexto([linha("l1", "match_exato", 100, 100)]);
+    const pendente = { ...resolvida, aguardandoAprovacao: 1 };
+    expect(saudacao(pendente)).toContain("1 decisão aguarda aprovação");
+    expect(responder("O que falta para fechar?", pendente)?.texto).toContain("1 decisão aguarda aprovação");
+
+    // com decisão por tomar, a aprovação pendente não a esconde
+    const asDuas = { ...contexto(), aguardandoAprovacao: 1 };
+    for (const dita of [saudacao(asDuas), texto("O que falta para fechar?", asDuas)]) {
+      expect(dita).toContain("1 decisão aguarda aprovação");
+    }
+    expect(saudacao(asDuas)).toContain(saudacao(contexto()));
+    expect(texto("O que falta para fechar?", asDuas)).toContain(texto("O que falta para fechar?", contexto()));
+
+    const varias = { ...resolvida, pendenciasEmOutras: 0 };
+    expect(responder("O que falta para fechar?", varias)).toMatchObject({
+      texto: expect.stringContaining("Confira o mês em Fechamentos"),
+      link: { href: "/fechamentos" },
+    });
+    for (const pergunta of ["Tarifas", "Duplicidades", "Explique a maior divergência"]) {
+      expect(texto(pergunta, varias)).toContain("na conciliação mais recente de setembro");
+    }
+  });
+
+  it("preserva valores e categorias do par identificado mesmo com pendências em outras conciliações", () => {
+    const varias = { ...contexto(), pendenciasEmOutras: 2 };
+    const resposta = texto("Por que sobrou R$ 4.261?", varias);
+    expect(resposta).toContain("2 pendências nas demais");
+    expect(resposta).toContain("R$ 4.261 em aberto");
+    expect(resposta).toContain("Tarifa bancária");
   });
 
   it("lembra das linhas não lidas, que ficam fora da conta", () => {

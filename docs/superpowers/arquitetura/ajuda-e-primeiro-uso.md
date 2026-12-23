@@ -9,3 +9,17 @@ Como o front fala com o backend nesta área, o que está atrás de flag e o que 
 
 - **Assinatura**. A Central exige sessão e inclui /ajuda/assinatura com instruções sobre conta sem plano, períodos, checkout, código de ativação e portal da Stripe. A página consta em PAGINAS mesmo quando a cobrança está desligada no ambiente de teste.
 - **Showing the tutorials again** (22/12): Configurações › Aparência › Tutoriais, "Mostrar de novo", calls `mostrarTutoriaisDeNovo` from `ProvedorDaConta` (`conta.tsx`): it empties `tutoriaisDispensados` (browser and `PATCH /me/preferencias`), keeps the roteiro and the welcome as they are, and for the rest of the session ignores the `GET /me` list of this load, which is stale and would add the tutorials back. Configurações › Sobre also shows the date of the newest Novidades edition with a link to `/novidades`, and Conta has shortcuts to Empresas › Equipe and, only with `useCobranca()`, to Assinatura.
+
+## Carregamento da Central e do painel de Ajuda
+
+O menu e o Assistente importam apenas o mapa de destinos e o texto compartilhado de fechamento de `ajuda-contextual.ts`. A primeira abertura de “Ajuda desta tela” pede o catálogo de artigos por importação dinâmica. O título recebe foco mesmo durante a espera. Se a leitura falhar, o link para a página completa continua disponível. O painel acompanha a altura da barra superior com `ResizeObserver` para que a segunda linha da barra não cubra o botão de fechar.
+
+A lista lateral da Central não antecipa a navegação para todas as telas. Os links de anterior e próxima mantêm o comportamento do Next. O componente `IndiceDaPagina` mantém a marca da rolagem separada do artigo. Cada `FiguraDaTela` reserva a proporção desde o início e monta a réplica quando chega a 400 px da área visível. Uma vez montada, permanece disponível durante a leitura. As figuras continuam compartilhando o JSON da página. A demonstração e o vídeo de Conexões pausam os temporizadores quando a aba fica oculta.
+
+## Aceno de boas-vindas
+
+A primeira entrada mostra o aceno curto de `MascoteDoApp`. A janela continua controlada por `boasVindasVista` e não aguarda a imagem para aceitar Começar, Agora não ou Escape. A conta de demonstração continua sem a janela. A bandeira original permanece disponível quando o gesto está desativado ou falha.
+
+O componente está em `app/(app)/e/[empresa]/mascote-do-app.tsx`. O servidor reserva um quadrado de 132 px (104 px no celular) sem indicar um arquivo até conhecer a preferência local. O navegador usa `picture` para selecionar o WebP animado somente com `prefers-reduced-motion: no-preference`. Assim cada janela pede apenas uma imagem no caminho normal. Não há importação do motor interativo da landing.
+
+Para gerar novamente os gestos, execute `node scripts/gestos-do-app.mjs <pasta-ledgr-videos>` na raiz do frontend com Chrome instalado e a oficina em `noite/index.html`. O script amostra as poses articuladas de `LedgrAtor.gesto` em enquadramento fixo e gera os dois WebPs transparentes em `public/mascotes`. O estúdio só é necessário ao gerar os arquivos. Os testes protegem o limite de 100 kB por gesto, a reprodução única e a duração máxima de dois segundos.

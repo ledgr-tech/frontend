@@ -106,11 +106,12 @@ describe("DashboardPage", () => {
     push.mockClear();
   });
 
-  it("is titled like the menu, and counts the conciliações and what still asks for a decision", async () => {
+  it("conta as conciliações com pendência no cabeçalho e as linhas pendentes na prévia", async () => {
     com();
     await renderizar();
     expect(screen.getByRole("heading", { level: 1, name: "Conciliações" })).toBeInTheDocument();
-    expect(screen.getByText("2 conciliações · 1 pendência")).toBeInTheDocument();
+    expect(screen.getByText("2 conciliações · 1 com pendência")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "9 pendências" })).toBeInTheDocument();
   });
 
   it("leaves a closed month out of what asks for a decision, like the filter below", async () => {

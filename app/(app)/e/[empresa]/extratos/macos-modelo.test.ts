@@ -8,7 +8,6 @@ function arquivo(parcial: Partial<ArquivoExtrato> & Pick<ArquivoExtrato, "id" | 
     situacao: "concluido",
     lancamentos: 40,
     naoLidas: 0,
-    erros: [],
     competencia: "2026-10",
     enviadoEm: "2026-10-02T10:00:00Z",
     conciliado: true,

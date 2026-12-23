@@ -1,0 +1,92 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { aguardarProcessamento, enviarSeNecessario, marcarEtapa, segurarEtapa } from "./envio";
+import { enviarExtrato, situacaoDoExtrato } from "./acoes";
+
+vi.mock("./acoes", () => ({ situacaoDoExtrato: vi.fn(), enviarExtrato: vi.fn() }));
+const consultar = vi.mocked(situacaoDoExtrato);
+afterEach(() => {
+  vi.useRealTimers();
+  vi.resetAllMocks();
+});
+
+it("tolera duas falhas transitórias da consulta e mantém o id", async () => {
+  vi.useFakeTimers();
+  consultar.mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce({ ok: false, status: 503, erro: "indisponível" })
+    .mockResolvedValueOnce({ ok: true, dados: {
+      origem: "banco", extrato_id: "a", status: "concluido", erros: [], quantidade_lancamentos: 3,
+    } });
+  const resultado = aguardarProcessamento("a", () => true);
+  await vi.runAllTimersAsync();
+  expect(await resultado).toMatchObject({ status: "concluido" });
+  expect(consultar).toHaveBeenCalledTimes(3);
+  expect(enviarExtrato).not.toHaveBeenCalled();
+});
+
+it.each([401, 403, 404, 429, 503])("limita as consultas após %i", async (status) => {
+  vi.useFakeTimers();
+  consultar.mockResolvedValue({ ok: false, status, erro: "falha" });
+  const resultado = aguardarProcessamento("a", () => true);
+  await vi.runAllTimersAsync();
+  expect(await resultado).toMatchObject({ status });
+  expect(consultar).toHaveBeenCalledTimes(status === 503 ? 3 : 1);
+});
+
+it("não envia o arquivo de novo se a consulta do id salvo falhou sem confirmar a ausência", async () => {
+  const arquivo = new File(["x"], "banco.ofx");
+  consultar.mockResolvedValue({ ok: false, status: 403, erro: "acesso revogado" });
+  expect(await enviarSeNecessario(arquivo, "banco", { banco: { arquivo, id: "a" } }, () => true)).toMatchObject({ status: 403 });
+  expect(enviarExtrato).not.toHaveBeenCalled();
+});
+
+it("envia o arquivo de novo quando a leitura anterior terminou em erro", async () => {
+  const arquivo = new File(["x"], "banco.ofx");
+  const enviados = { banco: { arquivo, id: "a" } };
+  consultar.mockResolvedValue({ ok: true, dados: {
+    origem: "banco", extrato_id: "a", status: "erro", erros: [], quantidade_lancamentos: 0,
+  } });
+  vi.mocked(enviarExtrato).mockResolvedValue({ ok: true, dados: { extratoId: "b" } } as Awaited<ReturnType<typeof enviarExtrato>>);
+  expect(await enviarSeNecessario(arquivo, "banco", enviados, () => true)).toMatchObject({ ok: true, dados: { extratoId: "b" } });
+  expect(enviados.banco.id).toBe("b");
+});
+
+it("não volta a consultar se a tela saiu durante a espera", async () => {
+  vi.useFakeTimers();
+  let viva = true;
+  consultar.mockResolvedValue({ ok: false, status: 503, erro: "falha" });
+  const resultado = aguardarProcessamento("a", () => viva);
+  await vi.advanceTimersByTimeAsync(10);
+  viva = false;
+  await vi.runAllTimersAsync();
+  expect(await resultado).toBeNull();
+  expect(consultar).toHaveBeenCalledTimes(1);
+});
+
+it("esgota a espera sem repetir o envio e recupera o mesmo id depois", async () => {
+  vi.useFakeTimers();
+  const arquivo = new File(["x"], "banco.ofx");
+  const enviados = { banco: { arquivo, id: "a" } };
+  const dados = { origem: "banco" as const, extrato_id: "a", erros: [], quantidade_lancamentos: 3 };
+  consultar.mockResolvedValue({ ok: true, dados: { ...dados, status: "processando" } });
+  const primeira = enviarSeNecessario(arquivo, "banco", enviados, () => true);
+  await vi.runAllTimersAsync();
+  expect(await primeira).toMatchObject({ ok: false, status: 504 });
+  consultar.mockResolvedValueOnce({ ok: true, dados: { ...dados, status: "concluido" } });
+  expect(await enviarSeNecessario(arquivo, "banco", enviados, () => true)).toMatchObject({
+    ok: true, dados: { extratoId: "a" },
+  });
+  expect(enviarExtrato).not.toHaveBeenCalled();
+});
+
+it("as quatro etapas rápidas somam 1,4 s de palco", async () => {
+  vi.useFakeTimers();
+  const inicio = { current: 0 };
+  const antes = Date.now();
+  for (let i = 0; i < 4; i++) {
+    marcarEtapa(inicio);
+    const fim = segurarEtapa(inicio);
+    await vi.runAllTimersAsync();
+    await fim;
+  }
+  expect(Date.now() - antes).toBe(1400);
+});

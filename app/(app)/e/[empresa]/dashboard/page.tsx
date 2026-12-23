@@ -34,7 +34,7 @@ export default async function DashboardPage() {
         titulo="Conciliações"
         contexto={[
           conciliacoes.length > 0 && plural(conciliacoes.length, "conciliação", "conciliações"),
-          pendentes > 0 && `${formatarInteiro(pendentes)} ${pendentes === 1 ? "pendência" : "pendências"}`,
+          pendentes > 0 && `${formatarInteiro(pendentes)} com pendência`,
         ]}
       />
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useMemo, useRef, useState } from "react";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
 import type { Execucao } from "@/lib/adaptadores";
@@ -49,10 +49,6 @@ function comPendencia(conciliacao: ConciliacaoNoHistorico): boolean {
   return paraRevisar(conciliacao.principal.execucao) > 0;
 }
 
-function passaNoFiltro(conciliacao: ConciliacaoNoHistorico, filtro: Filtro): boolean {
-  return filtro === "todas" || comPendencia(conciliacao);
-}
-
 /**
  * "24/09 14:02" quando rodou no ano do mês do extrato, que o título já diz; com o ano quando não (o
  * extrato de dezembro conciliado em janeiro).
@@ -62,11 +58,18 @@ function quandoRodou(iso: string, ano: string): string {
   return completa.slice(6, 10) === ano ? completa.replace(/\/\d{4}/, "") : completa;
 }
 
-function textoDaRodada({ principal, rodadas }: ConciliacaoNoHistorico): string {
+// O campo atual da API vale por par, não pelo extrato do banco (#341).
+function situacaoVisivel(situacao: SituacaoNoHistorico, parcial: boolean) {
+  return parcial && situacao !== "substituida" ? "indefinida" : situacao;
+}
+
+function textoDaRodada({ principal, rodadas }: ConciliacaoNoHistorico, parcial: boolean): string {
+  if (parcial) return principal.situacao === "substituida" ? "Execução substituída" : "Execução nesta página";
   return `Rodada ${principal.rodada} de ${rodadas}`;
 }
 
-const SELO: Record<SituacaoNoHistorico, { rotulo: string; classe: string }> = {
+const SELO: Record<ReturnType<typeof situacaoVisivel>, { rotulo: string; classe: string }> = {
+  indefinida: { rotulo: "Vigência não confirmada", classe: "selo" },
   vale: { rotulo: "Vale", classe: "selo selo-ok" },
   anterior: { rotulo: "Anterior", classe: "selo" },
   // refeita depois com os mesmos arquivos: o traço diz que está no histórico mas não vale
@@ -81,22 +84,28 @@ function metaDoMes(mes: MesDoHistorico): string {
   ].join(" · ");
 }
 
-export function HistoricoPorConciliacao({ execucoes }: { execucoes: Execucao[] }) {
+export function HistoricoPorConciliacao({ execucoes, parcial = false }: { execucoes: Execucao[]; parcial?: boolean }) {
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [escolhida, setEscolhida] = useState<string | null>(null);
   const previa = useRef<HTMLElement>(null);
-  const todas = porConciliacao(execucoes);
-  const meses = porMes(todas.filter((conciliacao) => passaNoFiltro(conciliacao, filtro)));
+  const grupos = useMemo(() => {
+    const todas = porConciliacao(execucoes);
+    return { todas, pendentes: todas.filter(comPendencia) };
+  }, [execucoes]);
+  const { meses, emVista } = useMemo(() => {
+    const meses = porMes(grupos[filtro]);
+    const emVista = meses.flatMap((mes) => mes.conciliacoes.map((conciliacao) => ({ conciliacao, mes })));
+    return { meses, emVista };
+  }, [grupos, filtro]);
   // a escolhida que o filtro escondeu dá lugar à primeira à vista
-  const emVista = meses.flatMap((mes) => mes.conciliacoes.map((conciliacao) => ({ conciliacao, mes })));
   const atual = emVista.find((item) => item.conciliacao.extratoBancoId === escolhida) ?? emVista[0] ?? null;
   useTrocaSuave(previa, atual?.conciliacao.extratoBancoId);
 
-  function escolher(id: string) {
+  const escolher = useCallback((id: string) => {
     setEscolhida(id);
     // com a prévia acima das folhas, escolher sem ver o que mudou não diria nada
     if (!window.matchMedia?.(PREVIA_AO_LADO).matches) previa.current?.scrollIntoView?.({ block: "start" });
-  }
+  }, []);
 
   return (
     <div className="extratos-corpo">
@@ -110,7 +119,7 @@ export function HistoricoPorConciliacao({ execucoes }: { execucoes: Execucao[] }
               aria-pressed={filtro === item.id}
               onClick={() => setFiltro(item.id)}
             >
-              {item.rotulo} ({todas.filter((conciliacao) => passaNoFiltro(conciliacao, item.id)).length})
+              {item.rotulo} ({grupos[item.id].length})
             </button>
           ))}
         </div>
@@ -144,7 +153,8 @@ export function HistoricoPorConciliacao({ execucoes }: { execucoes: Execucao[] }
                         conciliacao={conciliacao}
                         ano={mes.chave.slice(0, 4)}
                         escolhida={conciliacao.extratoBancoId === atual.conciliacao.extratoBancoId}
-                        onEscolher={() => escolher(conciliacao.extratoBancoId)}
+                        parcial={parcial}
+                        onEscolher={escolher}
                       />
                     </li>
                   ))}
@@ -152,7 +162,7 @@ export function HistoricoPorConciliacao({ execucoes }: { execucoes: Execucao[] }
               </section>
             ))}
           </div>
-          <Previa ref={previa} conciliacao={atual.conciliacao} mes={atual.mes} />
+          <Previa ref={previa} parcial={parcial} conciliacao={atual.conciliacao} mes={atual.mes} />
         </div>
       )}
     </div>
@@ -170,7 +180,8 @@ function SeloDaPendencia({ conciliacao }: { conciliacao: ConciliacaoNoHistorico 
 }
 
 /** O par de folhas de uma conciliação, como em Conciliações, com as rodadas no pé. */
-function Folha({
+const Folha = memo(function Folha({
+  parcial,
   conciliacao,
   ano,
   escolhida,
@@ -180,7 +191,8 @@ function Folha({
   /** O ano do mês do extrato, que o título do mês já diz. */
   ano: string;
   escolhida: boolean;
-  onEscolher: () => void;
+  parcial: boolean;
+  onEscolher: (id: string) => void;
 }) {
   const router = useRoteador();
   const { extratoBancoId, arquivoBanco, principal, rodadas } = conciliacao;
@@ -190,7 +202,7 @@ function Folha({
       type="button"
       className="conc-folha"
       aria-pressed={escolhida}
-      onClick={onEscolher}
+      onClick={() => onEscolher(extratoBancoId)}
       // atalho para a comparação, como em Conciliações; o clique simples só escolhe
       onDoubleClick={() => router.push(caminhoDaConciliacao(extratoBancoId))}
     >
@@ -225,20 +237,22 @@ function Folha({
         <time dateTime={execucao.executadaEm} title={formatarDataHora(execucao.executadaEm)}>
           {quandoRodou(execucao.executadaEm, ano)}
         </time>
-        <QuadradosDasRodadas rodada={principal.rodada} rodadas={rodadas} />
-        <span className="sr-only">{textoDaRodada(conciliacao)}</span>
+        {!parcial && <QuadradosDasRodadas rodada={principal.rodada} rodadas={rodadas} />}
+        <span className="sr-only">{textoDaRodada(conciliacao, parcial)}</span>
       </span>
     </button>
   );
-}
+});
 
 /** A conciliação escolhida, ao lado das folhas: o que bateu na rodada que vale e cada execução que ela teve. */
 function Previa({
   ref,
+  parcial,
   conciliacao,
   mes,
 }: {
   ref: React.Ref<HTMLElement>;
+  parcial: boolean;
   conciliacao: ConciliacaoNoHistorico;
   mes: MesDoHistorico;
 }) {
@@ -249,7 +263,7 @@ function Previa({
   return (
     <aside ref={ref} className="conc-previa" aria-label="Conciliação escolhida" aria-live="polite" data-tutorial="previa">
       <span className="rotulo">{mes.titulo}</span>
-      <h2 className="conc-previa-titulo">{textoDaRodada(conciliacao)}</h2>
+      <h2 className="conc-previa-titulo">{textoDaRodada(conciliacao, parcial)}</h2>
       <div className="conc-previa-arquivos">
         <span className="hist-arquivo">
           <IconeOrigem origem="banco" tamanho={14} />
@@ -295,10 +309,11 @@ function Previa({
           <h3 className="hist-previa-rodadas-titulo">Execuções desta conciliação</h3>
           <ol className="hist-previa-execucoes" aria-label={`Execuções de ${arquivoBanco}`}>
             {execucoes.map(({ execucao: item, rodada, situacao }) => {
-              const selo = SELO[situacao];
+              const visivel = situacaoVisivel(situacao, parcial);
+              const selo = SELO[visivel];
               return (
-                <li key={item.id} className="hist-previa-execucao" data-situacao={situacao}>
-                  <span className="hist-previa-execucao-nome">{`Rodada ${rodada} · ${item.arquivoSistema}`}</span>
+                <li key={item.id} className="hist-previa-execucao" data-situacao={visivel}>
+                  <span className="hist-previa-execucao-nome">{parcial ? item.arquivoSistema : `Rodada ${rodada} · ${item.arquivoSistema}`}</span>
                   <span className={selo.classe}>{selo.rotulo}</span>
                   <span className="hist-previa-execucao-numeros">
                     <time dateTime={item.executadaEm}>{quandoRodou(item.executadaEm, ano)}</time>
@@ -306,11 +321,11 @@ function Previa({
                   </span>
                   {/* a rodada anterior ainda abre, com o aviso de que há uma mais recente; a refeita não:
                       o backend só guarda o resultado mais novo de cada par */}
-                  {situacao === "anterior" && (
+                  {(visivel === "anterior" || visivel === "indefinida") && (
                     <Link
                       href={caminhoDaConciliacao(item.extratoBancoId, item.extratoSistemaId)}
                       className="btn btn-ghost hist-previa-execucao-ver"
-                      aria-label={`Ver a rodada ${rodada}`}
+                      aria-label={parcial ? `Ver execução de ${item.arquivoSistema}` : `Ver a rodada ${rodada}`}
                     >
                       Ver
                     </Link>
@@ -366,13 +381,6 @@ export function BarraDoResultado({ execucao }: { execucao: Execucao }) {
   );
 }
 
-// os mesmos nomes da tela do Histórico (a rodada que vale é "Vale" lá e aqui)
-const SITUACAO_NA_PLANILHA: Record<SituacaoNoHistorico, string> = {
-  vale: "Vale",
-  anterior: "Anterior",
-  substituida: "Substituída",
-};
-
 /** As colunas da planilha do histórico: a largura cabe o valor mais comum sem cortar, e cada número no formato dele. */
 export const COLUNAS_DO_HISTORICO: Coluna[] = [
   { titulo: "Mês", largura: 16 },
@@ -385,11 +393,14 @@ export const COLUNAS_DO_HISTORICO: Coluna[] = [
   { titulo: "Justificadas", largura: 13, formato: "inteiro" },
   { titulo: "Taxa de conciliação", largura: 20, formato: "porcentagem" },
   { titulo: "Tolerância (dias)", largura: 17, formato: "inteiro" },
-  { titulo: "Situação", largura: 13 },
+  { titulo: "Situação", largura: 24 },
 ];
 
-/** O histórico desta página, uma linha por execução, nos valores que a planilha formata (a taxa de 0 a 1). */
-export function linhasDoHistorico(execucoes: Execucao[]): Valor[][] {
+/**
+ * O histórico desta página, uma linha por execução, nos valores que a planilha formata (a taxa de 0 a 1). Numa
+ * página parcial a rodada fica vazia e a situação não afirma o que vale: a conciliação pode estar cortada.
+ */
+export function linhasDoHistorico(execucoes: Execucao[], parcial = false): Valor[][] {
   const porId = new Map(
     porConciliacao(execucoes).flatMap((conciliacao) => conciliacao.execucoes.map((item) => [item.execucao.id, item])),
   );
@@ -401,31 +412,33 @@ export function linhasDoHistorico(execucoes: Execucao[]): Valor[][] {
       tituloDaCompetencia(competencia(execucao.periodoInicio, execucao.executadaEm)),
       serialDoExcel(execucao.executadaEm),
       execucao.arquivoBanco,
-      item.rodada,
+      parcial ? null : item.rodada,
       execucao.arquivoSistema,
       execucao.lancamentos,
       conciliados(execucao),
       execucao.justificadas,
       taxa === null ? null : Math.round(taxa * 10) / 1000,
       execucao.toleranciaDias,
-      SITUACAO_NA_PLANILHA[item.situacao],
+      SELO[situacaoVisivel(item.situacao, parcial)].rotulo,
     ];
   });
 }
 
-export function ExportarHistorico({ execucoes }: { execucoes: Execucao[] }) {
+export function ExportarHistorico({ execucoes, pagina }: { execucoes: Execucao[]; pagina?: number }) {
+  const parcial = pagina !== undefined;
+  const nome = parcial ? `ledgr-historico-pagina-${pagina + 1}.xlsx` : "ledgr-historico.xlsx";
   return (
     <button
       type="button"
       className="btn btn-secondary"
       onClick={() =>
         salvar(
-          new Blob([planilha("Histórico", COLUNAS_DO_HISTORICO, linhasDoHistorico(execucoes))], { type: TIPO_XLSX }),
-          "ledgr-historico.xlsx",
+          new Blob([planilha("Histórico", COLUNAS_DO_HISTORICO, linhasDoHistorico(execucoes, parcial))], { type: TIPO_XLSX }),
+          nome,
         )
       }
     >
-      Exportar histórico
+      {parcial ? "Exportar esta página" : "Exportar histórico"}
     </button>
   );
 }

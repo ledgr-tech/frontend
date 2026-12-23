@@ -18,7 +18,9 @@ function mesNaFrase(chave: string): string {
  */
 export function GraficoDeMatch({
   execucoes,
+  parcial = false,
 }: {
+  parcial?: boolean;
   /** As que valem (`execucoesVigentes`). Cada uma traz o período do extrato do banco, que dá o mês. */
   execucoes: Execucao[];
 }) {
@@ -29,7 +31,7 @@ export function GraficoDeMatch({
   const meses = serie.length;
   const rotulos = rotulosDaSerie(serie);
   const alturas = alturasNoGrafico(serie.map((ponto) => ponto.taxa));
-  const variacao = meses > 1 ? atual.taxa - serie[0].taxa : null;
+  const variacao = !parcial && meses > 1 ? atual.taxa - serie[0].taxa : null;
   // no meio de cada fatia da largura, a mesma conta na linha e nos pontos
   const xDe = (indice: number) => ((indice + 0.5) / meses) * 100;
   const fio = serie.map((_, indice) => `${xDe(indice) * meses},${(1 - alturas[indice]) * 100}`).join(" ");
@@ -38,11 +40,14 @@ export function GraficoDeMatch({
     <div className="hist-grafico-bloco" data-tutorial="grafico">
       <div className="hist-grafico-topo">
         <div>
-          <h6 className="hist-grafico-titulo">Taxa de conciliação automática</h6>
+          <h6 className="hist-grafico-titulo">
+            {parcial ? "Taxa de conciliação automática nesta página" : "Taxa de conciliação automática"}
+          </h6>
           <div className="hist-destaque">
             {formatarPercentual(atual.taxa)} em {mesNaFrase(atual.chave)}
           </div>
         </div>
+        {parcial && <span className="hist-nota">Taxas parciais. Os meses podem estar incompletos.</span>}
         {variacao !== null && (
           <span className="hist-nota">
             {variacao >= 0 ? "Subiu" : "Caiu"} {formatarPercentual(Math.abs(variacao)).replace("%", "")} pontos
@@ -56,7 +61,7 @@ export function GraficoDeMatch({
           <svg className="grafico-fio-linha" viewBox={`0 0 ${meses * 100} 100`} preserveAspectRatio="none" aria-hidden="true">
             <polyline points={fio} vectorEffect="non-scaling-stroke" />
           </svg>
-          <ol className="grafico-fio-pontos" aria-label="Taxa de conciliação automática por mês">
+          <ol className="grafico-fio-pontos" aria-label={parcial ? "Taxa parcial por mês nesta página" : "Taxa de conciliação automática por mês"}>
             {serie.map((ponto, indice) => {
               const lancamentos = `${formatarInteiro(ponto.conciliados)} de ${formatarInteiro(ponto.lancamentos)} lançamentos`;
               return (

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { TelaDeAviso } from "@/app/tela-de-aviso";
 import { Folha } from "../../(app)/e/[empresa]/fechamentos/folha";
 import { Imprimir } from "../../(app)/e/[empresa]/fechamentos/[competencia]/relatorio/imprimir";
-import { formatarDataHora } from "../../(app)/e/[empresa]/dashboard/resumo";
+import { formatarDataBrasilia } from "../../(app)/e/[empresa]/dashboard/resumo";
 import { consultarRelatorioPublico, type ResultadoRelatorioPublico } from "./acoes";
 
 // a tela de quem abriu um link que não serve (#388): a mesma do 404, com mascote, título e saída
@@ -45,14 +45,32 @@ export function Visualizador() {
     const token = guardado.current;
     history.replaceState(null, "", window.location.pathname);
     let vivo = true;
-    const consulta: Promise<ResultadoRelatorioPublico> = token
-      ? consultarRelatorioPublico(token)
-      : Promise.resolve({ ok: false, motivo: "invalido" });
-    consulta
-      .then((r) => vivo && setResultado(r))
-      .catch(() => vivo && setResultado({ ok: false, motivo: "falha" }));
+    // Uma segunda URL na mesma aba pode trocar só o fragmento, sem remontar a página.
+    function trocarLink() {
+      if (!window.location.hash) return;
+      vivo = false;
+      guardado.current = window.location.hash.slice(1);
+      history.replaceState(null, "", window.location.pathname);
+      setResultado(null);
+      setTentativa((t) => t + 1);
+    }
+    window.addEventListener("hashchange", trocarLink);
+
+    // O primeiro efeito descartado pelo StrictMode não deve gastar uma consulta pública.
+    queueMicrotask(async () => {
+      if (!vivo) return;
+      try {
+        const resposta: ResultadoRelatorioPublico = token
+          ? await consultarRelatorioPublico(token)
+          : { ok: false, motivo: "invalido" };
+        if (vivo) setResultado(resposta);
+      } catch {
+        if (vivo) setResultado({ ok: false, motivo: "falha" });
+      }
+    });
     return () => {
       vivo = false;
+      window.removeEventListener("hashchange", trocarLink);
     };
   }, [tentativa]);
 
@@ -76,7 +94,7 @@ export function Visualizador() {
                 Tentar de novo
               </button>
             )}
-            <Link href="/" className={resultado.motivo === "invalido" ? "btn btn-primary" : "btn btn-secondary"}>
+            <Link prefetch={false} href="/" className={resultado.motivo === "invalido" ? "btn btn-primary" : "btn btn-secondary"}>
               Conhecer o Ledgr
             </Link>
           </TelaDeAviso>
@@ -87,7 +105,7 @@ export function Visualizador() {
   return (
     <div className="rel-pagina">
       <div className="rel-barra">
-        <span>{`Link válido até ${formatarDataHora(resultado.expiraEm).slice(0, 10)}`}</span>
+        <span>{`Link válido até ${formatarDataBrasilia(resultado.expiraEm)}`}</span>
         <Imprimir automatico={false} />
       </div>
       <Folha relatorio={resultado.relatorio} />

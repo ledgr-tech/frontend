@@ -4,7 +4,11 @@ import userEvent from "@testing-library/user-event";
 import type { ArquivoExtrato } from "../conciliacoes/acoes";
 import { Galeria } from "./macos";
 
-vi.mock("../conciliacoes/acoes", () => ({ conciliar: vi.fn() }));
+vi.mock("../conciliacoes/acoes", () => ({
+  conciliar: vi.fn(),
+  // o painel pede os motivos das linhas não lidas ao abrir (linhas-nao-lidas.test.tsx)
+  situacaoDoExtrato: vi.fn(async () => ({ ok: false, status: 503, erro: "sem o detalhe" })),
+}));
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
@@ -14,7 +18,6 @@ function arquivo(parcial: Partial<ArquivoExtrato> & Pick<ArquivoExtrato, "id" | 
     situacao: "concluido",
     lancamentos: 40,
     naoLidas: 0,
-    erros: [],
     competencia: "2026-10",
     enviadoEm: "2026-10-02T13:00:00Z",
     conciliado: true,

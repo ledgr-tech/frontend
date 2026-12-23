@@ -50,7 +50,7 @@ export default async function EstadosPage() {
                 {[...r.dados.ufs, { uf: UF_NAO_INFORMADA, ...r.dados.naoInformada }].map((g) => (
                   <tr key={g.uf}>
                     <td>
-                      <Link href={`/admin?uf=${g.uf}`}>{g.uf === UF_NAO_INFORMADA ? "Não informado" : g.uf}</Link>
+                      <Link prefetch={false} href={`/admin?uf=${g.uf}`}>{g.uf === UF_NAO_INFORMADA ? "Não informado" : g.uf}</Link>
                     </td>
                     <td className="rel-num">{formatarInteiro(g.contas)}</td>
                     <td className="rel-num">{formatarInteiro(g.assinando)}</td>

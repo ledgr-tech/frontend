@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { Star } from "lucide-react";
 import type { EmpresaCliente, SituacaoDaEmpresa } from "@/lib/adaptadores";
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
@@ -19,7 +19,7 @@ import { AvisoDeContaInativa, useContaInativa, useCobranca, useLimites, usePapel
 import { formatarDataHora } from "../dashboard/resumo";
 import { FaixaFiltros } from "../faixa-filtros";
 import { mostrarPreviaDoEscolhido } from "../grupo";
-import { SITUACAO, combina, useFavoritaOtimista } from "../seletor-de-empresa";
+import { SITUACAO, combina, ordemDeEmpresas, useFavoritaOtimista } from "../seletor-de-empresa";
 import { carregarEmpresas, editarNomeDeExibicao, editarRazaoSocial } from "./acoes";
 import { ConfirmarRemocao, EmpresasRemovidas } from "./empresas-removidas";
 import type { EmpresaRemovida } from "./remocao-acoes";
@@ -67,7 +67,7 @@ function emOrdem(empresas: EmpresaCliente[]): EmpresaCliente[] {
   return [...empresas].sort(
     (a, b) =>
       Number(Boolean(b.favorita)) - Number(Boolean(a.favorita)) ||
-      a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" }),
+      ordemDeEmpresas.compare(a.nome, b.nome),
   );
 }
 
@@ -96,7 +96,7 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
     setEmpresas(daPagina);
   }
   const [erroDaFavorita, setErroDaFavorita] = useState<string | null>(null);
-  const favoritaOtimista = useFavoritaOtimista();
+  const { alternar } = useFavoritaOtimista();
   const [filtro, setFiltro] = useState<FiltroDeSituacao>("todas");
   const [termo, setTermo] = useState("");
   const [escolhida, setEscolhida] = useState<string | null>(null);
@@ -110,11 +110,16 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
   const noLimite = situacao === "no-limite" || situacao === "acima";
   const pessoas = typeof equipe.estado === "object" ? equipe.estado.pessoas.length : null;
   // a estrela e a situação só existem com o backend #157; antes dele, a tabela fica sem as duas colunas
+  const ordenadas = useMemo(() => emOrdem(empresas), [empresas]);
   const comFavoritas = empresas.some((empresa) => empresa.favorita !== undefined);
   const comSituacao = empresas.some((empresa) => empresa.situacao !== undefined);
-  const visiveis = emOrdem(empresas).filter(
+  const filtros = useMemo(() => FILTROS.map((item) => ({
+    ...item,
+    total: empresas.filter((empresa) => item.id === "todas" || empresa.situacao === item.id).length,
+  })), [empresas]);
+  const visiveis = useMemo(() => ordenadas.filter(
     (empresa) => (filtro === "todas" || empresa.situacao === filtro) && combina(empresa, termo),
-  );
+  ), [ordenadas, filtro, termo]);
   // a escolhida que o filtro ou a busca escondeu dá lugar à primeira à vista
   const atual = visiveis.find((empresa) => empresa.id === escolhida) ?? visiveis[0] ?? null;
   useTrocaSuave(previa, atual?.id);
@@ -131,25 +136,27 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
     window.history.replaceState(window.history.state, "", nova === "equipe" ? "?aba=equipe" : window.location.pathname);
   }
 
-  function escolher(id: string, peloTeclado = false) {
+  const escolher = useCallback((id: string, peloTeclado = false) => {
     setEscolhida(id);
     // com a prévia acima da lista, escolher sem ver o que mudou não diria nada
     if (!window.matchMedia?.(PREVIA_AO_LADO).matches) mostrarPreviaDoEscolhido(previa.current, peloTeclado);
-  }
+  }, []);
 
-  function abrir(empresa: EmpresaCliente) {
+  const abrir = useCallback((empresa: EmpresaCliente) => {
     gravarEmpresaRecente(empresa.id);
     // daqui não há "a mesma tela" na outra empresa: vai à Visão geral dela
     router.push(comEmpresa(empresa.id, "/visao-geral"));
-  }
+  }, [router]);
 
-  function alternarFavorita(empresa: EmpresaCliente) {
-    return favoritaOtimista.alternar(
+  const alternarFavorita = useCallback((empresa: EmpresaCliente) => {
+    return alternar(
       empresa,
       (valor) => setEmpresas((atuais) => atuais.map((outra) => (outra.id === empresa.id ? { ...outra, favorita: valor } : outra))),
       setErroDaFavorita,
     );
-  }
+  }, [alternar]);
+
+  const fecharConvite = useCallback(() => setConviteAberto(false), []);
 
   function atualizarEmpresa(atualizada: EmpresaCliente) {
     // fixa a escolhida: se o novo nome a tirou do primeiro lugar da ordem, o painel continua nela
@@ -237,7 +244,7 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
             <div className="empresas-filtros">
               {comSituacao && (
                 <div className="pills segmentado" role="group" aria-label="Filtrar pela situação do mês">
-                  {FILTROS.map((item) => (
+                  {filtros.map((item) => (
                     <button
                       key={item.id}
                       type="button"
@@ -245,7 +252,7 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
                       aria-pressed={filtro === item.id}
                       onClick={() => setFiltro(item.id)}
                     >
-                      {item.rotulo} ({empresas.filter((empresa) => item.id === "todas" || empresa.situacao === item.id).length})
+                      {item.rotulo} ({item.total})
                     </button>
                   ))}
                 </div>
@@ -304,41 +311,17 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
                     </thead>
                     <tbody>
                       {visiveis.map((empresa) => (
-                        <tr
+                        <LinhaDeEmpresa
                           key={empresa.id}
-                          aria-selected={empresa.id === atual.id}
-                          onClick={() => escolher(empresa.id)}
-                          // atalho para abrir, como o duplo clique das folhas; o clique simples só escolhe
-                          onDoubleClick={() => abrir(empresa)}
-                        >
-                          {comFavoritas && (
-                            <td>
-                              <Estrela empresa={empresa} aoAlternar={() => void alternarFavorita(empresa)} />
-                            </td>
-                          )}
-                          <td>
-                            <span className="empresas-celula">
-                              <button
-                                type="button"
-                                className="tabela-escolha-botao empresas-nome"
-                                aria-pressed={empresa.id === atual.id}
-                                onClick={(evento) => {
-                                  evento.stopPropagation();
-                                  escolher(empresa.id, evento.detail === 0);
-                                }}
-                              >
-                                {empresa.nome}
-                              </button>
-                              {empresa.id === ativa?.id && <span className="tag tag-accent">Ativa</span>}
-                            </span>
-                          </td>
-                          <td className="empresas-cnpj empresas-col-cnpj">{formatarCnpj(empresa.cnpj)}</td>
-                          {comSituacao && (
-                            <td>
-                              {empresa.situacao && <span className={TOM[empresa.situacao]}>{SITUACAO[empresa.situacao]}</span>}
-                            </td>
-                          )}
-                        </tr>
+                          empresa={empresa}
+                          selecionada={empresa.id === atual.id}
+                          ativa={empresa.id === ativa?.id}
+                          comFavoritas={comFavoritas}
+                          comSituacao={comSituacao}
+                          escolher={escolher}
+                          abrir={abrir}
+                          alternarFavorita={alternarFavorita}
+                        />
                       ))}
                     </tbody>
                   </table>
@@ -371,13 +354,63 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
             recarregar={equipe.recarregar}
             aplicar={equipe.aplicar}
             conviteAberto={conviteAberto}
-            aoFecharConvite={() => setConviteAberto(false)}
+            aoFecharConvite={fecharConvite}
           />
         </div>
       </div>
     </div>
   );
 }
+
+const LinhaDeEmpresa = memo(function LinhaDeEmpresa({
+  empresa, selecionada, ativa, comFavoritas, comSituacao, escolher, abrir, alternarFavorita,
+}: {
+  empresa: EmpresaCliente;
+  selecionada: boolean;
+  ativa: boolean;
+  comFavoritas: boolean;
+  comSituacao: boolean;
+  escolher: (id: string, peloTeclado?: boolean) => void;
+  abrir: (empresa: EmpresaCliente) => void;
+  alternarFavorita: (empresa: EmpresaCliente) => void;
+}) {
+  return (
+    <tr
+      aria-selected={selecionada}
+      onClick={() => escolher(empresa.id)}
+      // atalho para abrir, como o duplo clique das folhas; o clique simples só escolhe
+      onDoubleClick={() => abrir(empresa)}
+    >
+      {comFavoritas && (
+        <td>
+          <Estrela empresa={empresa} aoAlternar={() => void alternarFavorita(empresa)} />
+        </td>
+      )}
+      <td>
+        <span className="empresas-celula">
+          <button
+            type="button"
+            className="tabela-escolha-botao empresas-nome"
+            aria-pressed={selecionada}
+            onClick={(evento) => {
+              evento.stopPropagation();
+              escolher(empresa.id, evento.detail === 0);
+            }}
+          >
+            {empresa.nome}
+          </button>
+          {ativa && <span className="tag tag-accent">Ativa</span>}
+        </span>
+      </td>
+      <td className="empresas-cnpj empresas-col-cnpj">{formatarCnpj(empresa.cnpj)}</td>
+      {comSituacao && (
+        <td>
+          {empresa.situacao && <span className={TOM[empresa.situacao]}>{SITUACAO[empresa.situacao]}</span>}
+        </td>
+      )}
+    </tr>
+  );
+});
 
 function Estrela({ empresa, aoAlternar }: { empresa: EmpresaCliente; aoAlternar: () => void }) {
   const favorita = Boolean(empresa.favorita);

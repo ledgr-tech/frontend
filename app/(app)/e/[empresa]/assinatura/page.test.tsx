@@ -17,11 +17,13 @@ vi.mock("next/navigation", () => ({
 }));
 
 const precos = vi.hoisted(() => ({ atuais: null as PrecoDoPlano[] | null }));
+const mudouAssinatura = vi.fn();
 const iniciarCheckout = vi.fn();
 const abrirPortal = vi.fn();
 const resgatarCodigo = vi.fn();
 vi.mock("./acoes", () => ({
   carregarPrecos: async () => precos.atuais,
+  mudouAssinatura: (situacao: string) => mudouAssinatura(situacao),
   iniciarCheckout: (...args: unknown[]) => iniciarCheckout(...args),
   abrirPortal: () => abrirPortal(),
   resgatarCodigo: (codigo: string) => resgatarCodigo(codigo),
@@ -97,6 +99,7 @@ function naUrl(busca = "") {
 beforeEach(() => {
   precos.atuais = CATALOGO;
   iniciarCheckout.mockReset();
+  mudouAssinatura.mockReset().mockResolvedValue(false);
   abrirPortal.mockReset();
   resgatarCodigo.mockReset();
   assign.mockReset();
@@ -602,34 +605,70 @@ describe("AssinaturaPage", () => {
       return { trocar: (assinatura: Assinatura) => tela.rerender(arvore(assinatura)) };
     }
 
-    it("confirmando: relê a cada 3 s até o webhook virar a conta", async () => {
+    const avancar = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+    it("confere a cada 3 s e só relê a página quando a conta muda", async () => {
       vi.useFakeTimers();
       const { trocar } = await voltar("?checkout=sucesso", conta({ situacao: "teste" }));
       expect(screen.getByRole("status")).toHaveTextContent("Confirmando seu pagamento…");
-      act(() => vi.advanceTimersByTime(3000));
-      expect(replaceState).toHaveBeenCalledWith(window.history.state, "", "/e/x/assinatura");
+      await avancar(3000);
+      expect(replaceState).toHaveBeenCalledWith(null, "", "/e/x/assinatura");
+      expect(mudouAssinatura).toHaveBeenCalledWith("teste");
+      expect(router.refresh).not.toHaveBeenCalled();
+      mudouAssinatura.mockResolvedValueOnce(true);
+      await avancar(3000);
       expect(router.refresh).toHaveBeenCalledTimes(1);
-      act(() => vi.advanceTimersByTime(3000));
-      expect(router.refresh).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("status")).toHaveTextContent("Confirmando seu pagamento…");
 
       act(() => trocar(ATIVO));
       expect(screen.getByRole("status")).toHaveTextContent("Assinatura confirmada: plano Padrão, mensal.");
-      act(() => vi.advanceTimersByTime(9000));
-      expect(router.refresh).toHaveBeenCalledTimes(2);
+      await avancar(9000);
+      expect(mudouAssinatura).toHaveBeenCalledTimes(2);
     });
 
-    it("sem confirmação em 30 s, diz que pode demorar e segue relendo mais devagar", async () => {
+    it("com a aba oculta pausa e, ao voltar, confere uma vez e retoma o ritmo lento após 30 s", async () => {
       vi.useFakeTimers();
+      const oculto = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
       await voltar("?checkout=sucesso", conta({ situacao: "teste" }));
-      act(() => vi.advanceTimersByTime(30_000));
+      await avancar(31_000);
+      expect(mudouAssinatura).not.toHaveBeenCalled();
+      expect(screen.getByRole("status")).toHaveTextContent("A Stripe ainda não confirmou o pagamento.");
+      oculto.mockReturnValue(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+      await avancar(14999);
+      expect(mudouAssinatura).toHaveBeenCalledTimes(1);
+      await avancar(1);
+      expect(mudouAssinatura).toHaveBeenCalledTimes(2);
+    });
+
+    it("não sobrepõe consultas e ignora a resposta se a confirmação já chegou", async () => {
+      vi.useFakeTimers();
+      let resolver!: (mudou: boolean) => void;
+      mudouAssinatura.mockReturnValueOnce(new Promise<boolean>((res) => { resolver = res; }));
+      const { trocar } = await voltar("?checkout=sucesso", conta({ situacao: "teste" }));
+      await avancar(12000);
+      expect(mudouAssinatura).toHaveBeenCalledTimes(1);
+      act(() => trocar(ATIVO));
+      resolver(true);
+      await avancar(6000);
+      expect(router.refresh).not.toHaveBeenCalled();
+      expect(mudouAssinatura).toHaveBeenCalledTimes(1);
+    });
+
+    it("retoma depois de falha passageira e reduz o ritmo após 30 s", async () => {
+      vi.useFakeTimers();
+      mudouAssinatura.mockRejectedValueOnce(new Error("rede"));
+      await voltar("?checkout=sucesso", conta({ situacao: "teste" }));
+      await avancar(30_000);
       expect(screen.getByRole("status")).toHaveTextContent(
         "A Stripe ainda não confirmou o pagamento. Isso pode levar alguns minutos; esta tela mostra quando confirmar.",
       );
-      const vezes = router.refresh.mock.calls.length;
-      act(() => vi.advanceTimersByTime(9000));
-      expect(router.refresh).toHaveBeenCalledTimes(vezes);
-      act(() => vi.advanceTimersByTime(6000));
-      expect(router.refresh).toHaveBeenCalledTimes(vezes + 1);
+      const vezes = mudouAssinatura.mock.calls.length;
+      expect(vezes).toBe(10);
+      await avancar(9000);
+      expect(mudouAssinatura).toHaveBeenCalledTimes(vezes);
+      await avancar(6000);
+      expect(mudouAssinatura).toHaveBeenCalledTimes(vezes + 1);
     });
 
     it("com o pagamento pendente e a cobrança criada, também confirma", async () => {
@@ -655,6 +694,7 @@ describe("AssinaturaPage", () => {
 
       it("assinando no teste: o plano, a primeira cobrança no fim dele e o que o plano libera", async () => {
         await voltar("?checkout=sucesso", conta({ ...ATIVO, cobranca: { ...ATIVO.cobranca!, status: "trialing", periodoAtualFim: "2026-11-17" } }));
+        expect(janela().querySelector("picture source")).toHaveAttribute("srcset", "/mascotes/app-comemorar.webp");
         expect(within(janela()).getByRole("heading", { name: "O plano Padrão é seu." })).toBeInTheDocument();
         expect(within(janela()).getByText("Você só paga em 17/11, quando o teste acaba. Até lá, nada muda: siga conciliando como antes.")).toBeInTheDocument();
         expect(within(janela()).getByText("Primeira cobrança")).toBeInTheDocument();
@@ -677,7 +717,7 @@ describe("AssinaturaPage", () => {
         await user.click(within(janela()).getByRole("button", { name: "Ver a assinatura" }));
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
         expect(screen.getByRole("status")).toHaveTextContent("Assinatura confirmada: plano Padrão, mensal.");
-        await waitFor(() => expect(replaceState).toHaveBeenCalledWith(window.history.state, "", "/e/x/assinatura"));
+        await waitFor(() => expect(replaceState).toHaveBeenCalledWith(null, "", "/e/x/assinatura"));
       });
 
       it("o X fecha também", async () => {
@@ -701,7 +741,7 @@ describe("AssinaturaPage", () => {
     it("cancelado: diz que nada foi cobrado", async () => {
       await voltar("?checkout=cancelado", conta({ situacao: "teste" }));
       expect(screen.getByRole("status")).toHaveTextContent("Você voltou sem assinar. Nada foi cobrado.");
-      await waitFor(() => expect(replaceState).toHaveBeenCalledWith(window.history.state, "", "/e/x/assinatura"));
+      await waitFor(() => expect(replaceState).toHaveBeenCalledWith(null, "", "/e/x/assinatura"));
     });
   });
 

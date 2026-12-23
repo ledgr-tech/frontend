@@ -48,10 +48,14 @@ function semFragmento(url: unknown): unknown {
 /**
  * Cada passo antes do erro, sem o token do fragmento: o `replaceState` que apaga o token vira o
  * passo `from: /redefinir-senha#token=...`, e iria em qualquer erro seguinte. O console não vai:
- * os argumentos podem ter dados de um lançamento.
+ * os argumentos podem ter dados de um lançamento. Do clique vai só qual elemento foi: o SDK copia o `aria-label`, o
+ * `title` e o `alt`, onde as telas põem a descrição do lançamento, o nome do arquivo e o e-mail.
  */
-export function semTokenNaTrilha<T extends { category?: string; data?: Record<string, unknown> }>(passo: T): T | null {
+export function semTokenNaTrilha<T extends { category?: string; message?: string; data?: Record<string, unknown> }>(passo: T): T | null {
   if (passo.category === "console") return null;
+  if (passo.category?.startsWith("ui.") && passo.message) {
+    passo.message = passo.message.replace(/\[(aria-label|title|alt)="[\s\S]*?(?:"\](?=\[| > |$)|$)/g, "[$1]");
+  }
   if (passo.data) {
     for (const chave of ["from", "to", "url"]) {
       if (chave in passo.data) passo.data[chave] = semFragmento(passo.data[chave]);

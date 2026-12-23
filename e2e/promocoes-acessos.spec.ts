@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { apiDoSimulador } from "./servidor-falso";
 
 const empresa = "e1000000-0000-4000-8000-000000000001";
 
@@ -39,14 +40,15 @@ test("o operador publica e encerra o código mostrado na Assinatura", async ({ p
   await expect(artigo).toContainText("Criada por Operador");
   const assinatura = `/e/${empresa}/assinatura`;
   await page.goto(assinatura);
-  await expect(page.getByText("R$ 239,20 na primeira cobrança")).toBeVisible();
-  await expect(page.getByText(codigo, { exact: true })).toBeVisible();
+  const plano = page.getByRole("region", { name: "Plano escolhido" });
+  await expect(plano.getByText("R$ 239,20 na primeira cobrança")).toBeVisible();
+  await expect(plano.getByText(codigo, { exact: true })).toBeVisible();
   await page.goto("/admin/promocoes");
   await artigo.getByRole("button", { name: "Encerrar promoção" }).click();
   await artigo.getByRole("button", { name: "Confirmar encerramento" }).click();
   await expect(artigo).toContainText("Encerrada por Operador");
   await page.goto(assinatura);
-  await expect(page.getByRole("region", { name: "Plano escolhido" })).toBeVisible();
+  await expect(plano).toBeVisible();
   await expect(page.getByText(codigo, { exact: true })).toHaveCount(0);
 });
 
@@ -111,7 +113,7 @@ test("analista só vê a empresa delegada e recebe o aviso de vencimento", async
   await expect(page.getByText(/Lua Ltda/)).toHaveCount(0);
 });
 
-const fake = "http://localhost:8000/dev";
+const fake = `${apiDoSimulador}/dev`;
 
 for (const removida of [false, true]) {
   test(removida ? "empresa removida antes do aceite não libera a matriz" : "aceite por e-mail abre só a filial com prazo", async ({ page, request }) => {

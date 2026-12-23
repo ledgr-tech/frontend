@@ -43,13 +43,14 @@ export function usePasseioNoCelular(
       rolagem.style.setProperty("--rolado", `${rolagem.scrollLeft}px`);
       rolagem.toggleAttribute("data-no-fim", fim > 0 && rolagem.scrollLeft >= fim - 2);
     };
-    marcar();
     rolagem.addEventListener("scroll", marcar, { passive: true });
-    // girar o celular muda o fim sem rolar
-    window.addEventListener("resize", marcar);
+    // girar o celular muda o fim sem rolar. O observador também dá a primeira medida, com o layout já pronto: medir
+    // aqui obrigaria o navegador a montá-lo no meio da hidratação
+    const observador = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(marcar);
+    observador?.observe(rolagem);
     return () => {
       rolagem.removeEventListener("scroll", marcar);
-      window.removeEventListener("resize", marcar);
+      observador?.disconnect();
     };
   }, [caixa, seletor]);
 

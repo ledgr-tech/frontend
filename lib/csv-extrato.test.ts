@@ -7,12 +7,36 @@ import {
   lerTabela,
   mapaCompleto,
   montarLancamentos,
+  montarEmBlocos,
   normalizarData,
   normalizarValor,
   reconhecerColuna,
   sugerirMapa,
   type Tabela,
 } from "./csv-extrato";
+
+it("em blocos mantém números de linha, sinais, centavos, aspas e problemas", async () => {
+  const colunas = ["Data", "Histórico", "Valor", "D/C"];
+  const linhas = Array.from({ length: 2001 }, (_, i) =>
+    ["01/02/2026", 'Compra; "café"', i === 500 ? "erro" : "10,01", i % 2 ? "D" : "C"]);
+  const tabela = { colunas, linhas };
+  const mapa = sugerirMapa(tabela);
+  const opcoes = { inverterDebito: true };
+  const resultado = await montarEmBlocos(tabela, mapa, opcoes, new AbortController().signal);
+  const referencia = montarLancamentos(tabela, mapa, opcoes);
+  expect(resultado?.problemas).toEqual(referencia.problemas);
+  expect(resultado?.problemas[0].linha).toBe(502);
+  expect(resultado?.quantidade).toBe(2000);
+  expect(resultado?.partes.join("")).toBe(gerarCsv(referencia.lancamentos));
+  expect(resultado?.partes[1]).toContain(";-10.01;");
+});
+
+it("abandona o mapeamento anterior ao trocar as colunas", async () => {
+  const controle = new AbortController();
+  const tarefa = montarEmBlocos({ colunas: [], linhas: [[]] }, [], { inverterDebito: false }, controle.signal);
+  controle.abort();
+  expect(await tarefa).toBeNull();
+});
 
 const utf8 = (texto: string) => new TextEncoder().encode(texto);
 

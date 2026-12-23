@@ -2055,7 +2055,10 @@ describe("ConciliacaoPage", () => {
         const faixa = () => screen.getByRole("region", { name: "Linhas selecionadas" });
         const todas = () => screen.getByRole("checkbox", { name: "Selecionar todas as divergências à vista" });
 
-        it("com 501 aguardando selecionadas, bloqueia o lote e informa o limite de 500", async () => {
+        it("com 501 aguardando selecionadas, bloqueia o lote e informa o limite de 500", async ({ onTestFinished }) => {
+          // A seleção precisa alcançar também as 301 que ainda não chegaram ao DOM.
+          vi.stubGlobal("IntersectionObserver", undefined);
+          onTestFinished(() => { vi.unstubAllGlobals(); });
           doBackend({
             ...comCampo,
             linhas: Array.from({ length: 501 }, (_, indice) => ({
@@ -2069,13 +2072,17 @@ describe("ConciliacaoPage", () => {
           const user = userEvent.setup();
           render(<ConciliacaoPage />);
 
-          await user.click(await screen.findByRole("checkbox", { name: "Selecionar todas as divergências à vista" }));
+          const todas = await screen.findByLabelText("Selecionar todas as divergências do filtro", {
+            selector: "thead input",
+          });
+          expect(document.querySelectorAll("tr[data-chave-linha]")).toHaveLength(200);
+          await user.click(todas);
           const aprovar = within(faixa()).getByRole("button", { name: "Aprovar as 501 justificativas selecionadas" });
           const rejeitar = within(faixa()).getByRole("button", { name: "Rejeitar…" });
           expect(aprovar).toBeDisabled();
           expect(rejeitar).toBeDisabled();
           expect(faixa()).toHaveTextContent("Selecione no máximo 500 justificativas para aprovar ou rejeitar de uma vez.");
-          // ponytail: 501 linhas na página inteira pesam; os cliques e a volta a 500 ficam em decisao-em-lote.test.tsx
+          // Os cliques e a volta a 500 ficam em decisao-em-lote.test.tsx.
         }, 30000);
 
         it("no filtro Aguardando aprovação, selecionar todas e aprovar manda as chaves do backend e lê a tela de novo", async () => {
@@ -2527,6 +2534,62 @@ describe("ConciliacaoPage", () => {
           expect(faixa).toHaveTextContent("Saldo final");
         }
       });
+
+      it("trocar o foco e selecionar preservam os cálculos da lista até a busca mudar", async () => {
+        const ordenar = vi.spyOn(await import("./ordenar"), "ordenarLinhas");
+        const buscar = vi.spyOn(await import("./ordenar"), "buscarLinhas");
+        const agrupar = vi.spyOn(await import("./grupos"), "juntarGrupos");
+        const largura = vi.spyOn(await import("./largura"), "larguraDoValor");
+        const somar = vi.spyOn(await import("./selecao"), "somarLinhas");
+        const calculos = [ordenar, buscar, agrupar, largura, somar];
+        onTestFinished(() => { for (const espiao of calculos) espiao.mockRestore(); });
+        doBackend(comSaldo);
+        render(<ConciliacaoPage />);
+        const linha = (await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" })).closest("tr")!;
+        for (const espiao of calculos) {
+          expect(espiao).toHaveBeenCalled();
+          espiao.mockClear();
+        }
+        fireEvent.mouseEnter(linha);
+        expect(linha).toHaveAttribute("data-foco");
+        for (const espiao of calculos) expect(espiao).not.toHaveBeenCalled();
+        fireEvent.click(within(linha).getByRole("checkbox", { name: /^Selecionar:/ }));
+        expect(somar).toHaveBeenCalled();
+        for (const espiao of [ordenar, buscar, agrupar, largura]) expect(espiao).not.toHaveBeenCalled();
+        fireEvent.change(screen.getByLabelText("Buscar nesta conciliação"), { target: { value: "bobinas" } });
+        expect(buscar).toHaveBeenCalled();
+        expect(ordenar).toHaveBeenCalled();
+        expect(largura).not.toHaveBeenCalled();
+      });
+
+      it("busca também no próximo bloco e mantém o foco ao mostrar mais", async () => {
+        // O observador de tests/setup.ts sinaliza todas as linhas como visíveis imediatamente.
+        vi.stubGlobal("IntersectionObserver", undefined);
+        const base = comSaldo.linhas.find((linha) => linha.descricao === "Boleto Aço Norte Bobinas")!;
+        const linhas = Array.from({ length: 201 }, (_, i) => ({
+          ...base, id: String(i), chave: "b:" + i,
+          descricao: "Bobinas " + String(i).padStart(4, "0"),
+        }));
+        doBackend({ ...comSaldo, linhas });
+        const { container } = render(<ConciliacaoPage />);
+        const mais = await screen.findByText("Mostrar mais lançamentos");
+        const exibidas = () => container.querySelectorAll("tr[data-chave-linha]");
+        expect(exibidas()).toHaveLength(200);
+        const iniciais = new Set(Array.from(exibidas(), (tr) => tr.getAttribute("data-chave-linha")));
+        const ultima = linhas.find((l) => !iniciais.has(l.chave))!;
+        fireEvent.click(mais);
+        expect(exibidas()).toHaveLength(201);
+        expect(exibidas()[200]).toContainElement(document.activeElement as HTMLElement);
+        const busca = screen.getByLabelText("Buscar nesta conciliação");
+        fireEvent.change(busca, { target: { value: ultima.descricao } });
+        expect(exibidas().length).toBe(1);
+        expect(exibidas()[0]).toHaveAttribute("data-chave-linha", ultima.chave);
+        fireEvent.change(screen.getByLabelText("Buscar nesta conciliação"), { target: { value: "" } });
+        expect(exibidas().length).toBe(200);
+        fireEvent.change(busca, { target: { value: ultima.descricao } });
+        expect(exibidas()).toHaveLength(1);
+        expect(exibidas()[0]).toHaveAttribute("data-chave-linha", ultima.chave);
+      }, 15000);
 
       it("o hover preenche o painel, no lugar do balão, e o último fica quando o ponteiro sai", async () => {
         doBackend(comSaldo);

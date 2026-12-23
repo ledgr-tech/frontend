@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
 import { caminhoDaConciliacao, caminhoDoOriginal } from "@/lib/caminhos";
+import { avisarConciliacaoMudou } from "@/lib/eventos";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { useCobranca, useGuardaArquivoOriginal, usePodeFechar } from "../conta";
 import { salvar } from "../conciliacoes/[id]/exportar-csv";
@@ -16,6 +17,7 @@ import { tituloDaCompetencia } from "../fechamentos/fechamento";
 import { IconeOrigem } from "../icone-origem";
 import { formatarMoeda } from "@/lib/mock-data";
 import { data } from "../saldo";
+import { LinhasNaoLidas, type LeitorDeMotivos } from "./linhas-nao-lidas";
 
 /**
  * O painel do arquivo de Extratos: o que aconteceu com ele (quanto bateu, período, conteúdo, saldo, par,
@@ -40,9 +42,25 @@ export function semente(id: string): number {
   return soma;
 }
 
-export function Painel({ arquivo, arquivos, antes, aviso }: { arquivo: ArquivoExtrato; arquivos: ArquivoExtrato[]; antes?: ReactNode; aviso?: ReactNode }) {
+/** Os que passam na condição e depois os outros, cada parte na ordem em que veio. */
+function primeiro(arquivos: ArquivoExtrato[], condicao: (arquivo: ArquivoExtrato) => boolean): ArquivoExtrato[] {
+  return [...arquivos.filter(condicao), ...arquivos.filter((arquivo) => !condicao(arquivo))];
+}
+
+export function Painel({
+  arquivo,
+  arquivos,
+  lerMotivos,
+  antes,
+  aviso,
+}: {
+  arquivo: ArquivoExtrato;
+  arquivos: ArquivoExtrato[];
+  lerMotivos: LeitorDeMotivos;
+  antes?: ReactNode;
+  aviso?: ReactNode;
+}) {
   const selo = situacao(arquivo);
-  const { naoLidas } = arquivo;
   const guardaOriginal = useGuardaArquivoOriginal();
   // o mesmo papel que fecha o mês; o backend responde 403 ao analista de qualquer jeito
   const podeBaixar = usePodeFechar();
@@ -132,24 +150,7 @@ export function Painel({ arquivo, arquivos, antes, aviso }: { arquivo: ArquivoEx
 
       {arquivo.arquivoOriginal && podeBaixar && <BaixarOriginal arquivo={arquivo} />}
 
-      {naoLidas > 0 && (
-        <div className="extrato-nao-lidas">
-          <h4>
-            {formatarInteiro(naoLidas)} {naoLidas === 1 ? "linha não lida" : "linhas não lidas"}
-          </h4>
-          {/* o motivo de cada uma vem do detalhe do arquivo; se ele não carregou, fica a contagem */}
-          {arquivo.erros.length > 0 && (
-            <ul>
-              {arquivo.erros.map((erro) => (
-                <li key={`${erro.identificador}-${erro.motivo}`}>
-                  <span className="extrato-nao-lida-onde">{erro.identificador}</span>
-                  <span>{erro.motivo}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+      {arquivo.naoLidas > 0 && <LinhasNaoLidas arquivo={arquivo} ler={lerMotivos} />}
 
       {!arquivo.conciliado && lido(arquivo) && <ConciliarArquivo arquivo={arquivo} arquivos={arquivos} />}
 
@@ -261,9 +262,16 @@ export function ConciliarArquivo({ arquivo, arquivos }: { arquivo: ArquivoExtrat
   const router = useRoteador();
   const outroLado = arquivo.origem === "banco" ? "sistema" : "banco";
   // do mesmo mês primeiro; no resto, a ordem de chegada (o enviado por último antes)
-  const opcoes = arquivos
-    .filter((outro) => outro.origem === outroLado && lido(outro))
-    .sort((a, b) => Number(b.competencia === arquivo.competencia) - Number(a.competencia === arquivo.competencia));
+  const opcoes = useMemo(
+    () =>
+      primeiro(
+        arquivos.filter((outro) => outro.origem === outroLado && lido(outro)),
+        (outro) => outro.competencia === arquivo.competencia,
+      ),
+    [arquivos, arquivo, outroLado],
+  );
+  // o painel abre com a sugerida, e as outras, que podem ser centenas, entram logo em seguida
+  const naLista = useDeferredValue(opcoes, opcoes.slice(0, 1));
   const [escolhido, setEscolhido] = useState(opcoes[0]?.id ?? "");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -290,6 +298,7 @@ export function ConciliarArquivo({ arquivo, arquivos }: { arquivo: ArquivoExtrat
       resposta = { ok: false, status: 0, erro: SEM_SERVIDOR };
     }
     if (resposta.ok) {
+      avisarConciliacaoMudou();
       router.push(caminhoDaConciliacao(banco, sistema));
       return;
     }
@@ -306,7 +315,7 @@ export function ConciliarArquivo({ arquivo, arquivos }: { arquivo: ArquivoExtrat
       <label className="extrato-conciliar-campo">
         <span>{`Com o extrato do ${outroLado}`}</span>
         <select className="input" value={escolhido} onChange={(evento) => setEscolhido(evento.target.value)}>
-          {opcoes.map((opcao) => (
+          {naLista.map((opcao) => (
             <option key={opcao.id} value={opcao.id}>
               {opcao.competencia ? `${opcao.nome} · ${tituloDaCompetencia(opcao.competencia).toLowerCase()}` : opcao.nome}
             </option>

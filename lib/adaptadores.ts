@@ -696,16 +696,17 @@ export function pareceUuid(valor: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valor);
 }
 
-const DIA_EM_BRASILIA = new Intl.DateTimeFormat("pt-BR", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  timeZone: "America/Sao_Paulo",
-});
+let diaEmBrasilia: Intl.DateTimeFormat | undefined;
 
 /** `dd/mm/aaaa` no fuso de Brasília: o backend manda as datas em UTC. */
 export function formatarDia(iso: string): string {
-  return DIA_EM_BRASILIA.format(new Date(iso));
+  diaEmBrasilia ??= new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "America/Sao_Paulo",
+  });
+  return diaEmBrasilia.format(new Date(iso));
 }
 
 /** Uma pessoa da empresa (`GET /empresa/usuarios`, backend #69; o `papel` veio com o #133). */

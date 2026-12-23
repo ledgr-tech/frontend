@@ -9,6 +9,12 @@ function ehPontaUnica(linha: LinhaComparacao): boolean {
   return doLado === 1;
 }
 
+function adicionar(membros: Map<string, LinhaComparacao[]>, id: string, linha: LinhaComparacao) {
+  const grupo = membros.get(id);
+  if (grupo) grupo.push(linha);
+  else membros.set(id, [linha]);
+}
+
 /**
  * Os membros de cada grupo juntos, na posição do primeiro deles na ordem recebida, com a ponta
  * única primeiro. As linhas sem grupo ficam onde estavam.
@@ -17,7 +23,7 @@ function ehPontaUnica(linha: LinhaComparacao): boolean {
 export function juntarGrupos(linhas: LinhaComparacao[]): LinhaComparacao[] {
   const membros = new Map<string, LinhaComparacao[]>();
   for (const linha of linhas) {
-    if (linha.grupoId) membros.set(linha.grupoId, [...(membros.get(linha.grupoId) ?? []), linha]);
+    if (linha.grupoId) adicionar(membros, linha.grupoId, linha);
   }
   if (membros.size === 0) return linhas;
   const resultado: LinhaComparacao[] = [];
@@ -29,7 +35,8 @@ export function juntarGrupos(linhas: LinhaComparacao[]): LinhaComparacao[] {
     const grupo = membros.get(linha.grupoId);
     if (!grupo) continue; // já entrou junto com o primeiro membro
     membros.delete(linha.grupoId);
-    resultado.push(...grupo.filter(ehPontaUnica), ...grupo.filter((membro) => !ehPontaUnica(membro)));
+    for (const membro of grupo) if (ehPontaUnica(membro)) resultado.push(membro);
+    for (const membro of grupo) if (!ehPontaUnica(membro)) resultado.push(membro);
   }
   return resultado;
 }
@@ -45,7 +52,7 @@ export function montarLotes(linhas: LinhaComparacao[]): Map<string, { ponta: Lin
   for (const linha of linhas) {
     if (!linha.grupoId) continue;
     if (ehPontaUnica(linha)) pontas.set(linha.grupoId, linha);
-    else membros.set(linha.grupoId, [...(membros.get(linha.grupoId) ?? []), linha]);
+    else adicionar(membros, linha.grupoId, linha);
   }
   for (const [id, ponta] of pontas) {
     const deles = membros.get(id);

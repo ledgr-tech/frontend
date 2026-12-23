@@ -37,11 +37,10 @@ export default async function ExtratosPage() {
           <Reveal>
             <Galeria arquivos={resposta.dados.arquivos} mesesFechados={mesesFechados} paresIncompletos={resposta.dados.paresIncompletos === true} />
           </Reveal>
-          {/* a lista para no teto de páginas da action: diz que há mais que os da tela */}
+          {/* a lista pode atingir o teto de páginas ou mudar durante a leitura */}
           {resposta.dados.arquivos.length < resposta.dados.total && (
             <p style={{ margin: 0, fontSize: "var(--texto-nota)", color: "var(--texto-apagado)" }}>
-              Aparecem os {formatarInteiro(resposta.dados.arquivos.length)} arquivos enviados por último, de{" "}
-              {formatarInteiro(resposta.dados.total)}.
+              Lista parcial. Aparecem {formatarInteiro(resposta.dados.arquivos.length)} de {formatarInteiro(resposta.dados.total)} arquivos.
             </p>
           )}
         </div>

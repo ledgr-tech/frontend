@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode, type CSSProperties } from "react";
+import { memo, useMemo, useRef, useState, type ReactNode, type CSSProperties } from "react";
 import Image from "next/image";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
@@ -155,7 +155,11 @@ export function MesaDeFechamento({
   const [anosFechados, setAnosFechados] = useState<ReadonlySet<string>>(new Set());
   const [agrupamento, escolherAgrupamento] = useAgrupamento("fechamentos", AGRUPAMENTOS, "ano");
 
-  const visiveis = meses.filter((mes) => passaNoFiltro(mes, filtro));
+  const filtros = useMemo(() => FILTROS.map((item) => ({
+    ...item,
+    total: meses.filter((mes) => passaNoFiltro(mes, item.id)).length,
+  })), [meses]);
+  const visiveis = useMemo(() => meses.filter((mes) => passaNoFiltro(mes, filtro)), [meses, filtro]);
   // se o filtro esconder o selecionado, o painel passa ao primeiro visível
   const aberto = visiveis.find((mes) => mes.chave === selecionado) ?? visiveis[0] ?? null;
 
@@ -163,7 +167,10 @@ export function MesaDeFechamento({
   // antes, num ano só, a grade ficava sem título). Do ano corrente aparecem todos os meses; dos anteriores, só o
   // que ainda pede decisão, e os prontos abrem no botão. No filtro de prontos nada recolhe: é o que se pediu para
   // ver. Sem agrupar, uma grade só, com todos os meses.
-  const anos = agrupamento === "nenhum" ? [{ ano: "todos", meses: visiveis }] : agruparPorAno(visiveis);
+  const anos = useMemo(
+    () => (agrupamento === "nenhum" ? [{ ano: "todos", meses: visiveis }] : agruparPorAno(visiveis)),
+    [agrupamento, visiveis],
+  );
   const comTitulo = agrupamento === "ano";
   const anoCorrente = meses[0]?.ano;
 
@@ -188,7 +195,7 @@ export function MesaDeFechamento({
       {podeFechar && (
       <FaixaFiltros>
         <div className="pills segmentado" role="group" aria-label="Filtrar meses">
-          {FILTROS.map((item) => (
+          {filtros.map((item) => (
             <button
               key={item.id}
               type="button"
@@ -196,7 +203,7 @@ export function MesaDeFechamento({
               aria-pressed={filtro === item.id}
               onClick={() => setFiltro(item.id)}
             >
-              {item.rotulo} ({meses.filter((mes) => passaNoFiltro(mes, item.id)).length})
+              {item.rotulo} ({item.total})
             </button>
           ))}
         </div>
@@ -220,30 +227,16 @@ export function MesaDeFechamento({
               const conteudo = (
                 <>
                   <div id={`${id}-meses`} className="extratos-grade" hidden={mostrados.length === 0}>
-                    {mostrados.map((mes) => {
-                      const selo = seloDoMes(mes, naoLidasIndisponivel, podeFechar);
-                      return (
-                        <button
-                          key={mes.chave}
-                          type="button"
-                          className="extrato-cartao"
-                          // hover e seleção na cor do selo, como na galeria de extratos
-                          data-tom={selo.tom}
-                          aria-pressed={mes.chave === aberto.chave}
-                          onClick={(evento) => {
-                            setSelecionado(mes.chave);
-                            mostrarPainelDoEscolhido(evento.detail === 0);
-                          }}
-                        >
-                          <FolhaDoMes mes={mes} />
-                          <span className="extrato-nome">{mes.titulo}</span>
-                          <span className="extrato-meta">
-                            {`${formatarInteiro(mes.conciliados)} de ${plural(mes.lancamentos, "lançamento", "lançamentos")}`}
-                          </span>
-                          <span className={`selo selo-${selo.tom}`}>{selo.rotulo}</span>
-                        </button>
-                      );
-                    })}
+                    {mostrados.map((mes) => (
+                      <CartaoDoMes
+                        key={mes.chave}
+                        mes={mes}
+                        selecionado={mes.chave === aberto.chave}
+                        naoLidasIndisponivel={naoLidasIndisponivel}
+                        podeFechar={podeFechar}
+                        selecionar={setSelecionado}
+                      />
+                    ))}
                   </div>
                   {recolhivel && (expandido ? temProntos : ocultos > 0) && (
                     <button
@@ -296,6 +289,38 @@ export function MesaDeFechamento({
     </div>
   );
 }
+
+const CartaoDoMes = memo(function CartaoDoMes({
+  mes, selecionado, naoLidasIndisponivel, podeFechar, selecionar,
+}: {
+  mes: MesDeFechamento;
+  selecionado: boolean;
+  naoLidasIndisponivel: boolean;
+  podeFechar: boolean;
+  selecionar: (chave: string) => void;
+}) {
+  const selo = seloDoMes(mes, naoLidasIndisponivel, podeFechar);
+  return (
+    <button
+      type="button"
+      className="extrato-cartao"
+      // hover e seleção na cor do selo, como na galeria de extratos
+      data-tom={selo.tom}
+      aria-pressed={selecionado}
+      onClick={(evento) => {
+        selecionar(mes.chave);
+        mostrarPainelDoEscolhido(evento.detail === 0);
+      }}
+    >
+      <FolhaDoMes mes={mes} />
+      <span className="extrato-nome">{mes.titulo}</span>
+      <span className="extrato-meta">
+        {`${formatarInteiro(mes.conciliados)} de ${plural(mes.lancamentos, "lançamento", "lançamentos")}`}
+      </span>
+      <span className={`selo selo-${selo.tom}`}>{selo.rotulo}</span>
+    </button>
+  );
+});
 
 /** A folha do mês, como uma página de calendário: o mês, o ano e quanto já bateu. */
 function FolhaDoMes({ mes }: { mes: MesDeFechamento }) {

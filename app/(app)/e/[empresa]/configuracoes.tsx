@@ -2,8 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "@/lib/link-do-app";
-import { useRoteador } from "@/lib/roteador";
-import { avisarToleranciaSalva } from "@/lib/eventos";
+import { ToleranciaEditavel } from "./tolerancia-editavel";
 import {
   ArrowLeftRight,
   Info,
@@ -26,19 +25,19 @@ import { EMAIL_VALIDO, MENSAGEM_EMAIL_INCOMPLETO } from "../../../(auth)/_compar
 import { SENHA_MINIMA } from "../../../(auth)/cadastro/passos";
 import {
   carregarRegras,
-  salvarToleranciaDias,
   toleranciaDaUltimaConciliacao,
   type RegrasDaEmpresa,
   type Resultado,
 } from "./conciliacoes/acoes";
 import { formatarDataHora } from "./dashboard/resumo";
 import { aplicarDensidade, densidadeAtual, type Densidade } from "./densidade";
+import { permitirMovimentoDoMascote, useMovimentoDoMascote } from "./movimento-do-mascote";
 import { alternarMenu, menuRecolhido } from "./menu";
 import { aplicarTema, escolhaDeTema, seguirSistema, temaDoSistema, type EscolhaDeTema, type Tema } from "./tema";
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
 import { useTeclaDeAtalho } from "@/lib/plataforma";
 import { podeFecharMes, type Papel } from "@/lib/papel";
-import { AvisoDeContaInativa, useCobranca, useContaInativa, useIntegracaoSistemaHabilitada, usePreferencias } from "./conta";
+import { useCobranca, useIntegracaoSistemaHabilitada, usePreferencias } from "./conta";
 import { EDICOES } from "@/lib/novidades";
 import { TROCA_DE_SISTEMA } from "../../../transicao-de-tela";
 import { lembrarDeOndeVeio } from "../../../(ajuda)/ajuda/voltar";
@@ -47,7 +46,6 @@ import { carregarConexoesMcp, type ConexaoMcp } from "./conexoes-mcp/acoes";
 import { PainelDeConexoes } from "./conexoes-mcp/painel";
 import { PainelDeIntegracao } from "./integracao-sistema/painel";
 import { Tutorial } from "./tutorial/tutorial";
-import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 /**
  * As configurações, numa janela no meio da tela (como a do Claude): seções à
@@ -273,141 +271,6 @@ function estadoDasRegras(resposta: Resultado<RegrasDaEmpresa>): EstadoDasRegras 
   return resposta.status === 404 || resposta.status === 405 ? { situacao: "sem-rota" } : { situacao: "falhou" };
 }
 
-/** A confirmação ao salvar repete o valor nos dois sentidos: "1 dia" sozinho soa como só para frente. */
-function toleranciaSalva(dias: number): string {
-  const regra = dias === 0 ? "só no mesmo dia" : `até ${dias} ${dias === 1 ? "dia" : "dias"} para mais ou para menos`;
-  return `Tolerância salva: ${regra}. Vale a partir da próxima conciliação; as que já rodaram continuam com a de quando rodaram.`;
-}
-
-/**
- * A tolerância de data, de 0 ao máximo que o backend diz, com − e +. Salvar é por botão, que só
- * aparece com alguma mudança; "Descartar" volta ao valor salvo. Enquanto ela nunca foi salva, "Usar
- * N dias" confirma o padrão: é o que marca o passo da tolerância nos primeiros passos. Salvar relê a
- * tela (`refresh`), e a Visão geral atrás da janela vê o passo marcado.
- */
-export function ToleranciaEditavel({
-  regras,
-  onSalvas,
-}: {
-  regras: RegrasDaEmpresa;
-  onSalvas: (regras: RegrasDaEmpresa) => void;
-}) {
-  const [texto, setTexto] = useState(String(regras.toleranciaDias));
-  const [salvando, setSalvando] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
-  const [salvas, setSalvas] = useState(false);
-  const maximo = regras.toleranciaDiasMaximo;
-  const dias = texto.trim() === "" ? Number.NaN : Number(texto);
-  const valido = Number.isInteger(dias) && dias >= 0 && dias <= maximo;
-  const mudou = texto !== String(regras.toleranciaDias);
-  const confirmarPadrao = !mudou && !salvas && regras.atualizadoEm === null;
-  const limite = `Escolha de 0 a ${maximo} dias.`;
-  const roteador = useRoteador();
-  const inativa = useContaInativa();
-
-  function mudar(proximo: string) {
-    setTexto(proximo);
-    setErro(null);
-    setSalvas(false);
-  }
-
-  async function salvar() {
-    setSalvando(true);
-    setErro(null);
-    let resposta: Resultado<RegrasDaEmpresa>;
-    try {
-      resposta = await salvarToleranciaDias(dias);
-    } catch {
-      // a Server Action lançou (rede caída, deploy novo no meio) em vez de devolver um Resultado
-      resposta = { ok: false, status: 0, erro: SEM_SERVIDOR };
-    }
-    setSalvando(false);
-    if (resposta.ok) {
-      onSalvas(resposta.dados);
-      setTexto(String(resposta.dados.toleranciaDias));
-      setSalvas(true);
-      // a Nova conciliação, atrás da janela, mostra a tolerância e não é relida pelo refresh
-      avisarToleranciaSalva(resposta.dados.toleranciaDias);
-      roteador.refresh();
-      return;
-    }
-    // o 422 é o valor fora do limite do backend: diz o limite, não "confira os campos"
-    setErro(resposta.status === 422 ? limite : resposta.erro);
-  }
-
-  return (
-    <div className="cfg-acao">
-      <div className="cfg-numero">
-        <button
-          type="button"
-          className="cfg-numero-botao"
-          aria-label="Um dia a menos"
-          disabled={salvando || inativa || !valido || dias <= 0}
-          onClick={() => mudar(String(dias - 1))}
-        >
-          −
-        </button>
-        <span className="cfg-numero-unidade" aria-hidden="true">
-          ±
-        </span>
-        <input
-          type="number"
-          className="input cfg-numero-campo"
-          aria-label="Tolerância de data, em dias para mais ou para menos"
-          min={0}
-          max={maximo}
-          step={1}
-          inputMode="numeric"
-          value={texto}
-          disabled={salvando || inativa}
-          onChange={(evento) => mudar(evento.target.value)}
-        />
-        <span className="cfg-numero-unidade">{dias === 1 ? "dia" : "dias"}</span>
-        <button
-          type="button"
-          className="cfg-numero-botao"
-          aria-label="Um dia a mais"
-          disabled={salvando || inativa || !valido || dias >= maximo}
-          onClick={() => mudar(String(dias + 1))}
-        >
-          +
-        </button>
-      </div>
-      {/* numa linha embaixo: ao lado, eles empurrariam o − e o + para a esquerda no primeiro clique,
-          e o segundo cairia fora do botão */}
-      {mudou && (
-        <div className="cfg-numero-botoes">
-          <button type="button" className="btn btn-primary" disabled={salvando || inativa || !valido} onClick={() => void salvar()}>
-            Salvar
-          </button>
-          <button type="button" className="btn btn-ghost" disabled={salvando} onClick={() => mudar(String(regras.toleranciaDias))}>
-            Descartar
-          </button>
-        </div>
-      )}
-      {confirmarPadrao && (
-        <div className="cfg-numero-botoes">
-          <button type="button" className="btn btn-primary" disabled={salvando || inativa} onClick={() => void salvar()}>
-            {`Usar ${dias} ${dias === 1 ? "dia" : "dias"}`}
-          </button>
-        </div>
-      )}
-      <AvisoDeContaInativa />
-      {!valido && texto.trim() !== "" && <p className="cfg-numero-aviso">{limite}</p>}
-      {erro && (
-        <p role="alert" className="cfg-numero-aviso">
-          {erro}
-        </p>
-      )}
-      {salvas && (
-        <p role="status" className="cfg-feito cfg-numero-aviso">
-          {toleranciaSalva(regras.toleranciaDias)}
-        </p>
-      )}
-    </div>
-  );
-}
-
 /** A frase da linha da tolerância: o que ela faz, o limite e quem mudou por último. */
 function descricaoDaTolerancia(regras: RegrasDaEmpresa): string {
   const base = `Até quantos dias de diferença, para mais ou para menos, dois lançamentos de mesmo valor ainda casam, de 0 a ${regras.toleranciaDiasMaximo} dias. Vale a partir da próxima conciliação.`;
@@ -459,6 +322,7 @@ export function Configuracoes({
   const [secaoId, setSecaoId] = useState("aparencia");
   const [busca, setBusca] = useState("");
   const [montadas, setMontadas] = useState<string[]>([]);
+  const animarMascote = useMovimentoDoMascote();
   const [tema, setTema] = useState<EscolhaDeTema>("sistema");
   const [densidade, setDensidade] = useState<Densidade>("compacta");
   const [recolhido, setRecolhido] = useState(false);
@@ -712,6 +576,21 @@ export function Configuracoes({
               opcoes={[
                 { id: "padrao", rotulo: "Padrão" },
                 { id: "compacta", rotulo: "Compacta" },
+              ]}
+            />
+          ),
+        },
+        {
+          titulo: "Mascote no app",
+          descricao: "Gestos breves nas boas-vindas e na confirmação da assinatura. Respeita a redução de movimento do dispositivo.",
+          controle: (
+            <Segmentado
+              rotulo="Mascote no app"
+              valor={animarMascote ? "animado" : "parado"}
+              onEscolher={(valor) => permitirMovimentoDoMascote(valor === "animado")}
+              opcoes={[
+                { id: "animado", rotulo: "Animado" },
+                { id: "parado", rotulo: "Parado" },
               ]}
             />
           ),

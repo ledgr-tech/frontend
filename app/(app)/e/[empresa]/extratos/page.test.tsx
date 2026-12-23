@@ -32,7 +32,6 @@ const ARQUIVOS: ArquivoExtrato[] = [
     situacao: "concluido",
     lancamentos: 4218,
     naoLidas: 0,
-    erros: [],
     competencia: "2026-09",
     enviadoEm: "2026-09-24T16:58:00Z",
     conciliado: true,
@@ -46,7 +45,6 @@ const ARQUIVOS: ArquivoExtrato[] = [
     situacao: "concluido",
     lancamentos: 4203,
     naoLidas: 0,
-    erros: [],
     competencia: "2026-09",
     enviadoEm: "2026-09-24T16:59:00Z",
     conciliado: true,
@@ -80,7 +78,7 @@ describe("ExtratosPage", () => {
     listarExtratos.mockResolvedValue({ ok: true, dados: { arquivos: ARQUIVOS, total: 2 } });
     await renderizar();
     expect(screen.queryByText(/já entraram numa conciliação/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/enviados por último/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Lista parcial/)).not.toBeInTheDocument();
   });
 
   it("says when only the files sent last fit in the list", async () => {
@@ -89,7 +87,7 @@ describe("ExtratosPage", () => {
 
     const titulo = screen.getByRole("heading", { level: 1, name: "Extratos" });
     expect(titulo.nextElementSibling).toHaveTextContent("1.200 arquivos");
-    expect(screen.getByText("Aparecem os 2 arquivos enviados por último, de 1.200.")).toBeInTheDocument();
+    expect(screen.getByText("Lista parcial. Aparecem 2 de 1.200 arquivos.")).toBeInTheDocument();
   });
 
   it("invites the first upload when there is no file yet", async () => {

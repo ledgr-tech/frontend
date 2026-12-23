@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { formatarDataHora } from "../../../(app)/e/[empresa]/dashboard/resumo";
+import { formatarDataBrasilia } from "../../../(app)/e/[empresa]/dashboard/resumo";
 import { listarCancelamentos } from "../acoes";
 import { ROTULO_DA_ORIGEM, ROTULO_DO_PERIODO, enderecoDaLista } from "../cobranca";
 import { NavDoAdmin, Paginacao } from "../navegacao";
@@ -12,8 +12,6 @@ const FILTROS = [
   { valor: "agendada", rotulo: "Agendados" },
   { valor: "cancelada", rotulo: "Cancelados" },
 ];
-
-const dia = (iso: string) => formatarDataHora(iso).slice(0, 10);
 
 /**
  * Assinaturas canceladas e com cancelamento agendado (#236, backend #182), com o motivo e quem cancelou
@@ -91,7 +89,7 @@ export default async function CancelamentosPage({ searchParams }: { searchParams
                 {r.dados.itens.map((c) => (
                   <tr key={`${c.contaId}-${c.data}`}>
                     <td>
-                      <Link href={`/admin/${c.contaId}`}>{c.razaoSocial}</Link>
+                      <Link prefetch={false} href={`/admin/${c.contaId}`}>{c.razaoSocial}</Link>
                     </td>
                     <td>
                       <span className={c.situacao === "agendada" ? "selo selo-atencao" : "selo selo-risco"}>{c.situacao === "agendada" ? "Agendado" : "Cancelado"}</span>
@@ -101,8 +99,8 @@ export default async function CancelamentosPage({ searchParams }: { searchParams
                       {c.origem ? (ROTULO_DA_ORIGEM[c.origem] ?? c.origem) : "—"}
                       {c.motivo && <div className="adm-nota">{c.motivo}</div>}
                     </td>
-                    <td>{dia(c.data)}</td>
-                    <td>{c.periodoAtualFim ? dia(c.periodoAtualFim) : "—"}</td>
+                    <td>{formatarDataBrasilia(c.data)}</td>
+                    <td>{c.periodoAtualFim ? formatarDataBrasilia(c.periodoAtualFim) : "—"}</td>
                   </tr>
                 ))}
               </tbody>

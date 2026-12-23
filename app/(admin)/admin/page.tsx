@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { formatarCnpj } from "../../(auth)/cadastro/passos";
-import { formatarDataHora } from "../../(app)/e/[empresa]/dashboard/resumo";
+import { formatarDataBrasilia } from "../../(app)/e/[empresa]/dashboard/resumo";
 import { buscarContas, listarContas } from "./acoes";
 import { NavDoAdmin, Paginacao } from "./navegacao";
 import { enderecoDaLista } from "./cobranca";
@@ -12,8 +12,6 @@ import { COOKIE_DA_BUSCA, ROTULO_DA_SITUACAO, SITUACOES, UF_NAO_INFORMADA, agora
 type Busca = { situacao?: string; ordem?: string; uf?: string; pagina?: string; com_busca?: string };
 
 const FILTROS = [{ valor: "", rotulo: "Todas" }, ...SITUACOES.map((s) => ({ valor: s, rotulo: ROTULO_DA_SITUACAO[s] }))];
-
-const dia = (iso: string) => formatarDataHora(iso).slice(0, 10);
 
 /**
  * As contas clientes (#222), no padrão da tela Empresas (opção B do 28/10): filtros de situação em abas,
@@ -120,15 +118,15 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                       <td>
                         {c.testeTerminaEm ? (
                           <>
-                            {dia(c.testeTerminaEm)} <span className="adm-apagado">{`· ${prazoDoTeste(c.testeTerminaEm, agora)}`}</span>
+                            {formatarDataBrasilia(c.testeTerminaEm)} <span className="adm-apagado">{`· ${prazoDoTeste(c.testeTerminaEm, agora)}`}</span>
                           </>
                         ) : (
                           "—"
                         )}
                       </td>
-                      <td>{dia(c.criadaEm)}</td>
+                      <td>{formatarDataBrasilia(c.criadaEm)}</td>
                       <td className="adm-direita">
-                        <Link className="btn btn-ghost" href={`/admin/${c.id}`} aria-label={`Abrir ${c.razaoSocial}`}>
+                        <Link prefetch={false} className="btn btn-ghost" href={`/admin/${c.id}`} aria-label={`Abrir ${c.razaoSocial}`}>
                           Abrir
                         </Link>
                       </td>

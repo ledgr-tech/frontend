@@ -14,6 +14,7 @@ import { IconeOrigem } from "../icone-origem";
 import { NomeDoArquivo } from "../nome-do-arquivo";
 import { AgruparPor, useAgrupamento } from "../agrupar-por";
 import { ConciliarArquivo, extensao, lido, Painel, ResultadoDaRodada, semente, tolerancia } from "./galeria";
+import { criarLeitorDeMotivos } from "./linhas-nao-lidas";
 import {
   FILTROS,
   SEM_PERIODO,
@@ -211,6 +212,8 @@ export function Galeria({
 }) {
   const router = useRoteador();
   const semPares = paresIncompletos;
+  // aqui, e não no painel, que é outro a cada arquivo: reabrir um já lido não volta ao servidor
+  const [lerMotivos] = useState(criarLeitorDeMotivos);
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [agrupamento, escolherAgrupamento] = useAgrupamento("extratos", AGRUPAMENTOS, "ano");
   const [fechados, setFechados] = useState<ReadonlySet<string>>(new Set());
@@ -452,6 +455,7 @@ export function Galeria({
               key={arquivoAberto.id}
               arquivo={arquivoAberto}
               arquivos={arquivos}
+              lerMotivos={lerMotivos}
               antes={
                 <button type="button" className="btn btn-ghost maco-voltar" onClick={() => mostrarMaco(doArquivo.c.chave)}>
                   <ArrowLeft size={15} aria-hidden /> Conciliação de {nomeDoMes(doArquivo.mes).toLowerCase()}

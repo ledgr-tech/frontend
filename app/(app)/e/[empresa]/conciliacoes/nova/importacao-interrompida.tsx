@@ -6,6 +6,7 @@ import {
   gerarCsv,
   mapaCompleto,
   montarLancamentos,
+  montarEmBlocos,
   normalizarData,
   reconhecerColuna,
   valorDaLinha,
@@ -112,12 +113,31 @@ export function ImportacaoInterrompida({
   }`;
 
   const completo = mapaCompleto(mapa);
-  const resultado = useMemo(
-    () => (completo ? montarLancamentos(tabela, mapa, { inverterDebito }) : null),
-    [completo, tabela, mapa, inverterDebito],
+  const emBlocos = linhas > 2000;
+  const calculo = useMemo(
+    () => (completo && etapa === "mapa" ? { tabela, mapa, inverterDebito } : null),
+    [completo, etapa, tabela, mapa, inverterDebito],
   );
+  const [ultimo, setUltimo] = useState<{
+    calculo: typeof calculo;
+    resultado: NonNullable<Awaited<ReturnType<typeof montarEmBlocos>>>;
+  } | null>(null);
+  useEffect(() => {
+    if (!calculo || !emBlocos) return;
+    const controle = new AbortController();
+    void montarEmBlocos(calculo.tabela, calculo.mapa, calculo, controle.signal).then((resultado) => {
+      if (resultado && !controle.signal.aborted) setUltimo({ calculo, resultado });
+    });
+    return () => controle.abort();
+  }, [calculo, emBlocos]);
+  const imediato = useMemo(() => {
+    if (!calculo || emBlocos) return null;
+    const { lancamentos, problemas } = montarLancamentos(calculo.tabela, calculo.mapa, calculo);
+    return { quantidade: lancamentos.length, problemas, partes: [gerarCsv(lancamentos)] };
+  }, [calculo, emBlocos]);
+  const resultado = ultimo?.calculo === calculo ? ultimo.resultado : imediato;
   const colunasDeValor = mapa.filter((papel) => papel === "valor").length;
-  const pronto = resultado !== null && resultado.lancamentos.length > 0;
+  const pronto = resultado !== null && resultado.quantidade > 0;
 
   function definirPapel(indice: number, papel: Papel) {
     setMapa((atual) => {
@@ -132,7 +152,7 @@ export function ImportacaoInterrompida({
 
   function confirmar() {
     if (!resultado || !pronto) return;
-    onPronto(new File([gerarCsv(resultado.lancamentos)], nome, { type: "text/csv" }));
+    onPronto(new File(resultado.partes, nome, { type: "text/csv" }));
   }
 
   const cabecalho = (
@@ -299,7 +319,7 @@ export function ImportacaoInterrompida({
               Como o Ledgr vai ler
             </h3>
             <span className={pronto ? "selo selo-ok" : "selo selo-atencao"}>
-              {pronto ? "Pronto" : "Incompleto"}
+              {pronto ? "Pronto" : calculo && !resultado ? "Conferindo…" : "Incompleto"}
             </span>
           </div>
           <table className="table" aria-labelledby="como-o-ledgr-vai-ler">
@@ -323,15 +343,16 @@ export function ImportacaoInterrompida({
 
           <div aria-live="polite" style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14 }}>
             {aviso && <p style={{ margin: 0, color: falta ? "var(--color-accent-700)" : undefined }}>{aviso}</p>}
+            {calculo && !resultado && <p>Conferindo os lançamentos…</p>}
             {resultado &&
-              (resultado.lancamentos.length === 0 ? (
+              (resultado.quantidade === 0 ? (
                 <p style={{ margin: 0, color: "var(--color-accent-700)" }}>
                   Nenhuma linha dá para ler com esse mapeamento.
                 </p>
               ) : (
                 <p style={{ margin: 0 }}>
-                  {formatarInteiro(resultado.lancamentos.length)}{" "}
-                  {resultado.lancamentos.length === 1 ? "linha pronta" : "linhas prontas"} para conciliar.
+                  {formatarInteiro(resultado.quantidade)}{" "}
+                  {resultado.quantidade === 1 ? "linha pronta" : "linhas prontas"} para conciliar.
                   {resultado.problemas.length > 0 &&
                     ` ${formatarInteiro(resultado.problemas.length)} ${
                       resultado.problemas.length === 1 ? "fica" : "ficam"

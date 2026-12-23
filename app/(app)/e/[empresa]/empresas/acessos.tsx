@@ -71,8 +71,10 @@ export function EscolherEmpresas({
 }) {
   const empresas = useEmpresasDaConta();
   const [busca, buscar] = useState("");
-  const opcoes = empresas.filter((c) => !ativas.includes(c.id) && combina(c, busca));
+  const jaAtivas = new Set(ativas);
+  const opcoes = empresas.filter((c) => !jaAtivas.has(c.id) && combina(c, busca));
   const ids = valor.empresa_ids;
+  const selecionadas = new Set(ids);
   return (
     <div className="acesso-pilha">
       <input
@@ -89,8 +91,8 @@ export function EscolherEmpresas({
           <label key={c.id} className="acesso-linha">
             <input
               type="checkbox"
-              checked={ids.includes(c.id)}
-              disabled={!ids.includes(c.id) && ids.length >= 100}
+              checked={selecionadas.has(c.id)}
+              disabled={!selecionadas.has(c.id) && ids.length >= 100}
               onChange={(e) =>
                 mudar({
                   ...valor,

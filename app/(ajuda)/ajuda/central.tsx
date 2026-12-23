@@ -30,18 +30,9 @@ export function CentralDeAjuda({ id, endereco = null }: { id: string; endereco?:
   const proxima = indice >= 0 ? TELAS[indice + 1] : undefined;
   // a IA escolhida no passo a passo; o vídeo da página a segue
   const [aba, setAba] = useState<AbaDoPasso["id"]>("chatgpt");
-  const [atual, setAtual] = useState(pagina.funcoes[0]?.id);
   const [ampliada, setAmpliada] = useState<{ alt: string; conteudo: ReactNode } | null>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
-  const listaDoIndice = useRef<HTMLOListElement>(null);
-  const marca = useRef<HTMLSpanElement>(null);
 
-  // trocar de tela: o foco vai ao título, para leitores de tela, e "Nesta página" volta ao começo
-  const [vista, setVista] = useState(pagina.id);
-  if (vista !== pagina.id) {
-    setVista(pagina.id);
-    setAtual(pagina.funcoes[0]?.id);
-  }
   // vindo de um link com âncora (o painel "Ajuda desta tela"), o Next rola até a seção; o foco no
   // título é só para quem chega no topo. O endereço com a âncora só muda depois da montagem
   useEffect(() => {
@@ -50,32 +41,6 @@ export function CentralDeAjuda({ id, endereco = null }: { id: string; endereco?:
     });
     return () => cancelAnimationFrame(quadro);
   }, [pagina.id]);
-
-  // "Nesta página" marca a seção que está no alto da janela
-  useEffect(() => {
-    if (typeof IntersectionObserver !== "function") return;
-    const observador = new IntersectionObserver(
-      (entradas) => {
-        for (const entrada of entradas) {
-          if (entrada.isIntersecting) setAtual(entrada.target.id);
-        }
-      },
-      { rootMargin: "0px 0px -70% 0px" },
-    );
-    for (const funcao of pagina.funcoes) {
-      const secao = document.getElementById(funcao.id);
-      if (secao) observador.observe(secao);
-    }
-    return () => observador.disconnect();
-  }, [pagina]);
-
-  // o traço dourado de "Nesta página" desliza até a seção atual (a transição é do CSS)
-  useEffect(() => {
-    const link = listaDoIndice.current?.querySelector<HTMLElement>("[aria-current]");
-    if (!link || !marca.current) return;
-    marca.current.style.transform = `translateY(${link.offsetTop}px)`;
-    marca.current.style.height = `${link.offsetHeight}px`;
-  }, [atual, pagina.id]);
 
   return (
     <div className="ajd-central">
@@ -300,23 +265,7 @@ export function CentralDeAjuda({ id, endereco = null }: { id: string; endereco?:
         </nav>
       </article>
 
-      <aside className="ajd-indice" aria-label="Nesta página">
-        <p className="ajd-rotulo">Nesta página</p>
-        <span className="ajd-indice-marca" ref={marca} aria-hidden="true" />
-        <ol ref={listaDoIndice}>
-          {pagina.funcoes.map((funcao) => (
-            <li key={funcao.id}>
-              <a
-                href={`#${funcao.id}`}
-                aria-current={funcao.id === atual ? "location" : undefined}
-                onClick={() => setAtual(funcao.id)}
-              >
-                {funcao.titulo}
-              </a>
-            </li>
-          ))}
-        </ol>
-      </aside>
+      <IndiceDaPagina key={`indice-${pagina.id}`} pagina={pagina} />
 
       {ampliada && (
         <Ampliada alt={ampliada.alt} onFechar={() => setAmpliada(null)}>
@@ -327,12 +276,65 @@ export function CentralDeAjuda({ id, endereco = null }: { id: string; endereco?:
   );
 }
 
+// A rolagem muda só o índice, sem renderizar novamente o artigo e as réplicas.
+function IndiceDaPagina({ pagina }: { pagina: PaginaDeAjuda }) {
+  const [atual, setAtual] = useState(pagina.funcoes[0]?.id);
+  const listaDoIndice = useRef<HTMLOListElement>(null);
+  const marca = useRef<HTMLSpanElement>(null);
+
+  // "Nesta página" marca a seção que está no alto da janela
+  useEffect(() => {
+    if (typeof IntersectionObserver !== "function") return;
+    const observador = new IntersectionObserver(
+      (entradas) => {
+        for (const entrada of entradas) {
+          if (entrada.isIntersecting) setAtual(entrada.target.id);
+        }
+      },
+      { rootMargin: "0px 0px -70% 0px" },
+    );
+    for (const funcao of pagina.funcoes) {
+      const secao = document.getElementById(funcao.id);
+      if (secao) observador.observe(secao);
+    }
+    return () => observador.disconnect();
+  }, [pagina]);
+
+  // o traço dourado de "Nesta página" desliza até a seção atual (a transição é do CSS)
+  useEffect(() => {
+    const link = listaDoIndice.current?.querySelector<HTMLElement>("[aria-current]");
+    if (!link || !marca.current) return;
+    marca.current.style.transform = `translateY(${link.offsetTop}px)`;
+    marca.current.style.height = `${link.offsetHeight}px`;
+  }, [atual, pagina.id]);
+
+  return (
+    <aside className="ajd-indice" aria-label="Nesta página">
+      <p className="ajd-rotulo">Nesta página</p>
+      <span className="ajd-indice-marca" ref={marca} aria-hidden="true" />
+      <ol ref={listaDoIndice}>
+        {pagina.funcoes.map((funcao) => (
+          <li key={funcao.id}>
+            <a
+              href={`#${funcao.id}`}
+              aria-current={funcao.id === atual ? "location" : undefined}
+              onClick={() => setAtual(funcao.id)}
+            >
+              {funcao.titulo}
+            </a>
+          </li>
+        ))}
+      </ol>
+    </aside>
+  );
+}
+
 function ListaDeTelas({ paginas, atual }: { paginas: PaginaDeAjuda[]; atual: string }) {
   return (
     <ol>
       {paginas.map((item) => (
         <li key={item.id}>
-          <Link href={`/ajuda/${item.id}`} className="ajd-tela" aria-current={item.id === atual ? "page" : undefined}>
+          <Link prefetch={false} href={`/ajuda/${item.id}`} className="ajd-tela" aria-current={item.id === atual ? "page" : undefined}>
             {item.titulo}
           </Link>
         </li>
