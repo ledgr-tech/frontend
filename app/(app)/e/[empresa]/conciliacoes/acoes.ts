@@ -775,7 +775,7 @@ export type ArquivoExtrato = Partial<Pick<ArquivoConciliado, "conciliadoEm" | "r
   /**
    * O mês (AAAA-MM) do extrato, a regra do fechamento: o da conciliação em que entrou (o início
    * do extrato do banco) e, fora de conciliação, o início do próprio período. A galeria agrupa
-   * por ele. Null enquanto ele não tem período (processando, ou sem lançamento válido).
+   * o maço pelo do extrato do banco. Null enquanto ele não tem período (processando, ou sem lançamento válido).
    */
   competencia: string | null;
   enviadoEm: string;
@@ -794,6 +794,11 @@ export type ArquivoExtrato = Partial<Pick<ArquivoConciliado, "conciliadoEm" | "r
    * dele. A galeria destaca o par de quem está escolhido. Vazio fora de conciliação ou sem `/execucoes`.
    */
   ligados?: string[];
+  /**
+   * Só do extrato do sistema conciliado com mais de um banco: a rodada dele com cada um, pelo id do extrato do
+   * banco. Os campos do próprio arquivo são os da mais recente, que pode ser a de outro banco (#681).
+   */
+  porBanco?: Record<string, Pick<ArquivoConciliado, "conciliadoEm" | "resultado" | "rodada"> & { ultimaRodada: ResumoDaRodada }>;
 };
 
 /** O que a rodada de um arquivo deu, das contagens de `/execucoes`, sem abrir a conciliação. */
@@ -818,7 +823,10 @@ function rodadaDoArquivo(execucoes: Execucao[], id: string, origem: "banco" | "s
     origem === "banco"
       ? rodadasDoBanco(execucoes, id).at(-1)?.execucao
       : execucoes.find((cada) => cada.extratoSistemaId === id);
-  if (!execucao) return undefined;
+  return execucao && resumoDaRodada(execucao, origem);
+}
+
+function resumoDaRodada(execucao: Execucao, origem: "banco" | "sistema"): ResumoDaRodada {
   return {
     com: origem === "banco" ? execucao.arquivoSistema : execucao.arquivoBanco,
     acerto: taxaDeMatch(execucao),
@@ -827,6 +835,25 @@ function rodadaDoArquivo(execucoes: Execucao[], id: string, origem: "banco" | "s
     valoresAceitos: execucao.valoresAceitos ?? 0,
     toleranciaDias: execucao.toleranciaDias,
   };
+}
+
+/** O `porBanco` de um extrato do sistema: a rodada dele com cada extrato do banco. */
+function rodadasPorBanco(execucoes: Execucao[], sistemaId: string, bancos: Set<string>): ArquivoExtrato["porBanco"] {
+  return Object.fromEntries(
+    [...bancos].map((banco) => {
+      const rodadas = rodadasDoBanco(execucoes, banco);
+      const { numero, execucao } = rodadas.find((rodada) => rodada.extratoSistemaId === sistemaId)!;
+      return [
+        banco,
+        {
+          conciliadoEm: execucao.executadaEm,
+          resultado: caminhoDaConciliacao(banco, sistemaId),
+          rodada: { numero, total: rodadas.length },
+          ultimaRodada: resumoDaRodada(execucao, "sistema"),
+        },
+      ];
+    }),
+  );
 }
 
 export type ListaDeExtratos = {
@@ -882,11 +909,13 @@ export async function listarExtratos(): Promise<Resultado<ListaDeExtratos>> {
   }
   // cada conciliação junta o extrato do banco e os do sistema de todas as rodadas dele
   const conciliacaoDe = new Map<string, Set<string>>();
+  const bancosDe = new Map<string, Set<string>>();
   for (const execucao of doBackend) {
     const grupo = conciliacaoDe.get(execucao.extratoBancoId) ?? new Set([execucao.extratoBancoId]);
     grupo.add(execucao.extratoSistemaId);
     conciliacaoDe.set(execucao.extratoBancoId, grupo);
     conciliacaoDe.set(execucao.extratoSistemaId, grupo);
+    bancosDe.set(execucao.extratoSistemaId, (bancosDe.get(execucao.extratoSistemaId) ?? new Set()).add(execucao.extratoBancoId));
   }
 
   return {
@@ -897,11 +926,13 @@ export async function listarExtratos(): Promise<Resultado<ListaDeExtratos>> {
       arquivos: lista.itens.map((item) => {
         const saldo = adaptarSaldo(item);
         const ultimaRodada = item.conciliado ? rodadaDoArquivo(doBackend, item.extrato_id, item.origem) : undefined;
+        const bancos = bancosDe.get(item.extrato_id);
         const ligados = [...(conciliacaoDe.get(item.extrato_id) ?? [])].filter((id) => id !== item.extrato_id);
         return {
           ...(saldo !== undefined && { saldo }),
           ...(ultimaRodada && { ultimaRodada }),
           ...(ligados.length > 0 && { ligados }),
+          ...(bancos && bancos.size > 1 && { porBanco: rodadasPorBanco(doBackend, item.extrato_id, bancos) }),
           ...ondeAbre(item, conciliacoes.get(item.extrato_id)),
           periodo: item.periodo_inicio && item.periodo_fim ? { inicio: item.periodo_inicio, fim: item.periodo_fim } : null,
           id: item.extrato_id,

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, startTransition, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { Fragment, startTransition, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { ArrowLeft, ArrowRight, Upload } from "lucide-react";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
@@ -226,7 +226,8 @@ export function Galeria({
   const [fechados, setFechados] = useState<ReadonlySet<string>>(new Set());
   const fechadoEm = (mes: Mes): boolean | null => (mesesFechados === null ? null : mesesFechados.includes(mes.chave));
 
-  const meses = porMes(arquivos);
+  // o mesmo objeto de arquivo entre um render e outro: é por ele que o leitor guarda os motivos já lidos
+  const meses = useMemo(() => porMes(arquivos), [arquivos]);
   const visiveis = meses.flatMap((mes) => mes.conciliacoes.filter((c) => passaNoFiltro(c, filtro, fechadoEm(mes))).map((c) => ({ mes, c })));
   const contar = (f: Filtro) => meses.reduce((soma, mes) => soma + mes.conciliacoes.filter((c) => passaNoFiltro(c, f, fechadoEm(mes))).length, 0);
 
@@ -238,10 +239,11 @@ export function Galeria({
   const [fechando, setFechando] = useState<string | null>(null);
 
   const daChave = (chave: string | null) => visiveis.find(({ c }) => c.chave === chave);
-  const arquivoAberto = selecionado ? visiveis.flatMap(({ c }) => arquivosDoMaco(c)).find((a) => a.id === selecionado) ?? null : null;
+  // o maço clicado primeiro: o mesmo extrato do sistema pode estar em mais de um (#681)
+  const doArquivo = [daChave(focoNoMaco), ...visiveis].find((v) => v && arquivosDoMaco(v.c).some((a) => a.id === selecionado)) ?? null;
+  const arquivoAberto = (doArquivo && arquivosDoMaco(doArquivo.c).find((a) => a.id === selecionado)) ?? null;
   // o filtro pode esconder o que estava no painel: ele passa ao primeiro maço à vista
   const macoNoPainel = arquivoAberto ? null : (daChave(focoNoMaco) ?? visiveis[0] ?? null);
-  const doArquivo = arquivoAberto ? visiveis.find(({ c }) => arquivosDoMaco(c).includes(arquivoAberto)) ?? null : null;
 
   const area = useRef<HTMLDivElement>(null);
   // estável: recriado a cada render, o efeito da troca rodava de novo e a limpeza dele cancelava a animação
@@ -260,8 +262,9 @@ export function Galeria({
       setFocoNoMaco(chave);
     });
   }
-  function escolherArquivo(a: ArquivoExtrato) {
+  function escolherArquivo(a: ArquivoExtrato, chave: string) {
     setSelecionado(a.id);
+    setFocoNoMaco(chave);
     mostrarPainelDoEscolhido();
   }
   function fecharFaixa(chave: string) {
@@ -302,7 +305,7 @@ export function Galeria({
     return () => window.removeEventListener("keydown", aoTeclar);
   }, [espalhado]);
 
-  const folhaEspalhada = ({ a, papel, data, emUso, i }: { a: ArquivoExtrato; papel: string; data: string; emUso?: boolean; i: number }) => {
+  const folhaEspalhada = ({ a, chave, papel, data, emUso, i }: { a: ArquivoExtrato; chave: string; papel: string; data: string; emUso?: boolean; i: number }) => {
     const s = situacao(a);
     const anterior = versaoAnterior(a) !== null;
     return (
@@ -314,7 +317,7 @@ export function Galeria({
         data-em-uso={emUso || undefined}
         aria-pressed={arquivoAberto?.id === a.id}
         style={{ "--i": i } as CSSProperties}
-        onClick={() => escolherArquivo(a)}
+        onClick={() => escolherArquivo(a, chave)}
         onDoubleClick={() => a.resultado && router.push(a.resultado)}
       >
         <FolhaDoArquivo arquivo={a} rotulo={papel} />
@@ -377,7 +380,7 @@ export function Galeria({
                   <div className="maco-coluna">
                     <span className="rotulo">Banco</span>
                     {c.banco ? (
-                      folhaEspalhada({ a: c.banco, papel: "Banco", data: `Enviado em ${diaEMes(c.banco.enviadoEm)}`, i: 0 })
+                      folhaEspalhada({ a: c.banco, chave: c.chave, papel: "Banco", data: `Enviado em ${diaEMes(c.banco.enviadoEm)}`, i: 0 })
                     ) : (
                       <span className="maco-vazio">Extrato do banco {ladoVazio(c)}</span>
                     )}
@@ -397,6 +400,7 @@ export function Galeria({
                           {k > 0 && <span className="rodadas-fio maco-fio" style={{ "--ordem": k } as CSSProperties} aria-hidden="true" />}
                           {folhaEspalhada({
                             a,
+                            chave: c.chave,
                             papel: versoes.length > 1 ? `Sistema · R${numeroDaVersao(a)}` : "Sistema",
                             data: versoes.length > 1 ? `R${numeroDaVersao(a)} · ${diaEMes(a.enviadoEm)}` : `Enviado em ${diaEMes(a.enviadoEm)}`,
                             emUso: versoes.length > 1 && a === c.sistema,
@@ -495,7 +499,7 @@ export function Galeria({
                     <span>
                       Substituída pela R{numeroDaVersao(seguinte)} em {diaEMes(seguinte.enviadoEm)}. A conciliação usa a R{numeroDaVersao(c.sistema)}.
                     </span>
-                    <button type="button" className="btn btn-ghost maco-ir" onClick={() => escolherArquivo(c.sistema!)}>
+                    <button type="button" className="btn btn-ghost maco-ir" onClick={() => escolherArquivo(c.sistema!, c.chave)}>
                       Ver a versão em uso <ArrowRight size={14} aria-hidden />
                     </button>
                   </p>

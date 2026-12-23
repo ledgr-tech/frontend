@@ -247,3 +247,54 @@ describe("Extratos em maços", () => {
     });
   });
 });
+
+describe("o mesmo extrato do sistema com dois bancos (#681)", () => {
+  const nada = { conciliadoEm: "2026-10-02T10:00:00Z", rodada: { numero: 1, total: 1 } };
+  const arquivos = [
+    arquivo({ id: "bb", nome: "bb.ofx", resultado: "/conciliacoes/bb", ligados: ["erp"], ultimaRodada: rodada(0) }),
+    arquivo({ id: "itau", nome: "itau.ofx", resultado: "/conciliacoes/itau", ligados: ["erp"], ultimaRodada: rodada(7) }),
+    arquivo({
+      id: "erp",
+      nome: "erp.csv",
+      origem: "sistema",
+      situacao: "concluido",
+      ultimaRodada: rodada(0),
+      porBanco: {
+        bb: { ...nada, resultado: "/conciliacoes/bb?sistema=erp", ultimaRodada: { ...rodada(0), com: "bb.ofx" } },
+        itau: { ...nada, resultado: "/conciliacoes/itau?sistema=erp", ultimaRodada: { ...rodada(7), com: "itau.ofx" } },
+      },
+    }),
+  ];
+
+  it("o maço e o arquivo aberto nele mostram a rodada do seu banco, e o caminho volta ao mesmo maço", async () => {
+    const user = userEvent.setup();
+    render(<Galeria arquivos={arquivos} mesesFechados={[]} />);
+    expect(maco(/^Outubro de 2026, itau/)).toHaveTextContent("7 pendências");
+    expect(maco(/^Outubro de 2026, bb/)).toHaveTextContent("Conciliado");
+
+    await user.click(maco(/^Outubro de 2026, itau/));
+    expect(conciliacao().getByText("7 pendências")).toBeInTheDocument();
+    await user.click(faixa("Outubro de 2026").getByRole("button", { name: /erp\.csv/ }));
+    expect(arquivoNoPainel().getByText("7 pendências")).toBeInTheDocument();
+    expect(arquivoNoPainel().getByText("itau.ofx")).toBeInTheDocument();
+    expect(arquivoNoPainel().getByRole("link", { name: /Ver conciliação/ })).toHaveAttribute("href", "/conciliacoes/itau?sistema=erp");
+
+    await user.click(arquivoNoPainel().getByRole("button", { name: /Conciliação de outubro/ }));
+    expect(conciliacao().getByText("itau.ofx")).toBeInTheDocument();
+  });
+
+  it("a folha clicada é a do maço da faixa, mesmo depois de um filtro levar o painel a outro maço", async () => {
+    const user = userEvent.setup();
+    render(<Galeria arquivos={arquivos} mesesFechados={[]} />);
+    await user.click(maco(/^Outubro de 2026, bb/));
+    await user.click(faixa("Outubro de 2026").getByRole("button", { name: /erp\.csv/ }));
+    // o bb some, e o painel passa ao mesmo arquivo no maço do itau; a faixa do bb segue aberta
+    await user.click(screen.getByRole("button", { name: /^Com pendência/ }));
+    await user.click(arquivoNoPainel().getByRole("button", { name: /Conciliação de outubro/ }));
+    await user.click(screen.getByRole("button", { name: /^Todos/ }));
+
+    await user.click(faixa("Outubro de 2026").getByRole("button", { name: /erp\.csv/ }));
+    expect(arquivoNoPainel().getByText("bb.ofx")).toBeInTheDocument();
+    expect(arquivoNoPainel().getByText("Nenhuma pendência")).toBeInTheDocument();
+  });
+});
