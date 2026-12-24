@@ -323,7 +323,7 @@ test.describe("O mascote no app", () => {
     await expect(painel).toBeVisible();
   });
 
-  test("no menu recolhido e no celular fica ele em miniatura, que só espia com o chat aberto", async ({ page }) => {
+  test("no menu recolhido fica ele em miniatura, que só espia com o chat aberto", async ({ page }) => {
     await entrar(page);
     const barra = page.locator('.mascote-arco[data-lugar="barra"]');
     const figura = page.locator(".app-assistente .mini-mascote");
@@ -335,12 +335,14 @@ test.describe("O mascote no app", () => {
     await expect(figura).toHaveAttribute("data-rosto", "sereno");
     await page.locator(".app-assistente").click();
     await expect(figura).toHaveAttribute("data-rosto", "espiando");
-    await page.keyboard.press("Escape");
-    await page.evaluate(() => { document.documentElement.dataset.menu = "aberto"; });
+  });
+
+  test("no celular, a miniatura fica no cartão e no chat, sem o arco", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(barra).toBeHidden();
+    await entrar(page);
     await page.locator('[aria-controls="secoes-do-app"]').click();
-    await expect(figura).toBeVisible();
+    await expect(page.locator(".app-assistente .mini-mascote")).toBeVisible();
+    await expect(page.locator('.mascote-arco[data-lugar="barra"]')).toBeHidden();
     await page.locator(".app-assistente").click();
     await expect(page.locator(".asst-topo .mini-mascote")).toBeVisible();
     await expect(page.locator(".asst-linha .mini-mascote")).toBeVisible();
