@@ -96,10 +96,10 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "estado-do-mes",
         titulo: "O mês em um número",
-        faz: "Quantos lançamentos do mês aberto já foram conciliados, num anel, e quanto ainda está em aberto. Ao lado, o saldo final do extrato do banco mais recente, quando o arquivo traz.",
+        faz: "Quantos lançamentos do mês aberto já foram conciliados, num anel, e quanto ainda está em aberto. O saldo final do extrato do banco mais recente fica no bloco **Saldo do banco**, quando o arquivo traz.",
         passos: [
-          "Leia o cartão do mês no topo.",
-          "Se houver pendências, clique em **Revisar** para ir direto a elas.",
+          "Leia o cartão do mês no topo. Para abrir a conciliação mais recente, clique nele em **Ver a conciliação**.",
+          "Se houver divergências sem decisão, clique em **Revisar**, no bloco **Pendências**, para ir direto a elas.",
         ],
         figura: { largura: 961, altura: 306 },
       },
@@ -149,7 +149,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         passos: [
           "Ache o mês pela primeira folha do maço; o selo embaixo diz se há pendência, problema na leitura ou se o mês está fechado.",
           "Clique no maço para ver a conciliação no painel e as folhas espalhadas; clique de novo para fechar (ou **Esc**).",
-          "Clique numa folha para ver aquele arquivo. Dê um duplo clique no maço para abrir direto a conciliação.",
+          "Clique numa folha para ver aquele arquivo. Num maço já conciliado, o duplo clique abre direto a conciliação.",
         ],
         figura: { largura: 613, altura: 624 },
       },
@@ -169,10 +169,10 @@ export const PAGINAS: PaginaDeAjuda[] = [
         faz: "No maço, o painel mostra a conciliação do mês: quanto bateu, as pendências, o banco, o sistema em uso e as versões, com **Abrir a conciliação** (sempre a versão em uso) e **Enviar nova versão do sistema**, que só aparece com o mês aberto. Numa folha, mostra o arquivo: origem, período, lançamentos, quando foi enviado e conciliado, com qual arquivo e a tolerância. Nos arquivos do banco, também o saldo final e a data do saldo.",
         passos: [
           "Clique no maço para ver a conciliação, ou numa folha para ver o arquivo.",
-          "Numa versão substituída, o painel diz qual a substituiu e leva à **versão em uso**.",
+          "Numa versão substituída, o painel diz qual a substituiu; clique em **Ver a versão em uso** para ir a ela.",
           "Veja as linhas que não puderam ser lidas, cada uma com o motivo, e volte pela **Conciliação de** do mês no alto do painel.",
         ],
-        nota: "Quando o banco não manda o saldo no arquivo, o painel diz “Saldo não informado no arquivo”, e não R$ 0,00.",
+        nota: "Quando o banco não manda o saldo no arquivo, o painel diz “Não informado no arquivo”, e não R$ 0,00.",
         figura: { largura: 344, altura: 724 },
       },
     ],
@@ -215,7 +215,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "previa",
         titulo: "O resumo da escolhida",
-        faz: "Ao lado das folhas, o resumo da conciliação escolhida: quantos lançamentos batem, a barra com a legenda, a situação, as conferidas, a rodada e o mês. A primeira que ainda tem pendência já vem escolhida, para você continuar de onde parou.",
+        faz: "Ao lado das folhas, o resumo da conciliação escolhida: quantos lançamentos batem, a barra com a legenda, a situação, a rodada e o mês. A primeira que ainda tem pendência já vem escolhida, para você continuar de onde parou; só nela aparecem também as **Conferidas**.",
         passos: [
           "Clique em **Abrir a comparação** para decidir as linhas.",
           "Corrigiu o sistema de gestão? Clique em **Enviar nova versão** para conciliar de novo com o mesmo extrato do banco.",
@@ -350,8 +350,9 @@ export const PAGINAS: PaginaDeAjuda[] = [
         faz: "Os filtros mostram todas as linhas, só as pendências ou só as justificadas, com quantas há em cada um. A busca acha um lançamento desta conciliação pela descrição, pelo valor ou pela data.",
         passos: [
           "Escolha **Todos**, **Só revisão** ou **Justificadas** acima da tabela. Quando há linha com o valor do banco aceito, aparece também **Valor aceito**.",
-          "Para achar um lançamento, digite em **Buscar nesta conciliação** uma palavra da descrição, um valor (1.183,90) ou uma data (13/10). A busca vale dentro do filtro escolhido.",
-          "Clique no nome de uma coluna para ordenar por ela.",
+          "Para ver só o que entrou ou só o que saiu, escolha **Entradas** ou **Saídas**. **Todas** volta a mostrar os dois.",
+          "Para achar um lançamento, digite no campo **Descrição, valor ou data** uma palavra da descrição, um valor (1.183,90) ou uma data (13/10). A busca vale dentro do filtro escolhido.",
+          "Clique no nome de uma coluna para ordenar por ela. **Data** e **Descrição** do lado do sistema e **Visto** não ordenam.",
           "Em **Padrão** ou **Compacta**, deixe as linhas mais espaçadas ou mais juntas.",
         ],
         figura: { largura: 849, altura: 114 },
@@ -361,12 +362,12 @@ export const PAGINAS: PaginaDeAjuda[] = [
         titulo: "Selecionar linhas e somar",
         faz: "Selecione divergências para ver a soma do banco, a do sistema e a diferença entre elas. Serve, por exemplo, para ver se várias tarifas do banco fecham com um lançamento só do sistema.",
         passos: [
-          "Marque a caixa de cada linha: à esquerda na tabela, no canto do cartão em telas estreitas. A caixa do topo, ou **Selecionar todas** nos cartões, seleciona todas as que estão à vista.",
+          "Marque a caixa de cada linha: à esquerda na tabela, no canto do cartão em telas estreitas. A caixa do topo, ou **Selecionar todas** nos cartões, marca todas as divergências do filtro, mesmo as que ainda não apareceram na tela. Numa lista grande, o nome nos cartões é **Selecionar todas as divergências do filtro**.",
           "Veja a soma no painel da direita. Em telas estreitas, ela aparece na faixa presa ao pé da tela.",
           "Quando os dois lados batem, aparece **Fecha: a diferença zera**.",
           "Clique em **Limpar seleção**, na faixa, para recomeçar.",
         ],
-        nota: "Só as divergências aceitam seleção, justificadas ou não; as que bateram ficam de fora. A seleção continua ao trocar de filtro, some ao trocar de rodada e não grava nada.",
+        nota: "Só as divergências aceitam seleção, justificadas ou não; as que bateram e as com o valor do banco aceito ficam de fora. A seleção continua ao trocar de filtro, some ao trocar de rodada e não grava nada.",
         figura: { largura: 1132, altura: 404 },
       },
       {
@@ -378,7 +379,8 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Na faixa da seleção, clique em **Justificar as N linhas selecionadas** e escreva o motivo.",
           "Clique em **Justificar**. A tela diz quantas foram justificadas e, se alguma ficou de fora, por quê.",
         ],
-        nota: "Cada linha guarda a justificativa com o seu nome e o horário, e diz que foi justificada junto com outras. Uma linha que já tinha justificativa recebe a nova, menos a que já foi aprovada por quem aprova. Com o mês fechado ou numa rodada passada, o botão não aparece. Até 500 linhas por vez.",
+        // no dia em que o backend ligar APROVACAO_JUSTIFICATIVAS_HABILITADA (#132), "recebe a nova" volta a ser "recebe a nova, menos a que já foi aprovada por quem aprova"
+        nota: "Cada linha guarda a justificativa com o seu nome e o horário, e diz que foi justificada junto com outras. Uma linha que já tinha justificativa recebe a nova. Com o mês fechado ou numa rodada passada, o botão não aparece. Até 500 linhas por vez.",
         figura: { largura: 845, altura: 79 },
       },
       {
@@ -424,11 +426,12 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "revisao",
         titulo: "Revisar antes do fechamento",
-        faz: "Quando nenhuma divergência espera decisão, um resumo aparece no topo da comparação: quantas foram justificadas e quanto somam, quantas aguardam aprovação e como estão os saldos finais.",
+        // no dia em que o backend ligar APROVACAO_JUSTIFICATIVAS_HABILITADA (#132), entra "quantas aguardam aprovação" antes dos saldos finais
+        faz: "Quando nenhuma divergência espera decisão, um resumo aparece no topo da comparação: quantas foram justificadas e quanto somam, quantas têm o valor do banco aceito e como estão os saldos finais.",
         passos: [
           "Se você decidiu a última linha longe do topo, clique em **Ver a revisão**, na faixa do pé da tela.",
           "Em **Vale olhar de novo**, clique numa linha para abrir o detalhe. Aparecem ali as possíveis duplicidades justificadas e os motivos pouco claros, como “ok”.",
-          "Clique em **Rever as justificadas** para ver todas na tabela.",
+          "Clique em **Rever as justificadas** para ver todas na tabela. Se só houver valores aceitos, o botão é **Rever os valores aceitos**.",
           "Clique em **Ir para o fechamento** para seguir com o mês.",
         ],
         nota: "O resumo só ajuda a conferir: não muda nenhuma decisão nem impede o fechamento.",
@@ -511,7 +514,8 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "lados",
         titulo: "Banco de um lado, sistema do outro",
-        faz: "Dois cartões: **Extrato do banco**, marcado **Fonte da verdade**, e **Extrato do sistema**, com o selo da situação: **Conciliado**, **Valor do banco aceito**, **Justificada**, **Aguardando aprovação** ou **Precisa de ajuste**. A descrição do lançamento é o título da tela.",
+        // no dia em que o backend ligar APROVACAO_JUSTIFICATIVAS_HABILITADA (#132), o selo **Aguardando aprovação** volta à lista, antes de **Precisa de ajuste**
+        faz: "Dois cartões: **Extrato do banco**, marcado **Fonte da verdade**, e **Extrato do sistema**, com o selo da situação: **Conciliado**, **Valor do banco aceito**, **Justificada** ou **Precisa de ajuste**. A descrição do lançamento é o título da tela.",
         passos: [
           "Compare o valor, a **Data do lançamento** e o **Tipo** (Crédito ou Débito) dos dois cartões.",
           "Veja no meio a diferença (Δ) entre os dois valores, ou **sem par** quando o lançamento só existe de um lado.",
@@ -541,14 +545,18 @@ export const PAGINAS: PaginaDeAjuda[] = [
       },
       {
         id: "decidir",
-        // o detalhe só mostra a decisão: conferir, justificar e desfazer ficam na comparação (#370)
+        // o detalhe aceita o valor do banco e desfaz o aceite (#539); conferir, justificar e desfazer a justificativa ficam
+        // na comparação (#370), que também aceita (#607), mas não desfaz o aceite
         titulo: "O que foi decidido",
-        faz: "O detalhe mostra a decisão da linha e o histórico dela. Conferir, justificar e desfazer ficam na comparação.",
+        faz: "O detalhe mostra a decisão da linha e o histórico dela. Numa divergência de valor, você também aceita aqui o valor do banco. Conferir, justificar e desfazer a justificativa ficam na comparação.",
         passos: [
-          "Veja no alto da tela se a linha está justificada.",
-          "Abra o histórico do lançamento para ver cada evento, quem fez e quando.",
-          "Para decidir, volte à comparação: o círculo da coluna **Visto** marca a linha, e **Justificar** e **Desfazer justificativa** ficam no painel dela. Em telas estreitas, clique na descrição da linha.",
+          "Veja no alto da tela se a linha está justificada ou com o valor do banco aceito.",
+          "Se o valor do banco é o certo, clique em **Aceitar valor do banco**, escreva uma observação se quiser e clique em **Confirmar**. O mesmo botão aparece na comparação.",
+          "Para voltar atrás, clique em **Desfazer aceite**, que só existe no detalhe.",
+          "Abra o **Histórico do lançamento** para ver cada evento, quem fez e quando.",
+          "Para conferir ou justificar, volte à comparação: o círculo da coluna **Visto** marca a linha, e **Justificar** e **Desfazer justificativa** ficam no painel dela. Em telas estreitas, clique na descrição da linha.",
         ],
+        nota: "Com o mês fechado ou numa rodada passada, os botões do valor do banco não aparecem.",
       },
       // descomentar no dia em que o backend ligar APROVACAO_JUSTIFICATIVAS_HABILITADA (#132)
       // {
@@ -626,9 +634,9 @@ export const PAGINAS: PaginaDeAjuda[] = [
         titulo: "Relatório para o contador",
         faz: "O resumo do mês, as divergências e como cada uma foi resolvida, em PDF ou em planilha.",
         passos: [
-          "Abra um mês fechado e clique em **Baixar PDF**.",
+          "Para o PDF, abra um mês fechado e clique em **Baixar PDF**: ele só sai depois de fechar o mês.",
           "O relatório abre numa nova aba com a impressão do navegador. Escolha **Salvar como PDF**.",
-          "Para a planilha, clique em **Exportar CSV**. Ela abre no Excel com os acentos certos.",
+          "Para a planilha, clique em **Exportar CSV**, que também funciona com o mês aberto. Há um botão por conciliação, e o arquivo abre no Excel com os acentos certos.",
         ],
         figura: { largura: 286, altura: 203 },
       },
@@ -660,8 +668,9 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Filtre por **Todas** ou **Com pendência**.",
           "Clique numa folha para ver os detalhes ao lado; dois cliques abrem a comparação.",
           "Use as páginas no fim da lista para ver as mais antigas.",
-          "Para levar tudo para uma planilha, clique em **Exportar histórico**.",
+          "Para levar tudo para uma planilha, clique em **Exportar histórico**. Com mais de uma página, o botão é **Exportar esta página** e leva só a que está aberta.",
         ],
+        nota: "Com mais de uma página, as folhas não mostram as rodadas: outra página pode ter mais rodadas da mesma conciliação.",
       },
       {
         id: "rodadas",
@@ -669,9 +678,9 @@ export const PAGINAS: PaginaDeAjuda[] = [
         faz: "Ao lado das folhas fica a conciliação escolhida: quanto bateu na rodada que vale, as pendências, a tolerância usada e cada execução que ela teve.",
         passos: [
           "Clique em **Abrir a comparação** para ver a rodada que vale.",
-          "Numa rodada **Anterior**, clique em **Ver** para abrir aquela rodada.",
+          "Numa rodada **Anterior**, ou com o selo **Vigência não confirmada**, clique em **Ver** para abrir aquela rodada.",
         ],
-        nota: "Uma execução **Substituída** foi refeita depois com os mesmos arquivos: ela fica no histórico, mas só o resultado mais novo é guardado, então não abre.",
+        nota: "**Vigência não confirmada** aparece quando o histórico tem mais de uma página, e esta sozinha não diz qual rodada vale: **Abrir a comparação** abre a que vale. Uma execução **Substituída** foi refeita depois com os mesmos arquivos: ela fica no histórico, mas só o resultado mais novo é guardado, então não abre.",
       },
     ],
   },
@@ -705,8 +714,9 @@ export const PAGINAS: PaginaDeAjuda[] = [
         passos: [
           "Clique na empresa e depois em **Abrir esta empresa**, ou dê dois cliques na linha dela.",
           "Você vai para a Visão geral dela. Outra aba do navegador continua na empresa em que estava.",
+          "Na empresa que já está ativa, o botão é **Ir para a Visão geral**.",
         ],
-        nota: "Pelo botão do alto da tela, a troca leva você à mesma tela na outra empresa. A janela dele busca pelo nome, pela razão social ou pelo CNPJ e mostra 20 empresas por página.",
+        nota: "Pelo botão do alto da tela, a troca leva você à mesma tela na outra empresa. De uma comparação ou do detalhe de uma linha, você vai para Conciliações; de um relatório, para Fechamentos. A janela dele busca pelo nome, pela razão social ou pelo CNPJ e mostra 20 empresas por página.",
       },
       {
         id: "cadastrar",
@@ -815,14 +825,17 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "conta",
         titulo: "Conta",
-        faz: "O e-mail da conta, a senha e o atalho para a equipe do escritório.",
+        faz: "O e-mail da conta, a senha, o atalho para a equipe do escritório, a saída e a desativação da conta.",
         passos: [
           "Para trocar a senha, clique em **Trocar senha**.",
           "Para ver ou convidar pessoas, clique em **Abrir a Equipe**: abre Empresas, na aba Equipe.",
           "Para trocar o e-mail, clique em **Trocar e-mail**, digite o novo e a sua senha e clique em **Enviar link**.",
           "Abra o link que chega no e-mail novo e clique em **Confirmar e-mail novo**. Ele vale por 60 minutos.",
+          "Para encerrar a sessão neste navegador, clique em **Sair**.",
+          "Para desativar a sua conta, clique em **Desativar conta**, digite a senha e confirme em **Desativar minha conta**. O administrador com outras pessoas na equipe passa antes a administração, em Empresas › Equipe, com **Tornar administrador**.",
+          "Para excluir os dados da empresa, clique em **Pedir por e-mail** e escreva a partir do e-mail da conta.",
         ],
-        nota: "O e-mail só muda quando você confirma pelo link; depois, as sessões abertas são encerradas e você entra com o e-mail novo. Quem entra só com o Google não tem senha no Ledgr, então não vê Trocar senha nem Trocar e-mail: o e-mail é o da conta Google.",
+        nota: "Desativar a conta tira o seu acesso na hora e não apaga os dados da empresa. O e-mail só muda quando você confirma pelo link; depois, as sessões abertas são encerradas e você entra com o e-mail novo. Quem entra só com o Google não tem senha no Ledgr, então não vê Trocar senha nem Trocar e-mail, e desativa a conta sem digitar senha: o e-mail é o da conta Google.",
         figura: { largura: 1120, altura: 736 },
       },
       {
@@ -832,7 +845,8 @@ export const PAGINAS: PaginaDeAjuda[] = [
         passos: [
           "Abra **Conciliação**.",
           "Escolha os dias com − e +, de 0 até o limite da tela.",
-          "Clique em **Salvar**.",
+          "Clique em **Salvar**, ou em **Descartar** para voltar ao valor salvo. Os dois só aparecem depois de mudar o valor.",
+          "Se a tolerância nunca foi salva e você quer manter o padrão, clique em **Usar N dias**, com o número da tela.",
         ],
         nota: "Vale a partir da próxima conciliação. Com 0, só casam lançamentos do mesmo dia.",
         figura: { largura: 1120, altura: 736 },
@@ -867,10 +881,11 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "aparencia",
         titulo: "Aparência",
-        faz: "O tema, a densidade das tabelas, o menu lateral e os tutoriais.",
+        faz: "O tema, a densidade das tabelas, o mascote, o menu lateral e os tutoriais.",
         passos: [
           "Em **Tema**, escolha **Claro**, **Escuro** ou **Sistema**, que segue o seu computador.",
           "Em **Densidade das tabelas**, escolha **Padrão** ou **Compacta**.",
+          "Em **Mascote no app**, escolha **Animado** ou **Parado**. Se o seu computador pede menos movimento, ele fica parado.",
           "Em **Menu lateral**, deixe **Aberto** ou **Recolhido**. O atalho é Ctrl e B.",
           "Em **Tutoriais**, clique em **Mostrar de novo** para o tutorial de cada tela abrir outra vez na próxima visita a ela.",
         ],
@@ -894,18 +909,19 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "periodo",
         titulo: "Comparar planos e períodos",
-        faz: "Confira os limites de empresas, usuários e conciliações por mês antes de escolher.",
+        faz: "Cada plano mostra o preço e quantas conciliações por mês ele inclui.",
         passos: [
           "Se houver mais de um período disponível, selecione um para comparar os preços.",
           "Clique no plano para conferir os detalhes. Confira o total do período e o valor equivalente por mês.",
         ],
+        nota: "Os limites de empresas e de pessoas não aparecem antes da escolha. Para saber quais são, escreva para ledgrtech@gmail.com.",
       },
       {
         id: "assinar",
         titulo: "Assinar um plano",
         faz: "O pagamento é feito na página da Stripe.",
         passos: [
-          "Abra o plano desejado e clique em **Assinar** seguido do nome do plano.",
+          "Abra o plano desejado e clique em **Assinar o** seguido do nome do plano, por exemplo **Assinar o Padrão**.",
           "Se aparecer o aviso de cobrança imediata, confira o valor antes de clicar em **Assinar e pagar agora**.",
           "Conclua o pagamento na Stripe. Ao voltar ao Ledgr, aguarde a confirmação da assinatura.",
         ],
@@ -940,7 +956,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
     id: "conectar-ia",
     titulo: "Conectar o ChatGPT ou o Claude",
     onde: "Configurações › Conexões · admin e gestor",
-    serve: "Ligue o Ledgr na sua IA uma vez e pergunte sobre os meses da empresa em português: quanto está conciliado, quantas divergências faltam, se o mês já fechou. A conexão só lê.",
+    serve: "Ligue o Ledgr na sua IA uma vez e pergunte em português sobre os meses das empresas que você liberar: quanto está conciliado, quantas divergências faltam, se o mês já fechou. A conexão só lê.",
     capa: { src: "/mascotes/mascote-conexao.webp", largura: 1966, altura: 794 },
     destaque: true,
     video: "conexao-ia",
@@ -988,7 +1004,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
             id: "claude-code",
             rotulo: "Claude Code",
             passos: [
-              { titulo: "Adicione o Ledgr pelo terminal", texto: "Rode o comando abaixo. Ele também está em **Configurações** › **Conexões**, pronto para copiar.", certo: "o comando termina sem erro.", comando: true },
+              { titulo: "Adicione o Ledgr pelo terminal", texto: "Rode o comando abaixo. Para copiá-lo com o endereço, abra **Configurações** › **Conexões**, escolha **Claude**, abra **Usa o Claude Code, no terminal?** e clique em **Copiar**.", certo: "o comando termina sem erro.", comando: true },
               { titulo: "Entre pelo navegador", texto: "No Claude Code, digite **/mcp**, escolha o Ledgr e entre. O navegador abre o Ledgr.", certo: "aparece a tela de autorização do Ledgr." },
               { titulo: "Autorize no Ledgr", texto: "Marque as empresas que a IA pode ler (com uma empresa só, não há o que marcar) e clique em **Autorizar a leitura**. O aviso de programa no seu computador é esperado aqui.", certo: "o /mcp mostra o Ledgr conectado." },
               { titulo: "Pergunte", texto: "Pergunte sobre um mês em português, no próprio terminal.", certo: "a resposta cita o Ledgr." },
@@ -1000,7 +1016,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "perguntar",
         titulo: "O que perguntar",
-        faz: "Com o Ledgr ligado na conversa, pergunte em português sobre os meses da empresa conectada. Diga sempre o mês e, para achar um lançamento, o dia ou o valor: “lançamentos do banco do dia 12 de outubro sem correspondência” acha mais rápido que “os lançamentos que sobraram”. Depois de conectar, estas mesmas perguntas aparecem em **Configurações** › **Conexões**, para copiar com um clique.",
+        faz: "Com o Ledgr ligado na conversa, pergunte em português sobre os meses das empresas liberadas. Com mais de uma, cite a empresa. Diga sempre o mês e, para achar um lançamento, o dia ou o valor: “lançamentos do banco do dia 12 de outubro sem correspondência” acha mais rápido que “os lançamentos que sobraram”. Depois de conectar, estas mesmas perguntas aparecem em **Configurações** › **Conexões**, para copiar com um clique.",
         // o mesmo catálogo da tela de Conexões (#429): só as perguntas que as ferramentas de hoje respondem
         grupos: perguntasDisponiveis().map((grupo) => ({ titulo: grupo.titulo, frases: grupo.perguntas.map((pergunta) => pergunta.texto) })),
         itens: [

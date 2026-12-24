@@ -293,7 +293,8 @@ describe("a ajuda diz o que a tela mostra (#610)", () => {
 
   const textoDaSecao = (paginaId: string, funcaoId: string) => {
     const secao = paginaDeAjuda(paginaId)!.funcoes.find((f) => f.id === funcaoId)!;
-    return [secao.faz, ...(secao.passos ?? []), secao.nota ?? ""].join(" ");
+    const abas = (secao.abas ?? []).flatMap((aba) => aba.passos.map((passo) => passo.texto));
+    return [secao.faz, ...(secao.passos ?? []), ...abas, secao.nota ?? ""].join(" ");
   };
 
   it("descreve os botões de Assinatura", () => {
@@ -382,7 +383,6 @@ describe("a ajuda diz o que a tela mostra (#610)", () => {
         "Conciliado",
         "Valor do banco aceito",
         "Justificada",
-        "Aguardando aprovação",
         "Precisa de ajuste",
         "Data do lançamento",
         "Tipo",
@@ -408,6 +408,103 @@ describe("a ajuda diz o que a tela mostra (#610)", () => {
       funcao: "equipe",
       tela: [`${E}/empresas/painel-da-equipe.tsx`],
       nomes: ["Convites pendentes", "Cancelar convite"],
+    },
+    // a revisão da #678
+    {
+      pagina: "visao-geral",
+      funcao: "estado-do-mes",
+      tela: [`${E}/visao-geral/page.tsx`],
+      nomes: ["Saldo do banco", "Ver a conciliação", "Pendências", "Revisar"],
+    },
+    {
+      pagina: "extratos",
+      funcao: "painel",
+      tela: [`${E}/extratos/macos.tsx`],
+      nomes: ["Abrir a conciliação", "Enviar nova versão do sistema", "Ver a versão em uso"],
+    },
+    {
+      pagina: "conciliacoes",
+      funcao: "previa",
+      tela: [`${E}/dashboard/lista-de-trabalho.tsx`, `${E}/conciliacoes/[id]/nova-versao.tsx`],
+      nomes: ["Conferidas", "Abrir a comparação", "Enviar nova versão"],
+    },
+    {
+      pagina: "comparacao",
+      funcao: "filtros",
+      tela: [`${E}/conciliacoes/[id]/page.tsx`],
+      nomes: ["Todos", "Só revisão", "Justificadas", "Valor aceito", "Todas", "Entradas", "Saídas", "Descrição, valor ou data", "Visto", "Padrão", "Compacta"],
+    },
+    {
+      pagina: "comparacao",
+      funcao: "selecionar",
+      tela: [`${E}/conciliacoes/[id]/page.tsx`],
+      nomes: ["Selecionar todas", "Selecionar todas as divergências do filtro", "Limpar seleção"],
+    },
+    {
+      pagina: "comparacao",
+      funcao: "revisao",
+      tela: [`${E}/conciliacoes/[id]/revisao-da-conciliacao.tsx`, `${E}/conciliacoes/[id]/aviso-de-tudo-decidido.tsx`],
+      nomes: ["Ver a revisão", "Vale olhar de novo", "Rever as justificadas", "Rever os valores aceitos", "Ir para o fechamento"],
+    },
+    {
+      pagina: "detalhe-da-linha",
+      funcao: "decidir",
+      tela: [`${E}/conciliacoes/[id]/[linha]/detalhe.tsx`, `${E}/conciliacoes/[id]/painel-do-extrato.tsx`, `${E}/conciliacoes/[id]/page.tsx`],
+      nomes: ["Aceitar valor do banco", "Confirmar", "Desfazer aceite", "Histórico do lançamento", "Visto", "Justificar", "Desfazer justificativa"],
+    },
+    {
+      pagina: "fechamentos",
+      funcao: "relatorio",
+      tela: [`${E}/fechamentos/mesa.tsx`, `${E}/conciliacoes/[id]/exportar-csv.tsx`],
+      nomes: ["Baixar PDF", "Exportar CSV"],
+    },
+    {
+      pagina: "historico",
+      funcao: "lista",
+      tela: [`${E}/historico/por-conciliacao.tsx`],
+      nomes: ["Todas", "Com pendência", "Exportar histórico", "Exportar esta página"],
+    },
+    {
+      pagina: "historico",
+      funcao: "rodadas",
+      tela: [`${E}/historico/por-conciliacao.tsx`],
+      nomes: ["Abrir a comparação", "Anterior", "Ver", "Vigência não confirmada", "Substituída"],
+    },
+    {
+      pagina: "empresas",
+      funcao: "abrir",
+      tela: [`${E}/empresas/painel-de-empresas.tsx`],
+      nomes: ["Abrir esta empresa", "Ir para a Visão geral"],
+    },
+    {
+      pagina: "configuracoes",
+      funcao: "conta",
+      tela: [`${E}/configuracoes.tsx`, `${E}/empresas/transferir-admin.tsx`, `${E}/empresas/menu-de-papel.tsx`],
+      nomes: ["Trocar senha", "Abrir a Equipe", "Trocar e-mail", "Enviar link", "Sair", "Desativar conta", "Desativar minha conta", "Tornar administrador", "Pedir por e-mail"],
+    },
+    {
+      pagina: "configuracoes",
+      funcao: "tolerancia",
+      tela: [`${E}/tolerancia-editavel.tsx`],
+      nomes: ["Salvar", "Descartar"],
+    },
+    {
+      pagina: "configuracoes",
+      funcao: "aparencia",
+      tela: [`${E}/configuracoes.tsx`],
+      nomes: ["Tema", "Densidade das tabelas", "Mascote no app", "Animado", "Parado", "Menu lateral", "Tutoriais", "Mostrar de novo"],
+    },
+    {
+      pagina: "assinatura",
+      funcao: "assinar",
+      tela: [`${E}/assinatura/painel-do-plano.tsx`],
+      nomes: ["Assinar o", "Assinar e pagar agora"],
+    },
+    {
+      pagina: "conectar-ia",
+      funcao: "passo-a-passo",
+      tela: [`${E}/conexoes-mcp/painel.tsx`],
+      nomes: ["Claude", "Usa o Claude Code, no terminal?", "Autorizar a leitura", "Copiar"],
     },
   ])("$pagina/$funcao usa os mesmos nomes em negrito que estão no código da tela", ({ pagina, funcao, tela, nomes }) => {
     const texto = textoDaSecao(pagina, funcao);
@@ -443,6 +540,25 @@ describe("a ajuda diz o que a tela mostra (#610)", () => {
 
     expect(textoDaSecao("visao-geral", "atalhos")).not.toContain("não foram lidas");
     expect(textoDaSecao("empresas", "equipe")).toContain("o gestor cancela só convites de analista");
+  });
+
+  // desligada em produção (backend #132): os textos dela ficam em comentário até a flag ligar
+  it("nenhum texto ativo fala da aprovação de justificativas", () => {
+    for (const pagina of PAGINAS) {
+      for (const funcao of pagina.funcoes) {
+        expect(textoDaSecao(pagina.id, funcao.id), `${pagina.id}/${funcao.id}`).not.toMatch(/(aguard|esper)\S* aprovação|foi aprovada/i);
+      }
+    }
+  });
+
+  it("não promete o que a tela não faz (#678)", () => {
+    expect(textoDaSecao("comparacao", "selecionar")).not.toContain("à vista");
+    expect(textoDaSecao("comparacao", "filtros")).not.toContain("**Buscar nesta conciliação**");
+    expect(textoDaSecao("configuracoes", "tolerancia")).toContain("**Usar N dias**");
+    expect(textoDaSecao("extratos", "painel")).toContain("“Não informado no arquivo”");
+    expect(textoDaSecao("assinatura", "periodo")).not.toContain("Confira os limites de empresas");
+    const conexao = paginaDeAjuda("conectar-ia")!;
+    expect(`${conexao.serve} ${textoDaSecao("conectar-ia", "perguntar")}`).not.toMatch(/meses da empresa/);
   });
 
   it("toda citação em exportar-sistema bate com o título exato de importar-via-ia", () => {
