@@ -96,6 +96,30 @@ test("o saldo da Visão geral cabe no cartão, também na casa do milhão", asyn
   }
 });
 
+test("o nome da categoria zerada cabe no cartão dela, sem cobrir o vizinho", async ({ page }) => {
+  const empresa = await entrar(page);
+  await page.goto(`/e/${empresa}/dashboard`);
+  const comparacao = page.locator(`a[href^="/e/${empresa}/conciliacoes/"]:not([href$="/nova"])`).first();
+  await page.goto((await comparacao.getAttribute("href"))!);
+  const categorias = page.locator(".relatorio-categoria:visible");
+  await expect(categorias).toHaveCount(5);
+  // três zeradas, a de nome mais longo entre elas
+  await categorias.evaluateAll((lista) =>
+    lista.forEach((e) => ((e as HTMLButtonElement).disabled = /correspondência|duplicidade|outra data/i.test(e.textContent ?? ""))),
+  );
+  for (const largura of [375, 768, 1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width: largura, height: 900 });
+    const sobras = await categorias.evaluateAll((lista) =>
+      lista.map((e) => {
+        const texto = document.createRange();
+        texto.selectNodeContents(e.querySelector(".relatorio-rotulo")!);
+        return texto.getBoundingClientRect().right - e.getBoundingClientRect().right;
+      }),
+    );
+    expect(Math.max(...sobras), `em ${largura}px`).toBeLessThanOrEqual(0);
+  }
+});
+
 test("Fechamentos mostra dois meses por linha em 1280px", async ({ page }) => {
   const empresa = await entrar(page);
   await page.setViewportSize({ width: 1280, height: 900 });

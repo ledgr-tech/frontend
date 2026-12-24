@@ -8528,7 +8528,7 @@ html[data-configuracoes-abertas] { overflow: hidden; }
 @container (min-width: 760px) {
   .relatorio-lista { display: flex; }
   .relatorio-lista > li { flex: 1.5 1 0; min-width: 0; }
-  .relatorio-lista > li:has(> .relatorio-categoria:disabled) { flex: 0.8 1 0; }
+  .relatorio-lista > li:has(> .relatorio-categoria:disabled) { flex: 0.8 1 0; min-width: min-content; }
 }
 /* onde "R$ 41.069 em aberto" quebra, todo valor guarda as duas linhas, para os números ficarem na mesma altura */
 @container (760px <= width < 900px) {
