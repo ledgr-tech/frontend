@@ -62,14 +62,17 @@ export function conteudo(arquivo: ArquivoExtrato): string {
 }
 
 /**
- * Os maços de um mês: cada extrato do banco com os do sistema ligados a ele (o que vale é o que não foi
- * substituído; os outros, do mais antigo ao mais novo), e cada extrato do sistema sem banco num maço só dele.
+ * Os maços: cada extrato do banco com os do sistema ligados a ele (o que vale é o que não foi substituído; os
+ * outros, do mais antigo ao mais novo), e cada extrato do sistema sem banco num maço só dele. O extrato do sistema
+ * usado com mais de um banco entra no maço de cada um, com a rodada daquele banco (#681).
  */
 export function conciliacoesDe(arquivos: ArquivoExtrato[]): Conciliacao[] {
   const usados = new Set<string>();
   const lista: Conciliacao[] = [];
   for (const banco of arquivos.filter((a) => a.origem === "banco")) {
-    const sistemas = arquivos.filter((a) => a.origem === "sistema" && banco.ligados?.includes(a.id));
+    const sistemas = arquivos
+      .filter((a) => a.origem === "sistema" && banco.ligados?.includes(a.id))
+      .map((a) => (a.porBanco?.[banco.id] ? { ...a, ...a.porBanco[banco.id] } : a));
     const vigente = sistemas.find((a) => versaoAnterior(a) === null) ?? sistemas[0] ?? null;
     sistemas.forEach((a) => usados.add(a.id));
     const anteriores = sistemas.filter((a) => a !== vigente).sort((a, b) => numeroDaVersao(a) - numeroDaVersao(b));
@@ -80,16 +83,16 @@ export function conciliacoesDe(arquivos: ArquivoExtrato[]): Conciliacao[] {
   return lista;
 }
 
-/** Os maços por mês (o do extrato, a regra do fechamento), do mais recente; sem período, no fim. */
+/** Os maços por mês (o do extrato do banco, a regra do fechamento), do mais recente; sem período, no fim. */
 export function porMes(arquivos: ArquivoExtrato[]): Mes[] {
-  const grupos = new Map<string, ArquivoExtrato[]>();
-  for (const a of arquivos) {
-    const chave = a.competencia ?? SEM_PERIODO;
-    grupos.set(chave, [...(grupos.get(chave) ?? []), a]);
+  const grupos = new Map<string, Conciliacao[]>();
+  for (const c of conciliacoesDe(arquivos)) {
+    const chave = (c.banco ?? c.sistema)?.competencia ?? SEM_PERIODO;
+    grupos.set(chave, [...(grupos.get(chave) ?? []), c]);
   }
   return [...grupos]
     .sort(([a], [b]) => (a === SEM_PERIODO ? 1 : b === SEM_PERIODO ? -1 : b.localeCompare(a)))
-    .map(([chave, doMes]) => ({ chave, titulo: chave === SEM_PERIODO ? "Sem período" : tituloDaCompetencia(chave), conciliacoes: conciliacoesDe(doMes) }));
+    .map(([chave, conciliacoes]) => ({ chave, titulo: chave === SEM_PERIODO ? "Sem período" : tituloDaCompetencia(chave), conciliacoes }));
 }
 
 /** Todos os arquivos do maço: o banco, o sistema em uso e as versões substituídas. */

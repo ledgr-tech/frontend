@@ -92,3 +92,49 @@ describe("filtros", () => {
     expect(passaNoFiltro(rejeitado, "problema", false)).toBe(true);
   });
 });
+
+describe("o mesmo extrato do sistema com dois bancos (#681)", () => {
+  const itau = arquivo({ id: "itau", nome: "itau.ofx", ligados: ["erp"], ultimaRodada: rodada(7) });
+  const bb = arquivo({ id: "bb", nome: "bb.ofx", ligados: ["erp"], ultimaRodada: rodada(0) });
+  // a rodada do próprio arquivo é a mais recente, a do bb
+  const erp = arquivo({
+    id: "erp",
+    nome: "erp.csv",
+    origem: "sistema",
+    rodada: { numero: 1, total: 1 },
+    ultimaRodada: rodada(0),
+    porBanco: {
+      itau: { conciliadoEm: "2026-10-02T10:00:00Z", resultado: "/conciliacoes/itau", rodada: { numero: 1, total: 1 }, ultimaRodada: rodada(7) },
+      bb: { conciliadoEm: "2026-10-03T10:00:00Z", resultado: "/conciliacoes/bb", rodada: { numero: 1, total: 1 }, ultimaRodada: rodada(0) },
+    },
+  });
+
+  it("cada maço diz as pendências do seu banco", () => {
+    const [doItau, doBb] = conciliacoesDe([itau, bb, erp]);
+    expect(selo(doItau, false)).toEqual({ rotulo: "7 pendências", tom: "atencao" });
+    expect(passaNoFiltro(doItau, "pendencia", false)).toBe(true);
+    expect(selo(doBb, false)).toEqual({ rotulo: "Conciliado", tom: "ok" });
+    expect(passaNoFiltro(doBb, "pendencia", false)).toBe(false);
+  });
+
+  it("a versão em uso é a do banco do maço, mesmo que com o outro banco ela tenha sido substituída", () => {
+    const substituido = { ...erp, rodada: { numero: 1, total: 2 }, porBanco: { ...erp.porBanco, bb: { ...erp.porBanco!.bb, rodada: { numero: 1, total: 2 } } } };
+    const v2 = arquivo({ id: "erp-2", nome: "erp-2.csv", origem: "sistema", rodada: { numero: 2, total: 2 } });
+    const antigo = arquivo({ id: "erp-0", nome: "erp-0.csv", origem: "sistema", rodada: { numero: 1, total: 2 } });
+    const doItau = { ...itau, ligados: ["erp-0", "erp"] };
+    const itauR2 = { ...substituido, porBanco: { ...substituido.porBanco, itau: { ...erp.porBanco!.itau, rodada: { numero: 2, total: 2 } } } };
+    const [a, b] = conciliacoesDe([doItau, { ...bb, ligados: ["erp", "erp-2"] }, antigo, itauR2, v2]);
+    expect(versoesDoSistema(a).map((s) => s.id)).toEqual(["erp-0", "erp"]);
+    expect(versoesDoSistema(b).map((s) => s.id)).toEqual(["erp", "erp-2"]);
+  });
+
+  it("bancos de meses diferentes: nenhum dos maços diz que falta o sistema", () => {
+    const setembro = { ...itau, competencia: "2026-09" };
+    const meses = porMes([setembro, bb, erp]);
+    expect(meses.map((m) => [m.chave, m.conciliacoes.map((c) => [c.chave, c.sistema?.id])])).toEqual([
+      ["2026-10", [["bb", "erp"]]],
+      ["2026-09", [["itau", "erp"]]],
+    ]);
+    expect(selo(meses[1].conciliacoes[0], false).rotulo).toBe("7 pendências");
+  });
+});

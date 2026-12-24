@@ -807,6 +807,35 @@ describe("os maços de Extratos: ligados e paresIncompletos", () => {
     expect(resultado.dados.paresIncompletos).toBeUndefined();
   });
 
+  it("o mesmo extrato do sistema com dois bancos leva a rodada de cada um (#681)", async () => {
+    // o ERP foi a segunda versão do itau (1 divergência) e, depois, bateu inteiro com o bb
+    const tudoBateu = { ...execucao("x", "bb").contagens, total: 2, match_exato: 2, sem_correspondencia: 0 };
+    const execucoes = [
+      { ...execucao("e-3", "bb"), extrato_sistema_id: "erp", executada_em: "2026-10-03T10:00:00Z", contagens: tudoBateu },
+      { ...execucao("e-2", "itau"), extrato_sistema_id: "erp", executada_em: "2026-10-02T10:00:00Z" },
+      { ...execucao("e-1", "itau"), extrato_sistema_id: "erp-antigo", executada_em: "2026-10-01T10:00:00Z" },
+    ];
+    chamarBackend.mockImplementation(async (caminho: string) =>
+      caminho.startsWith("/extratos?")
+        ? { total: 4, itens: [item("itau", "banco"), item("bb", "banco"), item("erp", "sistema"), item("erp-antigo", "sistema")] }
+        : { total: 3, itens: execucoes },
+    );
+    const resultado = await listarExtratos();
+    if (!resultado.ok) throw new Error(resultado.erro);
+    const daLista = (id: string) => resultado.dados.arquivos.find((a) => a.id === id)!;
+    expect(daLista("erp").porBanco).toMatchObject({
+      itau: {
+        conciliadoEm: "2026-10-02T10:00:00Z",
+        resultado: "/conciliacoes/itau?sistema=erp",
+        rodada: { numero: 2, total: 2 },
+        ultimaRodada: { com: "e-2-banco.ofx", acerto: 50, divergencias: 1 },
+      },
+      bb: { resultado: "/conciliacoes/bb?sistema=erp", rodada: { numero: 1, total: 1 }, ultimaRodada: { com: "e-3-banco.ofx", acerto: 100, divergencias: 0 } },
+    });
+    // com um banco só, a rodada do arquivo já é a dele
+    expect(daLista("erp-antigo")).not.toHaveProperty("porBanco");
+  });
+
   it("sem /execucoes, avisa que os pares podem faltar em vez de deixar o maço pela metade em silêncio (#457)", async () => {
     chamarBackend.mockImplementation(async (caminho: string) => {
       if (caminho.startsWith("/extratos?")) return { total: 2, itens: [item(BANCO, "banco"), item("s-1", "sistema")] };
