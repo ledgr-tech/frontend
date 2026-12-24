@@ -8534,8 +8534,8 @@ html[data-configuracoes-abertas] { overflow: hidden; }
    ficam com a largura, e "Sem correspondência" cabe numa linha */
 @container (min-width: 760px) {
   .relatorio-lista { display: flex; }
-  .relatorio-lista > li { flex: 1.5 1 0; min-width: 0; }
-  .relatorio-lista > li:has(> .relatorio-categoria:disabled) { flex: 0.8 1 0; min-width: min-content; }
+  .relatorio-lista > li { flex: 1.5 1 0; min-width: min-content; }
+  .relatorio-lista > li:has(> .relatorio-categoria:disabled) { flex-grow: 0.8; }
 }
 /* onde "R$ 41.069 em aberto" quebra, todo valor guarda as duas linhas, para os números ficarem na mesma altura */
 @container (760px <= width < 900px) {
@@ -8546,8 +8546,9 @@ html[data-configuracoes-abertas] { overflow: hidden; }
   .relatorio-lista > li:not(:last-child) .relatorio-valor { min-height: 2lh; }
 }
 .relatorio-categoria:disabled { opacity: 0.62; border-style: dashed; }
-/* some, mas guarda a linha, para o número não descer abaixo dos vizinhos */
-.relatorio-categoria:disabled .relatorio-valor { visibility: hidden; max-width: 100%; overflow: hidden; white-space: nowrap; }
+/* some, mas guarda a linha, para o número não descer abaixo dos vizinhos; sem reservar a largura do texto, que
+   deixava o cartão zerado mais largo que os outros */
+.relatorio-categoria:disabled .relatorio-valor { visibility: hidden; contain: inline-size; width: 100%; overflow: hidden; white-space: nowrap; }
 /* o nome longo quebra em linhas curtas: menor, e a bolinha no alto da primeira linha */
 .relatorio-categoria:disabled .relatorio-rotulo { align-items: flex-start; font-size: var(--texto-nota); font-weight: 500; line-height: 1.35; }
 .relatorio-categoria:disabled .relatorio-rotulo .vg-ponto { margin-top: 5px; }
