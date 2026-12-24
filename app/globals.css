@@ -160,11 +160,6 @@ a { color: var(--color-accent-700); text-underline-offset: 3px; }
 :focus { outline: none; }
 :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 
-.hr {
-  height: 1px; border: 0; margin: var(--space-4) 0;
-  background: var(--color-divider);
-}
-
 /* mistura tipográfica: serif de destaque pra manchetes e valores em foco */
 .font-display { font-family: var(--font-display); font-weight: 500; letter-spacing: 0; }
 /* números grandes da landing na Cormorant, com algarismos alinhados: os de estilo antigo, padrão da
@@ -2543,44 +2538,6 @@ html:has(.app-shell):has(.painel-lateral) { overflow: hidden; scrollbar-gutter: 
 .painel-lateral .det-causa-texto { text-align: left; }
 .painel-lateral .det-cronico-nota { flex-basis: 100%; text-align: left; }
 
-/* ── Regras ─────────────────────────────────────────────────────────────────── */
-.regras-corpo {
-  padding: 32px 0 64px;
-  display: flex; flex-direction: column; gap: 34px;
-}
-.regra-cartao {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px;
-  padding: 20px 22px; border-radius: var(--radius-md);
-  border: 1px solid var(--color-divider); background: var(--color-surface);
-}
-.regra-titulo-linha {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 7px;
-}
-.regra-texto {
-  font-size: var(--texto-destaque); line-height: 1.72; text-wrap: pretty;
-  color: color-mix(in srgb, var(--color-text) 76%, transparent);
-}
-.regra-rodape {
-  margin-top: 8px; font-size: var(--texto-nota); font-variant-numeric: tabular-nums;
-  color: color-mix(in srgb, var(--color-text) 68%, transparent);
-}
-.regras-sugeridas-topo {
-  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
-  gap: 10px 20px; margin-bottom: 14px;
-}
-.regra-sugerida {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px;
-  padding: 18px 0; border-bottom: 1px solid var(--color-divider);
-}
-.regra-impacto {
-  font-size: var(--texto-nota); font-variant-numeric: tabular-nums;
-  color: color-mix(in srgb, var(--color-text) 68%, transparent);
-}
-.regras-vazio {
-  margin: 0; font-size: var(--texto-destaque); line-height: 1.72; max-width: 60ch;
-  color: color-mix(in srgb, var(--color-text) 70%, transparent);
-}
-
 /* ── Histórico ──────────────────────────────────────────────────────────────── */
 .hist-corpo {
   padding: 34px 0 64px;
@@ -3352,10 +3309,6 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 /* nas folhas, o hover fica nelas (o fundo segue o canto redondo): pintar a linha toda punha um retângulo
    reto no status e na conferência, colado na curva da folha */
 .tabela-folhas tbody tr[data-tom]:hover { background: none; }
-/* o vão é da cor da página, inclusive no hover: as folhas não se tocam */
-.table .folha-vao {
-  width: 16px; min-width: 16px; padding: 0; border: none; background: var(--color-bg);
-}
 .table .folha-fora { border: none; }
 /* no topo: quando o saldo inicial desce para baixo do título do banco, o do sistema não desce para o meio */
 .table .folha-titulo {
@@ -5139,8 +5092,7 @@ html:not([data-densidade="padrao"]) .app-shell .selo { padding-block: 1px; }
   .tabela-cartoes .table tbody tr { display: flex; flex-direction: column; }
   .tabela-cartoes .table td[data-destaque="true"] { order: -1; }
 
-  /* no cartão não há colunas lado a lado: o vão some e as folhas perdem o tom */
-  .tabela-cartoes .table td.folha-vao { display: none; }
+  /* no cartão não há colunas lado a lado: as folhas perdem o tom */
   .tabela-cartoes .table :is(td.folha-banco, td.folha-sistema) { background: transparent; }
   /* sem colunas, as larguras do eixo não têm o que medir; e o status, que na tela larga fica
      entre as folhas, volta ao pé do cartão, depois dos dois lados */
@@ -6179,14 +6131,6 @@ html[data-tema="escuro"] .app-shell {
   .ass-mesa[data-mudou] .ass-folha-selo { animation: none; }
 }
 
-.ass-faturas { border-top: 1px solid var(--color-divider); padding-top: 28px; }
-/* o "PDF" do recibo: botão com cara de link, porque ainda não baixa nada */
-.ass-recibo {
-  cursor: pointer; font: inherit; font-size: var(--texto-corpo); color: var(--color-text);
-  background: transparent; border: 0; border-bottom: 1px solid var(--color-divider); padding: 0;
-}
-.ass-recibo:disabled { opacity: 0.45; cursor: not-allowed; }
-
 /* ---------- a comemoração da assinatura (#300): versão D do artefato "Comemoração da assinatura" ----------
    O livro-razão: o rótulo dourado com filete até o X, o título e a medalha, o plano em linhas pontilhadas
    até o valor e o que ele libera. O <dialog> toma a tela (transparente) para o confete cair por cima do
@@ -6463,8 +6407,6 @@ html[data-tema="escuro"] .app-shell {
 .ajd-menu-item svg { margin-top: 2px; color: color-mix(in srgb, var(--color-text) 66%, transparent); }
 .ajd-menu-titulo { font-size: var(--texto-destaque); font-weight: 600; }
 .ajd-menu-detalhe { grid-column: 2; font-size: var(--texto-nota); line-height: 1.45; color: var(--texto-apagado); }
-
-.ajd-link { color: var(--color-accent-700); text-underline-offset: 3px; }
 
 /* o painel da tela: abaixo da barra, à direita, sem cobrir o menu */
 .ajd-painel {
@@ -6795,7 +6737,6 @@ html[data-tema="escuro"] .ajd-barra-menu {
 .pp-bloco { display: flex; flex-direction: column; gap: 12px; }
 .pp-bloco-titulo { margin: 0; font-family: var(--font-titulo); font-size: 21px; font-weight: 600; line-height: 1.25; }
 .pp-bloco .vg-nota { margin: 0; }
-.pp-vazio { margin: 0; padding-top: 12px; }
 /* o vazio das Pendências: mascote em cima e texto centrado, ocupando a altura que o cartão ganha do vizinho
    (lado a lado, o bloco flutuava no meio do cartão com um vão em cima) */
 .vg-vazio {
