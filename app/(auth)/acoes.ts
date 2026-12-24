@@ -160,7 +160,7 @@ export async function voltarDaIdaAoGoogle(): Promise<string | null> {
 }
 
 /** Os campos do formulário que o `POST /register` recebe. */
-export type DadosCadastro = {
+type DadosCadastro = {
   nome: string;
   email: string;
   senha: string;
@@ -269,7 +269,7 @@ export async function cadastrar(dados: DadosCadastro): Promise<ResultadoCadastro
  * O CNPJ na Receita (backend #119). `nao_verificado` é "não deu para saber" (consulta desligada,
  * BrasilAPI fora, CNPJ já cadastrado) e nunca bloqueia.
  */
-export type SituacaoCnpj = "ativa" | "inativa" | "nao_encontrado" | "nao_verificado";
+type SituacaoCnpj = "ativa" | "inativa" | "nao_encontrado" | "nao_verificado";
 
 const SITUACOES_CNPJ: readonly SituacaoCnpj[] = ["ativa", "inativa", "nao_encontrado", "nao_verificado"];
 
@@ -441,7 +441,7 @@ export async function redefinirSenha(token: string, senhaNova: string): Promise<
   return { ok: true };
 }
 
-export type ResultadoConsultaConvite =
+type ResultadoConsultaConvite =
   | { ok: true; convite: ConsultaConvite }
   | { ok: false; erro: "convite_invalido" | "muitas_tentativas" | "falha" };
 
@@ -542,7 +542,7 @@ export async function sair(): Promise<void> {
 }
 
 /** O que o app guarda da conta logada, lido uma vez por carregamento do layout. */
-export type ContaDaSessao = {
+type ContaDaSessao = {
   /** A razão social, para o cabeçalho e o menu. Vazia quando o backend não respondeu. */
   empresa: string;
   /** O nome de quem está logado; vazio quando o backend não respondeu. */

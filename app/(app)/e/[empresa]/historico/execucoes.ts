@@ -8,7 +8,7 @@ import { competencia } from "../fechamentos/fechamento";
 const MESES_NO_GRAFICO = 6;
 
 /** Um mês no gráfico: todas as conciliações do mês do extrato, somadas. */
-export type PontoDoGrafico = {
+type PontoDoGrafico = {
   /** AAAA-MM, o mês do extrato. */
   chave: string;
   /** Percentual de 0 a 100: o que casou sozinho sobre o total de lançamentos do mês. */
@@ -73,7 +73,7 @@ export function alturasNoGrafico(taxas: number[]): number[] {
  */
 export type SituacaoNoHistorico = "vale" | "anterior" | "substituida";
 
-export type ExecucaoDaConciliacao = { execucao: Execucao; rodada: number; situacao: SituacaoNoHistorico };
+type ExecucaoDaConciliacao = { execucao: Execucao; rodada: number; situacao: SituacaoNoHistorico };
 
 /** Um extrato do banco e as execuções dele nesta página do histórico. */
 export type ConciliacaoNoHistorico = {
@@ -148,7 +148,7 @@ export function porMes(conciliacoes: ConciliacaoNoHistorico[]): MesDoHistorico[]
     .map(([chave, doMes]) => ({ chave, titulo: mesPorExtenso(`${chave}-01`).replace("/", " de "), conciliacoes: doMes }));
 }
 
-export type Segmento = { tom: Tom; quantidade: number; rotulo: string };
+type Segmento = { tom: Tom; quantidade: number; rotulo: string };
 
 // a ordem da barra é a régua das cores: o que casou, o que custa dinheiro, o que
 // está incompleto, o que já está explicado. Os nomes são os curtos do eixo da

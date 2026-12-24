@@ -19,7 +19,7 @@ import { listarAcessos, alterarAcesso } from "../equipe/acoes";
 import { combina } from "../seletor-de-empresa";
 import { ModalDaTela, BotaoFecharJanela } from "./modal-da-tela";
 
-export function PrazoDoAcesso({ valor, mudar }: { valor: Prazo; mudar: (p: Prazo) => void }) {
+function PrazoDoAcesso({ valor, mudar }: { valor: Prazo; mudar: (p: Prazo) => void }) {
   const [personalizado, definir] = useState(false);
   return (
     <div className="acesso-linha">

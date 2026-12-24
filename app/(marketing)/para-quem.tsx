@@ -17,7 +17,7 @@ type Perfil = {
   plano: PlanoId;
 };
 
-export const PERFIS: Perfil[] = [
+const PERFIS: Perfil[] = [
   {
     nome: "Usuário único",
     medida: "1 pessoa · 1 empresa",

@@ -14,7 +14,7 @@ import { ehUuid } from "@/lib/rotas";
 
 export type TurnoDaConversa = { papel: "usuario" | "assistente"; texto: string };
 
-export type RespostaDoAssistente = {
+type RespostaDoAssistente = {
   resposta: string;
   /** false quando o assistente não cobre a pergunta: a tela tenta o roteiro ou oferece a Central. */
   respondida: boolean;

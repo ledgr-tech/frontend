@@ -25,7 +25,7 @@ export const MARCAS: [passo: number, rotulo: string][] = [
   [PASSOS.indexOf(200), "200+"],
 ];
 
-export type Indicado = PlanoId | "volume";
+type Indicado = PlanoId | "volume";
 
 /** O evento com que um perfil de "Para quem é" põe a régua da landing no plano dele (o `detail` é o plano). */
 export const ESCOLHER_PLANO = "ledgr:escolher-plano";

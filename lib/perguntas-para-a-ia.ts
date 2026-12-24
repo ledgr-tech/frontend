@@ -3,7 +3,7 @@
 // O texto é o da #225, com o mês dito na 10 e na 13: toda ferramenta pede a competência, e sem o mês a IA
 // pergunta ou adivinha.
 export type Tema = "visao-do-mes" | "divergencias" | "lancamentos" | "fechamento" | "resumo";
-export type OpcaoDaConexao = "descricoes";
+type OpcaoDaConexao = "descricoes";
 export type PerguntaSugerida = {
   id: string;
   tema: Tema;

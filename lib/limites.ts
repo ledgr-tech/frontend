@@ -5,8 +5,8 @@
  */
 export type Limite = { usadas: number; maximo: number | null };
 export type LimitesDaConta = { empresas: Limite | null; usuarios: Limite | null; conciliacoes?: Limite | null };
-export type TipoDeLimite = "empresas" | "usuarios" | "conciliacoes";
-export type SituacaoDoLimite = "livre" | "folga" | "perto" | "no-limite" | "acima";
+type TipoDeLimite = "empresas" | "usuarios" | "conciliacoes";
+type SituacaoDoLimite = "livre" | "folga" | "perto" | "no-limite" | "acima";
 
 function lerLimite(bruto: unknown, campoUsadas: "usadas" | "usados"): Limite | null {
   if (!bruto || typeof bruto !== "object") return null;

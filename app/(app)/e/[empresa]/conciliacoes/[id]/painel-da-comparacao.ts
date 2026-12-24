@@ -5,7 +5,7 @@ import { situacaoDaLinha } from "./situacao";
 import { podeAceitarValor } from "./aceite-do-valor";
 
 /** O que o painel oferece para decidir a linha em foco: as mesmas ações, com as mesmas regras, da janela da linha (#368). */
-export type AcoesDoPainel = {
+type AcoesDoPainel = {
   /** O campo "Justificativa": qualquer papel justifica a divergência que ainda pede decisão. */
   justificar: boolean;
   /** "Aprovar" e "Rejeitar" a justificativa que espera: só o admin e o gestor. */

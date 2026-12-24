@@ -43,7 +43,7 @@ type Modo = "justificar" | "rejeitar" | "desfazerAprovacao" | "aceitarValor" | n
 /** Rascunho de texto aberto no painel antes de ele desmontar numa troca de largura (#602). */
 export type RascunhoDoPainel = { modo: "justificar" | "rejeitar"; texto: string };
 
-export type PropsDoPainel = {
+type PropsDoPainel = {
   /** A linha em foco (o ponteiro, ou a que foi fixada com um clique); null enquanto não houve nenhuma. */
   linha: LinhaComparacao | null;
   fixada: boolean;

@@ -29,7 +29,7 @@ import { SENHA_MAXIMA_BYTES, SENHA_MINIMA, validarSenhaNova } from "../_comparti
  * para onde a pessoa está entrando.
  */
 
-export type GoogleNoConvite = {
+type GoogleNoConvite = {
   /** `NEXT_PUBLIC_LEDGR_GOOGLE=1`: mostra "Aceitar com Google". */
   ligado: boolean;
   /** O motivo de o Google não ter aceitado o convite, que volta em `?google=`. */

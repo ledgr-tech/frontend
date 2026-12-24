@@ -31,7 +31,7 @@ export type CampoCadastro = {
   validar?: (valor: string) => string | undefined;
 };
 
-export type PassoCadastro = {
+type PassoCadastro = {
   id: "acesso" | "empresa" | "sistema";
   rotuloEtapa: string;
   eyebrow: string;

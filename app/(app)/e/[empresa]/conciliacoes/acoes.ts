@@ -72,7 +72,7 @@ export type SituacaoExtrato = CamposDeSaldoAPI & {
 };
 
 /** O `total` é a soma das oito categorias; `agrupamentos` conta grupos e fica fora dela. */
-export type ContagensConciliacao = {
+type ContagensConciliacao = {
   extrato_banco_id: string;
   extrato_sistema_id: string;
   total: number;
@@ -339,7 +339,7 @@ export type RodadaVista = {
   periodoInicio: string | null;
 };
 
-export type ConciliacaoEmRodadas = {
+type ConciliacaoEmRodadas = {
   conciliacao: Conciliacao;
   truncada: boolean;
   totalLinhas?: number;
@@ -1397,7 +1397,7 @@ export async function reabrirMes(competencia: string): Promise<Resultado<Fechame
 export type Indisponibilidade = "desabilitado" | "erro_provedor" | "limite_diario";
 
 /** Uma linha dos fatos da divergência, já formatada em pt-BR pelo backend (backend #196): a tela só mostra. */
-export type DetalheDaDivergencia = { rotulo: string; valor: string };
+type DetalheDaDivergencia = { rotulo: string; valor: string };
 
 export type Explicacao = {
   /** Texto puro, sem markdown. Vem de descrição de extrato de terceiro: nunca vira HTML. */
@@ -1686,7 +1686,7 @@ async function decidirEmLote(corpo: Record<string, unknown>): Promise<Resultado<
 // não exportada: um arquivo "use server" só exporta funções async (o teste repete o texto)
 const LOTE_INDISPONIVEL = "Justificar várias linhas de uma vez ainda não está disponível.";
 
-export type JustificadasEmLote = {
+type JustificadasEmLote = {
   processadas: number;
   ignoradas: number;
   porMotivo: { naoEncontrada: number; naoDiverge: number; repetida: number; aprovada: number };

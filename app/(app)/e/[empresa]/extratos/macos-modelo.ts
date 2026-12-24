@@ -108,13 +108,13 @@ export function pendencias(c: Conciliacao): number {
 }
 
 /** Falta um lado, ou o maço ainda não entrou em conciliação. */
-export const incompleto = (c: Conciliacao) => !c.banco || !c.sistema || !c.banco.conciliado;
+const incompleto = (c: Conciliacao) => !c.banco || !c.sistema || !c.banco.conciliado;
 
 /** Sem as conciliações, `/extratos` ainda diz se o arquivo entrou em alguma: só esse tem um par que não carregou. */
 export const parNaoLido = (c: Conciliacao) => (c.banco ?? c.sistema)?.conciliado === true;
 
 /** O problema de leitura que conta: o do banco ou o do sistema em uso (o de uma versão substituída, não). */
-export const problemaQueConta = (c: Conciliacao) => [c.banco, c.sistema].find((a): a is ArquivoExtrato => a !== null && temProblema(a)) ?? null;
+const problemaQueConta = (c: Conciliacao) => [c.banco, c.sistema].find((a): a is ArquivoExtrato => a !== null && temProblema(a)) ?? null;
 
 /**
  * O selo do maço. "Conciliado" com pendência em aberto fazia a pessoa achar o mês resolvido e não abrir; um

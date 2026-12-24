@@ -116,7 +116,7 @@ export function divergenciaEmCentavos(linha: LinhaComparacao): number {
   return Math.abs(centavos(valorDaLinha(linha)));
 }
 
-export type Resumo = {
+type Resumo = {
   processados: number;
   /** Conciliadas: o que o motor casou mais os pares com o valor do banco aceito (backend #217). */
   batidos: number;

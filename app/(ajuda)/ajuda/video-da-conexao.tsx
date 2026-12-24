@@ -31,7 +31,7 @@ const RESPOSTA = {
   claude: "Agosto está 96,3% conciliado. Dos 4.218 lançamentos do extrato do banco, 157 ainda pedem revisão no Ledgr.",
 };
 
-export type QuadroDoVideo = {
+type QuadroDoVideo = {
   cena: 0 | 1 | 2 | 3;
   copiado: boolean;
   modal: { aberto: boolean; nome: string; url: string; risco: boolean; confirmou: boolean; conectou: boolean };
