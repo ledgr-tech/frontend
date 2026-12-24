@@ -53,10 +53,6 @@ export function volumeDoPasso(passo: number): number {
 /** A unidade do medidor: "conciliação" só quando é uma. */
 export const unidade = (volume: number) => (volume === 1 ? "conciliação" : "conciliações");
 
-export function rotuloDoVolume(passo: number): string {
-  return volumeDoPasso(passo).toLocaleString("pt-BR") + (passo === ULTIMO_PASSO ? "+" : "");
-}
-
 /** O que cada plano é e inclui. A IA fica no plano mais caro (mentoria de 19/10, #172). */
 export const DETALHES: Record<Indicado, { para: string; itens: [texto: string, emBreve?: true][]; tag?: string }> = {
   essencial: {

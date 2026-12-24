@@ -2,7 +2,7 @@
 
 // o `m` vem de "motion/react-m": o módulo "motion/react" monta o `m` e o `motion` juntos, e quem importa um
 // leva o outro com arrastar e animação de layout (~70 KB a mais no pacote), o que anula o LazyMotion
-import { LazyMotion, MotionConfig, domAnimation, useMotionValue, useTransform } from "motion/react";
+import { LazyMotion, MotionConfig, domAnimation } from "motion/react";
 import * as m from "motion/react-m";
 import { createContext, useContext, useRef } from "react";
 import type { CSSProperties, ReactNode } from "react";
@@ -193,43 +193,5 @@ export function InkHover({
     >
       {children}
     </Tag>
-  );
-}
-
-export function SpotlightHover({
-  children,
-  style,
-  className,
-}: {
-  children: ReactNode;
-  style?: CSSProperties;
-  className?: string;
-}) {
-  const mouseX = useMotionValue(-9999);
-  const mouseY = useMotionValue(-9999);
-  const reducedMotion = useMovimentoReduzido();
-  const spotlight = useTransform(
-    [mouseX, mouseY],
-    ([x, y]) =>
-      `radial-gradient(180px circle at ${x}px ${y}px, color-mix(in srgb, var(--color-accent-300) 22%, transparent), transparent 80%)`,
-  );
-
-  return (
-    <m.div
-      className={className}
-      style={{ position: "relative", overflow: "hidden", ...style, background: spotlight }}
-      onMouseMove={(e) => {
-        if (reducedMotion) return;
-        const r = e.currentTarget.getBoundingClientRect();
-        mouseX.set(e.clientX - r.left);
-        mouseY.set(e.clientY - r.top);
-      }}
-      onMouseLeave={() => {
-        mouseX.set(-9999);
-        mouseY.set(-9999);
-      }}
-    >
-      {children}
-    </m.div>
   );
 }
