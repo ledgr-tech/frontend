@@ -493,6 +493,7 @@ describe("sentido do lançamento (#637)", () => {
       ["um número, com o documento vazio", "valor;situacao;documento", ["100,00;D;123", "20,00;7;"]],
       ["um número, com o saldo vazio", "valor;situacao;saldo", ["100,00;D;500,00", "20,00;1;"]],
       ["um texto que também aparece na observação", "valor;situacao;obs", ["100,00;D;Baixado", "20,00;Baixado;"]],
+      ["um texto com a observação cortada, e D e C nas outras linhas", "valor;situacao;obs", ["100,00;D;devolvido", "50,00;C;cancelado", "20,00;P"]],
       ["um texto antes do valor, com D e C nas outras linhas", "tipo;valor;obs", ["D;100,00;ok", "NF;20,00", "C;30,00;ok", "D;40,00;ok"]],
       ["o tipo do documento, com a observação cortada", "valor;tipo_documento;obs", ["100,00;D;ok", "20,00;NF", "30,00;DUP"]],
     ])("o status pode ser %s", (_, colunas, linhas) => {
@@ -516,15 +517,23 @@ describe("sentido do lançamento (#637)", () => {
       expect(lerTudo(csv)).toEqual({ valores: ["-1.00"], linhas: [3] });
     });
 
-    it.each(["Tipo", "operacao"])("a linha curta não tira de %s o sinal que a maioria das linhas inteiras mostra", (nome) => {
-      const csv = `data;historico;valor;${nome};obs\n01/09/2026;A;1,00;D;ok\n02/09/2026;B;2,00;C;ok\n03/09/2026;E;30,00;estorno`;
-      expect(lerTudo(csv)).toEqual({ valores: ["-1.00", "2.00"], linhas: [4] });
+    it.each([
+      ["e a linha curta traz o documento no lugar", ["100,00;D;123;ok", "50,00;D;124;ok", "20,00;387;outra"], ["-100.00", "-50.00"], [4]],
+      ["e as linhas curtas empatam com as inteiras", ["100,00;D;123;ok", "50,00;C;124;ok", "20,00;387;outra", "21,00;388;outra"], ["-100.00", "50.00"], [4, 5]],
+    ])("não tira o sinal das outras linhas quando falta o tipo %s", (_, linhas, valores, fora) => {
+      const csv = `data;historico;valor;tipo;documento;obs\n${linhas.map((linha, n) => `0${n + 1}/09/2026;H${n};${linha}`).join("\n")}`;
+      expect(lerTudo(csv)).toEqual({ valores, linhas: fora });
     });
 
-    it("uma linha deslocada não tira o sinal de um arquivo grande, e um status que se repete tira", () => {
+    it("conta contábil com ponto ao lado de um valor inteiro não é dinheiro fora do lugar", () => {
+      const csv = "data;historico;conta;valor;obs\n01/09/2026;A;31;100,50;ok\n02/09/2026;B;42;30,25;ok\n03/09/2026;C;3.01;20;";
+      expect(lerTudo(csv)).toEqual({ valores: ["100.50", "30.25", "20"], linhas: [] });
+    });
+
+    it.each(["estorno;", "estorno"])("uma linha deslocada (%s) não tira o sinal de um arquivo grande, e um status que se repete tira", (fim) => {
       const inteiras = Array.from({ length: 24 }, (_, n) => `01/09/2026;H${n};1,00;${n % 2 ? "C" : "D"};ok`);
       const ler = (contra: number) =>
-        lerTudo(["data;historico;valor;Tipo;obs", ...inteiras, ...Array<string>(contra).fill("02/09/2026;TED;20,00;estorno;")].join("\n"));
+        lerTudo(["data;historico;valor;Tipo;obs", ...inteiras, ...Array<string>(contra).fill(`02/09/2026;TED;20,00;${fim}`)].join("\n"));
       expect(ler(1).valores.filter((valor) => valor === "-1.00")).toHaveLength(12);
       expect(ler(1).linhas).toEqual([26]);
       expect(ler(3).valores.filter((valor) => valor.startsWith("-"))).toEqual([]);
