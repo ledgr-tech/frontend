@@ -289,7 +289,9 @@ export function ConciliarArquivo({
   );
   // o painel abre com a sugerida, e as outras, que podem ser centenas, entram logo em seguida
   const naLista = useDeferredValue(opcoes, opcoes.slice(0, 1));
-  const [escolhido, setEscolhido] = useState(opcoes[0]?.id ?? "");
+  const [escolha, setEscolha] = useState<string | null>(null);
+  // derivado: as opções podem chegar depois ("Tentar de novo"), e vale sempre a que está à vista
+  const escolhido = opcoes.find((opcao) => opcao.id === escolha) ?? opcoes[0];
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   // 402: o teste acabou (spec 2026-10-15-primeiro-uso); o motivo vem com o caminho para os planos
@@ -298,7 +300,7 @@ export function ConciliarArquivo({
   const emCurso = useRef(false);
 
   // o mês da conciliação é o do extrato do banco, que aqui pode ser o escolhido no seletor (#701)
-  const doBanco = arquivo.origem === "banco" ? arquivo : opcoes.find((opcao) => opcao.id === escolhido);
+  const doBanco = arquivo.origem === "banco" ? arquivo : escolhido;
   const mes = (doBanco ?? arquivo).competencia;
   const aviso = mes && mesesFechados?.includes(mes) && <MesFechadoParaConciliar mes={mes} />;
 
@@ -314,8 +316,8 @@ export function ConciliarArquivo({
   async function enviar() {
     if (emCurso.current) return;
     emCurso.current = true;
-    const banco = arquivo.origem === "banco" ? arquivo.id : escolhido;
-    const sistema = arquivo.origem === "banco" ? escolhido : arquivo.id;
+    const banco = arquivo.origem === "banco" ? arquivo.id : escolhido.id;
+    const sistema = arquivo.origem === "banco" ? escolhido.id : arquivo.id;
     setEnviando(true);
     setErro(null);
     let resposta: Awaited<ReturnType<typeof conciliar>>;
@@ -341,7 +343,7 @@ export function ConciliarArquivo({
       <h4>Conciliar este extrato</h4>
       <label className="extrato-conciliar-campo">
         <span>{`Com o extrato do ${outroLado}`}</span>
-        <select className="input" value={escolhido} onChange={(evento) => setEscolhido(evento.target.value)}>
+        <select className="input" value={escolhido.id} onChange={(evento) => setEscolha(evento.target.value)}>
           {naLista.map((opcao) => (
             <option key={opcao.id} value={opcao.id}>
               {opcao.competencia ? `${opcao.nome} · ${tituloDaCompetencia(opcao.competencia).toLowerCase()}` : opcao.nome}

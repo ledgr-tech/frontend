@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ArquivoExtrato } from "../conciliacoes/acoes";
+import { conciliar, type ArquivoExtrato } from "../conciliacoes/acoes";
 import { Galeria } from "./macos";
 
 vi.mock("../conciliacoes/acoes", () => ({
@@ -324,6 +324,26 @@ describe("o aviso de reabrir segue o banco que vai para a conciliação (#701)",
     render(<Galeria arquivos={[rejeitado]} mesesFechados={["2026-08"]} />);
     expect(conciliacao().queryByRole("combobox")).not.toBeInTheDocument();
     expect(conciliacao().getByText(AVISO)).toBeInTheDocument();
+  });
+
+  it("aparece também sem nenhum extrato do outro lado para escolher", () => {
+    const so = arquivo({ id: "s-so", nome: "erp.csv", origem: "sistema", competencia: "2026-08", conciliado: false });
+    render(<Galeria arquivos={[so]} mesesFechados={["2026-08"]} />);
+    expect(conciliacao().getByText("Envie um extrato do banco para conciliar este.")).toBeInTheDocument();
+    expect(conciliacao().getByText(AVISO)).toBeInTheDocument();
+  });
+
+  it("os bancos que só chegam no Tentar de novo: vale o que está à vista, no aviso e no envio", async () => {
+    const user = userEvent.setup();
+    const so = arquivo({ id: "s-so", nome: "erp.csv", origem: "sistema", competencia: "2026-08", conciliado: false });
+    const banco = arquivo({ id: "b-novo", nome: "banco.ofx", competencia: "2026-07", conciliado: false });
+    const { rerender } = render(<Galeria arquivos={[so]} mesesFechados={["2026-08"]} paresIncompletos />);
+    rerender(<Galeria arquivos={[so, banco]} mesesFechados={["2026-08"]} />);
+    expect(seletor()).toHaveValue("b-novo");
+    expect(conciliacao().queryByText(AVISO)).not.toBeInTheDocument();
+    vi.mocked(conciliar).mockResolvedValueOnce({ ok: false, status: 503, erro: "fora do ar" });
+    await user.click(conciliacao().getByRole("button", { name: "Conciliar" }));
+    expect(conciliar).toHaveBeenLastCalledWith("b-novo", "s-so");
   });
 
   it("sem saber quais meses estão fechados, não afirma que está", async () => {
