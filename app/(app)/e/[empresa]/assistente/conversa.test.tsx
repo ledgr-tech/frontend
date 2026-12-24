@@ -64,6 +64,44 @@ function Conversa(props: Omit<ComponentProps<typeof ConversaDoLedgr>, "atualizar
   return <ConversaDoLedgr {...props} atualizarContexto={() => atualizarContexto(props.contexto)} />;
 }
 
+/** O rosto do mascote ao lado de cada fala do Ledgr, da mais antiga para a mais nova. */
+const rostos = () => [...document.querySelectorAll<HTMLElement>(".asst-linha .mini-mascote")].map((el) => el.dataset.rosto);
+
+describe("o rosto ao lado de cada resposta", () => {
+  beforeEach(() => {
+    perguntarAoAssistente.mockReset();
+  });
+
+  it("procura, responde, fica em dúvida quando não sabe e preocupado quando falha; os antigos não mudam", async () => {
+    const user = userEvent.setup();
+    let responder: (resposta: unknown) => void = () => {};
+    perguntarAoAssistente.mockImplementation(() => new Promise((ok) => (responder = ok)));
+    render(<Conversa contexto={null} onFechar={vi.fn()} />);
+    const perguntar = async (resposta: unknown) => {
+      await user.type(screen.getByRole("textbox"), "E o suporte?{Enter}");
+      expect(rostos().at(-1)).toBe("procurando");
+      await act(async () => responder(resposta));
+    };
+    await perguntar({ ok: true, dados: { resposta: "Em Ajuda.", respondida: true, links: [] } });
+    await perguntar({ ok: true, dados: { resposta: "Não achei na Central.", respondida: false, links: [] } });
+    await perguntar({ ok: false, status: 503, erro: "Indisponível" });
+    expect(rostos()).toEqual(["sereno", "sereno", "duvida", "preocupado"]);
+  });
+
+  it("lê os números na pergunta sobre o mês", async () => {
+    const user = userEvent.setup();
+    perguntarAoAssistente.mockReturnValue(new Promise(() => {}));
+    render(<Conversa contexto={CONTEXTO} onFechar={vi.fn()} />);
+    await user.type(screen.getByRole("textbox"), "Quanto falta conciliar?{Enter}");
+    expect(rostos().at(-1)).toBe("lendo");
+  });
+
+  it("se a última conciliação não carregou, já abre preocupado", () => {
+    render(<Conversa contexto={null} semDados="falhou" onFechar={vi.fn()} />);
+    expect(rostos()).toEqual(["preocupado"]);
+  });
+});
+
 describe("o mascote acompanha a conversa", () => {
   const agir = vi.fn();
   const seguir = vi.fn();
@@ -245,11 +283,8 @@ describe("Conversa", () => {
       "Setembro está 70,0% conciliado. Sobraram 42 pendências, a maior parte em “Sem correspondência no banco”.",
     );
     expect(screen.getByRole("heading", { level: 6 })).toHaveTextContent("Assistente · olhando setembro");
-    // em 28px, ao lado de cada mensagem, vai só o rosto; o mascote acenando com o balão fica no topo
-    const avatares = [...conversa().querySelectorAll("img")].map((img) => img.getAttribute("src"));
-    expect(avatares.length).toBeGreaterThan(0);
-    expect(avatares.every((src) => src?.includes("mascote-avatar"))).toBe(true);
-    expect(document.querySelector(".asst-topo img")?.getAttribute("src")).toContain("mascote-chatbot");
+    expect(rostos()).toEqual(["sereno"]);
+    expect(document.querySelector(".asst-topo .mini-mascote")).toHaveAttribute("data-rosto", "sereno");
     // o painel abriu para uma pergunta
     expect(screen.getByRole("textbox", { name: "Sua pergunta" })).toHaveFocus();
     expect(conversa()).toHaveAttribute("tabindex", "0");

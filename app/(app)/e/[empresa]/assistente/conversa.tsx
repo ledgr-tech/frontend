@@ -1,7 +1,6 @@
 "use client";
 
 import { memo, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from "react";
-import Image from "next/image";
 import { usePathname } from "next/navigation";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
@@ -10,6 +9,7 @@ import { Sparkles, X } from "lucide-react";
 import { explicarDivergencia, type Resultado } from "../conciliacoes/acoes";
 import { formatarMoedaCurta } from "../dashboard/resumo";
 import type { MascoteNoApp } from "../mascote-no-arco";
+import { RostoDoLedgr, type RostoDoMascote } from "../rosto-do-ledgr";
 import { telaDoCaminho } from "../tutorial/roteiros";
 import { FECHAR_O_MES, idDaAjuda } from "../../../../(ajuda)/ajuda/ajuda-contextual";
 import { useAbaVisivel } from "@/lib/use-aba-visivel";
@@ -41,8 +41,8 @@ type Mensagem = {
    * As respostas do roteiro e as explicações podem trazer descrições de lançamento e ficam fora.
    */
   daCentral?: boolean;
-  /** Não deu para responder: o mascote fica preocupado. */
-  falhou?: boolean;
+  /** O rosto do mascote ao lado: preocupado quando não deu para responder, em dúvida quando ele não sabe. */
+  rosto?: RostoDoMascote;
 };
 
 /** O que o painel tem quando não há conciliação para olhar: só as dúvidas de uso. */
@@ -60,23 +60,6 @@ function saudacaoSemDados(semDados: SemDados): string {
   return semDados === "vazio"
     ? "Ainda não há conciliação para eu olhar, mas posso explicar como usar o Ledgr: pergunte como fazer o que precisar."
     : "Não consegui ler a última conciliação agora, mas posso explicar como usar o Ledgr: pergunte como fazer o que precisar.";
-}
-
-/**
- * No topo, no celular, o mascote acenando com o balão (no computador, o do arco: mascote-no-arco.tsx); ao lado de cada
- * mensagem, em 28px, só o rosto: a mão e o balão viravam ruído nesse tamanho.
- */
-function Mascote({ tamanho, rosto = false }: { tamanho: number; rosto?: boolean }) {
-  return (
-    <Image
-      src={rosto ? "/mascotes/mascote-avatar.png" : "/mascotes/mascote-chatbot.png"}
-      alt=""
-      width={1254}
-      height={1254}
-      sizes={`${tamanho}px`}
-      style={{ width: tamanho, height: tamanho, flex: "none" }}
-    />
-  );
 }
 
 /**
@@ -114,7 +97,8 @@ function TextoDigitado({ texto, digitar, visivel }: { texto: string; digitar: bo
 export function TopoDoLedgr({ status, onFechar }: { status?: string; onFechar: () => void }) {
   return (
     <div className="asst-topo">
-      <Mascote tamanho={40} />
+      {/* no celular; no computador, o do arco (mascote-no-arco.tsx) */}
+      <RostoDoLedgr />
       <div className="asst-topo-texto">
         <h6 className="asst-chamada">
           <span className="asst-ponto" aria-hidden="true" />
@@ -137,7 +121,7 @@ const Balao = memo(function Balao({ mensagem, onFechar, visivel }: {
   return (
     mensagem.de === "ledgr" ? (
       <div className="asst-linha" data-nova={mensagem.id > 0 || undefined}>
-        <Mascote tamanho={28} rosto />
+        <RostoDoLedgr rosto={mensagem.rosto} />
         <div className="asst-bolha asst-bolha-ledgr">
           {mensagem.ia && (
             <span className="asst-selo-ia">
@@ -202,6 +186,7 @@ export function Conversa({
           de: "ledgr",
           texto: saudacaoSemDados(semDados),
           links: semDados === "vazio" ? [{ href: "/conciliacoes/nova", rotulo: "Nova conciliação" }] : undefined,
+          rosto: semDados === "falhou" ? "preocupado" : undefined,
         },
   ]);
   const [texto, setTexto] = useState("");
@@ -213,7 +198,7 @@ export function Conversa({
   const esperaDaResposta = useRef<number | undefined>(undefined);
   const esperando = lendo !== null;
   const esperava = useRef(false);
-  const falhou = mensagens[mensagens.length - 1].falhou === true;
+  const falhou = mensagens[mensagens.length - 1].rosto === "preocupado";
 
   useLayoutEffect(() => {
     const area = historico.current;
@@ -268,10 +253,10 @@ export function Conversa({
               ia: resposta.dados.geradaPorIa,
               links: [{ href: maior.href, rotulo: "Abrir a linha" }],
             }
-          : { de: "ledgr", texto: resposta.erro, falhou: true },
+          : { de: "ledgr", texto: resposta.erro, rosto: "preocupado" },
       );
     } catch {
-      acrescentar({ de: "ledgr", texto: FALHA_DE_REDE, falhou: true });
+      acrescentar({ de: "ledgr", texto: FALHA_DE_REDE, rosto: "preocupado" });
     } finally {
       setLendo(null);
     }
@@ -306,6 +291,7 @@ export function Conversa({
           ia: true,
           daCentral: true,
           links: dados.respondida && links.length > 0 ? links : [...links, CENTRAL],
+          rosto: dados.respondida ? undefined : "duvida",
         });
         return;
       } else {
@@ -319,12 +305,12 @@ export function Conversa({
                 ? foraDoRoteiro(contexto)
                 : "O assistente está indisponível agora. A Central de ajuda tem o passo a passo de cada tela.",
           links: [CENTRAL],
-          falhou: true,
+          rosto: "preocupado",
         });
       }
     } catch {
       if (sobreOMes) usarRoteiro = true;
-      else acrescentar({ de: "ledgr", texto: FALHA_DE_REDE, links: [CENTRAL], falhou: true });
+      else acrescentar({ de: "ledgr", texto: FALHA_DE_REDE, links: [CENTRAL], rosto: "preocupado" });
     } finally {
       setLendo(null);
     }
@@ -361,7 +347,7 @@ export function Conversa({
           setLendo(null);
           router.push("/login");
         } else {
-          mostrarResposta({ de: "ledgr", texto: saudacaoSemDados("falhou"), links: [CENTRAL], falhou: true }, inicio);
+          mostrarResposta({ de: "ledgr", texto: saudacaoSemDados("falhou"), links: [CENTRAL], rosto: "preocupado" }, inicio);
         }
         return;
       }
@@ -378,10 +364,11 @@ export function Conversa({
           de: "ledgr",
           texto: resposta?.texto ?? foraDoRoteiro(atual.dados),
           links: resposta?.link ? [resposta.link] : undefined,
+          rosto: resposta ? undefined : "duvida",
         }, inicio);
       }
     } catch {
-      mostrarResposta({ de: "ledgr", texto: saudacaoSemDados("falhou"), links: [CENTRAL], falhou: true }, inicio);
+      mostrarResposta({ de: "ledgr", texto: saudacaoSemDados("falhou"), links: [CENTRAL], rosto: "preocupado" }, inicio);
     }
   }
 
@@ -460,7 +447,7 @@ export function Conversa({
                     : "O Ledgr está preparando a resposta"
             }
           >
-            <Mascote tamanho={28} rosto />
+            <RostoDoLedgr rosto={lendo === "numeros" || lendo === "extrato" ? "lendo" : "procurando"} />
             <span className="asst-bolha asst-digitando" aria-hidden="true">
               <span />
               <span />

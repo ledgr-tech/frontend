@@ -8,7 +8,6 @@ import {
   type MouseEvent as EventoMouse,
   type PointerEvent as EventoPonteiro,
 } from "react";
-import Image from "next/image";
 import Link from "@/lib/link-do-app";
 import { usePathname } from "next/navigation";
 import { caminhoSemEmpresa } from "@/lib/rotas";
@@ -36,6 +35,7 @@ import {
 import { PainelAssistente } from "./assistente/painel";
 import { SeletorDeEmpresa } from "./seletor-de-empresa";
 import { MascoteNoArco, type MascoteNoApp } from "./mascote-no-arco";
+import { RostoDoLedgr } from "./rosto-do-ledgr";
 import { useCobranca } from "./conta";
 import { LogoBarras } from "./logo-barras";
 import { alternarMenu, menuRecolhido } from "./menu";
@@ -481,12 +481,8 @@ export function MenuLateral({
           onPointerEnter={() => mascote.current?.passarOMouse(true)}
           onPointerLeave={() => mascote.current?.passarOMouse(false)}
         >
-          {/* no menu recolhido, no celular e em janela baixa, no lugar do arco: o corpo e a luva são duas imagens e só
-              a luva acena (ver .app-assistente-mao) */}
-          <span className="app-assistente-figura" aria-hidden="true">
-            <Image src="/mascotes/mascote-chatbot-corpo.png" alt="" width={400} height={400} sizes="64px" className="app-assistente-corpo" />
-            <Image src="/mascotes/mascote-chatbot-mao.png" alt="" width={114} height={127} sizes="20px" className="app-assistente-mao" />
-          </span>
+          {/* no menu recolhido, no celular e em janela baixa, no lugar do arco; com o chat aberto, ele só espia */}
+          <RostoDoLedgr rosto={assistenteAberto ? "espiando" : "sereno"} />
           <span className="app-rotulo app-assistente-texto">
             <span className="app-assistente-chamada">Assistente</span>
             <span className="app-assistente-titulo">Fale com o Ledgr</span>

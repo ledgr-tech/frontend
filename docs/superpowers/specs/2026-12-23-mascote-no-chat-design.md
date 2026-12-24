@@ -31,19 +31,36 @@ O mascote já vive na landing, no login e no cadastro. No app ele é uma figura 
 
 Sozinho ele só pisca (a cada 7 a 13 s) e descansa: mão no queixo com 25 s sem nada acontecer, cochilo com 75 s. No cochilo não há piscada nem temporizador.
 
+## Em miniatura
+
+Pedido do Eduardo em 23/12/2026: o ícone do menu recolhido e o rosto ao lado de cada resposta no mesmo desenho do arco, com alguma mudança em cada estado do chat. É o mesmo mascote apoiado na borda de um arco pequeno, em dez quadros tirados do motor.
+
+| Momento | Rosto |
+|---|---|
+| Menu recolhido, celular ou janela baixa | sereno; com o mouse, sorri, pisca e olha para o lado, uma vez |
+| O mesmo, com o chat aberto | abaixa e deixa só os olhos de fora |
+| Procurando na Central, ou preparando a resposta | olha de um lado para o outro |
+| Lendo os números ou o extrato | olhos para baixo, de linha em linha |
+| Digitando a resposta | fala |
+| Resposta pronta | sereno |
+| Não sabe responder | olha para os lados e fica em dúvida |
+| Falhou | preocupado, com uma sacudida curta |
+
+Só a espera e a digitação se repetem, e acabam com a resposta. As respostas antigas ficam paradas no rosto que tiveram. Numa resposta longa, o rosto acompanha a rolagem ao lado do balão. Em "Parado" e com redução de movimento, o rosto muda e nada se mexe.
+
 ## Metas e limites
 
 - Parado, nenhum desenho. O motor desenha a 24 quadros/s, cadência em que o borrão do gesto reaproveita as poses já calculadas (44% menos cálculo que a 30).
 - Nada do mascote entra nos arquivos iniciais da página: motor e comportamento baixam depois do `load`, na folga do navegador.
 - Computador que não acompanha fica com a pose parada pelo resto da página.
-- Até 900 px de largura valem as figuras de hoje e o motor não é baixado. Com o menu recolhido ou em janela baixa, o cartão mostra o ícone de hoje e só o chat tem o arco.
+- Até 900 px de largura vale a miniatura (abaixo) e o motor não é baixado. Com o menu recolhido ou em janela baixa, o cartão mostra a miniatura e só o chat tem o arco animado.
 - "Mascote no app: Parado" e a redução de movimento do dispositivo mostram a mesma pose, parada (`mascote-no-cartao.webp`, 16 KB).
 - É enfeite: `aria-hidden`, sem foco, e nenhum texto digitado chega a ele, só a quantidade de letras.
 - A landing e o login não mudam: o motor novo desenha neles exatamente os mesmos quadros.
 
 ## Fora daqui
 
-Ficaram para depois: palmas em "tudo conciliado", olhar para o sino num aviso novo e tapar os olhos ao trocar para o tema claro. Não fazer: seguir o mouse pela tela, reagir a cada linha conciliada, ficar triste com divergência. Os rostos nos balões e o mascote das boas-vindas e da assinatura continuam como estão.
+Ficaram para depois: palmas em "tudo conciliado", olhar para o sino num aviso novo e tapar os olhos ao trocar para o tema claro. Não fazer: seguir o mouse pela tela, reagir a cada linha conciliada, ficar triste com divergência. O mascote das boas-vindas e da assinatura continua como está.
 
 ## Abordagens
 

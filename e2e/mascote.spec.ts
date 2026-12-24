@@ -323,15 +323,19 @@ test.describe("O mascote no app", () => {
     await expect(painel).toBeVisible();
   });
 
-  test("no menu recolhido e no celular ficam as figuras de antes", async ({ page }) => {
+  test("no menu recolhido e no celular fica ele em miniatura, que só espia com o chat aberto", async ({ page }) => {
     await entrar(page);
     const barra = page.locator('.mascote-arco[data-lugar="barra"]');
-    const figura = page.locator(".app-assistente-figura");
+    const figura = page.locator(".app-assistente .mini-mascote");
     await expect(barra).toBeVisible();
     await expect(figura).toBeHidden();
     await page.evaluate(() => { document.documentElement.dataset.menu = "recolhido"; });
     await expect(barra).toBeHidden();
     await expect(figura).toBeVisible();
+    await expect(figura).toHaveAttribute("data-rosto", "sereno");
+    await page.locator(".app-assistente").click();
+    await expect(figura).toHaveAttribute("data-rosto", "espiando");
+    await page.keyboard.press("Escape");
     await page.evaluate(() => { document.documentElement.dataset.menu = "aberto"; });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(barra).toBeHidden();
