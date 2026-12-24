@@ -500,26 +500,52 @@ function sentido(celula: string): "D" | "C" | null {
   return null;
 }
 
-// Como _coluna_de_sentido do backend (#315), pelo conteúdo, sem depender do título.
-// Só a linha preenchida até o fim nega: na curta, ou que termina vazia, a célula pode ser da coluna seguinte, e o
-// arquivo inteiro perderia o sinal (#687).
+// "D/C", "Débito/Crédito", "Tipo (D/C)": o nome só pode ser de uma coluna de débito e crédito.
+const NOME_DE_SENTIDO = /(^|_)(dc|d_c|c_d|deb(ito)?_(ou_)?cred(ito)?|cred(ito)?_(ou_)?deb(ito)?)(_|$)/;
+// Costumam ser, e na linha curta, que já pode ter perdido uma coluna, isso basta.
+const NOME_COMUM_DE_SENTIDO = /^(tipo|natureza)(_|$)/;
+
+/**
+ * Como _coluna_de_sentido do backend (#315), pelo conteúdo: um valor que não é débito nem crédito nega, mesmo na
+ * linha curta ou que termina vazia, porque a observação vazia é comum e um status também tem D e C (#687). Só não
+ * nega a célula que mostra ser de outra coluna, senão o arquivo inteiro perderia o sinal por uma linha deslocada:
+ * - um número, quando a coluna seguinte recebe número;
+ * - um texto que as linhas preenchidas até o fim trazem na coluna seguinte (código curto se repete por acaso);
+ * - qualquer texto com o D ou C na coluna de antes, que nessas linhas nunca o traz;
+ * - qualquer texto, quando o nome da coluna diz que ela é de débito e crédito.
+ * shortcut: sem nenhum desses sinais, o texto deslocado para uma coluna de outro nome tira o sinal do arquivo, como
+ * antes da #687; pedir à pessoa que confirme a coluna se isso chegar de um cliente.
+ */
 function colunaDeSentido(tabela: Tabela, indice: number): boolean {
-  let preenchida = false;
-  let provada = false;
+  const inteiras = tabela.linhas.filter((linha) => linha.length === tabela.colunas.length && !terminaVazia(linha));
+  const texto = (linha: string[], coluna: number) => (linha[coluna] ?? "").trim();
+  if (inteiras.some((linha) => texto(linha, indice) && !sentido(linha[indice]))) return false;
+  const provada = inteiras.some((linha) => texto(linha, indice));
+  const nome = nomeSimples(tabela.colunas[indice]);
+  const nomeCerto = NOME_DE_SENTIDO.test(nome);
+  const anteriorTraz = inteiras.some((linha) => sentido(texto(linha, indice - 1)));
+  const daSeguinte = new Set(inteiras.map((linha) => texto(linha, indice + 1).toLowerCase()));
+  let preenchida = provada;
   let duvida = false;
   for (const linha of tabela.linhas) {
     if (temColunaAMais(tabela, linha)) continue;
-    const valor = linha[indice]?.trim();
+    const valor = texto(linha, indice);
     if (!valor) continue;
-    const inteira = linha.length === tabela.colunas.length && !terminaVazia(linha);
     if (sentido(valor)) {
       preenchida = true;
-      provada ||= inteira;
-    } else if (inteira) return false;
+      continue;
+    }
+    const centavos = TEM_CENTAVOS.test(valor);
+    const nomeDiz = nomeCerto || (linha.length < tabela.colunas.length && NOME_COMUM_DE_SENTIDO.test(nome));
+    const deslocada =
+      normalizarValor(valor) !== null
+        ? centavos || conteudoDa(tabela, indice + 1).numero
+        : nomeDiz || (valor.length > 2 && daSeguinte.has(valor.toLowerCase())) || (!anteriorTraz && sentido(texto(linha, indice - 1)) !== null);
+    if (!deslocada) return false;
     // o valor da coluna seguinte não decide por esta
-    else if (!numeroDaColunaSeguinte(tabela, linha, valor) && !(terminaVazia(linha) && TEM_CENTAVOS.test(valor))) duvida = true;
+    if (!numeroDaColunaSeguinte(tabela, linha, valor) && !(terminaVazia(linha) && centavos)) duvida = true;
   }
-  return preenchida && (provada || !duvida);
+  return preenchida && (provada || nomeCerto || !duvida);
 }
 
 /** O que dá para apontar sozinho: o primeiro de cada papel, o resto ignorado. */

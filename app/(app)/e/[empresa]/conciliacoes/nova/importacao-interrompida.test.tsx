@@ -220,3 +220,14 @@ it("débito que já vem negativo chega com a opção de inverter desligada, e a 
   expect(opcao).toBeChecked();
   expect(previa.getByText("R$ 12.604,00")).toBeInTheDocument();
 });
+
+it("status com um D no meio não vira débito/crédito fixo, e as duas linhas entram positivas (#687)", async () => {
+  const { user, onPronto } = montar("data;historico;valor;situacao;obs\n01/09/2026;PIX;100,00;D;ok\n02/09/2026;TED;20,00;P;");
+  await user.click(screen.getByRole("button", { name: "Apontar as colunas" }));
+  expect(coluna("situacao").queryByText("Débito/crédito")).not.toBeInTheDocument();
+  // a pessoa segue podendo dizer o que a coluna é
+  expect(coluna("situacao").getAllByRole("button").length).toBeGreaterThan(0);
+  expect(screen.queryByText(/fica de fora/)).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Confirmar mapeamento" }));
+  expect(await texto(onPronto.mock.calls[0][0])).toBe("data;valor;descricao\n2026-09-01;100.00;PIX\n2026-09-02;20.00;TED\n");
+});
