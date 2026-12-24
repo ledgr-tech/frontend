@@ -48,12 +48,19 @@ describe("LinkPublico", () => {
     expect(screen.getByRole("group", { name: "Link para o cliente" })).toHaveFocus();
   });
 
-  it("enquanto tenta de novo, o botão espera a resposta", async () => {
-    listar.mockResolvedValueOnce({ ok: false, status: 503, erro: "Fora do ar." }).mockReturnValueOnce(new Promise(() => {}));
+  it("enquanto tenta de novo, espera a resposta; se falhar outra vez, avisa de novo e o foco fica no botão", async () => {
+    const falha = { ok: false, status: 503, erro: "Fora do ar." };
+    let responder: (resposta: unknown) => void = () => {};
+    listar.mockResolvedValueOnce(falha).mockReturnValueOnce(new Promise((ok) => { responder = ok; }));
     render(<LinkPublico competencia="2026-08" />);
-    await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
-    expect(screen.getByRole("button", { name: "Carregando…" })).toBeDisabled();
+    const botao = await screen.findByRole("button", { name: "Tentar de novo" });
+    await userEvent.click(botao);
+    await userEvent.click(botao);
     expect(listar).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("status")).toHaveTextContent("Carregando…");
+    await act(async () => responder(falha));
+    expect(screen.getByRole("status")).toHaveTextContent("Não foi possível carregar o link para o cliente.");
+    expect(botao).toHaveFocus();
   });
 
   it("no celular, a lista rola dentro do cartão e o botão de copiar desce de linha", async () => {

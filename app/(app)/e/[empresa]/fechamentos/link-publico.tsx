@@ -60,25 +60,27 @@ export function LinkPublico({
       vivo = false;
     };
   }, [competencia, tentativa]);
-  // o "Tentar de novo" focado sai da tela quando dá certo: o foco vai ao cartão
+  // o "Tentar de novo" focado sai da tela quando dá certo: o foco vai ao cartão, se a pessoa não foi para outro lugar
   useEffect(() => {
-    if (tentativa > 0 && estado.situacao === "pronto") cartao.current?.focus();
+    if (tentativa > 0 && estado.situacao === "pronto" && document.activeElement === document.body) cartao.current?.focus();
   }, [tentativa, estado.situacao]);
 
   if (estado.situacao === "falhou") {
     return (
       <p className="mes-aviso">
-        <span role="status">Não foi possível carregar o link para o cliente.</span>{" "}
+        <span role="status">{tentando ? "Carregando…" : "Não foi possível carregar o link para o cliente."}</span>{" "}
         <button
           type="button"
           className="btn btn-secondary"
-          disabled={tentando}
+          // aria-disabled, e não disabled: desligado, o botão perderia o foco se a nova tentativa também falhar
+          aria-disabled={tentando}
           onClick={() => {
+            if (tentando) return;
             setTentando(true);
             setTentativa((n) => n + 1);
           }}
         >
-          {tentando ? "Carregando…" : "Tentar de novo"}
+          Tentar de novo
         </button>
       </p>
     );

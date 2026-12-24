@@ -558,6 +558,7 @@ export default function ConciliacaoPage() {
 
   /** O lote das selecionadas que aguardam; deu certo, a seleção some e a tela é lida de novo. */
   async function decidirSelecionadas(acao: "aprovar" | "rejeitar", motivo?: string): Promise<string | null> {
+    setAvisoDoLote(null);
     const resposta = await decidirLinhas(conciliacao.id, aguardandoSelecionadas, acao, motivo);
     if (resposta.ok) {
       esvaziarSelecao(true);
@@ -702,6 +703,8 @@ export default function ConciliacaoPage() {
    * gravado, ou null. Sessão vencida vai ao login; linha que mudou ou mês fechado recarrega a tela.
    */
   async function gravarDecisao(linha: LinhaComparacao, tipo: TipoEvento, texto?: string): Promise<string | null> {
+    // o aviso do lote anterior não é a resposta desta decisão
+    setAvisoDoLote(null);
     const chave = chaveDaLinha(linha);
     const par = { extratoBancoId: conciliacao.id, extratoSistemaId: conciliacao.extratoSistemaId };
     let resposta: ResultadoDaDecisao;
