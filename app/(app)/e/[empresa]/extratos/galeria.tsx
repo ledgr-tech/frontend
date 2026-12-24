@@ -4,7 +4,7 @@ import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from "rea
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
-import { caminhoDaConciliacao, caminhoDoOriginal } from "@/lib/caminhos";
+import { caminhoDaConciliacao, caminhoDoFechamento, caminhoDoOriginal } from "@/lib/caminhos";
 import { avisarConciliacaoMudou } from "@/lib/eventos";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { useCobranca, useGuardaArquivoOriginal, usePodeFechar } from "../conta";
@@ -50,12 +50,14 @@ function primeiro(arquivos: ArquivoExtrato[], condicao: (arquivo: ArquivoExtrato
 export function Painel({
   arquivo,
   arquivos,
+  mesesFechados,
   lerMotivos,
   antes,
   aviso,
 }: {
   arquivo: ArquivoExtrato;
   arquivos: ArquivoExtrato[];
+  mesesFechados: string[] | null;
   lerMotivos: LeitorDeMotivos;
   antes?: ReactNode;
   aviso?: ReactNode;
@@ -150,7 +152,7 @@ export function Painel({
 
       {arquivo.naoLidas > 0 && <LinhasNaoLidas arquivo={arquivo} ler={lerMotivos} />}
 
-      {!arquivo.conciliado && lido(arquivo) && <ConciliarArquivo arquivo={arquivo} arquivos={arquivos} />}
+      {!arquivo.conciliado && lido(arquivo) && <ConciliarArquivo arquivo={arquivo} arquivos={arquivos} mesesFechados={mesesFechados} />}
 
       {arquivo.resultado && (
         <div className="extrato-abrir">
@@ -251,12 +253,29 @@ export function lido(arquivo: ArquivoExtrato): boolean {
   return arquivo.situacao === "concluido" || arquivo.situacao === "concluido_com_erros";
 }
 
+/** Com o mês fechado o backend recusa a conciliação (409): o caminho é reabrir. */
+export function MesFechadoParaConciliar({ mes }: { mes: string }) {
+  return (
+    <p className="vg-nota maco-nota">
+      Mês fechado: para conciliar, reabra em <Link href={caminhoDoFechamento(mes)}>Fechamentos</Link>.
+    </p>
+  );
+}
+
 /**
  * Um arquivo enviado que nunca entrou numa conciliação (revisão de 15/10): em vez de só dizer "Não
  * conciliado", o painel oferece conciliá-lo com um arquivo do outro lado que já está no Ledgr
  * (`POST /conciliacoes` com os dois ids), o do mesmo mês primeiro, sem enviar nada de novo.
  */
-export function ConciliarArquivo({ arquivo, arquivos }: { arquivo: ArquivoExtrato; arquivos: ArquivoExtrato[] }) {
+export function ConciliarArquivo({
+  arquivo,
+  arquivos,
+  mesesFechados,
+}: {
+  arquivo: ArquivoExtrato;
+  arquivos: ArquivoExtrato[];
+  mesesFechados: string[] | null;
+}) {
   const router = useRoteador();
   const outroLado = arquivo.origem === "banco" ? "sistema" : "banco";
   // do mesmo mês primeiro; no resto, a ordem de chegada (o enviado por último antes)
@@ -278,8 +297,18 @@ export function ConciliarArquivo({ arquivo, arquivos }: { arquivo: ArquivoExtrat
   const cobranca = useCobranca();
   const emCurso = useRef(false);
 
+  // o mês da conciliação é o do extrato do banco, que aqui pode ser o escolhido no seletor (#701)
+  const doBanco = arquivo.origem === "banco" ? arquivo : opcoes.find((opcao) => opcao.id === escolhido);
+  const mes = (doBanco ?? arquivo).competencia;
+  const aviso = mes && mesesFechados?.includes(mes) && <MesFechadoParaConciliar mes={mes} />;
+
   if (opcoes.length === 0) {
-    return <p className="vg-nota">{`Envie um extrato do ${outroLado} para conciliar este.`}</p>;
+    return (
+      <>
+        <p className="vg-nota">{`Envie um extrato do ${outroLado} para conciliar este.`}</p>
+        {aviso}
+      </>
+    );
   }
 
   async function enviar() {
@@ -320,6 +349,7 @@ export function ConciliarArquivo({ arquivo, arquivos }: { arquivo: ArquivoExtrat
           ))}
         </select>
       </label>
+      {aviso}
       <button type="button" className="btn btn-primary" onClick={() => void enviar()} disabled={enviando} aria-busy={enviando || undefined}>
         {enviando ? "Conciliando…" : "Conciliar"}
       </button>

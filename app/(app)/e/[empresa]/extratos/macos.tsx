@@ -14,7 +14,7 @@ import { Grupo, alternarNoConjunto, mostrarPainelDoEscolhido } from "../grupo";
 import { IconeOrigem } from "../icone-origem";
 import { NomeDoArquivo } from "../nome-do-arquivo";
 import { AgruparPor, useAgrupamento } from "../agrupar-por";
-import { ConciliarArquivo, extensao, lido, Painel, ResultadoDaRodada, semente, tolerancia } from "./galeria";
+import { ConciliarArquivo, extensao, lido, MesFechadoParaConciliar, Painel, ResultadoDaRodada, semente, tolerancia } from "./galeria";
 import { criarLeitorDeMotivos } from "./linhas-nao-lidas";
 import {
   FILTROS,
@@ -137,10 +137,27 @@ function CapaDoMaco({ mes, c, semPares }: { mes: Mes; c: Conciliacao; semPares: 
 }
 
 /** O painel do maço: a conciliação do mês, com a ação que a pessoa mais quer, abrir a que vale. */
-function PainelDaConciliacao({ mes, c, fechado, arquivos, semPares }: { mes: Mes; c: Conciliacao; fechado: boolean | null; arquivos: ArquivoExtrato[]; semPares: boolean }) {
+function PainelDaConciliacao({
+  mes,
+  c,
+  fechado,
+  arquivos,
+  mesesFechados,
+  semPares,
+}: {
+  mes: Mes;
+  c: Conciliacao;
+  fechado: boolean | null;
+  arquivos: ArquivoExtrato[];
+  mesesFechados: string[] | null;
+  semPares: boolean;
+}) {
   const emUso = c.sistema;
   const rodada = emUso?.ultimaRodada ?? c.banco?.ultimaRodada;
   const completa = c.banco?.resultado && c.sistema;
+  // incompleto não é beco sem saída: concilia o arquivo que existe com o do outro lado
+  const semPar = c.banco && c.sistema ? null : (c.banco ?? c.sistema);
+  const conciliavel = semPar && !semPar.conciliado && lido(semPar) ? semPar : null;
   const vazio = !semPares ? "Não enviado" : parNaoLido(c) ? "Não carregado" : "Não conciliado";
   return (
     <section className="extrato-painel" aria-label="Conciliação selecionada" data-tutorial="painel">
@@ -177,9 +194,7 @@ function PainelDaConciliacao({ mes, c, fechado, arquivos, semPares }: { mes: Mes
           </div>
         )}
       </dl>
-      {/* incompleto não é beco sem saída: concilia o arquivo que existe com o do outro lado */}
-      {(!c.banco || !c.sistema) &&
-        [c.banco, c.sistema].map((a) => a && !a.conciliado && lido(a) && <ConciliarArquivo key={a.id} arquivo={a} arquivos={arquivos} />)}
+      {conciliavel && <ConciliarArquivo key={conciliavel.id} arquivo={conciliavel} arquivos={arquivos} mesesFechados={mesesFechados} />}
       <div className="extrato-abrir maco-acoes">
         {completa && (
           <Link href={c.banco!.resultado!} className="btn btn-primary">
@@ -197,11 +212,8 @@ function PainelDaConciliacao({ mes, c, fechado, arquivos, semPares }: { mes: Mes
             Mês fechado: para enviar nova versão, reabra em <Link href={caminhoDoFechamento(mes.chave)}>Fechamentos</Link>.
           </p>
         )}
-        {!completa && !parNaoLido(c) && fechado && (
-          <p className="vg-nota maco-nota">
-            Mês fechado: para conciliar, reabra em <Link href={caminhoDoFechamento(mes.chave)}>Fechamentos</Link>.
-          </p>
-        )}
+        {/* o conciliável já avisa pelo banco escolhido no seletor */}
+        {!completa && !conciliavel && !parNaoLido(c) && fechado && <MesFechadoParaConciliar mes={mes.chave} />}
         {completa && fechado === null && <p className="vg-nota maco-nota">Não deu para saber se o mês está fechado; enviar nova versão fica para depois.</p>}
         {completa && <span className="extrato-abrir-dica">Abre sempre a versão em uso. Clique duas vezes no maço para ir direto.</span>}
       </div>
@@ -430,8 +442,8 @@ export function Galeria({
     const grupo = anos.find((a) => a.ano === ano) ?? (anos.push({ ano, itens: [] }), anos[anos.length - 1]);
     grupo.itens.push(item);
   }
-  const resumo = (n: number) =>
-    `${formatarInteiro(n)} ${semPares ? (n === 1 ? "maço" : "maços") : n === 1 ? "conciliação" : "conciliações"}`;
+  // maços, e não conciliações: o incompleto também conta (#701)
+  const resumo = (n: number) => `${formatarInteiro(n)} ${n === 1 ? "maço" : "maços"}`;
 
   return (
     <div className="extratos-corpo">
@@ -487,6 +499,7 @@ export function Galeria({
               key={arquivoAberto.id}
               arquivo={arquivoAberto}
               arquivos={arquivos}
+              mesesFechados={mesesFechados}
               lerMotivos={lerMotivos}
               antes={
                 <button type="button" className="btn btn-ghost maco-voltar" onClick={() => mostrarMaco(doArquivo.c.chave)}>
@@ -511,7 +524,7 @@ export function Galeria({
               })()}
             />
           ) : (
-            macoNoPainel && <PainelDaConciliacao key={macoNoPainel.c.chave} mes={macoNoPainel.mes} c={macoNoPainel.c} fechado={fechadoEm(macoNoPainel.mes)} arquivos={arquivos} semPares={semPares} />
+            macoNoPainel && <PainelDaConciliacao key={macoNoPainel.c.chave} mes={macoNoPainel.mes} c={macoNoPainel.c} fechado={fechadoEm(macoNoPainel.mes)} arquivos={arquivos} mesesFechados={mesesFechados} semPares={semPares} />
           )}
         </div>
       )}
