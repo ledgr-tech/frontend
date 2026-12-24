@@ -13,7 +13,12 @@
  * arquivos de exemplo na mão.
  */
 
-export type Tabela = { colunas: string[]; linhas: string[][] };
+export type Tabela = {
+  colunas: string[];
+  linhas: string[][];
+  /** Quantas colunas tem a maior linha do arquivo, sem as que passam do cabeçalho. Sem ela, vale o cabeçalho. */
+  maiorLinha?: number;
+};
 
 export type Papel = "data" | "historico" | "valor" | "sentido" | "ignorar";
 
@@ -180,7 +185,9 @@ function tabelaDe(registros: Registro[]): Tabela {
     .sort((a, b) => a - b);
   const separadorNoFim = sobras.length > lidas.filter((linha) => linha.length > 1).length / 2;
   const sobra = separadorNoFim ? sobras[sobras.length >> 1] : 0; // a do meio: a mais comum
-  return { colunas, linhas: sobra ? lidas.map((linha) => semVaziasNoFim(linha, colunas.length, sobra)) : lidas };
+  const linhas = sobra ? lidas.map((linha) => semVaziasNoFim(linha, colunas.length, sobra)) : lidas;
+  const maiorLinha = linhas.reduce((maior, { length }) => (length > colunas.length ? maior : Math.max(maior, length)), 0);
+  return { colunas, linhas, maiorLinha };
 }
 
 function semVaziasNoFim(linha: string[], colunas: number, sobra: number): string[] {
@@ -195,15 +202,25 @@ function temColunaAMais(tabela: Tabela, linha: string[]): boolean {
 }
 
 /**
+ * Na linha curta, o número desta célula é da coluna seguinte? Com centavos, é dinheiro fora do lugar. Sem centavos,
+ * pode ser um documento ou um código, e só conta se outra linha é mais comprida: quando nenhuma é, quem tem
+ * coluna a mais é o cabeçalho.
+ */
+function numeroDaColunaSeguinte(tabela: Tabela, linha: string[], celula: string): boolean {
+  if (linha.length >= tabela.colunas.length || normalizarValor(celula) === null) return false;
+  return /[.,]\d{2}\D*$/.test(celula) || linha.length < (tabela.maiorLinha ?? tabela.colunas.length);
+}
+
+/**
  * Linha curta costuma ser só a coluna vazia do fim que o sistema cortou, e entra. Com um valor ou uma data no
  * lugar do histórico, falta uma coluna antes dele, e o valor lido pela posição seria outro (#687).
- * shortcut: a falta entre o histórico e o valor não aparece aqui, e um histórico só de números na linha curta fica
- * de fora com aviso; trocar por um aviso na prévia se isso chegar de um cliente.
+ * shortcut: a falta entre o histórico e o valor não aparece aqui, e um histórico só de números na linha mais curta
+ * que as outras fica de fora com aviso; trocar por um aviso na prévia se isso chegar de um cliente.
  */
 function perdeuColuna(tabela: Tabela, linha: string[], iHistorico: number): boolean {
   if (linha.length >= tabela.colunas.length) return false;
   const historico = linha[iHistorico] ?? "";
-  return normalizarValor(historico) !== null || normalizarData(historico) !== null;
+  return normalizarData(historico) !== null || numeroDaColunaSeguinte(tabela, linha, historico);
 }
 
 /**
@@ -336,8 +353,8 @@ function colunaDeSentido(tabela: Tabela, indice: number): boolean {
     const valor = linha[indice]?.trim();
     if (!valor) continue;
     if (sentido(valor)) preenchida = true;
-    // na linha curta, um valor aqui é da coluna seguinte: ele não decide pelas outras
-    else if (linha.length >= tabela.colunas.length || normalizarValor(valor) === null) return false;
+    // o valor da coluna seguinte não decide por esta
+    else if (!numeroDaColunaSeguinte(tabela, linha, valor)) return false;
   }
   return preenchida;
 }
@@ -542,7 +559,7 @@ export async function montarEmBlocos(tabela: Tabela, mapa: Mapa, opcoes: OpcoesV
   for (let i = 0; i < tabela.linhas.length; i += tamanho) {
     await new Promise<void>((resolver) => setTimeout(resolver, 0));
     if (sinal.aborted) return null;
-    const bloco = montarLancamentos({ colunas: tabela.colunas, linhas: tabela.linhas.slice(i, i + tamanho) }, mapa, opcoes);
+    const bloco = montarLancamentos({ ...tabela, linhas: tabela.linhas.slice(i, i + tamanho) }, mapa, opcoes);
     // A confirmação só junta as partes. Não retemos uma segunda tabela inteira na memória.
     partes.push(linhasCsv(bloco.lancamentos));
     quantidade += bloco.lancamentos.length;

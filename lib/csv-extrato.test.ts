@@ -83,6 +83,7 @@ describe("lerTabela", () => {
     expect(tabela).toEqual({
       colunas: ["data", "descricao", "valor"],
       linhas: [["2026-09-04", 'Pix; ref "A"\nsegunda linha', "10.00"]],
+      maiorLinha: 3,
     });
   });
 
@@ -629,6 +630,45 @@ describe("o valor importado é o do arquivo (#683)", () => {
     it("não muda a sugestão do sinal do débito", () => {
       const csv = "data;historico;debito;credito\n01/09/2026;-900,00;-1.000,00\n02/09/2026;Boleto;50,00;";
       expect(ler(csv).valores).toEqual(["-50.00"]);
+    });
+
+    describe("quando nenhuma linha traz a última coluna do cabeçalho", () => {
+      it("o histórico só com o número do documento entra", () => {
+        const csv = "data;historico;valor;\n01/09/2026;000123;1,00\n02/09/2026;4471;20,00";
+        expect(ler(csv)).toEqual({ valores: ["1.00", "20.00"], descricoes: ["000123", "4471"], problemas: [] });
+      });
+
+      it("uma coluna de situação com D e 1 não vira débito/crédito", () => {
+        const csv = "data;historico;valor;status;obs\n01/09/2026;PIX;1,00;D\n02/09/2026;TED;20,00;1\n03/09/2026;DOC;30,00;D";
+        expect(ler(csv)).toMatchObject({ valores: ["1.00", "20.00", "30.00"], problemas: [] });
+      });
+
+      it("um valor com centavos no lugar do histórico continua de fora", () => {
+        const { valores, problemas } = ler("data;historico;valor;saldo\n02/09/2026;20,00;521,00");
+        expect(valores).toEqual([]);
+        expect(problemas.map((p) => p.linha)).toEqual([2]);
+      });
+    });
+
+    it("um número sem centavos no lugar do histórico fica de fora mesmo se só a linha curta traz o saldo", () => {
+      const { valores, problemas } = ler("data;historico;valor;saldo\n01/09/2026;PIX;1;\n02/09/2026;20;521");
+      expect(valores).toEqual(["1"]);
+      expect(problemas.map((p) => p.linha)).toEqual([3]);
+    });
+
+    // o segundo bloco só tem a linha curta: a maior linha é a do arquivo inteiro
+    it.each([
+      ["fica de fora se outra linha é mais comprida", "saldo", "01/09/2026;PIX;1,00;501,00", "02/09/2026;20;521", [502]],
+      ["entra se nenhuma é", "", "01/09/2026;PIX;1,00", "02/09/2026;4471;20,00", []],
+    ])("um número sem centavos no lugar do histórico %s, também em blocos", async (_, ultima, completa, curta, esperado) => {
+      const linhas = Array.from({ length: 500 }, () => completa).join("\n");
+      const analise = analisarCsv(utf8(`data;historico;valor;${ultima}\n${linhas}\n${curta}`));
+      if (analise.pronto || analise.motivo === "ilegivel") throw new Error("devia ter a tabela");
+      const opcoes = { inverterDebito: false };
+      const { problemas } = montarLancamentos(analise.tabela, analise.mapa, opcoes);
+      expect(problemas.map((p) => p.linha)).toEqual(esperado);
+      const emBlocos = await montarEmBlocos(analise.tabela, analise.mapa, opcoes, new AbortController().signal);
+      expect(emBlocos?.problemas).toEqual(problemas);
     });
   });
 
