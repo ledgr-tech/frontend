@@ -66,12 +66,12 @@ describe("RevisaoDaConciliacao", () => {
 
   it.each<[SaldoDaRevisao, string]>([
     [{ tipo: "batem" }, "Saldos finais batem"],
-    [{ tipo: "explicada", diferenca: -1200 }, "Diferença de R$ 12,00, explicada pelas divergências"],
-    [{ tipo: "sem_julgar", diferenca: -1200 }, "Diferença de R$ 12,00"],
-    [{ tipo: "com_sobra", diferenca: 15000, sobra: -13800, deAntes: true }, "Diferença de R$ 150,00 R$ 138,00 já vinham de antes do período"],
+    [{ tipo: "explicada", diferenca: -1200 }, "Saldos finais Diferença de R$ 12,00, explicada pelas divergências"],
+    [{ tipo: "sem_julgar", diferenca: -1200 }, "Saldos finais Diferença de R$ 12,00"],
+    [{ tipo: "com_sobra", diferenca: 15000, sobra: -13800, deAntes: true }, "Saldos finais Diferença de R$ 150,00 R$ 138,00 já vinham de antes do período"],
     [
       { tipo: "com_sobra", diferenca: 15000, sobra: 13800, deAntes: false },
-      "Diferença de R$ 150,00 R$ 138,00 não vêm das linhas desta conciliação",
+      "Saldos finais Diferença de R$ 150,00 R$ 138,00 não vêm das linhas desta conciliação",
     ],
     [{ tipo: "datas_diferentes" }, "Saldos em datas diferentes"],
     [{ tipo: "sem_saldo" }, "Saldo não informado no arquivo"],

@@ -86,6 +86,12 @@ describe("saldoDaRevisao", () => {
     });
   });
 
+  it("se os saldos iniciais não confirmam a sobra, não diz que ela vem de antes", () => {
+    expect(saldoDaRevisao(comSaldo([linha()], 150, 100, 126))).toEqual({
+      tipo: "com_sobra", diferenca: 12600, sobra: 13800, deAntes: false,
+    });
+  });
+
   it("lançamento depois da data do saldo não conta", () => {
     expect(saldoDaRevisao(comSaldo([linha({ dataISO: "2026-10-01" })], 105, 100, 5))).toEqual({
       tipo: "com_sobra", diferenca: 500, sobra: 500, deAntes: true,

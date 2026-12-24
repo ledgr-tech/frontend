@@ -11,7 +11,7 @@ export function DicaDoMotivo({ id, texto }: { id: string; texto: string }) {
   }, [texto]);
   if (parado !== texto || !texto.trim() || !motivoPoucoClaro(texto)) return null;
   return (
-    <p id={id} className="vg-nota">
+    <p id={id} className="espia-aviso">
       Diga o que aconteceu, por exemplo: tarifa cobrada pelo banco e não lançada.
     </p>
   );

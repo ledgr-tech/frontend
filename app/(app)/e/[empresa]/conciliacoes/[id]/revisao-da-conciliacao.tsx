@@ -11,8 +11,8 @@ const LIMITE = 5;
 const reais = (centavos: number) => formatarMoeda(Math.abs(centavos) / 100);
 const contar = (n: number, um: string, varios: string) => `${formatarInteiro(n)} ${n === 1 ? um : varios}`;
 
-/** O que a linha dos saldos diz, e embaixo dela a parte da diferença que as linhas não explicam. */
-function textoDoSaldo(saldo: SaldoDaRevisao): [string, string?] {
+/** O que a linha dos saldos diz, a diferença, e embaixo a parte dela que as linhas não explicam. */
+function textoDoSaldo(saldo: SaldoDaRevisao): [string, string?, string?] {
   switch (saldo.tipo) {
     case "batem":
       return ["Saldos finais batem"];
@@ -21,11 +21,12 @@ function textoDoSaldo(saldo: SaldoDaRevisao): [string, string?] {
     case "sem_saldo":
       return ["Saldo não informado no arquivo"];
     case "explicada":
-      return [`Diferença de ${reais(saldo.diferenca)}, explicada pelas divergências`];
+      return ["Saldos finais", `Diferença de ${reais(saldo.diferenca)}, explicada pelas divergências`];
     case "sem_julgar":
-      return [`Diferença de ${reais(saldo.diferenca)}`];
+      return ["Saldos finais", `Diferença de ${reais(saldo.diferenca)}`];
     case "com_sobra":
       return [
+        "Saldos finais",
         `Diferença de ${reais(saldo.diferenca)}`,
         `${reais(saldo.sobra)} ${saldo.deAntes ? "já vinham de antes do período" : "não vêm das linhas desta conciliação"}`,
       ];
@@ -58,7 +59,7 @@ export function RevisaoDaConciliacao({
   const idTitulo = useId();
   const idRever = useId();
   const rever = oQueRever(revisao);
-  const [saldo, sobra] = revisao.saldo ? textoDoSaldo(revisao.saldo) : [];
+  const [saldo, diferenca, sobra] = revisao.saldo ? textoDoSaldo(revisao.saldo) : [];
   const resto = revisao.paraRever.length - LIMITE;
 
   return (
@@ -81,7 +82,7 @@ export function RevisaoDaConciliacao({
         {revisao.aguardando > 0 && <li>{contar(revisao.aguardando, "aguarda aprovação", "aguardam aprovação")}</li>}
         {saldo && (
           <li>
-            {saldo} {sobra && <span className="revisao-nota revisao-sobra">{sobra}</span>}
+            {saldo} {diferenca && <strong>{diferenca}</strong>} {sobra && <span className="revisao-nota revisao-sobra">{sobra}</span>}
           </li>
         )}
       </ul>

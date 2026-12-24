@@ -45,7 +45,12 @@ export function saldoDaRevisao({ linhas, saldo, saldoSistema, diferencaSaldo }: 
   }));
   const sobra = diferenca - somarLinhas(ateOSaldo).diferenca;
   if (sobra === 0) return { tipo: "explicada", diferenca };
-  return { tipo: "com_sobra", diferenca, sobra, deAntes: saldo.inicial !== null && saldoSistema.inicial !== null };
+  // só diz que vinha de antes quando os dois saldos iniciais confirmam o valor
+  const deAntes =
+    saldo.inicial !== null &&
+    saldoSistema.inicial !== null &&
+    centavos(saldo.inicial) - centavos(saldoSistema.inicial) === sobra;
+  return { tipo: "com_sobra", diferenca, sobra, deAntes };
 }
 
 export type ParaRever = { linha: LinhaComparacao; duplicidade: boolean; motivoVago: boolean };

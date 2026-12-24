@@ -51,7 +51,7 @@ export function AvisoDeTudoDecidido({
       </p>
       {fase === "fora_da_vista" && !escondida && (
         <div ref={prender} className="lote-faixa" role="region" aria-label="Revisão da conciliação">
-          <span>Tudo decidido.</span>
+          <span className="revisao-pronta">Tudo decidido.</span>
           <button
             type="button"
             className="btn btn-secondary"
