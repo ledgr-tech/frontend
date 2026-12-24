@@ -23,6 +23,7 @@ import {
   type ConsultaConvite,
   type ConsultaConviteAPI,
 } from "@/lib/adaptadores";
+import { SENHA_MAXIMA_BYTES, SENHA_MINIMA } from "./_compartilhado/validacao";
 
 /**
  * Abrir e fechar sessão, e criar conta. Vive numa Server Action porque o
@@ -736,7 +737,7 @@ function mensagemDaConta(erro: unknown): string {
   if (erro.status === 400 || erro.status === 409) return erro.detalhe;
   if (erro.status === 422 && erro.campos.includes("email_novo")) return "Confira o novo e-mail.";
   if (erro.status === 422 && erro.campos.includes("senha_nova")) {
-    return "A senha nova precisa ter de 8 a 72 caracteres.";
+    return `A senha nova precisa ter de ${SENHA_MINIMA} a ${SENHA_MAXIMA_BYTES} caracteres.`;
   }
   // sem campo é a regra da rota, com texto para a tela ("O e-mail novo é igual ao atual.", #149)
   if (erro.status === 422 && erro.campos.length === 0 && erro.detalhe) return erro.detalhe;

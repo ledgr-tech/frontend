@@ -21,8 +21,7 @@ import {
 import { desativarConta, trocarEmail, trocarSenha, type ResultadoConta } from "../../../(auth)/acoes";
 import { ehRedirectDoNext } from "@/lib/redirect-do-next";
 import { MensagemErro } from "../../../(auth)/_compartilhado/mensagem-erro";
-import { EMAIL_VALIDO, MENSAGEM_EMAIL_INCOMPLETO } from "../../../(auth)/_compartilhado/validacao";
-import { SENHA_MINIMA } from "../../../(auth)/cadastro/passos";
+import { EMAIL_VALIDO, MENSAGEM_EMAIL_INCOMPLETO, validarSenhaNova } from "../../../(auth)/_compartilhado/validacao";
 import {
   carregarRegras,
   toleranciaDaUltimaConciliacao,
@@ -251,13 +250,9 @@ function AcaoDaConta({
   );
 }
 
-function validarSenhaNova(valores: Record<string, string>): string | null {
-  const nova = valores.senha_nova;
-  if (nova.length < SENHA_MINIMA) return `A senha nova precisa ter pelo menos ${SENHA_MINIMA} caracteres.`;
-  // o bcrypt do backend corta em 72 bytes; acento conta 2
-  if (new TextEncoder().encode(nova).length > 72) return "Senha longa demais. Use no máximo 72 caracteres.";
-  if (nova !== valores.senha_confirmacao) return "A confirmação não bate com a senha nova.";
-  return null;
+function validarTrocaDeSenha(valores: Record<string, string>): string | null {
+  const { senha, confirmacao } = validarSenhaNova(valores.senha_nova, valores.senha_confirmacao, "A senha nova");
+  return senha ?? confirmacao ?? null;
 }
 
 /** As regras da empresa na janela: lidas na primeira vez que ela abre. */
@@ -496,7 +491,7 @@ export function Configuracoes({
                         autoComplete: "new-password",
                       },
                     ]}
-                    validar={validarSenhaNova}
+                    validar={validarTrocaDeSenha}
                     enviar={(valores) => trocarSenha(valores.senha_atual, valores.senha_nova)}
                   />
                 ),

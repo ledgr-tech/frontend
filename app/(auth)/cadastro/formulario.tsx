@@ -17,8 +17,8 @@ import { MascoteNoCartao } from "../_compartilhado/mascote-no-cartao";
 import { MensagemErro } from "../_compartilhado/mensagem-erro";
 import { MolduraAuth } from "../_compartilhado/moldura-auth";
 import { TituloDigitado } from "../_compartilhado/titulo-digitado";
-import { EMAIL_VALIDO, MENSAGEM_EMAIL_INCOMPLETO } from "../_compartilhado/validacao";
-import { PASSOS, PASSOS_GOOGLE, SENHA_MINIMA, type CampoCadastro } from "./passos";
+import { EMAIL_VALIDO, MENSAGEM_EMAIL_INCOMPLETO, SENHA_MAXIMA_BYTES, SENHA_MINIMA } from "../_compartilhado/validacao";
+import { PASSOS, PASSOS_GOOGLE, type CampoCadastro } from "./passos";
 import { CriandoConta, type FaseCriacao } from "./criando-conta";
 
 // mesma pausa do login: dá tempo de ler "Criando sua conta…" antes de trocar de tela
@@ -56,7 +56,7 @@ function normalizarRazao(texto: string): string {
 const INVALIDO: Record<CampoCadastroAPI, string> = {
   nome: "Confira o nome.",
   email: "Confira o e-mail: o formato não foi aceito.",
-  senha: "Senha longa demais. Use no máximo 72 caracteres.",
+  senha: `Senha longa demais. Use no máximo ${SENHA_MAXIMA_BYTES} caracteres.`,
   razaoSocial: "Confira a razão social.",
   cnpj: "Os dígitos do CNPJ não conferem. Confira o número.",
   cidade: "A cidade deve ter de 2 a 80 caracteres.",

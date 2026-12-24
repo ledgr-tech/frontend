@@ -11,9 +11,13 @@ export const VALIDADE_LINK_MINUTOS = 30;
 export const SENHA_MINIMA = 8;
 export const SENHA_MAXIMA_BYTES = 72;
 
-/** A senha nova e a repetição dela, na redefinição de senha e no aceite do convite. */
-export function validarSenhaNova(senha: string, confirmacao: string): { senha?: string; confirmacao?: string } {
-  if (senha.length < SENHA_MINIMA) return { senha: `A senha precisa ter pelo menos ${SENHA_MINIMA} caracteres.` };
+/** A senha nova e a repetição dela, na redefinição de senha, no aceite do convite e nas Configurações. */
+export function validarSenhaNova(
+  senha: string,
+  confirmacao: string,
+  rotulo = "A senha",
+): { senha?: string; confirmacao?: string } {
+  if (senha.length < SENHA_MINIMA) return { senha: `${rotulo} precisa ter pelo menos ${SENHA_MINIMA} caracteres.` };
   // acento conta 2 bytes
   if (new TextEncoder().encode(senha).length > SENHA_MAXIMA_BYTES) {
     return { senha: `Senha longa demais. Use no máximo ${SENHA_MAXIMA_BYTES} caracteres.` };

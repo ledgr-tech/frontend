@@ -413,6 +413,28 @@ describe("Configuracoes", () => {
     expect(screen.queryByRole("form", { name: "Trocar senha" })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["1234567", "1234567", "A senha nova precisa ter pelo menos 8 caracteres."],
+    // acento conta 2 bytes: 37 caracteres passam dos 72 do bcrypt
+    ["ç".repeat(37), "ç".repeat(37), "Senha longa demais. Use no máximo 72 caracteres."],
+    // com mais de um problema, vale o do tamanho
+    ["1234567", "outra", "A senha nova precisa ter pelo menos 8 caracteres."],
+  ])("refuses a new password outside the rule before calling the backend (%s, %s)", async (nova, repetida, mensagem) => {
+    const user = userEvent.setup();
+    abrir();
+    await user.click(secao("Conta"));
+    await user.click(screen.getByRole("button", { name: "Trocar senha" }));
+
+    const formulario = screen.getByRole("form", { name: "Trocar senha" });
+    await user.type(within(formulario).getByLabelText("Senha atual"), "s3nha-velha");
+    await user.type(within(formulario).getByLabelText("Senha nova"), nova);
+    await user.type(within(formulario).getByLabelText("Repita a senha nova"), repetida);
+    await user.click(within(formulario).getByRole("button", { name: "Trocar senha" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(mensagem);
+    expect(trocarSenha).not.toHaveBeenCalled();
+  });
+
   it("warns before changing the password that API keys and AI connections will be turned off", async () => {
     const user = userEvent.setup();
     abrir();
