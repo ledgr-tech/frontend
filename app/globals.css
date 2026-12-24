@@ -940,9 +940,9 @@ dialog::backdrop {
 @media (scripting: none) { .login-mascote::after { content: ""; } }
 @media (min-width: 760px) { .login-coluna { --invade: 48px; } }
 @media (max-width: 480px) { .login-cartao .login-opcoes { column-gap: 6px; } }
-/* celular deitado, zoom alto ou janela muito baixa: o formulário fica com a tela */
 /* no celular, a mão do aceno passava até 21px da borda da tela; à esquerda há folga */
 @media (max-width: 440px) { .login-mascote { left: -22px; } }
+/* celular deitado, zoom alto ou janela muito baixa: o formulário fica com a tela */
 @media (max-height: 559px) { .login-coluna { margin-block: 0; } .login-mascote { display: none; } }
 .login-eyebrow { display: flex; align-items: center; gap: 14px; margin-bottom: clamp(10px, 2vh, 20px); }
 .login-eyebrow-texto { font-size: var(--texto-legenda); letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-accent-700); }
