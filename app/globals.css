@@ -7617,7 +7617,8 @@ html[data-tema="escuro"] .ajd-barra-menu {
 }
 
 /* a seção da landing fora da janela não anima (MV-03, pausa-fora-da-tela.tsx) */
-.landing section[data-fora-da-tela] :is(*, *::before, *::after) { animation-play-state: paused !important; }
+/* pseudo-elemento não vale dentro de :is(): o anel da dica do mouse nunca parava */
+.landing section[data-fora-da-tela] *, .landing section[data-fora-da-tela] *::before, .landing section[data-fora-da-tela] *::after { animation-play-state: paused !important; }
 
 /* ── /admin (ES-02): os blocos que as telas do painel interno repetiam em estilo inline ─────────── */
 .adm-pagina { max-width: 1080px; margin: 0 auto; padding: 32px 16px; }

@@ -188,6 +188,15 @@ describe("guia de estilo nas telas do app", () => {
     expect(pesadas).toEqual([]);
   });
 
+  it("nenhum :is(), :where() ou :has() leva pseudo-elemento: o navegador descarta essa parte sem avisar", () => {
+    const perdidas: string[] = [];
+    postcss.parse(readFileSync(join(RAIZ, "app", "globals.css"), "utf8")).walkRules((r) => {
+      // até dois níveis de parênteses, como em :is(a:not(.b), c::after)
+      if (/:(?:is|where|has|not)\((?:[^()]|\([^()]*\))*::/.test(r.selector)) perdidas.push(r.selector);
+    });
+    expect(perdidas).toEqual([]);
+  });
+
   it("ícone não escolhe o próprio traço: o do guia (1,75) vem do TRACO_ICONE", () => {
     expect(tracosSoltos).toEqual([]);
   });
