@@ -96,27 +96,34 @@ test("o saldo da Visão geral cabe no cartão, também na casa do milhão", asyn
   }
 });
 
-test("o nome da categoria zerada cabe no cartão dela, sem cobrir o vizinho", async ({ page }) => {
+test("o nome de cada categoria cabe no cartão, e a zerada não fica mais larga que a com lançamentos", async ({ page }) => {
   const empresa = await entrar(page);
   await page.goto(`/e/${empresa}/dashboard`);
   const comparacao = page.locator(`a[href^="/e/${empresa}/conciliacoes/"]:not([href$="/nova"])`).first();
   await page.goto((await comparacao.getAttribute("href"))!);
   const categorias = page.locator(".relatorio-categoria:visible");
   await expect(categorias).toHaveCount(5);
-  // três zeradas, a de nome mais longo entre elas
-  await categorias.evaluateAll((lista) =>
-    lista.forEach((e) => ((e as HTMLButtonElement).disabled = /correspondência|duplicidade|outra data/i.test(e.textContent ?? ""))),
-  );
-  for (const largura of [375, 768, 1024, 1280, 1440, 1920]) {
-    await page.setViewportSize({ width: largura, height: 900 });
-    const sobras = await categorias.evaluateAll((lista) =>
-      lista.map((e) => {
-        const texto = document.createRange();
-        texto.selectNodeContents(e.querySelector(".relatorio-rotulo")!);
-        return texto.getBoundingClientRect().right - e.getBoundingClientRect().right;
-      }),
+  // o nome mais longo, "Sem correspondência", com lançamentos e depois zerado
+  for (const zeradas of ["valor diverge|duplicidade|outra data", "correspondência|duplicidade|outra data"]) {
+    await categorias.evaluateAll(
+      (lista, nomes) => lista.forEach((e) => ((e as HTMLButtonElement).disabled = new RegExp(nomes, "i").test(e.textContent ?? ""))),
+      zeradas,
     );
-    expect(Math.max(...sobras), `em ${largura}px`).toBeLessThanOrEqual(0);
+    for (const largura of [375, 768, 1024, 1280, 1440, 1920]) {
+      await page.setViewportSize({ width: largura, height: 900 });
+      const cartoes = await categorias.evaluateAll((lista) =>
+        lista.map((e) => {
+          const texto = document.createRange();
+          texto.selectNodeContents(e.querySelector(".relatorio-rotulo")!);
+          const cartao = e.getBoundingClientRect();
+          return { zerada: (e as HTMLButtonElement).disabled, largura: cartao.width, sobra: texto.getBoundingClientRect().right - cartao.right };
+        }),
+      );
+      expect(Math.max(...cartoes.map((c) => c.sobra)), `${zeradas} em ${largura}px`).toBeLessThanOrEqual(0);
+      if (largura < 1280) continue; // lado a lado; abaixo disso a grade é de colunas iguais
+      const larguras = (zerada: boolean) => cartoes.filter((c) => c.zerada === zerada).map((c) => c.largura);
+      expect(Math.max(...larguras(true)), `${zeradas} em ${largura}px`).toBeLessThanOrEqual(Math.min(...larguras(false)) + 1);
+    }
   }
 });
 
