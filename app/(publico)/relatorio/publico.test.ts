@@ -62,13 +62,15 @@ describe("o valor do banco aceito no relatório público (backend #217)", () => 
     expect(adaptarRelatorioPublico({ ...base, resumo }).conciliadas).toBe(3);
   });
 
-  it("lista as duas pontas depois da justificativa comum e aceita a decisão sem texto", () => {
+  it("lista as duas pontas com a justificativa comum, por data e valor, e aceita a decisão sem texto", () => {
     const decisao = { justificativa: "Valor do banco aceito: Juros do boleto.", decididoPor: "Ana", decididoEm: "2026-10-05T13:00:00Z" };
     expect(comAceites([banco, sistema]).pares[0].justificadas).toMatchObject([
       { descricao: "Tarifa", justificativa: "Cobrança do banco" },
-      { ...decisao, valorBanco: 12, valorSistema: null },
       { ...decisao, valorBanco: null, valorSistema: 11 },
+      { ...decisao, valorBanco: 12, valorSistema: null },
     ]);
+    // a data decide antes de virar "05/08/2026", que como texto viria depois de "04/09/2026"
+    expect(comAceites([{ ...banco, data: "2026-08-05" }]).pares[0].justificadas?.map((l) => l.data)).toEqual(["05/08/2026", "04/09/2026"]);
     const semTexto = comAceites([{ ...banco, observacao: null }]);
     expect(semTexto.pares[0].justificadas?.[1]).toMatchObject({ ...decisao, justificativa: "Valor do banco aceito" });
   });
