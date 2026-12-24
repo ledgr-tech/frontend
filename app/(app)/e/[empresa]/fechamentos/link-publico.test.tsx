@@ -35,6 +35,25 @@ describe("LinkPublico", () => {
     expect(tabela).toHaveTextContent("último acesso em 22/10/2026");
   });
 
+  it.each([
+    ["resposta 503", () => Promise.resolve({ ok: false, status: 503, erro: "Fora do ar." })],
+    ["sem conexão", () => Promise.reject(new Error("rede"))],
+  ])("lista que falhou (%s) não some: avisa e tenta de novo", async (_, falha) => {
+    listar.mockImplementationOnce(falha);
+    render(<LinkPublico competencia="2026-08" />);
+    expect(await screen.findByRole("status")).toHaveTextContent("Não foi possível carregar agora.");
+    await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByRole("table", { name: "Links ativos" })).toBeInTheDocument();
+  });
+
+  it("no celular, a lista rola dentro do cartão e o botão de copiar desce de linha", async () => {
+    criar.mockResolvedValue({ ok: true, dados: { link: LINK, endereco: "https://app.exemplo/relatorio#abc" } });
+    render(<LinkPublico competencia="2026-08" />);
+    expect((await screen.findByRole("table", { name: "Links ativos" })).parentElement).toHaveClass("fech-link-lista");
+    await userEvent.click(screen.getByRole("button", { name: "Gerar link" }));
+    expect((await screen.findByRole("button", { name: "Copiar link" })).parentElement).toHaveStyle({ flexWrap: "wrap" });
+  });
+
   it("não gera link público na conta inativa, mas mantém a revogação liberada", async () => {
     render(
       <ProvedorDaConta preferencias={null} contaInativa>
