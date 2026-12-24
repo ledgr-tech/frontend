@@ -482,20 +482,60 @@ describe("sentido do lançamento (#637)", () => {
       expect(lancamentos.map((l) => l.valor).sort()).toEqual(["100.00", "20.00"]);
     });
 
+    const lerTudo = (csv: string) => {
+      const { lancamentos, problemas } = montarLancamentos(lerTabela(csv, ";"), mapaDe(csv), { inverterDebito: false });
+      return { valores: lancamentos.map((l) => l.valor), linhas: problemas.map((p) => p.linha) };
+    };
+
+    it.each([
+      ["um número, com o valor logo depois", "situacao;valor;obs", ["D;100,00;ok", "1;20,00;"]],
+      ["um número, com o valor logo depois e a observação cortada", "situacao;valor;obs", ["D;100,00;ok", "1;20,00"]],
+      ["um número, com o documento vazio", "valor;situacao;documento", ["100,00;D;123", "20,00;7;"]],
+      ["um número, com o saldo vazio", "valor;situacao;saldo", ["100,00;D;500,00", "20,00;1;"]],
+      ["um texto que também aparece na observação", "valor;situacao;obs", ["100,00;D;Baixado", "20,00;Baixado;"]],
+      ["um texto antes do valor, com D e C nas outras linhas", "tipo;valor;obs", ["D;100,00;ok", "NF;20,00", "C;30,00;ok", "D;40,00;ok"]],
+      ["o tipo do documento, com a observação cortada", "valor;tipo_documento;obs", ["100,00;D;ok", "20,00;NF", "30,00;DUP"]],
+    ])("o status pode ser %s", (_, colunas, linhas) => {
+      for (const ordem of [linhas, [...linhas].reverse()]) {
+        const csv = `data;historico;${colunas}\n${ordem.map((linha, n) => `0${n + 1}/09/2026;H${n};${linha}`).join("\n")}`;
+        expect(mapaDe(csv)).not.toContain("sentido");
+        const { valores, linhas: fora } = lerTudo(csv);
+        expect(fora).toEqual([]);
+        expect(valores).toHaveLength(linhas.length);
+        expect(valores.every((valor) => !valor.startsWith("-"))).toBe(true);
+      }
+    });
+
     // aqui a célula é da coluna seguinte: a coluna segue sendo D/C, e só a linha deslocada fica de fora
     it.each([
       ["o nome diz que a coluna é D/C", "D/C", "02/09/2026;TED;20,00;estorno;"],
       ["o nome diz que a coluna é débito/crédito", "Débito/Crédito", "02/09/2026;TED;20,00;estorno;"],
-      ["o nome é de débito/crédito quase sempre e a linha é curta", "Tipo", "02/09/2026;TED;20,00;estorno"],
-      ["o nome diz a natureza do lançamento e a linha é curta", "Natureza", "02/09/2026;TED;20,00;estorno"],
-      ["o texto já apareceu na observação", "Tipo", "02/09/2026;TED;20,00;tarifa;"],
-      ["o texto já apareceu na observação e a linha é curta", "Tipo", "02/09/2026;TED;20,00;tarifa"],
     ])("não tira o sinal das outras linhas quando %s", (_, nome, deslocada) => {
       const csv = `data;historico;valor;${nome};obs\n01/09/2026;PIX;1,00;D;tarifa\n${deslocada}`;
       expect(mapaDe(csv)[3]).toBe("sentido");
-      const { lancamentos, problemas } = montarLancamentos(lerTabela(csv, ";"), mapaDe(csv), { inverterDebito: false });
-      expect(lancamentos.map((l) => l.valor)).toEqual(["-1.00"]);
-      expect(problemas.map((p) => p.linha)).toEqual([3]);
+      expect(lerTudo(csv)).toEqual({ valores: ["-1.00"], linhas: [3] });
+    });
+
+    it.each(["Tipo", "operacao"])("a linha curta não tira de %s o sinal que a maioria das linhas inteiras mostra", (nome) => {
+      const csv = `data;historico;valor;${nome};obs\n01/09/2026;A;1,00;D;ok\n02/09/2026;B;2,00;C;ok\n03/09/2026;E;30,00;estorno`;
+      expect(lerTudo(csv)).toEqual({ valores: ["-1.00", "2.00"], linhas: [4] });
+    });
+
+    it("uma linha deslocada não tira o sinal de um arquivo grande, e um status que se repete tira", () => {
+      const inteiras = Array.from({ length: 24 }, (_, n) => `01/09/2026;H${n};1,00;${n % 2 ? "C" : "D"};ok`);
+      const ler = (contra: number) =>
+        lerTudo(["data;historico;valor;Tipo;obs", ...inteiras, ...Array<string>(contra).fill("02/09/2026;TED;20,00;estorno;")].join("\n"));
+      expect(ler(1).valores.filter((valor) => valor === "-1.00")).toHaveLength(12);
+      expect(ler(1).linhas).toEqual([26]);
+      expect(ler(3).valores.filter((valor) => valor.startsWith("-"))).toEqual([]);
+      expect(ler(3).linhas).toEqual([]);
+    });
+
+    it("o valor que foi parar na coluna de antes não deixa entrar o número que ficou no lugar dele", () => {
+      for (const status of ["D", "P"]) {
+        const csv = `data;historico;referencia;valor;situacao;obs\n01/09/2026;PIX;R1;100,00;${status};ok\n02/09/2026;TED;20,00;1;outra;`;
+        expect(lerTudo(csv)).toEqual({ valores: ["100.00"], linhas: [3] });
+      }
     });
 
     it.each([
@@ -519,10 +559,6 @@ describe("sentido do lançamento (#637)", () => {
       const { lancamentos, problemas } = montarLancamentos(lerTabela(csv, ";"), mapaDe(csv), { inverterDebito: false });
       expect(lancamentos.map((l) => l.valor)).toEqual(["-1.00"]);
       expect(problemas.map((p) => p.linha)).toEqual([3]);
-    });
-
-    it("um código curto que se repete na coluna seguinte não prova que a célula se deslocou", () => {
-      expect(mapaDe("data;historico;valor;situacao;conferido\n01/09/2026;PIX;100,00;D;P\n02/09/2026;TED;20,00;P;")[3]).toBe("ignorar");
     });
   });
 

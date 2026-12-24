@@ -26,8 +26,8 @@ export type Tabela = {
   numeros?: number[];
 };
 
-/** `dinheiro`: alguma célula tem centavos (ou o nome diz); `deDinheiro`: a maioria tem. */
-type ConteudoDaColuna = { dinheiro: boolean; deDinheiro: boolean; numero: boolean; sentido: boolean };
+/** `dinheiro`: alguma célula tem centavos (ou o nome diz); `deDinheiro`: a maioria tem; `centavos`: o arquivo os mostra nela. */
+type ConteudoDaColuna = { dinheiro: boolean; deDinheiro: boolean; numero: boolean; sentido: boolean; centavos: boolean };
 
 export type Papel = "data" | "historico" | "valor" | "sentido" | "ignorar";
 
@@ -240,6 +240,7 @@ function conteudoDasColunas(colunas: string[], linhas: string[][], maiorLinha: n
   return contas.map(({ preenchidas, comCentavos, ...coluna }) => ({
     ...coluna,
     deDinheiro: coluna.deDinheiro || comCentavos * 2 > preenchidas,
+    centavos: comCentavos > 0,
   }));
 }
 
@@ -322,7 +323,7 @@ function conteudoDa(tabela: Tabela, indice: number): ConteudoDaColuna {
 
 function conteudoPeloNome(nome: string): ConteudoDaColuna {
   const dinheiro = nomeDeDinheiro(nome);
-  return { dinheiro, deDinheiro: dinheiro, numero: dinheiro, sentido: false };
+  return { dinheiro, deDinheiro: dinheiro, numero: dinheiro, sentido: false, centavos: false };
 }
 
 /**
@@ -333,8 +334,8 @@ function conteudoPeloNome(nome: string): ConteudoDaColuna {
  * - o valor (ou o D/C) lido também cabe numa coluna adiante. Vale até quando só o saldo foi cortado: as duas linhas
  *   são iguais, e o Ledgr não escolhe.
  * A linha do tamanho do cabeçalho com a última coluna vazia pode ser uma dessas com um separador no fim: fica de
- * fora com os dois últimos sinais juntos, porque um saldo vazio, sozinho, é comum, ou com débito e crédito
- * preenchidos, porque um deles pode ser o saldo.
+ * fora com os dois últimos sinais juntos, porque um saldo vazio, sozinho, é comum; com o segundo e um valor sem os
+ * centavos que a coluna mostra; ou com débito e crédito preenchidos, porque um deles pode ser o saldo.
  * shortcut: valor deslocado sem centavos, ou para uma coluna de texto que nunca recebeu número, não é reconhecido;
  * trocar por um aviso em toda linha curta se isso chegar de um cliente.
  */
@@ -357,6 +358,8 @@ function perdeuColuna(tabela: Tabela, linha: string[], { iValores, iSentido, iHi
     );
   if (!curta && iValores.length === 2 && iValores.every((indice) => Number(normalizarValor(linha[indice]) ?? 0) !== 0)) return true;
   if (!curta && !dinheiroForaDoLugar) return false;
+  // o dinheiro ficou na coluna de antes, e no lugar dele veio um número sem os centavos que a coluna mostra
+  if (!curta && separadores.length === 0 && iValores.some((indice) => conteudoDa(tabela, indice).centavos && normalizarValor(linha[indice] ?? "") !== null)) return true;
   let fim = linha.length;
   while (fim > 0 && linha[fim - 1].trim() === "") fim -= 1;
   const preenchida = linha.slice(0, fim);
@@ -502,31 +505,28 @@ function sentido(celula: string): "D" | "C" | null {
 
 // "D/C", "Débito/Crédito", "Tipo (D/C)": o nome só pode ser de uma coluna de débito e crédito.
 const NOME_DE_SENTIDO = /(^|_)(dc|d_c|c_d|deb(ito)?_(ou_)?cred(ito)?|cred(ito)?_(ou_)?deb(ito)?)(_|$)/;
-// Costumam ser, e na linha curta, que já pode ter perdido uma coluna, isso basta.
-const NOME_COMUM_DE_SENTIDO = /^(tipo|natureza)(_|$)/;
-
 /**
  * Como _coluna_de_sentido do backend (#315), pelo conteúdo: um valor que não é débito nem crédito nega, mesmo na
- * linha curta ou que termina vazia, porque a observação vazia é comum e um status também tem D e C (#687). Só não
- * nega a célula que mostra ser de outra coluna, senão o arquivo inteiro perderia o sinal por uma linha deslocada:
- * - um número, quando a coluna seguinte recebe número;
- * - um texto que as linhas preenchidas até o fim trazem na coluna seguinte (código curto se repete por acaso);
- * - qualquer texto com o D ou C na coluna de antes, que nessas linhas nunca o traz;
+ * linha que termina vazia, porque a observação vazia é comum e um status também tem D e C (#687). Só não nega a
+ * célula que a própria linha mostra ser de outra coluna, senão uma linha deslocada tiraria o sinal do arquivo:
+ * - um número com centavos, ou o que caberia na coluna seguinte, se ela está vazia;
+ * - qualquer texto com o D ou C na coluna de antes, que as linhas preenchidas até o fim nunca trazem ali;
  * - qualquer texto, quando o nome da coluna diz que ela é de débito e crédito.
- * shortcut: sem nenhum desses sinais, o texto deslocado para uma coluna de outro nome tira o sinal do arquivo, como
- * antes da #687; pedir à pessoa que confirme a coluna se isso chegar de um cliente.
+ * Sem isso, o resto do arquivo decide: com D e C nas linhas inteiras, elas precisam ser mais que as curtas que os
+ * contradizem (a curta já pode ter perdido uma coluna) e mais de dez para cada uma do tamanho certo.
+ * shortcut: num arquivo pequeno, o texto deslocado ainda tira o sinal de todas as linhas, como antes da #687; pedir
+ * à pessoa que confirme a coluna se isso chegar de um cliente.
  */
-function colunaDeSentido(tabela: Tabela, indice: number): boolean {
-  const inteiras = tabela.linhas.filter((linha) => linha.length === tabela.colunas.length && !terminaVazia(linha));
+function colunaDeSentido(tabela: Tabela, indice: number, inteiras: string[][]): boolean {
   const texto = (linha: string[], coluna: number) => (linha[coluna] ?? "").trim();
-  if (inteiras.some((linha) => texto(linha, indice) && !sentido(linha[indice]))) return false;
-  const provada = inteiras.some((linha) => texto(linha, indice));
-  const nome = nomeSimples(tabela.colunas[indice]);
-  const nomeCerto = NOME_DE_SENTIDO.test(nome);
+  const sentidos = inteiras.map((linha) => texto(linha, indice)).filter(Boolean).map(sentido);
+  if (sentidos.includes(null)) return false;
+  const provada = sentidos.length > 0;
+  const nomeCerto = NOME_DE_SENTIDO.test(nomeSimples(tabela.colunas[indice]));
   const anteriorTraz = inteiras.some((linha) => sentido(texto(linha, indice - 1)));
-  const daSeguinte = new Set(inteiras.map((linha) => texto(linha, indice + 1).toLowerCase()));
   let preenchida = provada;
   let duvida = false;
+  let contra = 0;
   for (const linha of tabela.linhas) {
     if (temColunaAMais(tabela, linha)) continue;
     const valor = texto(linha, indice);
@@ -535,16 +535,24 @@ function colunaDeSentido(tabela: Tabela, indice: number): boolean {
       preenchida = true;
       continue;
     }
+    const curta = linha.length < tabela.colunas.length;
     const centavos = TEM_CENTAVOS.test(valor);
-    const nomeDiz = nomeCerto || (linha.length < tabela.colunas.length && NOME_COMUM_DE_SENTIDO.test(nome));
+    const seguinte = texto(linha, indice + 1);
+    // só a linha inteira chega aqui sem coluna seguinte, e ela já negou acima
+    const daSeguinte = conteudoDa(tabela, indice + 1);
     const deslocada =
       normalizarValor(valor) !== null
-        ? centavos || conteudoDa(tabela, indice + 1).numero
-        : nomeDiz || (valor.length > 2 && daSeguinte.has(valor.toLowerCase())) || (!anteriorTraz && sentido(texto(linha, indice - 1)) !== null);
-    if (!deslocada) return false;
+        ? centavos || (!seguinte && (curta ? daSeguinte.numero : daSeguinte.deDinheiro && !daSeguinte.centavos))
+        : nomeCerto || (!anteriorTraz && sentido(texto(linha, indice - 1)) !== null);
+    if (!deslocada) {
+      // com o dinheiro da coluna seguinte no lugar dele, a linha não se deslocou
+      if (daSeguinte.deDinheiro && normalizarValor(seguinte) !== null) return false;
+      contra += curta ? 1 : 10;
+    }
     // o valor da coluna seguinte não decide por esta
     if (!numeroDaColunaSeguinte(tabela, linha, valor) && !(terminaVazia(linha) && centavos)) duvida = true;
   }
+  if (contra > 0 && !(sentidos.includes("D") && sentidos.includes("C") && sentidos.length > contra)) return false;
   return preenchida && (provada || nomeCerto || !duvida);
 }
 
@@ -553,12 +561,13 @@ export function sugerirMapa(tabela: Tabela): Mapa {
   const usados = new Set<Papel>();
   // Um nome como "Detalhe" também sugere histórico, mas não deve tomar o lugar de "descricao".
   const temDescricao = tabela.colunas.some((nome) => nome.toLowerCase() === "descricao");
+  const inteiras = tabela.linhas.filter((linha) => linha.length === tabela.colunas.length && !terminaVazia(linha));
   return tabela.colunas.map((nome, indice) => {
     const papel = reconhecerColuna(nome);
     if (
       !["data", "valor", "descricao", "saldo"].includes(nome.toLowerCase()) &&
       (papel !== "historico" || temDescricao || usados.has(papel)) &&
-      colunaDeSentido(tabela, indice)
+      colunaDeSentido(tabela, indice, inteiras)
     ) return "sentido";
     if (papel === "ambigua") return null;
     if (papel === "ignorar") return "ignorar";
