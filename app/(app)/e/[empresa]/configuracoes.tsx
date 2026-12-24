@@ -607,7 +607,7 @@ export function Configuracoes({
         },
         {
           titulo: "Mascote no app",
-          descricao: "Gestos breves nas boas-vindas e na confirmação da assinatura. Respeita a redução de movimento do dispositivo.",
+          descricao: "Gestos breves no menu, no chat, nas boas-vindas e na confirmação da assinatura. Respeita a redução de movimento do dispositivo.",
           controle: (
             <Segmentado
               rotulo="Mascote no app"

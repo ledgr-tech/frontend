@@ -1,6 +1,6 @@
 /** O mascote desenhado em código. `motor.js` é gerado pelo ledgr-visual: não se edita aqui. */
 export type Reacao =
-  | "sereno" | "banco" | "sistema" | "divergencias" | "clicar" | "conferir" | "duvida" | "resposta" | "cutucao" | "pensar" | "disfarcar" | "cansar" | "cocegas" | "acenar" | ReacaoDoLogin | PassatempoDoLogin | Acao;
+  | "sereno" | "banco" | "sistema" | "divergencias" | "clicar" | "conferir" | "duvida" | "resposta" | "cutucao" | "pensar" | "disfarcar" | "cansar" | "cocegas" | "acenar" | ReacaoDoLogin | PassatempoDoLogin | ReacaoDoApp | Acao;
 
 /** Animações inteiras do estúdio, com objetos e começo, meio e fim. */
 export type Acao =
@@ -16,6 +16,12 @@ export type ReacaoDoLogin = "apoiar" | "tapar" | "espiar" | "esperar" | "consola
  */
 export type PassatempoDoLogin = "esconde" | "queixo" | "embalo" | "debruca";
 
+/**
+ * Só com `borda`: o que ele faz no app, atrás do cartão do assistente. `apoiarQueixo` e `cochilar` são descansos: ele chega
+ * à pose e fica nela.
+ */
+export type ReacaoDoApp = "escapar" | "despertar" | "joinha" | "comemorar" | "apoiarQueixo" | "cochilar";
+
 export interface Mascote {
   /** Avança o relógio (em segundos) e desenha. */
   desenhar(segundos: number): void;
@@ -23,8 +29,13 @@ export interface Mascote {
   entrar(distancia?: number): number;
   /** Cai no lugar: sentado, com `sentado`, ou de pé. */
   cair(): void;
-  /** Aparece por trás do cartão: espia, sobe e acena. Com `surpresa`, olha para os dois lados antes de subir. Só com `borda`. */
-  espreitar(surpresa?: boolean): void;
+  /**
+   * Aparece por trás do cartão: espia, sobe e acena. Com `surpresa`, olha para os dois lados antes de subir. Com `gesto`,
+   * faz esse gesto no lugar do aceno. Só com `borda`.
+   */
+  espreitar(surpresa?: boolean, gesto?: Reacao): void;
+  /** Uma piscada, sem mudar a pose. */
+  piscar(): void;
   /** Vai embora pelo lado de onde veio. Devolve os segundos até passar da borda, a `distancia` pixels. */
   sair(distancia?: number, rosto?: "alegre" | "irritado"): number;
   /** De -1 a 1 a partir do rosto. Sem argumentos, volta a olhar por conta própria. */
@@ -55,8 +66,10 @@ export interface OpcoesDoMascote {
   sentado?: boolean;
   /** Atrás de um cartão: o elemento por cima dele em que os dedos são desenhados. */
   borda?: HTMLElement;
-  /** O que ele faz sozinho, em rodízio, quando ninguém mexe com ele. */
+  /** O que ele faz sozinho, em rodízio, quando ninguém mexe com ele. Com a lista vazia, nem pisca por conta própria. */
   passatempos?: Reacao[];
+  /** De quanto em quanto tempo ele muda de pose, em doze avos de segundo: 0,2 (o padrão) ou 0,5, para 24 desenhos por segundo. */
+  passo?: number;
   /** No instante do toque: da vareta em cada ponto (`vez`, a partir de 0) ou do dedo no controle remoto. */
   aoTocar?: (vez: number) => void;
 }

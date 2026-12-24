@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRoteador } from "@/lib/roteador";
 import { carregarContextoDoAssistente } from "../conciliacoes/acoes";
+import { MascoteNoArco, type MascoteNoApp } from "../mascote-no-arco";
 import { Conversa, TopoDoLedgr } from "./conversa";
 import type { Contexto } from "./respostas";
 
@@ -21,6 +22,7 @@ type Estado =
 export function PainelAssistente({ id, aberto = true, onFechar }: { id: string; aberto?: boolean; onFechar: () => void }) {
   const router = useRoteador();
   const [estado, setEstado] = useState<Estado>({ situacao: "carregando" });
+  const mascote = useRef<MascoteNoApp>(null);
 
   useEffect(() => {
     let vivo = true;
@@ -85,8 +87,11 @@ export function PainelAssistente({ id, aberto = true, onFechar }: { id: string; 
           aberta={aberto}
           atualizarContexto={atualizarContexto}
           onFechar={onFechar}
+          mascote={mascote}
         />
       )}
+      {/* fora do topo, que é trocado quando a leitura termina: ele chegaria duas vezes */}
+      {aberto && <MascoteNoArco lugar="chat" mascote={mascote} />}
     </section>
   );
 }

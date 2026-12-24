@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { PainelAssistente } from "./assistente/painel";
 import { SeletorDeEmpresa } from "./seletor-de-empresa";
+import { MascoteNoArco, type MascoteNoApp } from "./mascote-no-arco";
 import { useCobranca } from "./conta";
 import { LogoBarras } from "./logo-barras";
 import { alternarMenu, menuRecolhido } from "./menu";
@@ -189,6 +190,8 @@ export function MenuLateral({
   const [secaoPedida, setSecaoPedida] = useState<string | undefined>();
   const [assistente, setAssistente] = useState<"novo" | "aberto" | "fechado">("novo");
   const assistenteAberto = assistente === "aberto";
+  const alternarAssistente = () => setAssistente((atual) => atual === "aberto" ? "fechado" : "aberto");
+  const mascote = useRef<MascoteNoApp>(null);
   // no celular (até 900px) as seções ficam atrás do botão Menu, senão ocupam meia tela antes do conteúdo
   const [secoesAbertas, setSecoesAbertas] = useState(false);
   // no celular, ir para outra tela fecha o menu: vale também para a busca, os avisos e a ajuda, que
@@ -474,9 +477,12 @@ export function MenuLateral({
           aria-haspopup="dialog"
           aria-expanded={assistenteAberto}
           aria-controls={assistenteAberto ? "painel-assistente" : undefined}
-          onClick={() => setAssistente((atual) => atual === "aberto" ? "fechado" : "aberto")}
+          onClick={alternarAssistente}
+          onPointerEnter={() => mascote.current?.passarOMouse(true)}
+          onPointerLeave={() => mascote.current?.passarOMouse(false)}
         >
-          {/* o corpo e a luva são duas imagens: só a luva acena (ver .app-assistente-mao) */}
+          {/* no menu recolhido, no celular e em janela baixa, no lugar do arco: o corpo e a luva são duas imagens e só
+              a luva acena (ver .app-assistente-mao) */}
           <span className="app-assistente-figura" aria-hidden="true">
             <Image src="/mascotes/mascote-chatbot-corpo.png" alt="" width={400} height={400} sizes="64px" className="app-assistente-corpo" />
             <Image src="/mascotes/mascote-chatbot-mao.png" alt="" width={114} height={127} sizes="20px" className="app-assistente-mao" />
@@ -487,6 +493,7 @@ export function MenuLateral({
             <span className="app-assistente-detalhe">O mês e como usar o app</span>
           </span>
         </button>
+        <MascoteNoArco lugar="barra" mascote={mascote} recolhido={assistenteAberto} aoClicar={alternarAssistente} />
         {assistente !== "novo" && (
           <PainelAssistente
             id="painel-assistente"

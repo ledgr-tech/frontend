@@ -7,6 +7,7 @@ import { SO_O_GESTOR_APROVA } from "@/lib/gestor";
 import { ProvedorDaConta } from "../conta";
 import FechamentosPage from "./page";
 import * as resumo from "../dashboard/resumo";
+import { MASCOTE_NOTA } from "@/lib/eventos";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import type { LinkDoRelatorio } from "./links";
 
@@ -408,6 +409,28 @@ describe("FechamentosPage", () => {
 
       expect(reabrirMes).toHaveBeenCalledWith("2026-08");
       expect(refresh).toHaveBeenCalled();
+    });
+
+    it("o mascote comemora só quando o mês fecha: nem na recusa, nem ao reabrir", async () => {
+      const nota = vi.fn();
+      const anotar = (evento: Event) => nota((evento as CustomEvent).detail);
+      window.addEventListener(MASCOTE_NOTA, anotar);
+      try {
+        const user = userEvent.setup();
+        reabrirMes.mockResolvedValue({ ok: true, dados: fechamento("2026-08", { estado: "reaberto" }) });
+        await renderizar(undefined, { mes: "2026-08" }, [fechamento("2026-08")]);
+        await user.click(within(painel()).getByRole("button", { name: "Reabrir agosto" }));
+        cleanup();
+        fecharMes.mockResolvedValueOnce({ ok: false, status: 503, erro: "Fora do ar." });
+        fecharMes.mockResolvedValueOnce({ ok: true, dados: fechamento("2026-08") });
+        await renderizar(undefined, { mes: "2026-08" });
+        await user.click(within(painel()).getByRole("button", { name: "Fechar agosto" }));
+        expect(nota).not.toHaveBeenCalled();
+        await user.click(within(painel()).getByRole("button", { name: "Fechar agosto" }));
+        expect(nota.mock.calls).toEqual([["mes-fechado"]]);
+      } finally {
+        window.removeEventListener(MASCOTE_NOTA, anotar);
+      }
     });
 
     it("404 do Reabrir relê a tela", async () => {

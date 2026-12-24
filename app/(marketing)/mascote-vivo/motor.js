@@ -3770,6 +3770,12 @@ pecasComemoracao = {
   queixo:{rostos:[[0,'pensativo',3.4],[22,'aliviado',4],[48,'sereno',3.4]],maos:[[0,'queixo',7],[46,'borda',7]]},
   embalo:{rostos:[[0,'orgulhoso',4],[56,'sereno',3.4]],maos:[[0,'embalo',6],[54,'borda',6]]},
   debruca:{rostos:[[0,'curioso',3.4],[36,'alegre',3],[50,'sereno',3.4]],maos:[[0,'debruca',6],[36,'borda',6]]},
+  escapar:{rostos:[[0,'desconfiado',3],[13,'malandro',3],[43,'susto',2],[58,'disfarce',3],[78,'sereno',3.4]],maos:[[0,'borda',4],[15,'moldura',4],[43,'solta',3],[46,'borda',3]],corpo:'escapa'},
+  despertar:{rostos:[[0,'susto',2],[9,'disfarce',3],[28,'sereno',3.4]],maos:[[0,'borda',4]],aperta:[0]},
+  joinha:{rostos:[[0,'alegre',2.4],[6,'malandro',3],[34,'sereno',3.4]],maos:[[0,'joinha',5],[32,'borda',5]]},
+  comemorar:{rostos:[[0,'alegre',2.4],[8,'gargalhada',3],[44,'sereno',3.4]],maos:[[0,'festa',5],[42,'borda',5]]},
+  apoiarQueixo:{rostos:[[0,'sereno',4]],maos:[[0,'bochecha',7]]},
+  cochilar:{rostos:[[0,'tedio',5],[12,'aliviado',8]],maos:[[0,'cochila',14]]},
   aguardar:{rostos:[[0,'orgulhoso',4]],maos:[[0,'embalo',6]]},
   amparar:{rostos:[[0,'preocupado',3],[20,'alegre',3],[36,'sereno',3.4]],maos:[[0,'encolhe',5],[32,'borda',5]]},
   palmas:{rostos:[[0,'alegre',2.4]],maos:[[0,'palmas',5]]},
@@ -3805,6 +3811,10 @@ pecasComemoracao = {
   chega(p,u,desde){posturas.borda(p,u);const w=A.janela(desde,3,5,25,28);p.cara.gx=m(p.cara.gx,v(desde,[[12,-1],[16,1]]),w);p.cara.gy=m(p.cara.gy,0,w)},
   queixo(p,u){apoiar(p,-1,u);levar(p,1,naCapa(p,676,492),318,u,{costas:1,dedos:.35,aberta:0})},
   encolhe(p,u){posturas.borda(p,u)},
+  moldura(p,u,desde){for(const l of [-1,1])levar(p,l,[571+l*(338+4*Math.sin(desde*1.9+l)),372],l<0?332:28,u,{dobra:-1,costas:1,dedos:.75,aberta:.1})},
+  solta(p,u,desde){for(const l of [-1,1])levar(p,l,[571+l*300,250],l<0?-30:30,u,{dobra:-1,costas:1,dedos:.02,aberta:.9})},
+  bochecha(p,u){apoiar(p,-1,u);levar(p,1,naCapa(p,668,452),304,u,{costas:1,dedos:.35,aberta:0});const w=u;p.cara.gx=m(p.cara.gx,-.7,w);p.cara.gy=m(p.cara.gy,.35,w)},
+  cochila(p,u){posturas.borda(p,u)},
   debruca(p,u,desde){posturas.borda(p,u);const w=u*A.janela(desde,3,6,31,35);p.cara.gx=m(p.cara.gx,LADO(desde),w);p.cara.gy=m(p.cara.gy,.95,w)},
   palmas(p,u,desde){const b=bate(desde);for(const s of [-1,1])levar(p,s,[571+s*(36+92*(1-b)),486+6*b],332,u,{costas:1,dedos:.05,aberta:.2})},
   festa(p,u,desde){for(const s of [-1,1])levar(p,s,[571+s*330,262-26*Math.sin(desde*1.15+s*.5)],24+9*Math.sin(desde*1.15+s*.5),u,{dobra:-1,costas:1,dedos:.02,aberta:.9})}
@@ -3815,16 +3825,21 @@ pecasComemoracao = {
   esconde:d=>({esconde:v(d,[[0,-8],[2,-8],[7,126],[29,126],[34,-20],[38,0]])}),
   queixo:d=>({r:3.5,x:8,y:8+3*Math.sin(d/8)}),
   debruca:d=>({r:4*LADO(d),x:16*LADO(d),sy:-.03,esconde:44}),
+  escapa:d=>({esconde:v(d,[[0,0],[12,0],[16,74],[20,-150],[22,-138],[29,-146],[32,-70],[37,-196],[42,-186],[47,140],[56,140],[61,-16],[64,0]]),
+   x:v(d,[[16,0],[20,-8],[30,-4],[37,26],[42,30],[47,0]]),r:v(d,[[16,0],[20,-3],[30,-2],[37,7],[42,9],[47,0]])+(d>20&&d<43&&!(d>29&&d<34)?1.6*Math.sin(d*2.4):0),sy:v(d,[[12,0],[16,-.05],[20,.05],[24,0]])}),
+  bochecha:d=>({esconde:v(d,[[0,0],[7,-10]]),r:v(d,[[0,0],[7,6]]),x:v(d,[[0,0],[7,10]])}),
+  cochila:d=>({esconde:v(d,[[0,0],[14,34]]),r:v(d,[[0,0],[14,-5]]),x:v(d,[[0,0],[14,-6]])}),
   encolhe:d=>({esconde:v(d,[[0,0],[5,78],[17,78],[22,-14],[26,0]])}),
   palmas(d){const b=bate(d);return {y:-5*b,sy:.02*b}},
   festa(d){const b=Math.abs(Math.sin(d*.575));return {y:-26*b,sy:.05*b-.02}}
  };
- const APOIA={borda:[1,1],chega:[1,1],tamborila:[1,1],embalo:[1,1],esconde:[1,1],aceno:[1,0],joinha:[1,0],encolhe:[1,1],debruca:[1,1],queixo:[1,0]};
+ const APOIA={borda:[1,1],chega:[1,1],cochila:[1,1],bochecha:[1,0],tamborila:[1,1],embalo:[1,1],esconde:[1,1],aceno:[1,0],joinha:[1,0],encolhe:[1,1],debruca:[1,1],queixo:[1,0]};
  function montar(host,pronto){
+  const passoDoTempo=pronto?.passo||PASSO,grade=q=>round(max(0,round(q/passoDoTempo)*passoDoTempo)*10)/10;
   const daEsquerda=pronto?.lado==='esquerda',sentado=!!pronto?.sentado,borda=pronto?.borda,DE=daEsquerda?0:2,FICA=daEsquerda?LedgrGiro.PARADA:PARADO,vem=daEsquerda||borda?1:-1,maosEm=[[-99,'solto',1]];
   const parada=LedgrMovimento.gesto('pausa','auto',{}),passos=LedgrMovimento.gesto('entrar','auto',{}),partida=LedgrMovimento.gesto('sair','auto',{});
   const atos=[],pecas={},sozinho=pronto?.passatempos||PASSATEMPOS,trilha=pronto?.trilha||[[0,'sereno']],aperta=pronto?.aperta||[],pisca=pronto?.pisca||[],roteiro={fim:SEM_FIM,trilha,aperta,pisca};
-  const vezes={},olho={x:0,y:0,f:0,ax:0,ay:0,af:0};
+  const doCorpo=[],vezes={},olho={x:0,y:0,f:0,ax:0,ay:0,af:0};
   let ultima,falhas=0,t=0,entrouEm=null,comeco=0,saiuEm=null,caiuEm=null,aponta=null,toques=[],chegouEm=null,ultimaAcao=0,passatempo=0,ocupadoAte=0,subida=SUBIDA,proximaPiscada=20,relogio=0;
   const cruas=new Map(),prontas=new Map();
 
@@ -3955,6 +3970,13 @@ pecasComemoracao = {
    for(const [t0,nome] of maosEm)if(nome==='tapa'||nome==='aflito'){const b=batida(q,t0+7,3);p.y+=7*b;p.sy-=.04*b}
    let c=QUIETO;
    for(const [t0,nome,passo] of maosEm){const u=fase(q,t0,t0+passo);if(u>0){const alvo={...QUIETO,...corpos[nome]?.(q-t0)},de=c;c={};for(const k in alvo)c[k]=m(de[k],alvo[k],u)}}
+   for(const [t0,nome,corte] of doCorpo){
+    const d=q-t0,w=d<0||d>66?0:fase(d,0,6)*(corte==null?1:1-fase(q,corte,corte+6));
+    if(w<=0)continue;
+    const alvo={...QUIETO,...corpos[nome](d)},de=c,olha=w*A.janela(d,1,3,11,14);
+    c={};for(const k in alvo)c[k]=m(de[k],alvo[k],w);
+    p.cara.gx=m(p.cara.gx,v(d,[[5,-1],[8,1]]),olha);p.cara.gy=m(p.cara.gy,0,olha);
+   }
    for(const k of ['x','y','r','sy'])p[k]+=c[k];
    p.desce+=c.esconde;
    for(const s of [-1,1]){const pe=p[s].pe;pe.angulo=pe.altura=0;pe.x=(s>0?642.7:500)+MovimentosLedgr.estrutura.apoioDoTenis(0).dx}
@@ -4054,6 +4076,8 @@ pecasComemoracao = {
     if(passa)maosEm.push([inicio,'borda',passa]);
     for(const [d,nome,passo] of r.maos)maosEm.push([inicio+passa+d,nome,passo]);
    }
+   for(const g of doCorpo)g[2]??=inicio;
+   if(r.corpo)doCorpo.push([inicio,r.corpo]);
    if(r.toque)toques.push([inicio+r.toque,0]);
    if(deQuem==='visita')ultimaAcao=t;
    ocupadoAte=inicio+r.rostos.at(-1)[0]+8;
@@ -4080,15 +4104,16 @@ pecasComemoracao = {
   }
   function calmo(){return trilha.at(-1)[1]==='sereno'&&t>trilha.at(-1)[0]+8}
   function distrair(){
-   if(!calmo()||(entrouEm??chegouEm??caiuEm)==null)return false;
+   if(!sozinho.length||!calmo()||(entrouEm??chegouEm??caiuEm)==null)return false;
    reagir(sozinho[passatempo++%sozinho.length],'sozinho');ultimaAcao=borda?ocupadoAte:t;
    return true;
   }
   function cuidar(){
    while(trilha.length>1&&t>trilha[1][0]+60)trilha.shift();
    while(maosEm.length>1&&t>maosEm[1][0]+60)maosEm.shift();
+   while(doCorpo.length&&t>doCorpo[0][0]+80)doCorpo.shift();
    for(const lista of [aperta,pisca])while(lista.length&&t>lista[0]+20)lista.shift();
-   if(t>proximaPiscada){if(calmo()){pisca.push(t+2)}proximaPiscada=t+32+(round(t*7)%5)*9}
+   if(sozinho.length&&t>proximaPiscada){if(calmo()){pisca.push(t+2)}proximaPiscada=t+32+(round(t*7)%5)*9}
    if(t-ultimaAcao>66)distrair();
   }
   return {
@@ -4122,7 +4147,8 @@ pecasComemoracao = {
     pintar();
    },
    /** Aparece por trás da borda do cartão: espia, sobe e acena. Com `surpresa`, olha para os dois lados antes de subir. */
-   espreitar(surpresa){
+   /** gesto: o que ele faz ao chegar, no lugar do aceno. */
+   espreitar(surpresa,gesto){
     chegouEm=t;ultimaAcao=t+40;ocupadoAte=t+44;subida=SUBIDA;prontas.clear();cruas.clear();
     trilha.splice(0,trilha.length,[t,'curioso'],[t+17,'ola',3],[t+37,'sereno',3.4]);
     maosEm.splice(0,maosEm.length,[t+3,'borda',3],[t+12,'aceno',5],[t+36,'borda',5]);
@@ -4130,6 +4156,11 @@ pecasComemoracao = {
      subida=SURPRESA;ultimaAcao=t+64;ocupadoAte=t+66;
      trilha.splice(0,trilha.length,[t,'curioso'],[t+30,'alegre',2.6],[t+38,'malandro',3],[t+58,'sereno',3.4]);
      maosEm.splice(0,maosEm.length,[t+3,'chega',3],[t+30,'borda',4]);
+    }
+    if(gesto){
+     const r=reacoes[gesto],ja=t+16;ocupadoAte=ja+r.rostos.at(-1)[0]+8;ultimaAcao=ocupadoAte;
+     trilha.splice(0,trilha.length,[t,'curioso'],...r.rostos.map(([d,id,passo])=>[ja+d,id,passo||3]));
+     maosEm.splice(0,maosEm.length,[t+3,'borda',3],...r.maos.map(([d,nome,passo])=>[ja+d,nome,passo]));
     }
     pintar();
    },
@@ -4159,6 +4190,8 @@ pecasComemoracao = {
    get ocupado(){return atos.some(a=>a.corte==null&&t<a.t0+a.total+FOLGA)},
    /** O próximo passatempo, já, para quem para o relógio entre um e outro. Devolve false se ele não estiver calmo. */
    distrair,
+   /** Uma piscada, sem mudar a pose. */
+   piscar(){pisca.push(t+1.5);ocupadoAte=Math.max(ocupadoAte,t+6)},
    /** Se há um gesto curto em andamento: a tela decide se vale desenhar mais quadros. */
    get mexendo(){return t<ocupadoAte},
    get estado(){return {t,rosto:trilha.at(-1)[1],trilha:trilha.length,falhas}},

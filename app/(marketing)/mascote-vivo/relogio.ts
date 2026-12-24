@@ -1,4 +1,4 @@
-import type { Mascote, OpcoesDoMascote, ReacaoDoLogin } from "./motor";
+import type { Mascote, OpcoesDoMascote, Reacao } from "./motor";
 import { observarFluidez } from "./fluidez";
 
 /** No celular a tela é menor e o desenho divide tempo com os gestos de toque. */
@@ -18,8 +18,8 @@ export interface Ligado {
   /** O mascote, só enquanto ele está na tela e desenhando. */
   atual(): Mascote | null;
   desligar(): void;
-  /** O mouse, o formulário ou uma reação nova tiram o login do repouso. */
-  acordar?(reacao?: ReacaoDoLogin): void;
+  /** O mouse, o formulário ou uma reação nova tiram o mascote do repouso. Uma piscada ou uma olhada acordam por menos tempo. */
+  acordar?(reacao?: Reacao | "piscar" | "olhar"): void;
 }
 
 /**
@@ -44,6 +44,7 @@ export function ligarMascote({
   host,
   opcoes,
   limiar = 0.35,
+  noApp = false,
   aoAparecer,
   aoPausar,
   aoRetomar,
@@ -55,6 +56,8 @@ export function ligarMascote({
   host: HTMLElement;
   opcoes?: OpcoesDoMascote;
   limiar?: number;
+  /** No app: 24 desenhos por segundo (com `passo: 0.5`) e, se o computador não acompanhar, a imagem no lugar. */
+  noApp?: boolean;
   /** A entrada (entrar, cair ou espreitar) já pinta a primeira pose. Depois dela, chamar `mostrar`. */
   aoAparecer: (mascote: Mascote, mostrar: () => void) => void;
   aoPausar?: () => void;
@@ -75,10 +78,11 @@ export function ligarMascote({
   let pausado = false;
   let fim = false;
   const toque = semMouse();
-  const fluidez = toque ? observarFluidez() : null;
+  const fluidez = toque || noApp ? observarFluidez(noApp ? 4 : 0) : null;
   // No login, dar tempo para concluir o aceno antes de descansar na borda.
   let animarPor = 4;
   let descansando = false;
+  let cochilando = false;
   let folga: number | undefined;
   let montagem: typeof import("./motor").montar | undefined;
   let carregando = false;
@@ -95,7 +99,7 @@ export function ligarMascote({
   function descansar(comPassatempo: boolean) {
     quadro = 0;
     descansando = true;
-    if (!comPassatempo || !opcoes?.passatempos) return;
+    if (!comPassatempo || !opcoes?.passatempos?.length) return;
     folga = window.setTimeout(() => {
       try {
         // com a senha em uso ou a resposta por vir, ele não está calmo e segue como está
@@ -105,9 +109,13 @@ export function ligarMascote({
       }
     }, DESCANSO);
   }
-  function acordar(reacao?: ReacaoDoLogin) {
+  function acordar(reacao?: Parameters<NonNullable<Ligado["acordar"]>>[0]) {
+    cochilando = reacao === "cochilar";
     // O gesto de erro volta à pose de apoio perto do tempo 32. O ator avança 12 tempos/s.
-    animarPor = Math.max(reacao === "consolar" ? 2.75 : 1.25, animarPor);
+    const curta = reacao === "piscar" || reacao === "olhar";
+    // No app, a espera pela resposta é longa: ele só para com os dedos já baixados.
+    const naEspera = noApp && reacao === "esperar";
+    animarPor = Math.max(reacao === "consolar" ? 2.75 : naEspera ? 2.25 : curta ? 0.55 : 1.25, animarPor);
     if (!descansando || fim) return;
     window.clearTimeout(folga);
     descansando = false;
@@ -153,16 +161,16 @@ export function ligarMascote({
       aoPreferirImagem();
       return;
     }
-    // Com a senha, os olhos ficam cobertos: depois de 3 s, descansa como estiver.
-    if (opcoes?.borda && animarPor <= 0 && (animarPor < -3 || deOlhosAbertos(host))) {
+    // Com a senha, os olhos ficam cobertos: depois de 3 s, descansa como estiver. Cochilando, eles já estão fechados.
+    if (opcoes?.borda && animarPor <= 0 && (cochilando || animarPor < -3 || deOlhosAbertos(host))) {
       // Num aparelho sem folga, nada de passatempos.
       descansar(ritmo === "normal");
       return;
     }
     quadro = requestAnimationFrame(tocar);
     // O relógio da cena continua em tempo real. Durante a rolagem, priorizar a página.
-    let fps = toque ? 20 : 30;
-    if (agora < interagindoAte) fps = toque ? 30 : 60;
+    let fps = noApp ? 24 : toque ? 20 : 30;
+    if (!noApp && agora < interagindoAte) fps = toque ? 30 : 60;
     if (agora < rolandoAte) fps = 15;
     // O motor avança no máximo 100 ms por desenho. Não descer de 10 FPS
     // nas cenas com ações sincronizadas, como o controle e a vareta.

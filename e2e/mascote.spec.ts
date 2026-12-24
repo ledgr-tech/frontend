@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 test.describe("Abertura da landing no celular", () => {
   test.use({ viewport: { width: 412, height: 823 }, hasTouch: true, reducedMotion: "no-preference" });
@@ -280,5 +280,69 @@ test.describe("Login sem o desenho", () => {
     await expect(page.locator(".login-mascote")).toBeHidden();
     const topo = (await page.locator(".auth-topo").boundingBox())!;
     expect((await page.locator(".login-cartao").boundingBox())!.y).toBeGreaterThanOrEqual(topo.y + topo.height);
+  });
+});
+
+test.describe("O mascote no app", () => {
+  test.use({ viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+
+  async function entrar(page: Page) {
+    await page.goto("/login");
+    await page.getByLabel(/e-?mail/i).first().fill("financeiro@telhacerta.com.br");
+    await page.getByLabel(/^senha$/i).fill("ledgr2026");
+    await page.getByRole("button", { name: /^entrar$/i }).click();
+    await page.waitForURL(/\/e\/[0-9a-f-]{36}\//);
+    const pular = page.getByRole("button", { name: "Pular", exact: true });
+    await pular.waitFor({ timeout: 5000 }).then(() => pular.click()).catch(() => {});
+  }
+
+  test("troca de lugar com o chat, sem cobrir o cartão", async ({ page }) => {
+    await entrar(page);
+    const barra = page.locator('.mascote-arco[data-lugar="barra"]');
+    const chat = page.locator('.mascote-arco[data-lugar="chat"]');
+    const painel = page.getByRole("dialog", { name: "Fale com o Ledgr" });
+    await expect(barra).toHaveAttribute("data-pronto", "", { timeout: 15_000 });
+    // a cor do cartão sob o mouse é da moldura: o desenho dele não pode ser repintado
+    await page.getByRole("button", { name: /Fale com o Ledgr/ }).hover();
+    await expect(barra.locator('.mascote-arco-palco [id$="-livro"] > path:first-child')).toHaveCSS("fill", "rgb(2, 2, 2)");
+    // a camada dos dedos desce por cima do cartão e não pode pegar o clique dele
+    await page.getByRole("button", { name: /Fale com o Ledgr/ }).click();
+    await expect(painel).toBeVisible();
+    await expect(barra).toHaveAttribute("data-recolhido", "true");
+    await expect(chat).toHaveAttribute("data-pronto", "");
+    // o arco nasce da linha de baixo do topo, e o título fica ao lado dele
+    const topo = (await page.locator(".asst-topo").boundingBox())!;
+    const arco = (await chat.boundingBox())!;
+    expect(arco.y + arco.height).toBeCloseTo(topo.y + topo.height, 0);
+    expect((await page.locator(".asst-nome").boundingBox())!.x).toBeGreaterThan(arco.x + arco.width);
+    await page.keyboard.press("Escape");
+    await expect(chat).toHaveCount(0);
+    await expect(barra).not.toHaveAttribute("data-recolhido");
+    // clicar nele também abre a conversa
+    await barra.click();
+    await expect(painel).toBeVisible();
+  });
+
+  test("no menu recolhido e no celular ficam as figuras de antes", async ({ page }) => {
+    await entrar(page);
+    const barra = page.locator('.mascote-arco[data-lugar="barra"]');
+    const figura = page.locator(".app-assistente-figura");
+    await expect(barra).toBeVisible();
+    await expect(figura).toBeHidden();
+    await page.evaluate(() => { document.documentElement.dataset.menu = "recolhido"; });
+    await expect(barra).toBeHidden();
+    await expect(figura).toBeVisible();
+    await page.evaluate(() => { document.documentElement.dataset.menu = "aberto"; });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(barra).toBeHidden();
+  });
+
+  test("o menu cabe sem rolagem com o arco na janela mais baixa que o mostra", async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 660 });
+    await entrar(page);
+    await expect(page.locator('.mascote-arco[data-lugar="barra"]')).toBeVisible();
+    expect(await page.locator(".app-nav").evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+    await page.setViewportSize({ width: 1366, height: 659 });
+    await expect(page.locator('.mascote-arco[data-lugar="barra"]')).toBeHidden();
   });
 });

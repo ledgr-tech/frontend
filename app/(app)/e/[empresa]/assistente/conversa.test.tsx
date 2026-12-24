@@ -64,6 +64,66 @@ function Conversa(props: Omit<ComponentProps<typeof ConversaDoLedgr>, "atualizar
   return <ConversaDoLedgr {...props} atualizarContexto={() => atualizarContexto(props.contexto)} />;
 }
 
+describe("o mascote acompanha a conversa", () => {
+  const agir = vi.fn();
+  const seguir = vi.fn();
+  const mascote = { current: { agir, seguir, passarOMouse: vi.fn() } };
+  const abrir = (aberta = true) => <Conversa contexto={null} aberta={aberta} onFechar={vi.fn()} mascote={mascote} />;
+  beforeEach(() => {
+    agir.mockReset();
+    seguir.mockReset();
+    perguntarAoAssistente.mockReset();
+  });
+
+  it("espera a resposta e olha para o balão; na falha, fica preocupado", async () => {
+    const user = userEvent.setup();
+    let responder: (resposta: unknown) => void = () => {};
+    perguntarAoAssistente.mockImplementation(() => new Promise((ok) => (responder = ok)));
+    render(abrir());
+    expect(agir).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Como convido alguém da equipe?" }));
+    expect(agir.mock.calls).toEqual([["esperar", 0.2, 0.9]]);
+    await act(async () => responder({ ok: true, dados: { resposta: "Em Equipe.", respondida: true, links: [] } }));
+    expect(agir).toHaveBeenLastCalledWith("apoiar", 0.4, 0.95);
+
+    agir.mockReset();
+    await user.type(screen.getByRole("textbox"), "E o suporte?{Enter}");
+    await act(async () => responder({ ok: false, status: 503, erro: "Indisponível" }));
+    expect(agir.mock.calls.map(([gesto]) => gesto)).toEqual(["esperar", "consolar"]);
+  });
+
+  it("reaberto com a resposta por vir, volta a esperar", async () => {
+    const user = userEvent.setup();
+    perguntarAoAssistente.mockReturnValue(new Promise(() => {}));
+    const { rerender } = render(abrir());
+    await user.click(screen.getByRole("button", { name: "Como convido alguém da equipe?" }));
+    rerender(abrir(false));
+    agir.mockReset();
+    rerender(abrir());
+    expect(agir.mock.calls).toEqual([["esperar", 0.2, 0.9]]);
+  });
+
+  it("os olhos vão com a ponta do texto, e só a quantidade de letras chega a ele", async () => {
+    const user = userEvent.setup();
+    render(abrir());
+    await user.type(screen.getByRole("textbox"), "oi");
+    expect(seguir.mock.calls).toEqual([[-0.46, 0.95], [-0.42, 0.95]]);
+    await user.clear(screen.getByRole("textbox"));
+    expect(seguir).toHaveBeenLastCalledWith();
+    expect(agir).not.toHaveBeenCalled();
+  });
+
+  it("olha para a pergunta sugerida sob o mouse, e volta ao texto quando ele sai", () => {
+    render(abrir());
+    const pergunta = screen.getByRole("button", { name: "Como fecho o mês?" });
+    fireEvent.pointerEnter(pergunta);
+    expect(seguir).toHaveBeenLastCalledWith(expect.any(Number), 0.95);
+    fireEvent.pointerLeave(pergunta);
+    expect(seguir).toHaveBeenLastCalledWith();
+    expect(agir).not.toHaveBeenCalled();
+  });
+});
+
 describe("Conversa", () => {
   beforeEach(() => {
     explicarDivergencia.mockReset();

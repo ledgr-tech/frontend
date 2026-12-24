@@ -2830,14 +2830,16 @@ html:has(.app-shell):has(.painel-lateral) { overflow: hidden; scrollbar-gutter: 
   --folha-banco: #fdfcfa; --folha-sistema: #ebe8e3;
   /* o que sobe acima do trilho: a opção escolhida do controle segmentado; no claro, o papel do banco */
   --superficie-elevada: var(--folha-banco);
+  /* atrás do mascote; no escuro, claro o bastante para o contorno preto dele aparecer */
+  --papel-do-arco: var(--folha-banco);
 }
 @media (prefers-color-scheme: dark) {
   html:not([data-tema="claro"]) .app-shell {
-    --folha-banco: #2c2a27; --folha-sistema: #232120; --superficie-elevada: #3b3935;
+    --folha-banco: #2c2a27; --folha-sistema: #232120; --superficie-elevada: #3b3935; --papel-do-arco: #57534d;
   }
 }
 html[data-tema="escuro"] .app-shell {
-  --folha-banco: #2c2a27; --folha-sistema: #232120; --superficie-elevada: #3b3935;
+  --folha-banco: #2c2a27; --folha-sistema: #232120; --superficie-elevada: #3b3935; --papel-do-arco: #57534d;
 }
 
 .folha-banco { background: var(--folha-banco); }
@@ -4106,7 +4108,7 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
   width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 10px;
   border-radius: var(--radius-md); color: var(--color-text); background: transparent;
   font: inherit; text-align: left; cursor: pointer;
-  border: 1px solid color-mix(in srgb, var(--color-text) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-text) 20%, var(--color-surface));
   transition: border-color var(--dur-rapida) ease, background var(--dur-rapida) ease;
 }
 .app-assistente:hover { background: var(--tinta-hover); }
@@ -4135,6 +4137,53 @@ html:not([data-menu="recolhido"]) .app-assistente-figura {
   opacity: 0.9; transform: rotate(-6deg); pointer-events: none;
 }
 .app-assistente-texto { display: flex; flex-direction: column; gap: 1px; }
+
+/* O mascote no arco (mascote-no-arco.tsx), em cima do cartão e no topo do chat. Duas linhas de 1px nascem da borda; o
+   arco e o corpo são cortados nela, e só os dedos passam na frente. */
+.mascote-arco { display: none; position: absolute; cursor: pointer; --fio-do-arco: color-mix(in srgb, var(--color-text) 20%, var(--color-surface)); }
+.mascote-arco[data-lugar="barra"] { right: 20px; bottom: calc(100% - 1px); width: 104px; height: 54px; --mascote: 84px; }
+.mascote-arco[data-lugar="chat"] { left: 12px; top: 21px; width: 88px; height: 48px; --mascote: 72px; }
+/* clicável é só o vão do arco: a camada dos dedos desce por cima do cartão */
+.mascote-arco > * { pointer-events: none; }
+/* corta só embaixo: o braço e a mão levantada passam dos lados */
+.mascote-arco-tras { position: absolute; inset: 0; clip-path: inset(-400px -400px 0); }
+.mascote-arco-moldura { position: absolute; inset: 0; display: block; overflow: visible; stroke: var(--fio-do-arco); }
+.mascote-arco-moldura path { fill: var(--papel-do-arco); }
+.mascote-arco-moldura path:first-child { fill: var(--color-surface); transition: fill var(--dur-rapida) ease; }
+.app-assistente:hover ~ .mascote-arco .mascote-arco-moldura path:first-child { fill: color-mix(in srgb, var(--color-text) 6%, var(--color-surface)); }
+.mascote-arco-palco, .mascote-arco-frente {
+  position: absolute; left: calc(50% - var(--mascote) / 2); width: var(--mascote); height: var(--mascote);
+}
+.mascote-arco-palco { bottom: 0.5px; }
+.mascote-arco-frente { z-index: 2; top: calc(100% - 0.5px); }
+.mascote-arco:not([data-pronto]) :is(.mascote-arco-palco, .mascote-arco-frente) svg { display: none; }
+:is(.mascote-arco-palco, .mascote-arco-frente) svg { display: block; width: 100%; height: 100%; overflow: visible; }
+/* a pose parada do login, com o mesmo corte: 360 até a borda e 50 de dedos. Só é baixada quando uma destas regras vale */
+.mascote-arco::after {
+  position: absolute; z-index: 2; pointer-events: none; left: calc(50% - var(--mascote) / 2); bottom: calc(0.5px - var(--mascote) * 0.0625);
+  width: var(--mascote); aspect-ratio: 800 / 410; background: url("/mascotes/mascote-no-cartao.webp") center / contain no-repeat;
+}
+.mascote-arco[data-parado]::after { content: ""; }
+@media (prefers-reduced-motion: reduce) { .mascote-arco::after { content: ""; } }
+/* o chat abriu: ele desce para trás do cartão e aparece lá */
+.mascote-arco-moldura, .mascote-arco-palco svg { transition: transform var(--dur-padrao) var(--ease-out); }
+.mascote-arco-frente svg, .mascote-arco::after { transition: opacity 100ms; }
+.mascote-arco[data-recolhido] { pointer-events: none; }
+.mascote-arco[data-recolhido] :is(.mascote-arco-moldura, .mascote-arco-palco svg) { transform: translateY(100%); }
+.mascote-arco[data-recolhido] .mascote-arco-frente svg, .mascote-arco[data-recolhido]::after { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .mascote-arco :is(svg, path), .mascote-arco::after { transition: none; } }
+@media (min-width: 901px) {
+  .mascote-arco[data-lugar="chat"] { display: block; }
+  .asst-painel .asst-topo { min-height: 69px; padding-left: 112px; }
+  .asst-painel .asst-topo > img { display: none; }
+}
+/* em janela mais baixa, o arco cobriria o fim do menu: fica a figura de antes */
+@media (min-width: 901px) and (min-height: 660px) {
+  html:not([data-menu="recolhido"]) .mascote-arco[data-lugar="barra"] { display: block; }
+  html:not([data-menu="recolhido"]) .app-assistente-envelope { margin-top: 40px; }
+  html:not([data-menu="recolhido"]) .app-assistente { z-index: 1; padding-right: 14px; }
+  html:not([data-menu="recolhido"]) .app-assistente-figura { display: none; }
+}
 .app-assistente-titulo {
   font-family: var(--font-heading); font-size: var(--texto-grande); font-weight: 600; line-height: 1.15;
 }

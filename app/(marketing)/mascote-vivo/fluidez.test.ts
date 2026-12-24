@@ -26,4 +26,12 @@ describe("fluidez do mascote", () => {
     expect(janela(100)).toBe("reduzir");
     expect(janela(100)).toBe("parar");
   });
+
+  it("no app, com menos de seis quadros por segundo, também desiste depois de oito quadros graves", () => {
+    const ritmo = observarFluidez(4);
+    const lidos = Array.from({ length: 9 }, (_, i) => ritmo.quadro(100 + i * 250));
+    expect(lidos.slice(0, 4)).toEqual(["normal", "normal", "normal", "normal"]);
+    expect(lidos[4]).toBe("reduzir");
+    expect(lidos[8]).toBe("parar");
+  });
 });
