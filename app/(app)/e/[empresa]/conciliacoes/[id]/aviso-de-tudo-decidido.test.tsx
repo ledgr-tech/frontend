@@ -10,12 +10,13 @@ let observadores: Avisar[];
 /** O bloco entra ou sai da vista: avisa quem ainda observa. */
 const blocoNaVista = (visivel: boolean) => act(() => observadores.forEach((avisar) => avisar(visivel)));
 
-function Tela({ decidida, identidade = "a", escondida = false }: { decidida: boolean | null; identidade?: string; escondida?: boolean }) {
+type Props = { decidida: boolean | null; identidade?: string; escondida?: boolean; calado?: boolean };
+function Tela({ decidida, identidade = "a", escondida = false, calado = false }: Props) {
   const alvo = useRef<HTMLElement>(null);
   return (
     <>
       {decidida && <section ref={alvo} tabIndex={-1} aria-label="Bloco" />}
-      <AvisoDeTudoDecidido identidade={identidade} decidida={decidida} escondida={escondida} alvo={alvo} prender={() => {}} />
+      <AvisoDeTudoDecidido identidade={identidade} decidida={decidida} escondida={escondida} calado={calado} alvo={alvo} prender={() => {}} />
     </>
   );
 }
@@ -49,6 +50,14 @@ describe("AvisoDeTudoDecidido", () => {
     rerender(<Tela decidida />);
     blocoNaVista(false);
     expect(faixa()).toHaveTextContent("Tudo decidido.");
+  });
+
+  it("com a janela da linha aberta, o anúncio espera: a página atrás dela não é lida", () => {
+    const { rerender } = render(<Tela decidida={false} calado />);
+    rerender(<Tela decidida calado />);
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    rerender(<Tela decidida />);
+    expect(screen.getByRole("status")).toHaveTextContent(ANUNCIO);
   });
 
   it("não aparece ao abrir uma conciliação já decidida", () => {

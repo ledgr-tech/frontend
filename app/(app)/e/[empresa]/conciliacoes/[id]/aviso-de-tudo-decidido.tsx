@@ -11,6 +11,7 @@ export function AvisoDeTudoDecidido({
   identidade,
   decidida,
   escondida,
+  calado,
   alvo,
   prender,
 }: {
@@ -20,6 +21,8 @@ export function AvisoDeTudoDecidido({
   decidida: boolean | null;
   /** Com linhas selecionadas, só a faixa da seleção aparece. */
   escondida: boolean;
+  /** Com a janela da linha aberta (showModal) a página é inerte: o anúncio espera ela fechar para ser lido. */
+  calado: boolean;
   alvo: RefObject<HTMLElement | null>;
   prender: Ref<HTMLDivElement>;
 }) {
@@ -47,7 +50,7 @@ export function AvisoDeTudoDecidido({
     <>
       {/* sempre montado: a região que já nasce com o texto não é anunciada */}
       <p role="status" className="sr-only">
-        {fase !== "nada" && "Tudo decidido. A revisão está no topo da comparação."}
+        {fase !== "nada" && !calado && "Tudo decidido. A revisão está no topo da comparação."}
       </p>
       {fase === "fora_da_vista" && !escondida && (
         <div ref={prender} className="lote-faixa" role="region" aria-label="Revisão da conciliação">

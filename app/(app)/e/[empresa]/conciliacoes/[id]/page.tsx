@@ -812,7 +812,12 @@ export default function ConciliacaoPage() {
             mes={competencia(rodada.periodoInicio, rodada.executadaEm)}
             onRever={(proximo) => {
               // a pílula do filtro pode nascer agora ("Valor aceito"): só depois do render há onde pôr o foco
-              flushSync(() => escolherFiltro(proximo));
+              // o bloco conta a conciliação inteira: a busca e a direção de antes esconderiam parte do que ele promete
+              flushSync(() => {
+                escolherFiltro(proximo);
+                setTermo("");
+                setDirecao("todas");
+              });
               grupoDosFiltros.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
             }}
           />
@@ -1087,6 +1092,7 @@ export default function ConciliacaoPage() {
           identidade={rodadaAberta}
           decidida={podeRevisar ? revisao !== null : null}
           escondida={chavesSelecionadas.length > 0}
+          calado={linhaAberta !== null}
           alvo={blocoDaRevisao}
           prender={prenderFaixa}
         />

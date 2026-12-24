@@ -44,12 +44,16 @@ export function saldoDaRevisao({ linhas, saldo, saldoSistema, diferencaSaldo }: 
     valorSistema: linha.dataSistemaISO && linha.dataSistemaISO <= saldoSistema.data ? linha.valorSistema : null,
   }));
   const sobra = diferenca - somarLinhas(ateOSaldo).diferenca;
-  if (sobra === 0) return { tipo: "explicada", diferenca };
-  // só diz que vinha de antes quando os dois saldos iniciais confirmam o valor
-  const deAntes =
-    saldo.inicial !== null &&
-    saldoSistema.inicial !== null &&
-    centavos(saldo.inicial) - centavos(saldoSistema.inicial) === sobra;
+  const deAntes = saldo.inicial !== null && saldoSistema.inicial !== null;
+  // os saldos iniciais desmentem a conta: as linhas da tela não são as que o backend somou
+  if (deAntes && centavos(saldo.inicial!) - centavos(saldoSistema.inicial!) !== sobra) return { tipo: "sem_julgar", diferenca };
+  if (sobra === 0) {
+    // um par conciliado, com um lado depois da data do saldo, também faz diferença: aí não são as divergências
+    const dasDivergencias = somarLinhas(ateOSaldo.filter((linha) => !estaResolvida(linha.status))).diferenca;
+    return { tipo: dasDivergencias === diferenca ? "explicada" : "sem_julgar", diferenca };
+  }
+  // a tela mostra os valores sem sinal: em sentidos contrários, um pareceria parte do outro
+  if (Math.sign(sobra) !== Math.sign(diferenca)) return { tipo: "sem_julgar", diferenca };
   return { tipo: "com_sobra", diferenca, sobra, deAntes };
 }
 

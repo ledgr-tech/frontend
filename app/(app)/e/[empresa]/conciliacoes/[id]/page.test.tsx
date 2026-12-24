@@ -1364,6 +1364,24 @@ describe("ConciliacaoPage", () => {
         await user.click(within(janela).getByRole("button", { name: "Justificar" }));
         await waitFor(() => expect(revisao()).toBeInTheDocument());
         expect(revisao()).toHaveTextContent("3 justificadas");
+
+        // com a janela aberta (showModal) a página é inerte: o anúncio só entra quando ela fecha
+        const anuncio = "Tudo decidido. A revisão está no topo da comparação.";
+        expect(screen.queryByText(anuncio)).not.toBeInTheDocument();
+        await user.click(within(janela).getByRole("button", { name: "Fechar" }));
+        expect(await screen.findByText(anuncio)).toBeInTheDocument();
+      });
+
+      it("rever as justificadas mostra todas, mesmo com busca e direção escolhidas antes", async () => {
+        doBackend(todasJustificadas);
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+        const busca = await screen.findByRole("searchbox", { name: "Buscar nesta conciliação" });
+        await user.type(busca, "não existe");
+        await user.click(screen.getByRole("button", { name: "Entradas" }));
+        await user.click(within(revisao()!).getByRole("button", { name: "Rever as justificadas" }));
+        expect(busca).toHaveValue("");
+        expect(screen.getByRole("button", { name: "Todas" })).toHaveAttribute("aria-pressed", "true");
       });
 
       it("com mais de uma rodada, aparece junto da bandeira das rodadas", async () => {
@@ -2161,8 +2179,8 @@ describe("ConciliacaoPage", () => {
         const todas = () => screen.getByRole("checkbox", { name: "Selecionar todas as divergências à vista" });
 
         it("com 501 aguardando selecionadas, bloqueia o lote e informa o limite de 500", async ({ onTestFinished }) => {
-          // A seleção precisa alcançar também as 301 que ainda não chegaram ao DOM: o observador nunca avisa. Sem ele
-          // de todo, o link da revisão (o do Next, que o usa) quebraria, o que nenhum navegador faz.
+          // A seleção precisa alcançar também as 301 que ainda não chegaram ao DOM: o observador nunca avisa. Tirá-lo
+          // de todo quebraria o link da revisão: o Next decide se o usa ao carregar o módulo, antes deste teste.
           vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
           onTestFinished(() => { vi.unstubAllGlobals(); });
           doBackend({

@@ -86,9 +86,18 @@ describe("saldoDaRevisao", () => {
     });
   });
 
-  it("se os saldos iniciais não confirmam a sobra, não diz que ela vem de antes", () => {
-    expect(saldoDaRevisao(comSaldo([linha()], 150, 100, 126))).toEqual({
-      tipo: "com_sobra", diferenca: 12600, sobra: 13800, deAntes: false,
+  it.each([
+    ["com sobra", 150, 126],
+    ["sem sobra", 150, -12],
+  ])("se os saldos iniciais desmentem a conta das linhas, não julga: %s", (_caso, inicialBanco, valor) => {
+    expect(saldoDaRevisao(comSaldo([linha()], inicialBanco, 100, valor))).toEqual({
+      tipo: "sem_julgar", diferenca: valor * 100,
+    });
+  });
+
+  it("sobra no sentido contrário ao da diferença: sem o sinal, os dois valores juntos enganariam", () => {
+    expect(saldoDaRevisao(comSaldo([linha({ valorBanco: 500 })], 100, 590, 10))).toEqual({
+      tipo: "sem_julgar", diferenca: 1000,
     });
   });
 
@@ -98,11 +107,15 @@ describe("saldoDaRevisao", () => {
     });
   });
 
-  it("num par com um lado depois do saldo, cada lado usa a própria data", () => {
+  it("num par conciliado com um lado depois do saldo, a diferença não é das divergências", () => {
     const par = linha({
       status: "match_tolerancia", valorBanco: -50, valorSistema: -50, dataISO: FIM, dataSistemaISO: "2026-10-01",
     });
-    expect(saldoDaRevisao(comSaldo([par], 100, 100, -50))).toEqual({ tipo: "explicada", diferenca: -5000 });
+    expect(saldoDaRevisao(comSaldo([par], 100, 100, -50))).toEqual({ tipo: "sem_julgar", diferenca: -5000 });
+    // a conta usa a data de cada lado: com a mesma para os dois, estas linhas não dariam a diferença
+    expect(saldoDaRevisao(comSaldo([par, linha()], 238, 100, 76))).toEqual({
+      tipo: "com_sobra", diferenca: 7600, sobra: 13800, deAntes: true,
+    });
   });
 
   it("o lote somado do motor fecha a conta", () => {

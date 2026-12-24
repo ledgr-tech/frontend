@@ -68,7 +68,7 @@ describe("RevisaoDaConciliacao", () => {
     [{ tipo: "batem" }, "Saldos finais batem"],
     [{ tipo: "explicada", diferenca: -1200 }, "Saldos finais Diferença de R$ 12,00, explicada pelas divergências"],
     [{ tipo: "sem_julgar", diferenca: -1200 }, "Saldos finais Diferença de R$ 12,00"],
-    [{ tipo: "com_sobra", diferenca: 15000, sobra: -13800, deAntes: true }, "Saldos finais Diferença de R$ 150,00 R$ 138,00 já vinham de antes do período"],
+    [{ tipo: "com_sobra", diferenca: -15000, sobra: -13800, deAntes: true }, "Saldos finais Diferença de R$ 150,00 R$ 138,00 já vinham de antes do período"],
     [
       { tipo: "com_sobra", diferenca: 15000, sobra: 13800, deAntes: false },
       "Saldos finais Diferença de R$ 150,00 R$ 138,00 não vêm das linhas desta conciliação",

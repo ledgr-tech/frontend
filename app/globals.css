@@ -5740,7 +5740,7 @@ html[data-tema="escuro"] .app-shell {
 /* a revisão no fim da conciliação: o mesmo filete neutro, porque é convite a conferir, e não sucesso */
 .revisao {
   display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: var(--radius-md); border: 1px solid var(--color-divider);
-  font-size: var(--texto-corpo); line-height: 1.6; scroll-margin-top: calc(var(--app-topo-altura, 78px) + 8px);
+  font-size: var(--texto-corpo); line-height: 1.6; scroll-margin-top: calc(var(--app-topo-altura, 78px) + 8px); overflow-wrap: anywhere;
 }
 .revisao-titulo { margin: 0; font-size: 20px; font-weight: 600; }
 .revisao-subtitulo { margin: 0 0 4px; font-family: var(--font-body); font-size: var(--texto-corpo); font-weight: 600; }
@@ -5750,7 +5750,7 @@ html[data-tema="escuro"] .app-shell {
 .revisao-nota { margin: 0; color: var(--texto-apagado); }
 .revisao-sobra { display: block; }
 .revisao-pronta { font-size: var(--texto-corpo); font-weight: 600; }
-.revisao-itens li { display: flex; flex-wrap: wrap; gap: 0 12px; overflow-wrap: anywhere; }
+.revisao-itens li { display: flex; flex-wrap: wrap; gap: 0 12px; }
 .revisao a { color: var(--color-text); text-decoration: underline; text-underline-offset: 3px; }
 .mes-fechado-aviso a, .mes-aviso a { color: var(--color-text); text-decoration: underline; text-underline-offset: 3px; }
 
