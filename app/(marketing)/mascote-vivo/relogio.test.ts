@@ -149,6 +149,28 @@ describe("o relógio do mascote na landing", () => {
     expect(ligado.atual()).not.toBeNull();
   });
 
+  it("freia antes de parar e acelera ao recomeçar, sem tranco; a um pedido, responde na hora", async () => {
+    await ligarNaPagina();
+    correr(6000);
+    const passos = () => mascote.desenhar.mock.calls.map(([segundos]) => segundos as number);
+    const ultimos = passos().slice(-6);
+    expect(ultimos).toEqual([...ultimos].sort((a, b) => b - a));
+    expect(ultimos.at(-1)).toBeLessThan(0.006);
+    mascote.desenhar.mockClear();
+    vi.advanceTimersByTime(2500);
+    agora = performance.now();
+    correr(300);
+    expect(passos()[0]).toBeLessThan(0.012);
+    expect(Math.max(...passos())).toBeGreaterThan(0.025);
+    correr(3000);
+    expect(quadro).toBeUndefined();
+    mascote.desenhar.mockClear();
+    ligado.atual()!.reagir("banco");
+    agora = performance.now();
+    correr(200);
+    expect(passos()[1]).toBeGreaterThan(0.025);
+  });
+
   it("no descanso pisca, volta a descansar e começa o próximo passatempo", async () => {
     await ligarNaPagina();
     correr(6000);

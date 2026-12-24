@@ -87,6 +87,8 @@ export function ligarMascote({
   let cochilando = false;
   let folga: number | undefined;
   let piscou = false;
+  /** Na página, a velocidade do tempo da cena, de 0 a 1: parar no meio do balanço do corpo parecia um tranco. */
+  let embalo = 1;
   let montagem: typeof import("./motor").montar | undefined;
   let carregando = false;
   let espera: number | undefined;
@@ -138,6 +140,7 @@ export function ligarMascote({
   function queAcorda(motor: Mascote): Mascote {
     const acordado = <A extends unknown[], R>(fazer: (...pedido: A) => R) => (...pedido: A) => {
       acordar();
+      embalo = 1;
       return fazer(...pedido);
     };
     return Object.assign(Object.create(motor) as Mascote, {
@@ -185,7 +188,8 @@ export function ligarMascote({
       return;
     }
     // Com a senha, os olhos ficam cobertos: depois de 3 s, descansa como estiver. Cochilando, eles já estão fechados.
-    if (animarPor <= 0 && (cochilando || animarPor < -3 || deOlhosAbertos(host))) {
+    const querDescansar = animarPor <= 0 && (cochilando || animarPor < -3 || deOlhosAbertos(host));
+    if (querDescansar && (!naPagina || embalo <= 0)) {
       // Num aparelho sem folga, nada de passatempos.
       descansar(ritmo === "normal");
       return;
@@ -199,7 +203,7 @@ export function ligarMascote({
     // nas cenas com ações sincronizadas, como o controle e a vareta.
     // Passado o prazo, só falta abrir os olhos (ou tê-los cobertos pela senha) para descansar: basta a cadência da animação.
     if (ritmo !== "normal") fps = 10;
-    else if (animarPor <= 0) fps = toque ? 10 : 12;
+    else if (!naPagina && animarPor <= 0) fps = toque ? 10 : 12;
     const intervalo = 1000 / fps;
     // Compensa a fração restante em monitores de 90/144 Hz, sem tentar recuperar quadros perdidos.
     if (agora - marco < intervalo - 1) return;
@@ -207,7 +211,8 @@ export function ligarMascote({
     const passou = (agora - antes) / 1000;
     antes = agora;
     try {
-      mascote?.desenhar(passou);
+      if (naPagina) embalo = Math.min(1, Math.max(0, embalo + (querDescansar ? -passou / 0.5 : passou / 0.25)));
+      mascote?.desenhar(passou * embalo);
       animarPor -= Math.min(0.1, Math.max(0, passou));
       // Um gesto pode durar mais que o prazo: descansa só quando ele termina.
       if (mascote?.mexendo) animarPor = Math.max(animarPor, 0.2);
