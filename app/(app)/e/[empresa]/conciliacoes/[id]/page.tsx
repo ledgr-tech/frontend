@@ -366,6 +366,8 @@ export default function ConciliacaoPage() {
   const { montadas, quantas, corpo, proximoBloco, mostrarMais, revelar } = useBlocosDaTabela(
     ordenadas, JSON.stringify([rodadaAberta, filtro, termoAtivo, direcaoAtiva, ocultarAtivo, ordem]),
   );
+  // a linha que sai da tabela com o mouse em cima (justificada, ou outro filtro) não manda mouseleave: o cartão ficava preso
+  if (cartao && !montadas.some((linha) => linha.id === cartao.linha.id)) setCartao(null);
   const parcial = quantas < ordenadas.length;
 
   // Só os eventos consultam esta referência. Uma linha que não redesenhou também usa a decisão,

@@ -510,6 +510,20 @@ describe("ConciliacaoPage", () => {
       expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
     });
 
+    it("fecha quando a linha dele sai da tabela, sem o mouse sair dela", async () => {
+      buscarConciliacao.mockReturnValue(conciliacaoMista);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+      await user.hover((await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" })).closest("tr")!);
+      expect(screen.getByRole("tooltip")).toBeInTheDocument();
+
+      // a linha some da tabela: o navegador não manda mouseleave para um elemento removido
+      fireEvent.click(screen.getByRole("button", { name: /^Justificadas/ }));
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /^Todos/ }));
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    });
+
     it("opens for the keyboard too, and Escape closes it", async () => {
       buscarConciliacao.mockReturnValue(conciliacaoMista);
       const user = userEvent.setup();
