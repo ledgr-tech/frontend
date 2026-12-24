@@ -1331,36 +1331,93 @@ describe("ConciliacaoPage", () => {
       expect(screen.queryAllByRole("button", { name: /como conferida$/ })).toHaveLength(0);
     });
 
-    it("com o mês aberto e tudo decidido, leva ao fechamento do mês (#505)", async () => {
-      doBackend({ ...comCampo, linhas: comCampo.linhas.map((linha) => ({ ...linha, status: "match_exato" as const })) });
-      render(<ConciliacaoPage />);
+    describe("a revisão quando tudo foi decidido", () => {
+      const revisao = () => screen.queryByRole("region", { name: /^Tudo decidido|^Nenhuma divergência para decidir/ });
+      const todasJustificadas: Conciliacao = {
+        ...comCampo,
+        linhas: comCampo.linhas.map((linha) => ({ ...linha, decisao: decisao("justificada", 2) })),
+      };
 
-      const aviso = (await screen.findByText(/^Tudo decidido nesta conciliação/)).closest("p")!;
-      expect(aviso).toHaveTextContent(
-        "Tudo decidido nesta conciliação. Setembro de 2026 continua em aberto, e o fechamento vale para todas as conciliações do mês.",
-      );
-      expect(within(aviso).getByRole("link", { name: "Ir para o fechamento" })).toHaveAttribute("href", "/fechamentos?mes=2026-09");
-      expect(screen.queryByRole("button", { name: /^Fechar/ })).not.toBeInTheDocument();
-    });
+      it("sem divergência, leva ao fechamento do mês (#505)", async () => {
+        doBackend({ ...comCampo, linhas: comCampo.linhas.map((linha) => ({ ...linha, status: "match_exato" as const })) });
+        render(<ConciliacaoPage />);
 
-    it("com mais de uma rodada, a bandeira das rodadas já leva ao fechamento, sem o aviso repetido (#505)", async () => {
-      const RODADA_1 = { ...RODADA_2, numero: 1, extratoSistemaId: "00000000-0000-4000-8000-000000000001" };
-      doBackend(
-        { ...comCampo, linhas: comCampo.linhas.map((linha) => ({ ...linha, status: "match_exato" as const })) },
-        { rodadas: [RODADA_1, RODADA_2] },
-      );
-      render(<ConciliacaoPage />);
+        const bloco = await screen.findByRole("region", { name: "Nenhuma divergência para decidir." });
+        expect(within(bloco).getByRole("link", { name: "Ir para o fechamento" })).toHaveAttribute("href", "/fechamentos?mes=2026-09");
+        expect(screen.queryByRole("button", { name: /^Fechar/ })).not.toBeInTheDocument();
+      });
 
-      expect(await screen.findByRole("link", { name: /Fechamento: pronto para fechar/ })).toBeInTheDocument();
-      expect(screen.queryByText(/^Tudo decidido nesta conciliação/)).not.toBeInTheDocument();
-    });
+      it("decidir a última divergência mostra a revisão", async () => {
+        const [primeira] = comCampo.linhas.filter((linha) => !linha.status.startsWith("match_"));
+        doBackend({
+          ...todasJustificadas,
+          linhas: todasJustificadas.linhas.map((linha) => (linha.id === primeira.id ? { ...linha, decisao: null } : linha)),
+        });
+        registrarDecisao.mockResolvedValue({ ok: true, dados: decisao("justificada", 2) });
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
 
-    it("com pendência, o aviso do fechamento não aparece: o trabalho é na conciliação (#505)", async () => {
-      doBackend(comCampo);
-      render(<ConciliacaoPage />);
+        await user.click(await screen.findByRole("button", { name: primeira.descricao }));
+        expect(revisao()).not.toBeInTheDocument();
+        const janela = screen.getByRole("dialog", { name: primeira.descricao });
+        await user.type(within(janela).getByLabelText("Justificativa"), "Juros de dois dias de atraso.");
+        await user.click(within(janela).getByRole("button", { name: "Justificar" }));
+        await waitFor(() => expect(revisao()).toBeInTheDocument());
+        expect(revisao()).toHaveTextContent("3 justificadas");
+      });
 
-      expect(await screen.findByText("Comparação direta")).toBeInTheDocument();
-      expect(screen.queryByText(/^Tudo decidido nesta conciliação/)).not.toBeInTheDocument();
+      it("com mais de uma rodada, aparece junto da bandeira das rodadas", async () => {
+        const RODADA_1 = { ...RODADA_2, numero: 1, extratoSistemaId: "00000000-0000-4000-8000-000000000001" };
+        doBackend(todasJustificadas, { rodadas: [RODADA_1, RODADA_2] });
+        render(<ConciliacaoPage />);
+
+        expect(await screen.findByRole("link", { name: /Fechamento: pronto para fechar/ })).toBeInTheDocument();
+        expect(revisao()).toBeInTheDocument();
+      });
+
+      it.each<[string, Record<string, unknown>]>([
+        ["mês fechado", {
+          fechamento: {
+            competencia: "2026-09", estado: "fechado", ressalva: null, fechadoPor: "Maria", fechadoEm: "2026-10-06T15:20:00Z",
+            reabertoPor: null, reabertoEm: null,
+          },
+        }],
+        ["/fechamentos falhou", { fechamentoIndisponivel: true }],
+        ["lista parcial", { truncada: true }],
+        ["rodada passada", { rodada: { ...RODADA_2, numero: 1 } }],
+      ])("sem revisão: %s", async (_caso, extra) => {
+        doBackend(todasJustificadas, extra);
+        render(<ConciliacaoPage />);
+        expect(await screen.findByText("Comparação direta")).toBeInTheDocument();
+        expect(revisao()).not.toBeInTheDocument();
+      });
+
+      it("sem revisão na demonstração do navegador", async () => {
+        buscarConciliacao.mockReturnValue(todasJustificadas);
+        render(<ConciliacaoPage />);
+        expect(await screen.findByText("Comparação direta")).toBeInTheDocument();
+        expect(revisao()).not.toBeInTheDocument();
+      });
+
+      it("com pendência, ou só conferida, o trabalho ainda é na conciliação", async () => {
+        doBackend({
+          ...todasJustificadas,
+          linhas: todasJustificadas.linhas.map((linha) => (linha.id === "lc-4" ? { ...linha, decisao: decisao("conferida", 2) } : linha)),
+        });
+        render(<ConciliacaoPage />);
+        expect(await screen.findByText("Comparação direta")).toBeInTheDocument();
+        expect(revisao()).not.toBeInTheDocument();
+      });
+
+      it("Rever as justificadas aplica o filtro e leva o foco à pílula dele", async () => {
+        doBackend(todasJustificadas);
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+        await user.click(await screen.findByRole("button", { name: "Rever as justificadas" }));
+        const pilula = screen.getByRole("button", { name: "Justificadas (3)" });
+        expect(pilula).toHaveAttribute("aria-pressed", "true");
+        expect(pilula).toHaveFocus();
+      });
     });
 
     it("locks checking, justifying and a new round in a closed month, and says how to open it again", async () => {
@@ -2063,8 +2120,9 @@ describe("ConciliacaoPage", () => {
         const todas = () => screen.getByRole("checkbox", { name: "Selecionar todas as divergências à vista" });
 
         it("com 501 aguardando selecionadas, bloqueia o lote e informa o limite de 500", async ({ onTestFinished }) => {
-          // A seleção precisa alcançar também as 301 que ainda não chegaram ao DOM.
-          vi.stubGlobal("IntersectionObserver", undefined);
+          // A seleção precisa alcançar também as 301 que ainda não chegaram ao DOM: o observador nunca avisa. Sem ele
+          // de todo, o link da revisão (o do Next, que o usa) quebraria, o que nenhum navegador faz.
+          vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
           onTestFinished(() => { vi.unstubAllGlobals(); });
           doBackend({
             ...comCampo,
