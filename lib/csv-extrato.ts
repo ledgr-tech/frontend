@@ -13,7 +13,12 @@
  * arquivos de exemplo na mão.
  */
 
-export type Tabela = { colunas: string[]; linhas: string[][] };
+export type Tabela = {
+  colunas: string[];
+  linhas: string[][];
+  /** Quantas colunas tem a maior linha do arquivo, sem as que passam do cabeçalho. Sem ela, vale o cabeçalho. */
+  maiorLinha?: number;
+};
 
 export type Papel = "data" | "historico" | "valor" | "sentido" | "ignorar";
 
@@ -167,7 +172,7 @@ export function lerTabela(texto: string, delimitador: string): Tabela {
 }
 
 /**
- * A primeira linha é o cabeçalho; linha curta ganha células vazias no fim. Separador sobrando no fim da
+ * A primeira linha é o cabeçalho; linha curta fica curta (`perdeuColuna`). Separador sobrando no fim da
  * maioria das linhas é o jeito de o sistema exportar, e sai (o rodapé de uma célula não conta). A linha com
  * mais sobra que as outras pode estar deslocada, e fica com a coluna a mais.
  */
@@ -181,14 +186,8 @@ function tabelaDe(registros: Registro[]): Tabela {
   const separadorNoFim = sobras.length > lidas.filter((linha) => linha.length > 1).length / 2;
   const sobra = separadorNoFim ? sobras[sobras.length >> 1] : 0; // a do meio: a mais comum
   const linhas = sobra ? lidas.map((linha) => semVaziasNoFim(linha, colunas.length, sobra)) : lidas;
-  return {
-    colunas,
-    linhas: linhas.map((linha) =>
-      linha.length >= colunas.length
-        ? linha
-        : [...linha, ...Array<string>(colunas.length - linha.length).fill("")],
-    ),
-  };
+  const maiorLinha = linhas.reduce((maior, { length }) => (length > colunas.length ? maior : Math.max(maior, length)), 0);
+  return { colunas, linhas, maiorLinha };
 }
 
 function semVaziasNoFim(linha: string[], colunas: number, sobra: number): string[] {
@@ -200,6 +199,28 @@ function semVaziasNoFim(linha: string[], colunas: number, sobra: number): string
 /** Com célula a mais, não dá para saber de qual coluna é cada uma: o valor lido pela posição seria outro (#683). */
 function temColunaAMais(tabela: Tabela, linha: string[]): boolean {
   return linha.length > tabela.colunas.length;
+}
+
+/**
+ * Na linha curta, o número desta célula é da coluna seguinte? Com centavos, é dinheiro fora do lugar. Sem centavos,
+ * pode ser um documento ou um código, e só conta se outra linha é mais comprida: quando nenhuma é, quem tem
+ * coluna a mais é o cabeçalho.
+ */
+function numeroDaColunaSeguinte(tabela: Tabela, linha: string[], celula: string): boolean {
+  if (linha.length >= tabela.colunas.length || normalizarValor(celula) === null) return false;
+  return /[.,]\d{2}\D*$/.test(celula) || linha.length < (tabela.maiorLinha ?? tabela.colunas.length);
+}
+
+/**
+ * Linha curta costuma ser só a coluna vazia do fim que o sistema cortou, e entra. Com um valor ou uma data no
+ * lugar do histórico, falta uma coluna antes dele, e o valor lido pela posição seria outro (#687).
+ * shortcut: a falta entre o histórico e o valor não aparece aqui, e um histórico só de números na linha mais curta
+ * que as outras fica de fora com aviso; trocar por um aviso na prévia se isso chegar de um cliente.
+ */
+function perdeuColuna(tabela: Tabela, linha: string[], iHistorico: number): boolean {
+  if (linha.length >= tabela.colunas.length) return false;
+  const historico = linha[iHistorico] ?? "";
+  return normalizarData(historico) !== null || numeroDaColunaSeguinte(tabela, linha, historico);
 }
 
 /**
@@ -331,8 +352,9 @@ function colunaDeSentido(tabela: Tabela, indice: number): boolean {
     if (temColunaAMais(tabela, linha)) continue;
     const valor = linha[indice]?.trim();
     if (!valor) continue;
-    if (!sentido(valor)) return false;
-    preenchida = true;
+    if (sentido(valor)) preenchida = true;
+    // o valor da coluna seguinte não decide por esta
+    else if (!numeroDaColunaSeguinte(tabela, linha, valor)) return false;
   }
   return preenchida;
 }
@@ -402,13 +424,13 @@ function indiceDoDebito(tabela: Tabela, indices: number[]): number {
  * vários pequenos não bastam. É a sugestão de `inverterDebito`; quem decide é a pessoa, vendo a prévia (#683).
  */
 export function debitoJaNegativo(tabela: Tabela, mapa: Mapa): boolean {
-  const { iDebito } = indicesDeValor(tabela, mapa);
+  const { iDebito, iHistorico } = indicesDeValor(tabela, mapa);
   if (iDebito < 0) return false;
   const iData = mapa.indexOf("data");
   let soma = 0;
   let maioria = 0;
   for (const linha of tabela.linhas) {
-    if (temColunaAMais(tabela, linha) || !normalizarData(linha[iData] ?? "")) continue;
+    if (temColunaAMais(tabela, linha) || perdeuColuna(tabela, linha, iHistorico) || !normalizarData(linha[iData] ?? "")) continue;
     const valor = Number(normalizarValor(linha[iDebito] ?? ""));
     soma += valor;
     maioria += Math.sign(valor);
@@ -435,18 +457,23 @@ export function valorDaLinha(
 function indicesDeValor(tabela: Tabela, mapa: Mapa) {
   const iValores = mapa.flatMap((papel, indice) => (papel === "valor" ? [indice] : []));
   const iDebito = iValores.length === 2 ? indiceDoDebito(tabela, iValores) : -1;
-  return { iValores, iDebito, iSentido: mapa.indexOf("sentido") };
+  return { iValores, iDebito, iSentido: mapa.indexOf("sentido"), iHistorico: mapa.indexOf("historico") };
 }
 
 function lerValor(
   tabela: Tabela,
-  { iValores, iDebito, iSentido }: ReturnType<typeof indicesDeValor>,
+  { iValores, iDebito, iSentido, iHistorico }: ReturnType<typeof indicesDeValor>,
   celulas: string[],
   { inverterDebito }: OpcoesValor,
 ): { valor: string } | { motivo: string } {
   if (temColunaAMais(tabela, celulas)) {
     return {
       motivo: `A linha tem ${celulas.length} colunas e o cabeçalho tem ${tabela.colunas.length}. Confira se há separador sobrando.`,
+    };
+  }
+  if (perdeuColuna(tabela, celulas, iHistorico)) {
+    return {
+      motivo: `A linha tem ${celulas.length} colunas e o cabeçalho tem ${tabela.colunas.length}. Confira se falta alguma.`,
     };
   }
   const brutos = iValores.map((indice) => (celulas[indice] ?? "").trim());
@@ -532,7 +559,7 @@ export async function montarEmBlocos(tabela: Tabela, mapa: Mapa, opcoes: OpcoesV
   for (let i = 0; i < tabela.linhas.length; i += tamanho) {
     await new Promise<void>((resolver) => setTimeout(resolver, 0));
     if (sinal.aborted) return null;
-    const bloco = montarLancamentos({ colunas: tabela.colunas, linhas: tabela.linhas.slice(i, i + tamanho) }, mapa, opcoes);
+    const bloco = montarLancamentos({ ...tabela, linhas: tabela.linhas.slice(i, i + tamanho) }, mapa, opcoes);
     // A confirmação só junta as partes. Não retemos uma segunda tabela inteira na memória.
     partes.push(linhasCsv(bloco.lancamentos));
     quantidade += bloco.lancamentos.length;

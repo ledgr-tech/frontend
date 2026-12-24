@@ -1035,3 +1035,64 @@ A versão inclui as rodadas 13 a 15 e preserva o mascote na landing e no login. 
 Manter o mascote adaptativo. A medição da rodada 15 mostrou queda de 18,3% para 10,3% na ocupação da thread principal do login em repouso com toque simulado. O menu abriu em 14 de 14 tentativas durante o carregamento. A nota móvel mediana do Lighthouse na rodada 15 foi 70 na landing e 85 no login. A meta de 90 segue em aberto. Esta rodada verificou regressões funcionais e os limites dos pacotes. Não houve nova medição do Lighthouse.
 
 Em um aparelho de entrada e em um intermediário, testar a primeira visita sem cache, abrir o menu imediatamente, tocar em Assinatura e verificar o alinhamento após a rolagem. Percorrer as cenas, ativar a redução de movimento no sistema e repetir a navegação. No login, alternar os campos com o teclado visível, conferir o foco e voltar à tela após trocar de aplicativo. Registrar modelo, navegador, rede e qualquer atraso ou salto de posição. O resultado em aparelhos físicos continua pendente.
+
+## Rodada 17 — descanso do mascote na landing e abertura no celular (24/12/2026)
+
+A referência (A) é o build da `develop` no commit `613cc5a4`, em pasta separada. O candidato (B) é esta branch. Chrome no Windows, backend simulado, sem outra tarefa pesada em paralelo. As notas só se comparam dentro desta rodada.
+
+### O que mudou
+
+- As cenas da landing passaram a descansar entre um gesto e outro, como o login e o app já faziam. O tempo da cena freia em meio segundo antes de parar e acelera ao recomeçar. Mouse, toque, passos, perguntas e o próximo passatempo acordam o desenho.
+- A pausa das animações fora da tela não valia para `::before` e `::after`, porque um pseudo-elemento dentro de `:is()` é descartado. O anel da dica do mouse animava a página inteira, com 6% a 8% da thread principal no computador, mesmo longe da tela.
+- No login e no cadastro, em telas de até 440 px, a mão do aceno saía da tela de 13 a 21 px. O mascote ficou 22 px mais à esquerda.
+- O menu lateral com o mascote antigo só aparecia na réplica da Central de ajuda. A landing usa a réplica sem o menu. O desenho foi trocado pela pose parada do mascote novo, e o menu saiu do código da landing.
+
+### Ocupação da thread principal com cada cena na tela
+
+Variação de `TaskDuration` dividida pelo tempo de parede, sem mexer no mouse. Três medidas da referência e duas do candidato, alternadas, em janelas de 12 a 20 s. Valores em %.
+
+| Cena | 1.440 px, A | 1.440 px, B | 375 px, A | 375 px, B |
+| --- | --- | --- | --- | --- |
+| O problema | 18,5 / 18,6 / 18,5 | 12 / 11,1 | 14,1 / 9,9 / 14,2 | 8,6 / 8,8 |
+| Como funciona | 18,2 / 17,6 / 18,7 | 9,2 / 9,2 | 11,1 / 8 / 10,8 | 5 / 4,1 |
+| Mascote que clica | 20,5 / 23 / 22,5 | 13,1 / 8,2 | 13,4 / 10,4 / 10,4 | 5,4 / 6,5 |
+| Mascote sentado | 19 / 19,3 / 18,1 | 7,2 / 6,8 | 8,6 / 12,4 / 8,3 | 4 / 6 |
+| Perguntas | 17,3 / 18,3 / 17,4 | 8,3 / 9 | 5,1 / 8 / 8 | 4,7 / 3 |
+| Fim da página | 15,7 / 15,7 / 15,4 | 8,3 / 7,8 | 14,8 / 16,4 / 15,8 | 8,9 / 9 |
+| Login (já descansava) | 7,6 / 7,5 / 7,7 | 7,1 / 7,9 | 3,7 / 4,6 / 4,8 | 4,3 / 4,4 |
+
+Durante o descanso a ocupação é de 0%. O que resta é o tempo dos gestos.
+
+Depois dos ajustes da revisão no motor e no relógio, uma segunda série com o código final: duas medidas de cada versão, alternadas, janelas de 12 s, em %.
+
+| Cena | 1.440 px, A | 1.440 px, B | 375 px, A | 375 px, B |
+| --- | --- | --- | --- | --- |
+| O problema | 21,4 / 22,3 | 12,2 / 13,1 | 18,1 / 10,5 | 9,9 / 9,1 |
+| Como funciona | 22,6 / 23,4 | 9,4 / 10 | 12,7 / 11,2 | 10 / 10,1 |
+| Mascote que clica | 26 / 29,1 | 7,6 / 9,1 | 10,4 / 10,1 | 3,8 / 4,6 |
+| Mascote sentado | 23,5 / 24,4 | 7,4 / 7,7 | 8,2 / 7,6 | 5,5 / 1,9 |
+| Perguntas | 19,1 / 17 | 7,4 / 8,5 | 5,3 / 9,2 | 1,2 / 5,7 |
+| Fim da página | 17,7 / 15,3 | 8,2 / 9 | 19 / 15 | 10,7 / 4,3 |
+| Login (já descansava) | 8,4 / 7 | 7,2 / 8,2 | 4,6 / 5,4 | 4,3 / 5,3 |
+
+### Abertura no Lighthouse móvel
+
+Pares alternados, Chrome preso a quatro núcleos lentos. Mediana e faixa.
+
+| Página | Versão | Pares | Nota | LCP (ms) | TBT (ms) | CLS |
+| --- | --- | --- | --- | --- | --- | --- |
+| Landing | A | 5 | 92 (91–93) | 1.362 | 326 (294–356) | 0 |
+| Landing | B | 5 | 92 (90–93) | 1.365 | 334 (295–387) | 0 |
+| Login | A | 4 | 96 (94–97) | 1.064 | 213 (194–290) | 0,004 |
+| Login | B | 4 | 96,5 (96–98) | 1.066 | 205,5 (154–226) | 0,004 |
+
+**Empate.** O descanso alivia a página em uso e não muda a abertura. Neste perfil, a nota, o LCP e o CLS estão dentro das metas. O TBT da landing continua acima de 200 ms.
+
+### Experimentos descartados
+
+- **Comentário deixar de contar como uso de classe** em `estilos-por-rota.mjs`: a soma das folhas da landing foi de 219.607 para 219.658 bytes de fonte. O que chega a ela sem uso vem das cenas animadas (`cenas/index.ts`), que precisam dessas classes, e da ordem da cascata (cerca de 11 KB).
+- **Adiar o bloco da conferência à mão**, dentro de "O problema", até ele se aproximar no celular: TBT 40, 7 e 35 ms maior nos três pares completos.
+- **Montar a réplica do topo em duas partes**, a tabela dois quadros depois do cabeçalho: a tarefa de ~300 ms virou uma de ~120 e outra de ~50, mas o total não caiu de forma consistente. Bloqueio medido direto: melhor em 7 de 8 pares na primeira série e em 5 de 9 na segunda. No Lighthouse, TBT de 319 (298–460) para 275 (178–359), melhor em 3 de 5 pares. As faixas se cruzam.
+- **Tirar o grão, a marca d'água, a animação das letras ou as sombras** (só para medir): nenhum deles, sozinho, responde por uma parte clara do bloqueio.
+
+O que sobra na abertura é a avaliação dos pacotes do React, do Next e do Motion, a chegada das fontes e o layout da réplica.

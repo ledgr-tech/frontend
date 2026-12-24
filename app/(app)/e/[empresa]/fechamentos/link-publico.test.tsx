@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ProvedorDaConta } from "../conta";
 import { LinkPublico } from "./link-publico";
@@ -33,6 +33,42 @@ describe("LinkPublico", () => {
     expect(tabela).toHaveTextContent("k3Fq9aZx…");
     expect(tabela).toHaveTextContent("19/11/2026");
     expect(tabela).toHaveTextContent("último acesso em 22/10/2026");
+  });
+
+  it.each([
+    ["resposta 503", () => Promise.resolve({ ok: false, status: 503, erro: "Fora do ar." })],
+    ["sem conexão", () => Promise.reject(new Error("rede"))],
+  ])("lista que falhou (%s) não some: avisa e tenta de novo", async (_, falha) => {
+    listar.mockImplementationOnce(falha);
+    render(<LinkPublico competencia="2026-08" />);
+    expect(await screen.findByRole("status")).toHaveTextContent("Não foi possível carregar o link para o cliente.");
+    await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByRole("table", { name: "Links ativos" })).toBeInTheDocument();
+    // o botão focado saiu da tela: o foco vai ao cartão, não ao começo da página
+    expect(screen.getByRole("group", { name: "Link para o cliente" })).toHaveFocus();
+  });
+
+  it("enquanto tenta de novo, espera a resposta; se falhar outra vez, avisa de novo e o foco fica no botão", async () => {
+    const falha = { ok: false, status: 503, erro: "Fora do ar." };
+    let responder: (resposta: unknown) => void = () => {};
+    listar.mockResolvedValueOnce(falha).mockReturnValueOnce(new Promise((ok) => { responder = ok; }));
+    render(<LinkPublico competencia="2026-08" />);
+    const botao = await screen.findByRole("button", { name: "Tentar de novo" });
+    await userEvent.click(botao);
+    await userEvent.click(botao);
+    expect(listar).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("status")).toHaveTextContent("Carregando…");
+    await act(async () => responder(falha));
+    expect(screen.getByRole("status")).toHaveTextContent("Não foi possível carregar o link para o cliente.");
+    expect(botao).toHaveFocus();
+  });
+
+  it("no celular, a lista rola dentro do cartão e o botão de copiar desce de linha", async () => {
+    criar.mockResolvedValue({ ok: true, dados: { link: LINK, endereco: "https://app.exemplo/relatorio#abc" } });
+    render(<LinkPublico competencia="2026-08" />);
+    expect((await screen.findByRole("table", { name: "Links ativos" })).parentElement).toHaveClass("fech-link-lista");
+    await userEvent.click(screen.getByRole("button", { name: "Gerar link" }));
+    expect((await screen.findByRole("button", { name: "Copiar link" })).parentElement).toHaveStyle({ flexWrap: "wrap" });
   });
 
   it("não gera link público na conta inativa, mas mantém a revogação liberada", async () => {
@@ -158,10 +194,11 @@ describe("LinkPublico", () => {
     expect(screen.queryByRole("button", { name: "Gerar link" })).not.toBeInTheDocument();
   });
 
-  it("some quando o backend não tem a rota", async () => {
-    listar.mockResolvedValue({ ok: false, status: 404, erro: "Not Found" });
+  it.each([401, 403, 404])("some quando a lista responde %s, sem oferecer uma tentativa que não adianta", async (status) => {
+    listar.mockResolvedValue({ ok: false, status, erro: "Recusado" });
     const { container } = render(<LinkPublico competencia="2026-08" />);
-    await vi.waitFor(() => expect(listar).toHaveBeenCalled());
+    // a resposta chega ao estado antes de conferir: "carregando" também não mostra nada
+    await act(async () => { await listar.mock.results[0].value; });
     expect(container).toBeEmptyDOMElement();
   });
 });

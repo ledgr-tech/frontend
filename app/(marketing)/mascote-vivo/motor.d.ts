@@ -48,7 +48,7 @@ export interface Mascote {
   distrair(): boolean;
   /** Se há uma animação inteira em andamento. */
   readonly ocupado: boolean;
-  /** Se há uma reação ou um passatempo curto em andamento. */
+  /** Se há uma reação, uma animação inteira, a chegada ou a saída em andamento. */
   readonly mexendo: boolean;
   destruir(): void;
 }

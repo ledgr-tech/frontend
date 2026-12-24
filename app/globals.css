@@ -940,6 +940,8 @@ dialog::backdrop {
 @media (scripting: none) { .login-mascote::after { content: ""; } }
 @media (min-width: 760px) { .login-coluna { --invade: 48px; } }
 @media (max-width: 480px) { .login-cartao .login-opcoes { column-gap: 6px; } }
+/* no celular, a mão do aceno passava até 21px da borda da tela; à esquerda há folga */
+@media (max-width: 440px) { .login-mascote { left: -22px; } }
 /* celular deitado, zoom alto ou janela muito baixa: o formulário fica com a tela */
 @media (max-height: 559px) { .login-coluna { margin-block: 0; } .login-mascote { display: none; } }
 .login-eyebrow { display: flex; align-items: center; gap: 14px; margin-bottom: clamp(10px, 2vh, 20px); }
@@ -1490,7 +1492,7 @@ html[data-abrindo="topo"]:not(:has(:target)) .landing > :is(section:nth-of-type(
   width: 1280px; display: grid; grid-template-columns: 232px minmax(0, 1fr);
   background: var(--color-bg); color: var(--color-text); text-align: left;
 }
-/* menu e barra de cima: o desenho do .app-aside e do .app-topo, com classes próprias (ver vitrine.tsx) */
+/* menu e barra de cima: o desenho do .app-aside e do .app-topo, com classes próprias (ver vitrine.tsx; o menu, menu-da-vitrine.tsx, na Central) */
 .vitrine-menu {
   display: flex; flex-direction: column; gap: 14px; padding: 18px 14px;
   background: var(--color-surface); border-right: 1px solid var(--color-divider);
@@ -1515,6 +1517,7 @@ html[data-abrindo="topo"]:not(:has(:target)) .landing > :is(section:nth-of-type(
   display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: var(--radius-md);
   border: 1px solid color-mix(in srgb, var(--color-text) 20%, transparent);
 }
+.vitrine-assistente > .mini-mascote { width: 40px; margin-left: auto; }
 .vitrine-conta {
   display: flex; align-items: center; gap: 10px; padding: 12px 6px 0;
   border-top: 1px solid var(--color-divider);
@@ -3048,6 +3051,8 @@ html[data-tema="escuro"] .app-shell {
      valor cresce (#572, --valor-largura-estreita de largura.ts) e a tabela ainda cabe nos 739px de 1440 */
   .app-principal .dash-tabela-rolagem .folhas-com-eixo { min-width: calc(26.25rem + 2 * var(--valor-largura-estreita, 8rem)); }
   .app-principal .dash-tabela-rolagem .folhas-com-eixo:has(col.col-selecao) { min-width: calc(28.5rem + 2 * var(--valor-largura-estreita, 8rem)); }
+  /* a rodada antiga não tem a coluna Visto (3,5rem): com a conta cheia, em 768px o valor do sistema saía cortado */
+  .app-principal .dash-tabela-rolagem .folhas-com-eixo:not(:has(col.col-conferir)) { min-width: calc(25rem + 2 * var(--valor-largura-estreita, 8rem)); }
   .folhas-com-eixo col.col-selecao { width: 2.25rem; }
   .folhas-com-eixo col.col-data { width: 3.5rem; }
   .folhas-com-eixo col.col-valor { width: var(--valor-largura-estreita, 8rem); }
@@ -4114,7 +4119,6 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 .app-assistente:hover { background: var(--tinta-hover); }
 .app-assistente[aria-expanded="true"] { background: var(--tinta-ativa); border-color: var(--color-text); }
 .app-assistente:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-.app-assistente-mascote { flex: none; width: 36px; height: 36px; object-fit: contain; }
 /* aberto, em janela baixa e no celular, o mascote fica à direita do texto; recolhido, é o ícone do cartão */
 html:not([data-menu="recolhido"]) .app-assistente { position: relative; min-height: 60px; padding: 10px 10px 10px 14px; gap: 6px; }
 html:not([data-menu="recolhido"]) .app-assistente .mini-mascote { order: 1; margin-left: auto; width: 40px; }
@@ -5767,10 +5771,15 @@ html[data-tema="escuro"] .app-shell {
 /* cada célula leva o filete de baixo; a grade iguala a altura da linha, e os filetes se alinham */
 @container (min-width: 560px) {
   .fech-passos { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
+  /* a lista de links ativos não cabe em meia coluna: esmagava o passo ao lado */
+  .fech-passo:has(.fech-link-cliente) { grid-column: 1 / -1; }
 }
 .fech-passo {
   display: flex; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--color-divider);
 }
+/* no celular a lista de links não cabe: rola aqui, em vez de cortar o cartão e o botão de copiar */
+.fech-link-lista { position: relative; overflow: auto hidden; }
+.fech-link-cliente > div { min-width: 0; }
 .fech-passo-icone {
   flex: none; display: flex; padding-top: 1px;
   color: color-mix(in srgb, var(--color-text) 45%, transparent);
@@ -7617,7 +7626,8 @@ html[data-tema="escuro"] .ajd-barra-menu {
 }
 
 /* a seção da landing fora da janela não anima (MV-03, pausa-fora-da-tela.tsx) */
-.landing section[data-fora-da-tela] :is(*, *::before, *::after) { animation-play-state: paused !important; }
+/* pseudo-elemento não vale dentro de :is(): o anel da dica do mouse nunca parava */
+.landing section[data-fora-da-tela] *, .landing section[data-fora-da-tela] *::before, .landing section[data-fora-da-tela] *::after { animation-play-state: paused !important; }
 
 /* ── /admin (ES-02): os blocos que as telas do painel interno repetiam em estilo inline ─────────── */
 .adm-pagina { max-width: 1080px; margin: 0 auto; padding: 32px 16px; }
@@ -8525,7 +8535,7 @@ html[data-configuracoes-abertas] { overflow: hidden; }
 @container (min-width: 760px) {
   .relatorio-lista { display: flex; }
   .relatorio-lista > li { flex: 1.5 1 0; min-width: 0; }
-  .relatorio-lista > li:has(> .relatorio-categoria:disabled) { flex: 0.8 1 0; }
+  .relatorio-lista > li:has(> .relatorio-categoria:disabled) { flex: 0.8 1 0; min-width: min-content; }
 }
 /* onde "R$ 41.069 em aberto" quebra, todo valor guarda as duas linhas, para os números ficarem na mesma altura */
 @container (760px <= width < 900px) {

@@ -13,11 +13,13 @@ const data = "2026-09-04";
 const banco = "Boleto no banco";
 const sistema = "Boleto no sistema";
 
-function relatorios(aceitas: number, legado: boolean) {
+const tarifa = { data: "2026-09-20", descricao: "Tarifa", texto: "Cobrança do banco." };
+
+function relatorios(aceitas: number, legado: boolean, comJustificada = false) {
   const paresAceitos = aceitas > 0 ? 1 : 0;
   const pendentes = 2 - aceitas;
   const ressalva = pendentes ? "Boleto em análise." : null;
-  const valorEmAberto = (aceitas === 0 ? 12 : 0) + (aceitas < 2 ? 11 : 0);
+  const valorEmAberto = (aceitas === 0 ? 12 : 0) + (aceitas < 2 ? 13 : 0);
   const comum = { data: "04/09", dataISO: data, explicacao: null, historico: [] };
   const linhas: LinhaComparacao[] = [
     { ...comum, id: "1", descricao: "Venda A", status: "match_exato", valorBanco: 20, valorSistema: 20 },
@@ -27,9 +29,13 @@ function relatorios(aceitas: number, legado: boolean) {
       decisao: aceitas >= 1 ? decisao : null,
     },
     {
-      ...comum, id: "4", descricao: "", descricaoSistema: sistema, status: "divergente_valor", valorBanco: null, valorSistema: 11,
+      ...comum, id: "4", descricao: "", descricaoSistema: sistema, status: "divergente_valor", valorBanco: null, valorSistema: 13,
       decisao: aceitas === 2 ? decisao : null,
     },
+    ...(comJustificada ? [{
+      ...comum, id: "5", data: "20/09", dataISO: tarifa.data, descricao: tarifa.descricao, status: "tarifa_bancaria" as const, valorBanco: -9.9, valorSistema: null,
+      decisao: { ...decisao, tipo: "justificada" as const, texto: tarifa.texto },
+    }] : []),
   ];
   const interno = montarRelatorio({
     empresa: { razaoSocial: "Padaria Ltda", cnpj: "11222333000181" },
@@ -54,7 +60,7 @@ function relatorios(aceitas: number, legado: boolean) {
 
   const pontas = [
     { descricao: banco, valor_banco: "12.00", valor_sistema: null },
-    { descricao: sistema, valor_banco: null, valor_sistema: "11.00" },
+    { descricao: sistema, valor_banco: null, valor_sistema: "13.00" },
   ].map((ponta) => ({
     ...ponta, data, situacao: "divergente_valor" as const,
   }));
@@ -69,7 +75,10 @@ function relatorios(aceitas: number, legado: boolean) {
     },
     pares: [{
       arquivo_banco: "b.ofx", arquivo_sistema: "s.csv", rodada: 1, truncada: false,
-      justificadas: [],
+      justificadas: comJustificada ? [{
+        data: tarifa.data, descricao: tarifa.descricao, valor_banco: "-9.90", valor_sistema: null, situacao: "tarifa_bancaria",
+        justificativa: tarifa.texto, justificada_por: decisao.autor, justificada_em: decisao.em,
+      }] : [],
       pendentes: pontas.slice(aceitas).map((ponta) => ({ ...ponta, justificativa: null, justificada_por: null, justificada_em: null })),
       ...(legado ? {} : {
         valores_aceitos: pontas.slice(0, aceitas).map((ponta) => ({
@@ -127,5 +136,14 @@ describe("paridade da folha interna com o link público", () => {
         expect(app.justificadas?.[indice]).toContain("Valor do banco aceito: Juros do boleto.Ana · ");
       });
     }
+  });
+
+  it("justificada e aceita saem juntas, por data, nas duas folhas (#690)", () => {
+    const { interno, publico } = relatorios(1, false, true);
+    const app = lerFolha(interno).justificadas;
+    expect(lerFolha(publico).justificadas).toEqual(app);
+    expect(app).toHaveLength(2);
+    expect(app?.[0]).toContain(banco);
+    expect(app?.[1]).toContain(tarifa.descricao);
   });
 });

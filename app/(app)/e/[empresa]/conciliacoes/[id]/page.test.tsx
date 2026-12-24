@@ -510,6 +510,20 @@ describe("ConciliacaoPage", () => {
       expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
     });
 
+    it("fecha quando a linha dele sai da tabela, sem o mouse sair dela", async () => {
+      buscarConciliacao.mockReturnValue(conciliacaoMista);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+      await user.hover((await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" })).closest("tr")!);
+      expect(screen.getByRole("tooltip")).toBeInTheDocument();
+
+      // a linha some da tabela: o navegador não manda mouseleave para um elemento removido
+      fireEvent.click(screen.getByRole("button", { name: /^Justificadas/ }));
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /^Todos/ }));
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    });
+
     it("opens for the keyboard too, and Escape closes it", async () => {
       buscarConciliacao.mockReturnValue(conciliacaoMista);
       const user = userEvent.setup();
@@ -2379,6 +2393,27 @@ describe("ConciliacaoPage", () => {
         await waitFor(() => expect(carregarConciliacao).toHaveBeenCalled());
         expect(screen.queryByRole("region", { name: "Linhas selecionadas" })).not.toBeInTheDocument();
         expect(screen.getByText("3 linhas justificadas.")).toHaveAttribute("role", "status");
+      });
+
+      it("releitura que falha depois de gravar mostra o que foi gravado, e não que nada mudou", async () => {
+        doBackend(comCampo);
+        justificarLinhas.mockResolvedValue({
+          ok: true,
+          dados: { processadas: 1, ignoradas: 0, porMotivo: { naoEncontrada: 0, naoDiverge: 0, repetida: 0, aprovada: 0 }, loteId: "l1" },
+        });
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+        const [a] = await caixas();
+        await user.click(a);
+        await user.click(within(faixa()).getByRole("button", { name: /^Justificar/ }));
+        await user.type(within(faixa()).getByRole("textbox", { name: "Motivo da justificativa" }), "Juros do mês.");
+        carregarConciliacao.mockResolvedValue({ ok: false, status: 503, erro: "Fora do ar." });
+        await user.click(within(faixa()).getByRole("button", { name: "Justificar" }));
+
+        const alerta = await screen.findByRole("alert");
+        expect(alerta).toHaveTextContent("1 linha justificada.");
+        expect(alerta).toHaveTextContent("O Ledgr não conseguiu falar com o servidor agora.");
+        expect(alerta).not.toHaveTextContent("Nenhum dado foi alterado.");
       });
 
       it("não manda a linha com o valor do banco aceito à espera de aprovação: a justificativa gravaria por cima (backend #217)", async () => {

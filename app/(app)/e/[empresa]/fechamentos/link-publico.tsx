@@ -8,7 +8,7 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { useRoteador } from "@/lib/roteador";
 import { useContaInativa } from "../conta";
 
-type Estado = { situacao: "carregando" } | { situacao: "sem-rota" } | { situacao: "pronto"; links: LinkDoRelatorio[] };
+type Estado = { situacao: "carregando" | "sem-rota" | "falhou" } | { situacao: "pronto"; links: LinkDoRelatorio[] };
 
 const VALIDADES = [7, 30, 90];
 const MAXIMO_ATIVOS = 5;
@@ -44,18 +44,47 @@ export function LinkPublico({
   const [ocupado, setOcupado] = useState(false);
   const [confirmando, setConfirmando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [tentativa, setTentativa] = useState(0);
+  const [tentando, setTentando] = useState(false);
+  const cartao = useRef<HTMLDivElement>(null);
   const trava = useRef(false);
 
   useEffect(() => {
     let vivo = true;
     listarLinksDoRelatorio(competencia)
-      .then((r) => vivo && setEstado(r.ok ? { situacao: "pronto", links: r.dados } : { situacao: "sem-rota" }))
-      .catch(() => vivo && setEstado({ situacao: "sem-rota" }));
+      // 404 é o backend sem a rota, 403 o papel e 401 a sessão: tentar de novo não adianta, e o cartão não aparece
+      .then((r) => vivo && setEstado(r.ok ? { situacao: "pronto", links: r.dados } : { situacao: [401, 403, 404].includes(r.status) ? "sem-rota" : "falhou" }))
+      .catch(() => vivo && setEstado({ situacao: "falhou" }))
+      .finally(() => vivo && setTentando(false));
     return () => {
       vivo = false;
     };
-  }, [competencia]);
+  }, [competencia, tentativa]);
+  // o "Tentar de novo" focado sai da tela quando dá certo: o foco vai ao cartão, se a pessoa não foi para outro lugar
+  useEffect(() => {
+    if (tentativa > 0 && estado.situacao === "pronto" && document.activeElement === document.body) cartao.current?.focus();
+  }, [tentativa, estado.situacao]);
 
+  if (estado.situacao === "falhou") {
+    return (
+      <p className="mes-aviso">
+        <span role="status">{tentando ? "Carregando…" : "Não foi possível carregar o link para o cliente."}</span>{" "}
+        <button
+          type="button"
+          className="btn btn-secondary"
+          // aria-disabled, e não disabled: desligado, o botão perderia o foco se a nova tentativa também falhar
+          aria-disabled={tentando}
+          onClick={() => {
+            if (tentando) return;
+            setTentando(true);
+            setTentativa((n) => n + 1);
+          }}
+        >
+          Tentar de novo
+        </button>
+      </p>
+    );
+  }
   if (estado.situacao !== "pronto") return null;
   const ativos = estado.links.filter((link) => link.ativo);
   if (semCriacao && ativos.length === 0 && !erro) return null;
@@ -122,7 +151,7 @@ export function LinkPublico({
     });
 
   return (
-    <div className="card" style={{ padding: "16px 18px", display: "grid", gap: 12, marginTop: 8 }} role="group" aria-labelledby={`link-${competencia}`}>
+    <div ref={cartao} tabIndex={-1} className="card fech-link-cliente" style={{ padding: "16px 18px", display: "grid", gap: 12, marginTop: 8 }} role="group" aria-labelledby={`link-${competencia}`}>
       <div>
         <strong id={`link-${competencia}`}>Link para o cliente</strong>
         <div className="fech-passo-texto">O cliente abre o relatório no navegador, sem conta. Você revoga quando quiser.</div>
@@ -147,8 +176,8 @@ export function LinkPublico({
 
       {endereco && (
         <div role="status" className="api-token">
-          <div style={{ display: "flex", gap: 8 }}>
-            <input className="input" readOnly value={endereco.url} aria-label="Link público do relatório" style={{ flex: 1 }} onFocus={(e) => e.currentTarget.select()} />
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <input className="input" readOnly value={endereco.url} aria-label="Link público do relatório" style={{ flex: "1 1 160px" }} onFocus={(e) => e.currentTarget.select()} />
             <button type="button" className="btn btn-primary" onClick={copiar}>
               {copiado ? "Link copiado" : "Copiar link"}
             </button>
@@ -158,50 +187,52 @@ export function LinkPublico({
       )}
 
       {ativos.length > 0 && (
-        <table className="table" aria-label="Links ativos">
-          <thead>
-            <tr>
-              <th scope="col">Link</th>
-              <th scope="col">Válido até</th>
-              <th scope="col" className="rel-num">
-                Acessos
-              </th>
-              <th scope="col">
-                <span className="sr-only">Ações</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {ativos.map((link) => (
-              <tr key={link.id}>
-                <td>
-                  {`${link.prefixo}…`}
-                  <div style={{ fontSize: 12.5, opacity: 0.65 }}>
-                    {link.ultimoAcessoEm ? `último acesso em ${dia(link.ultimoAcessoEm)}` : `criado por ${link.criadoPor}`}
-                  </div>
-                </td>
-                <td>{dia(link.expiraEm)}</td>
-                <td className="rel-num">{link.acessos}</td>
-                <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                  {confirmando === link.id ? (
-                    <>
-                      <button type="button" className="btn btn-secondary" onClick={() => revogar(link.id)} disabled={ocupado}>
-                        Confirmar revogação
-                      </button>
-                      <button type="button" className="btn btn-ghost" onClick={() => setConfirmando(null)}>
-                        Cancelar
-                      </button>
-                    </>
-                  ) : (
-                    <button type="button" className="btn btn-ghost" aria-label={`Revogar o link ${link.prefixo}`} onClick={() => setConfirmando(link.id)}>
-                      Revogar
-                    </button>
-                  )}
-                </td>
+        <div className="fech-link-lista">
+          <table className="table" aria-label="Links ativos">
+            <thead>
+              <tr>
+                <th scope="col">Link</th>
+                <th scope="col">Válido até</th>
+                <th scope="col" className="rel-num">
+                  Acessos
+                </th>
+                <th scope="col">
+                  <span className="sr-only">Ações</span>
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {ativos.map((link) => (
+                <tr key={link.id}>
+                  <td>
+                    {`${link.prefixo}…`}
+                    <div style={{ fontSize: 12.5, opacity: 0.65 }}>
+                      {link.ultimoAcessoEm ? `último acesso em ${dia(link.ultimoAcessoEm)}` : `criado por ${link.criadoPor}`}
+                    </div>
+                  </td>
+                  <td>{dia(link.expiraEm)}</td>
+                  <td className="rel-num">{link.acessos}</td>
+                  <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                    {confirmando === link.id ? (
+                      <>
+                        <button type="button" className="btn btn-secondary" onClick={() => revogar(link.id)} disabled={ocupado}>
+                          Confirmar revogação
+                        </button>
+                        <button type="button" className="btn btn-ghost" onClick={() => setConfirmando(null)}>
+                          Cancelar
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" className="btn btn-ghost" aria-label={`Revogar o link ${link.prefixo}`} onClick={() => setConfirmando(link.id)}>
+                        Revogar
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {erro && <MensagemErro id={`erro-link-${competencia}`}>{erro}</MensagemErro>}
     </div>

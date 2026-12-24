@@ -395,7 +395,7 @@ async function execucoesDaCompetencia(mes: string): Promise<Resultado<{ execucoe
 /**
  * A conciliação de um extrato do banco numa rodada: a pedida em `extratoSistemaId`,
  * ou a mais recente. Na mais recente, a partir da segunda, também o que mudou desde
- * a anterior (spec 2026-10-02-conciliacao-em-rodadas). Sem as execuções do extrato,
+ * a anterior (spec 2026-10-02-conciliacao-em-rodadas). Um extrato sem nenhuma execução
  * cai na carga de antes, sem rodada, em vez de dizer que a conciliação não existe.
  */
 export async function carregarConciliacaoEmRodadas(
@@ -407,8 +407,10 @@ export async function carregarConciliacaoEmRodadas(
   }
 
   const execucoes = await execucoesDoBanco(extratoBancoId);
+  // sem a lista, as linhas de todas as rodadas viriam somadas, e o mês fechado pareceria aberto
+  if (!execucoes.ok) return execucoes;
   // `rodadasDoBanco` filtra de novo: um backend de antes da #82 ignora o filtro e manda todas
-  const rodadas = execucoes.ok ? rodadasDoBanco(execucoes.dados, extratoBancoId) : [];
+  const rodadas = rodadasDoBanco(execucoes.dados, extratoBancoId);
   const alvo = extratoSistemaId
     ? rodadas.find((rodada) => rodada.extratoSistemaId === extratoSistemaId)
     : rodadas.at(-1);

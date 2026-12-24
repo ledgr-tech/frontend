@@ -32,7 +32,7 @@ function deOlhosAbertos(host: HTMLElement) {
   return !alturas || Math.max(...alturas) - Math.min(...alturas) > 75;
 }
 
-/** Quanto ele fica parado, sem desenhar, entre um passatempo e outro no cartão. */
+/** Quanto ele fica parado, sem desenhar, entre um passatempo e outro. Na página, pisca no meio. */
 const DESCANSO = 5000;
 
 /**
@@ -78,12 +78,17 @@ export function ligarMascote({
   let pausado = false;
   let fim = false;
   const toque = semMouse();
+  /** As cenas da landing. Atrás de um cartão (login, cadastro e app), quem manda o gesto também acorda o relógio. */
+  const naPagina = !opcoes?.borda;
   const fluidez = toque || noApp ? observarFluidez(noApp ? 4 : 0) : null;
   // No login, dar tempo para concluir o aceno antes de descansar na borda.
   let animarPor = 4;
   let descansando = false;
   let cochilando = false;
   let folga: number | undefined;
+  let piscou = false;
+  /** Na página, a velocidade do tempo da cena, de 0 a 1: parar no meio do balanço do corpo parecia um tranco. */
+  let embalo = 1;
   let montagem: typeof import("./motor").montar | undefined;
   let carregando = false;
   let espera: number | undefined;
@@ -99,15 +104,23 @@ export function ligarMascote({
   function descansar(comPassatempo: boolean) {
     quadro = 0;
     descansando = true;
-    if (!comPassatempo || !opcoes?.passatempos?.length) return;
+    if (naPagina ? opcoes?.passatempos?.length === 0 : !comPassatempo || !opcoes?.passatempos?.length) return;
     folga = window.setTimeout(() => {
       try {
-        // com a senha em uso ou a resposta por vir, ele não está calmo e segue como está
-        if (mascote?.distrair()) acordar();
+        if (naPagina && !piscou) {
+          piscou = true;
+          mascote?.piscar();
+          acordar("piscar");
+          return;
+        }
+        piscou = false;
+        // com a senha em uso ou a resposta por vir, ele não está calmo e segue como está; na página, segue piscando
+        if (comPassatempo && mascote?.distrair()) acordar();
+        else if (naPagina) descansar(comPassatempo);
       } catch {
         desistir();
       }
-    }, DESCANSO);
+    }, naPagina ? DESCANSO / 2 : DESCANSO);
   }
   function acordar(reacao?: Parameters<NonNullable<Ligado["acordar"]>>[0]) {
     cochilando = reacao === "cochilar";
@@ -122,6 +135,19 @@ export function ligarMascote({
     fluidez?.reiniciar();
     antes = marco = performance.now();
     quadro = requestAnimationFrame(tocar);
+  }
+  /** Na página, passos, perguntas, mouse e vareta pedem gestos: acordar aqui dispensa cada um de lembrar disso. */
+  function queAcorda(motor: Mascote): Mascote {
+    const acordado = <A extends unknown[], R>(fazer: (...pedido: A) => R) => (...pedido: A) => {
+      acordar();
+      embalo = 1;
+      return fazer(...pedido);
+    };
+    return Object.assign(Object.create(motor) as Mascote, {
+      reagir: acordado(motor.reagir),
+      apontar: acordado(motor.apontar),
+      sair: acordado(motor.sair),
+    });
   }
   function parar() {
     window.clearTimeout(folga);
@@ -162,7 +188,8 @@ export function ligarMascote({
       return;
     }
     // Com a senha, os olhos ficam cobertos: depois de 3 s, descansa como estiver. Cochilando, eles já estão fechados.
-    if (opcoes?.borda && animarPor <= 0 && (cochilando || animarPor < -3 || deOlhosAbertos(host))) {
+    const querDescansar = animarPor <= 0 && (cochilando || animarPor < -3 || deOlhosAbertos(host));
+    if (querDescansar && (!naPagina || embalo <= 0)) {
       // Num aparelho sem folga, nada de passatempos.
       descansar(ritmo === "normal");
       return;
@@ -176,7 +203,7 @@ export function ligarMascote({
     // nas cenas com ações sincronizadas, como o controle e a vareta.
     // Passado o prazo, só falta abrir os olhos (ou tê-los cobertos pela senha) para descansar: basta a cadência da animação.
     if (ritmo !== "normal") fps = 10;
-    else if (opcoes?.borda && animarPor <= 0) fps = toque ? 10 : 12;
+    else if (!naPagina && animarPor <= 0) fps = toque ? 10 : 12;
     const intervalo = 1000 / fps;
     // Compensa a fração restante em monitores de 90/144 Hz, sem tentar recuperar quadros perdidos.
     if (agora - marco < intervalo - 1) return;
@@ -184,10 +211,11 @@ export function ligarMascote({
     const passou = (agora - antes) / 1000;
     antes = agora;
     try {
-      mascote?.desenhar(passou);
-      if (opcoes?.borda) animarPor -= Math.min(0.1, Math.max(0, passou));
-      // Um gesto do login pode durar mais que o prazo: descansa só quando ele termina.
-      if (opcoes?.borda && mascote?.mexendo) animarPor = Math.max(animarPor, 0.2);
+      if (naPagina) embalo = Math.min(1, Math.max(0, embalo + (querDescansar ? -passou / 0.5 : passou / 0.25)));
+      mascote?.desenhar(passou * embalo);
+      animarPor -= Math.min(0.1, Math.max(0, passou));
+      // Um gesto pode durar mais que o prazo: descansa só quando ele termina.
+      if (mascote?.mexendo) animarPor = Math.max(animarPor, 0.2);
     } catch {
       // um erro no desenho devolve a página como era, nunca um buraco
       desistir();
@@ -199,6 +227,7 @@ export function ligarMascote({
       // O download pode adiantar. Criar centenas de nós SVG só quando a cena for aparecer.
       host.style.opacity = "0";
       mascote = montagem(host, opcoes);
+      if (naPagina) mascote = queAcorda(mascote);
       // Avaliar o motor, criar o SVG e desenhar a primeira pose somavam ~0,5 s numa tarefa só no celular do
       // Lighthouse (rodada 14). Cada parte na sua tarefa: no login, o formulário responde entre elas.
       ceder(atualizar);
@@ -211,6 +240,8 @@ export function ligarMascote({
       area.addEventListener("keydown", interagiu);
       quadro = requestAnimationFrame(tocar);
       if (pausado) aoRetomar?.(mascote);
+      // quem volta à cena o vê se mexer
+      if (pausado && naPagina) animarPor = Math.max(1.25, animarPor);
       pausado = false;
     } else if (!apareceu) {
       apareceu = true;

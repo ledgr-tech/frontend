@@ -366,6 +366,8 @@ export default function ConciliacaoPage() {
   const { montadas, quantas, corpo, proximoBloco, mostrarMais, revelar } = useBlocosDaTabela(
     ordenadas, JSON.stringify([rodadaAberta, filtro, termoAtivo, direcaoAtiva, ocultarAtivo, ordem]),
   );
+  // a linha que sai da tabela com o mouse em cima (justificada, ou outro filtro) não manda mouseleave: o cartão ficava preso
+  if (cartao && !montadas.some((linha) => linha.id === cartao.linha.id)) setCartao(null);
   const parcial = quantas < ordenadas.length;
 
   // Só os eventos consultam esta referência. Uma linha que não redesenhou também usa a decisão,
@@ -420,6 +422,7 @@ export default function ConciliacaoPage() {
       <FalhaAoCarregar
         oQue="a conciliação"
         status={estado.status}
+        releitura={estado.releitura ? { aviso: avisoDoLote } : undefined}
         tentar={recarregarOhNavegador}
         voltar={{ href: "/dashboard", rotulo: "Ver as conciliações" }}
         nivel="h1"
@@ -555,6 +558,7 @@ export default function ConciliacaoPage() {
 
   /** O lote das selecionadas que aguardam; deu certo, a seleção some e a tela é lida de novo. */
   async function decidirSelecionadas(acao: "aprovar" | "rejeitar", motivo?: string): Promise<string | null> {
+    setAvisoDoLote(null);
     const resposta = await decidirLinhas(conciliacao.id, aguardandoSelecionadas, acao, motivo);
     if (resposta.ok) {
       esvaziarSelecao(true);
@@ -699,6 +703,8 @@ export default function ConciliacaoPage() {
    * gravado, ou null. Sessão vencida vai ao login; linha que mudou ou mês fechado recarrega a tela.
    */
   async function gravarDecisao(linha: LinhaComparacao, tipo: TipoEvento, texto?: string): Promise<string | null> {
+    // o aviso do lote anterior não é a resposta desta decisão
+    setAvisoDoLote(null);
     const chave = chaveDaLinha(linha);
     const par = { extratoBancoId: conciliacao.id, extratoSistemaId: conciliacao.extratoSistemaId };
     let resposta: ResultadoDaDecisao;

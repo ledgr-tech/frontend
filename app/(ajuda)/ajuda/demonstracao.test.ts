@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { DadosDaDemonstracao, DadosDasFiguras } from "./demonstracao";
 import { PAGINAS } from "./paginas";
 
-// os itens do menu da vitrine (app/(marketing)/vitrine.tsx), onde o player acha um alvo do menu lateral
+// os itens do menu da vitrine (menu-da-vitrine.tsx), onde o player acha um alvo do menu lateral
 const ITENS_DO_MENU = ["Nova conciliação", "Visão geral", "Extratos", "Conciliações", "Fechamentos", "Histórico", "Empresas", "Assinatura"];
 
 // as cenas são capturas do app (gravar.mjs): se uma captura nova perder o alvo de um passo, o destaque

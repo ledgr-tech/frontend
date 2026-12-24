@@ -82,13 +82,18 @@ function linha(item: LinhaAPI): LinhaDoRelatorio {
   };
 }
 
-function linhaAceita(item: LinhaAceitaAPI): LinhaDoRelatorio {
-  return linha({
+function comoJustificada(item: LinhaAceitaAPI): LinhaAPI {
+  return {
     ...item,
     justificativa: `Valor do banco aceito${item.observacao ? `: ${item.observacao}` : ""}`,
     justificada_por: item.aceito_por,
     justificada_em: item.aceito_em,
-  });
+  };
+}
+
+/** A ordem do backend na conciliação, que é a do relatório do app. O desempate dele pelo id não chega aqui (#690). */
+function porDataEValor(a: LinhaAPI, b: LinhaAPI): number {
+  return a.data.localeCompare(b.data) || Number(a.valor_banco ?? a.valor_sistema) - Number(b.valor_banco ?? b.valor_sistema);
 }
 
 /** O relatório do link no mesmo formato do da página do app, para as duas folhas serem a mesma. */
@@ -120,7 +125,7 @@ export function adaptarRelatorioPublico(r: RelatorioPublicoAPI): RelatorioDoFech
       arquivoBanco: par.arquivo_banco,
       arquivoSistema: par.arquivo_sistema,
       rodada: par.rodada,
-      justificadas: [...par.justificadas.map(linha), ...(par.valores_aceitos ?? []).map(linhaAceita)],
+      justificadas: [...par.justificadas, ...(par.valores_aceitos ?? []).map(comoJustificada)].sort(porDataEValor).map(linha),
       pendentes: par.pendentes.map(linha),
       truncada: par.truncada,
     })),
