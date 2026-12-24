@@ -597,6 +597,112 @@ describe("o valor importado é o do arquivo (#683)", () => {
   });
 
   describe("linha com menos colunas que o cabeçalho (#687)", () => {
+    const faltaColuna = (tem: number, de: number) =>
+      `A linha tem ${tem} colunas e o cabeçalho tem ${de}: não dá para saber qual falta. Complete a linha no arquivo, mesmo com a coluna vazia, e envie de novo.`;
+
+    // A linha curta em que o valor lido pela posição também cabe numa coluna seguinte: não há como saber qual é.
+    it.each([
+      [
+        "falta uma coluna entre o histórico e o valor",
+        "data;historico;referencia;valor;saldo\n01/09/2026;PIX;REF1;1,00;501,00",
+        "02/09/2026;TED;20,00;521,00",
+      ],
+      [
+        "falta uma coluna antes do valor e a do fim está lá",
+        "data;historico;referencia;valor;saldo;obs\n01/09/2026;PIX;REF1;1,00;501,00;ok",
+        "02/09/2026;TED;20,00;521,00;ok",
+      ],
+      [
+        "faltam duas colunas antes do valor",
+        "data;historico;agencia;referencia;valor;saldo\n01/09/2026;PIX;0001;REF1;1,00;501,00",
+        "02/09/2026;TED;521,00;90,00",
+      ],
+      [
+        "falta o próprio valor, e no lugar dele viria o saldo",
+        "data;historico;valor;saldo\n01/09/2026;PIX;1,00;501,00",
+        "02/09/2026;TED;521,00",
+      ],
+      [
+        "falta o valor, e no lugar dele viria o número do documento",
+        "data;historico;valor;documento\n01/09/2026;PIX;1,00;4471",
+        "02/09/2026;TED;4472",
+      ],
+      [
+        "o valor foi parar na coluna de antes e no lugar dele está a observação",
+        "data;historico;referencia;valor;obs\n01/09/2026;PIX;REF1;1,00;ok",
+        "02/09/2026;TED;20,00;7",
+      ],
+      [
+        "o saldo ainda não apareceu preenchido",
+        "data;historico;referencia;valor;saldo\n01/09/2026;PIX;REF1;1,00;",
+        "02/09/2026;TED;REF2;521,00",
+      ],
+    ])("fica de fora quando %s", (_, inicio, curta) => {
+      const { valores, problemas } = ler(`${inicio}\n${curta}`);
+      expect(valores).toEqual(["1.00"]);
+      const [tem, de] = [curta, inicio.split("\n")[0]].map((linha) => linha.split(";").length);
+      expect(problemas).toEqual([{ linha: 3, motivo: faltaColuna(tem, de) }]);
+    });
+
+    it("fica de fora quando não dá para saber se é débito ou crédito", () => {
+      const { valores, problemas } = ler("data;historico;debito;credito\n01/09/2026;Pix;;80,00\n02/09/2026;Boleto;50,00");
+      expect(valores).toEqual(["80.00"]);
+      expect(problemas.map((p) => p.linha)).toEqual([3]);
+    });
+
+    it("fica de fora quando o D ou C lido pode ser da coluna seguinte", () => {
+      const csv = "data;historico;valor;dc;tipo\n01/09/2026;PIX;1,00;D;C\n02/09/2026;DOC;3,00;D;X\n03/09/2026;TED;20,00;C";
+      const { valores, problemas } = ler(csv);
+      expect(valores).toEqual(["-1.00", "-3.00"]);
+      expect(problemas.map((p) => p.linha)).toEqual([4]);
+    });
+
+    it("nenhuma linha entra quando a coluna falta no arquivo inteiro", () => {
+      const { valores, problemas } = ler(
+        "data;historico;referencia;valor;saldo\n01/09/2026;PIX;1,00;501,00\n02/09/2026;TED;20,00;521,00",
+      );
+      expect(valores).toEqual([]);
+      expect(problemas.map((p) => p.linha)).toEqual([2, 3]);
+    });
+
+    it.each([
+      ["a observação, com o saldo no lugar", "data;historico;referencia;valor;saldo;obs", "01/09/2026;PIX;REF1;1,00;501,00;ok", "02/09/2026;TED;REF2;20,00;521,00"],
+      ["a observação que nenhuma linha traz", "data;historico;referencia;valor;saldo;obs", "01/09/2026;PIX;REF1;1,00;501,00", "02/09/2026;TED;REF2;20,00;521,00"],
+      ["o separador que só o cabeçalho tem no fim", "data;historico;valor;saldo;", "01/09/2026;PIX;1,00;501,00", "02/09/2026;TED;20,00;521,00"],
+      ["duas colunas de texto", "data;historico;valor;obs;centro", "01/09/2026;PIX;1,00;ok;Loja", "02/09/2026;TED;20,00"],
+      ["a observação, com uma tarifa antes do valor", "data;historico;tarifa;valor;obs", "01/09/2026;PIX;0,50;1,00;ok", "02/09/2026;TED;0,90;20,00"],
+      ["a observação, depois do débito/crédito", "data;historico;valor;dc;obs", "01/09/2026;PIX;1,00;C;ok", "02/09/2026;TED;20,00;C"],
+    ])("entra quando só falta no fim %s", (_, cabecalho, primeira, segunda) => {
+      expect(ler(`${cabecalho}\n${primeira}\n${segunda}`)).toMatchObject({ valores: ["1.00", "20.00"], problemas: [] });
+    });
+
+    it("descrição com o separador entre aspas e débito negativo não contam como coluna a menos", () => {
+      const csv = 'data;historico;referencia;valor;saldo\n01/09/2026;"PIX; loja";REF1;-1,00;499,00\n02/09/2026;TED;;-20,00;479,00';
+      expect(ler(csv)).toEqual({ valores: ["-1.00", "-20.00"], descricoes: ["PIX; loja", "TED"], problemas: [] });
+    });
+
+    it("em blocos, a linha ambígua sai igual: o bloco só com ela não muda a regra", async () => {
+      const completas = Array.from({ length: 500 }, () => "01/09/2026;PIX;REF1;1,00;4471").join("\n");
+      const analise = analisarCsv(utf8(`data;historico;referencia;valor;documento\n${completas}\n02/09/2026;TED;REF2;4472`));
+      if (analise.pronto || analise.motivo === "ilegivel") throw new Error("devia ter a tabela");
+      const opcoes = { inverterDebito: false };
+      const emBlocos = await montarEmBlocos(analise.tabela, analise.mapa, opcoes, new AbortController().signal);
+      expect(emBlocos).toMatchObject({ quantidade: 500, problemas: [{ linha: 502, motivo: faltaColuna(4, 5) }] });
+      expect(emBlocos?.problemas).toEqual(montarLancamentos(analise.tabela, analise.mapa, opcoes).problemas);
+      expect(emBlocos?.partes.join("")).not.toContain("4472");
+    });
+
+    it("o número é o da linha no arquivo, mesmo com linha em branco antes, também em blocos", async () => {
+      const analise = analisarCsv(
+        utf8('data;historico;referencia;valor;saldo\n\n01/09/2026;"PIX\nloja";REF1;1,00;501,00\n02/09/2026;TED;20,00;521,00'),
+      );
+      if (analise.pronto || analise.motivo === "ilegivel") throw new Error("devia ter a tabela");
+      const opcoes = { inverterDebito: false };
+      expect(montarLancamentos(analise.tabela, analise.mapa, opcoes).problemas.map((p) => p.linha)).toEqual([5]);
+      const emBlocos = await montarEmBlocos(analise.tabela, analise.mapa, opcoes, new AbortController().signal);
+      expect(emBlocos?.problemas.map((p) => p.linha)).toEqual([5]);
+    });
+
     it.each([
       ["o valor no lugar do histórico", "02/09/2026;20,00;521,00"],
       ["uma data no lugar do histórico", "02/09/2026;02/09/2026;20,00"],
@@ -604,7 +710,7 @@ describe("o valor importado é o do arquivo (#683)", () => {
       expect(ler(`data;historico;valor;saldo\n01/09/2026;PIX;1,00;501,00\n${linha}`)).toEqual({
         valores: ["1.00"],
         descricoes: ["PIX"],
-        problemas: [{ linha: 3, motivo: "A linha tem 3 colunas e o cabeçalho tem 4. Confira se falta alguma." }],
+        problemas: [{ linha: 3, motivo: faltaColuna(3, 4) }],
       });
     });
 

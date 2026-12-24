@@ -196,6 +196,19 @@ it("a prévia não mostra valor na linha com coluna a mais, e diz por que ela fi
   expect(await texto(onPronto.mock.calls[0][0])).toBe("data;valor;descricao\n2026-09-02;20.00;TED\n");
 });
 
+it("a linha sem a coluna do meio aparece como problema e não leva o saldo no lugar do valor (#687)", async () => {
+  const { user, onPronto } = montar(
+    "data;historico;referencia;valor;saldo\n01/09/2026;PIX;REF1;1,00;501,00\n02/09/2026;TED;20,00;521,00",
+  );
+  await user.click(screen.getByRole("button", { name: "Apontar as colunas" }));
+  const previa = within(screen.getByRole("table", { name: "Como o Ledgr vai ler" }));
+  expect(previa.getByRole("row", { name: "02/09/2026 TED —" })).toBeInTheDocument();
+  expect(screen.getByText(/1 linha pronta para conciliar\. 1 fica de fora\./)).toBeInTheDocument();
+  expect(screen.getByText(/^Linha 3: A linha tem 4 colunas e o cabeçalho tem 5: não dá para saber qual falta\./)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Confirmar mapeamento" }));
+  expect(await texto(onPronto.mock.calls[0][0])).toBe("data;valor;descricao\n2026-09-01;1.00;PIX\n");
+});
+
 it("débito que já vem negativo chega com a opção de inverter desligada, e a pessoa pode ligar (#683)", async () => {
   const { user } = montar(CIGAM.replace("12.604,00", "-12.604,00").replace("38.420,17", "-38.420,17"));
   await apontarDebitoECredito(user);
