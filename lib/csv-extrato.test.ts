@@ -621,6 +621,11 @@ describe("o valor importado é o do arquivo (#683)", () => {
       expect(problemas.map((p) => p.linha)).toEqual([3]);
     });
 
+    it("uma coluna de situação com C e P não vira débito/crédito quando a coluna final foi cortada", () => {
+      const csv = "data;historico;valor;status;obs\n01/09/2026;PIX;1,00;C\n02/09/2026;TED;20,00;P";
+      expect(ler(csv)).toMatchObject({ valores: ["1.00", "20.00"], problemas: [] });
+    });
+
     it("não muda a sugestão do sinal do débito", () => {
       const csv = "data;historico;debito;credito\n01/09/2026;-900,00;-1.000,00\n02/09/2026;Boleto;50,00;";
       expect(ler(csv).valores).toEqual(["-50.00"]);

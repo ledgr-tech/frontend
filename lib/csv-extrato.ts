@@ -197,6 +197,8 @@ function temColunaAMais(tabela: Tabela, linha: string[]): boolean {
 /**
  * Linha curta costuma ser só a coluna vazia do fim que o sistema cortou, e entra. Com um valor ou uma data no
  * lugar do histórico, falta uma coluna antes dele, e o valor lido pela posição seria outro (#687).
+ * shortcut: a falta entre o histórico e o valor não aparece aqui, e um histórico só de números na linha curta fica
+ * de fora com aviso; trocar por um aviso na prévia se isso chegar de um cliente.
  */
 function perdeuColuna(tabela: Tabela, linha: string[], iHistorico: number): boolean {
   if (linha.length >= tabela.colunas.length) return false;
@@ -334,8 +336,8 @@ function colunaDeSentido(tabela: Tabela, indice: number): boolean {
     const valor = linha[indice]?.trim();
     if (!valor) continue;
     if (sentido(valor)) preenchida = true;
-    // na linha curta, a célula pode ser da coluna seguinte: ela não decide pelas outras
-    else if (linha.length >= tabela.colunas.length) return false;
+    // na linha curta, um valor aqui é da coluna seguinte: ele não decide pelas outras
+    else if (linha.length >= tabela.colunas.length || normalizarValor(valor) === null) return false;
   }
   return preenchida;
 }
