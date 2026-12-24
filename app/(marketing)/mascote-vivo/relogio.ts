@@ -115,7 +115,7 @@ export function ligarMascote({
         }
         piscou = false;
         // com a senha em uso ou a resposta por vir, ele não está calmo e segue como está; na página, segue piscando
-        if (mascote?.distrair()) acordar();
+        if (comPassatempo && mascote?.distrair()) acordar();
         else if (naPagina) descansar(comPassatempo);
       } catch {
         desistir();

@@ -4080,7 +4080,7 @@ pecasComemoracao = {
    if(r.corpo)doCorpo.push([inicio,r.corpo]);
    if(r.toque)toques.push([inicio+r.toque,0]);
    if(deQuem==='visita')ultimaAcao=t;
-   ocupadoAte=inicio+r.rostos.at(-1)[0]+8;
+   ocupadoAte=max(borda?0:ocupadoAte,inicio+r.rostos.at(-1)[0]+8);
   }
   function largar(quando){
    toques.length=0;
@@ -4184,7 +4184,7 @@ pecasComemoracao = {
     const t0=grade(t+1.6);
     for(let i=trilha.length-1;i>0;i--)if(trilha[i][0]>t0)trilha.splice(i,1);
     trilha.push([t0,'malandro',3],[t0+20,'alegre',3],[t0+DURA+4,'sereno',3.4]);
-    aponta={t0,ponto:noDesenho[0]};ultimaAcao=t0+DURA;ocupadoAte=t0+DURA+12;
+    aponta={t0,ponto:noDesenho[0]};ultimaAcao=t0+DURA;ocupadoAte=max(ocupadoAte,t0+DURA+12);
     return (DURA+8)/12;
    },
    /** Se há uma animação em andamento. */
