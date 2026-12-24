@@ -5778,7 +5778,7 @@ html[data-tema="escuro"] .app-shell {
   display: flex; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--color-divider);
 }
 /* no celular a lista de links não cabe: rola aqui, em vez de cortar o cartão e o botão de copiar */
-.fech-link-lista { overflow-x: auto; }
+.fech-link-lista { position: relative; overflow: auto hidden; }
 .fech-passo-icone {
   flex: none; display: flex; padding-top: 1px;
   color: color-mix(in srgb, var(--color-text) 45%, transparent);

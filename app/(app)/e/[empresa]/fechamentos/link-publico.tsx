@@ -45,25 +45,40 @@ export function LinkPublico({
   const [confirmando, setConfirmando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [tentativa, setTentativa] = useState(0);
+  const [tentando, setTentando] = useState(false);
+  const cartao = useRef<HTMLDivElement>(null);
   const trava = useRef(false);
 
   useEffect(() => {
     let vivo = true;
     listarLinksDoRelatorio(competencia)
-      // 404 é o backend sem a rota, e 403 o papel: nos dois o cartão não aparece
-      .then((r) => vivo && setEstado(r.ok ? { situacao: "pronto", links: r.dados } : { situacao: r.status === 404 || r.status === 403 ? "sem-rota" : "falhou" }))
-      .catch(() => vivo && setEstado({ situacao: "falhou" }));
+      // 404 é o backend sem a rota, 403 o papel e 401 a sessão: tentar de novo não adianta, e o cartão não aparece
+      .then((r) => vivo && setEstado(r.ok ? { situacao: "pronto", links: r.dados } : { situacao: [401, 403, 404].includes(r.status) ? "sem-rota" : "falhou" }))
+      .catch(() => vivo && setEstado({ situacao: "falhou" }))
+      .finally(() => vivo && setTentando(false));
     return () => {
       vivo = false;
     };
   }, [competencia, tentativa]);
+  // o "Tentar de novo" focado sai da tela quando dá certo: o foco vai ao cartão
+  useEffect(() => {
+    if (tentativa > 0 && estado.situacao === "pronto") cartao.current?.focus();
+  }, [tentativa, estado.situacao]);
 
   if (estado.situacao === "falhou") {
     return (
-      <p role="status" className="mes-aviso">
-        <strong>Link para o cliente</strong> Não foi possível carregar agora.{" "}
-        <button type="button" className="btn btn-secondary" onClick={() => setTentativa((n) => n + 1)}>
-          Tentar de novo
+      <p className="mes-aviso">
+        <span role="status">Não foi possível carregar o link para o cliente.</span>{" "}
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={tentando}
+          onClick={() => {
+            setTentando(true);
+            setTentativa((n) => n + 1);
+          }}
+        >
+          {tentando ? "Carregando…" : "Tentar de novo"}
         </button>
       </p>
     );
@@ -134,7 +149,7 @@ export function LinkPublico({
     });
 
   return (
-    <div className="card fech-link-cliente" style={{ padding: "16px 18px", display: "grid", gap: 12, marginTop: 8 }} role="group" aria-labelledby={`link-${competencia}`}>
+    <div ref={cartao} tabIndex={-1} className="card fech-link-cliente" style={{ padding: "16px 18px", display: "grid", gap: 12, marginTop: 8 }} role="group" aria-labelledby={`link-${competencia}`}>
       <div>
         <strong id={`link-${competencia}`}>Link para o cliente</strong>
         <div className="fech-passo-texto">O cliente abre o relatório no navegador, sem conta. Você revoga quando quiser.</div>

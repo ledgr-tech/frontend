@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ProvedorDaConta } from "../conta";
 import { LinkPublico } from "./link-publico";
@@ -41,9 +41,19 @@ describe("LinkPublico", () => {
   ])("lista que falhou (%s) não some: avisa e tenta de novo", async (_, falha) => {
     listar.mockImplementationOnce(falha);
     render(<LinkPublico competencia="2026-08" />);
-    expect(await screen.findByRole("status")).toHaveTextContent("Não foi possível carregar agora.");
+    expect(await screen.findByRole("status")).toHaveTextContent("Não foi possível carregar o link para o cliente.");
     await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(await screen.findByRole("table", { name: "Links ativos" })).toBeInTheDocument();
+    // o botão focado saiu da tela: o foco vai ao cartão, não ao começo da página
+    expect(screen.getByRole("group", { name: "Link para o cliente" })).toHaveFocus();
+  });
+
+  it("enquanto tenta de novo, o botão espera a resposta", async () => {
+    listar.mockResolvedValueOnce({ ok: false, status: 503, erro: "Fora do ar." }).mockReturnValueOnce(new Promise(() => {}));
+    render(<LinkPublico competencia="2026-08" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    expect(screen.getByRole("button", { name: "Carregando…" })).toBeDisabled();
+    expect(listar).toHaveBeenCalledTimes(2);
   });
 
   it("no celular, a lista rola dentro do cartão e o botão de copiar desce de linha", async () => {
@@ -177,10 +187,11 @@ describe("LinkPublico", () => {
     expect(screen.queryByRole("button", { name: "Gerar link" })).not.toBeInTheDocument();
   });
 
-  it("some quando o backend não tem a rota", async () => {
-    listar.mockResolvedValue({ ok: false, status: 404, erro: "Not Found" });
+  it.each([401, 403, 404])("some quando a lista responde %s, sem oferecer uma tentativa que não adianta", async (status) => {
+    listar.mockResolvedValue({ ok: false, status, erro: "Recusado" });
     const { container } = render(<LinkPublico competencia="2026-08" />);
-    await vi.waitFor(() => expect(listar).toHaveBeenCalled());
+    // a resposta chega ao estado antes de conferir: "carregando" também não mostra nada
+    await act(async () => { await listar.mock.results[0].value; });
     expect(container).toBeEmptyDOMElement();
   });
 });
