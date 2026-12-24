@@ -2321,6 +2321,16 @@ describe("carregarConciliacaoEmRodadas", () => {
     expect(chamarBackend).toHaveBeenCalledWith(caminhoDasLinhas());
   });
 
+  it("com a lista de rodadas fora do ar, falha em vez de somar as rodadas e supor o mês aberto", async () => {
+    chamarBackend.mockImplementation(async (caminho: string) => {
+      if (caminho.startsWith("/execucoes")) throw new ErroBackend(503, "Serviço fora do ar.");
+      return { extrato_id: BANCO_RECENTE, total: 1, limit: 1000, offset: 0, itens: [itemConciliacao] };
+    });
+
+    expect(await carregarConciliacaoEmRodadas(BANCO_RECENTE)).toMatchObject({ ok: false, status: 503 });
+    expect(await carregarConciliacaoEmRodadas(BANCO_RECENTE, SISTEMA_V1)).toMatchObject({ ok: false, status: 503 });
+  });
+
   it("diz se o mês da conciliação, o do extrato do banco, está fechado", async () => {
     backendComRodadas(duasRodadas(), [fechamento("2026-09")]);
 
