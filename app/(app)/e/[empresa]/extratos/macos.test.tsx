@@ -218,8 +218,14 @@ describe("Extratos em maços", () => {
       falhou();
       const filtros = within(screen.getByRole("group", { name: "Filtrar extratos" }));
       expect(filtros.getAllByRole("button").map((b) => b.textContent)).toEqual(["Todos", "Com pendência", "Com problema", "Incompletos"]);
-      expect(screen.getByText("7 arquivos")).toBeInTheDocument();
+      // com o teto de arquivos os pares vieram, e dois arquivos fazem um maço: "7 arquivos" seria falso
+      expect(screen.getByText("7 maços")).toBeInTheDocument();
       expect(screen.queryByText(/\d conciliaç/)).not.toBeInTheDocument();
+    });
+
+    it("o aviso serve às duas causas: conciliações que falharam ou arquivos além do teto", () => {
+      falhou();
+      expect(screen.getByRole("status")).toHaveTextContent(/^Nem tudo carregou: alguns arquivos podem aparecer sem o par\./);
     });
 
     it("não diz que falta nem que não foi enviado o lado que só não carregou", async () => {
@@ -243,9 +249,16 @@ describe("Extratos em maços", () => {
       falhou();
       await userEvent.setup().click(screen.getByRole("button", { name: "Com pendência" }));
       expect(screen.queryByText("Nenhuma conciliação com pendência em mês aberto.")).not.toBeInTheDocument();
-      expect(screen.getByText("Sem todas as conciliações, não dá para dizer quais têm pendência.")).toBeInTheDocument();
+      expect(screen.getByText("Nem tudo carregou: não dá para dizer quais têm pendência.")).toBeInTheDocument();
     });
   });
+});
+
+it("arquivo sem par num mês fechado: o painel diz que conciliar pede reabrir o mês", async () => {
+  window.localStorage.removeItem("ledgr_extratos_agrupamento");
+  render(<Galeria arquivos={ARQUIVOS} mesesFechados={["2026-08"]} />);
+  await userEvent.setup().click(screen.getByRole("button", { name: /^Agosto de 2026, erp-ago/ }));
+  expect(conciliacao().getByText(/Mês fechado: para conciliar, reabra em/)).toBeInTheDocument();
 });
 
 describe("o mesmo extrato do sistema com dois bancos (#681)", () => {

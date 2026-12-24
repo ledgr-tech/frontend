@@ -839,7 +839,7 @@ describe("os maços de Extratos: ligados e paresIncompletos", () => {
   it("com a lista de extratos cortada, avisa que os pares podem faltar: o do outro lado pode ter ficado fora", async () => {
     chamarBackend.mockImplementation(async (caminho: string) => {
       if (caminho.startsWith("/execucoes")) return { total: 1, itens: [rodada("e-1", "s-1")] };
-      // o banco vem em toda página, e o do sistema dele ficou depois do teto
+      // o banco vem na primeira página, e o do sistema dele ficou depois do teto
       const offset = Number(new URLSearchParams(caminho.split("?")[1]).get("offset"));
       return { total: 1500, itens: Array.from({ length: 100 }, (_, i) => item(offset + i === 0 ? BANCO : `x-${offset + i}`, "banco")) };
     });

@@ -197,6 +197,11 @@ function PainelDaConciliacao({ mes, c, fechado, arquivos, semPares }: { mes: Mes
             Mês fechado: para enviar nova versão, reabra em <Link href={caminhoDoFechamento(mes.chave)}>Fechamentos</Link>.
           </p>
         )}
+        {!completa && !parNaoLido(c) && fechado && (
+          <p className="vg-nota maco-nota">
+            Mês fechado: para conciliar, reabra em <Link href={caminhoDoFechamento(mes.chave)}>Fechamentos</Link>.
+          </p>
+        )}
         {completa && fechado === null && <p className="vg-nota maco-nota">Não deu para saber se o mês está fechado; enviar nova versão fica para depois.</p>}
         {completa && <span className="extrato-abrir-dica">Abre sempre a versão em uso. Clique duas vezes no maço para ir direto.</span>}
       </div>
@@ -211,12 +216,12 @@ export function Galeria({
 }: {
   arquivos: ArquivoExtrato[];
   mesesFechados?: string[] | null;
-  /** As conciliações (`/execucoes`) não vieram inteiras: um arquivo pode aparecer sem o par. */
+  /** As conciliações (`/execucoes`) ou a lista de arquivos não vieram inteiras: um arquivo pode aparecer sem o par. */
   paresIncompletos?: boolean;
 }) {
   const router = useRoteador();
   const semPares = paresIncompletos;
-  // só com as conciliações lidas dá para dizer que o lado sem arquivo não foi enviado (#457)
+  // só com tudo lido dá para dizer que o lado sem arquivo não foi enviado (#457)
   const ladoVazio = (c: Conciliacao) => (!semPares ? "não enviado" : parNaoLido(c) ? "não carregado" : "não conciliado");
   // aqui, e não no painel, que é outro a cada arquivo: reabrir um já lido não volta ao servidor
   const [lerMotivos] = useState(criarLeitorDeMotivos);
@@ -426,7 +431,7 @@ export function Galeria({
     grupo.itens.push(item);
   }
   const resumo = (n: number) =>
-    `${formatarInteiro(n)} ${semPares ? (n === 1 ? "arquivo" : "arquivos") : n === 1 ? "conciliação" : "conciliações"}`;
+    `${formatarInteiro(n)} ${semPares ? (n === 1 ? "maço" : "maços") : n === 1 ? "conciliação" : "conciliações"}`;
 
   return (
     <div className="extratos-corpo">
@@ -446,7 +451,7 @@ export function Galeria({
 
       {semPares && (
         <p role="status" className="mes-aviso">
-          Não deu para ler todas as conciliações: alguns arquivos podem aparecer sem o par.{" "}
+          Nem tudo carregou: alguns arquivos podem aparecer sem o par.{" "}
           <button type="button" className="btn btn-secondary" onClick={() => router.refresh()}>
             Tentar de novo
           </button>
@@ -455,7 +460,7 @@ export function Galeria({
       {visiveis.length === 0 ? (
         <ListaVazia
           {...(semPares && filtro === "pendencia"
-            ? { titulo: "Sem todas as conciliações, não dá para dizer quais têm pendência." }
+            ? { titulo: "Nem tudo carregou: não dá para dizer quais têm pendência." }
             : { titulo: filtroAtual?.vazio ?? "", texto: filtroAtual?.dica })}
         >
           {filtro !== "todos" && (
