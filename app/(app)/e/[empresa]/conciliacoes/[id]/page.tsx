@@ -63,6 +63,7 @@ import { TelaCarregada } from "../../../../../transicao-de-tela";
 import { AvisoDeContaInativa, useContaInativa, useNome, usePodeFechar } from "../../conta";
 import { aprovadaDepois, podeDesfazerAprovacao } from "@/lib/aprovacao";
 import { aprovarLote, decidirLinhas, justificarLinhas, rejeitarLote } from "../acoes";
+import { DicaDoMotivo } from "./dica-do-motivo";
 import { JustificarEmLote, textoDoLote } from "./justificar-em-lote";
 import { DecisaoEmLote } from "../decisao-em-lote";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
@@ -1459,6 +1460,7 @@ function EspiaDaLinha({
   const idTitulo = useId();
   const idCampo = useId();
   const idAviso = useId();
+  const idDica = useId();
   const idErro = useId();
   const situacao = situacaoDaLinha(linha, rodada);
   const [texto, setTexto] = useState("");
@@ -1837,13 +1839,14 @@ function EspiaDaLinha({
                 value={texto}
                 disabled={enviando}
                 aria-invalid={emBranco || undefined}
-                aria-describedby={mensagem ? `${idAviso} ${idErro}` : idAviso}
+                aria-describedby={`${idDica} ${idAviso}${mensagem ? ` ${idErro}` : ""}`}
                 onChange={(evento) => {
                   setTexto(evento.target.value);
                   if (evento.target.value.trim()) setEmBranco(false);
                 }}
               />
             </div>
+            <DicaDoMotivo id={idDica} texto={texto} />
             <p id={idAviso} className="espia-aviso">
               Fica no registro com o seu nome e o horário. Desfazer depois gera um novo registro.
             </p>

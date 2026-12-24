@@ -17,6 +17,7 @@ import { DetalhesDaLinha, ListaDeDetalhes, useDetalhesDaDivergencia } from "./[l
 import { seloDaLinha, situacaoDaLinha } from "./situacao";
 import { semMovimento, useAvisoDeRolagem } from "../aviso-de-rolagem";
 import { BotaoDeExplicar } from "./botao-de-explicar";
+import { DicaDoMotivo } from "./dica-do-motivo";
 import { TextoDigitado } from "./texto-digitado";
 import { SomaDasSelecionadas } from "./soma-das-selecionadas";
 import type { SomaDasLinhas } from "./selecao";
@@ -137,6 +138,7 @@ function QuadroDoLancamento({
   const nome = useNome();
   const idCampo = useId();
   const idErro = useId();
+  const idDica = useId();
   const idForm = useId();
   const acoes = linha ? acoesDoPainel({ linha, rodada, podeDecidir, podeAprovar, nome, real }) : null;
   // só restaura o rascunho se a ação continua disponível para esta linha (#602)
@@ -463,13 +465,14 @@ function QuadroDoLancamento({
                 value={texto}
                 disabled={enviando}
                 aria-invalid={emBranco || undefined}
-                aria-describedby={mensagem ? idErro : undefined}
+                aria-describedby={mensagem ? idErro : modo === "justificar" ? idDica : undefined}
                 onChange={(evento) => {
                   setTexto(evento.target.value);
                   if (evento.target.value.trim()) setEmBranco(false);
                 }}
               />
             </div>
+            {modo === "justificar" && <DicaDoMotivo id={idDica} texto={texto} />}
             {modo === "justificar" && (
               <p className="espia-aviso">Fica no registro com o seu nome e o horário. Desfazer depois gera um novo registro.</p>
             )}

@@ -2397,6 +2397,24 @@ describe("ConciliacaoPage", () => {
         expect(within(janela).getByRole("button", { name: "Desfazer justificativa" })).toBeInTheDocument();
       });
 
+      it("com a dica do motivo vago à vista, Justificar grava do mesmo jeito", async () => {
+        doBackend(comCampo);
+        registrarDecisao.mockResolvedValue({ ok: true, dados: decisao("justificada") });
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+
+        await user.click(await screen.findByRole("button", { name: "Tarifa TED" }));
+        const janela = screen.getByRole("dialog", { name: "Tarifa TED" });
+        const campo = within(janela).getByLabelText("Justificativa");
+        await user.type(campo, "ok");
+        const dica = "Diga o que aconteceu, por exemplo: tarifa cobrada pelo banco e não lançada.";
+        await within(janela).findByText(dica);
+        expect(campo).toHaveAccessibleDescription(expect.stringContaining(dica));
+        await user.click(within(janela).getByRole("button", { name: "Justificar" }));
+        expect(registrarDecisao).toHaveBeenCalled();
+        expect(registrarDecisao.mock.calls[0]).toContain("ok");
+      });
+
       it("does not justify with a blank text", async () => {
         doBackend(comCampo);
         const user = userEvent.setup();
