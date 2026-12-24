@@ -346,8 +346,7 @@ export function Galeria({
           id={`maco-${c.chave}`}
           type="button"
           className="extrato-cartao maco"
-          // mês fechado é assunto resolvido: sem a borda de atenção, que contradiria o selo
-          data-tom={fechado ? "neutro" : seloDoMaco(c, fechado, semPares).tom}
+          data-tom={seloDoMaco(c, fechado, semPares).tom}
           aria-expanded={aberta}
           aria-controls={aberta ? `maco-${c.chave}-faixa` : undefined}
           onClick={() => aoClicarNoMaco(c.chave)}

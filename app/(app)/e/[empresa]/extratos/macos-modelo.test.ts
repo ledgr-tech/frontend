@@ -65,6 +65,14 @@ describe("selo do maço", () => {
     expect(selo(conciliacoesDe([solto])[0], false, true)).toEqual({ rotulo: "Não conciliado", tom: "neutro" });
   });
 
+  it("o mês fechado não esconde o extrato que ficou fora da conciliação", () => {
+    const rejeitado = { ...solto, situacao: "erro" as const };
+    expect(selo(conciliacoesDe([rejeitado])[0], true)).toEqual({ rotulo: "Rejeitado", tom: "risco" });
+    expect(selo(conciliacoesDe([solto])[0], true)).toEqual({ rotulo: "Falta o banco", tom: "neutro" });
+    // conciliado, com o par que só não carregou: o mês fechado resolve
+    expect(selo(conciliacoesDe([{ ...solto, conciliado: true }])[0], true, true).rotulo).toBe("Mês fechado");
+  });
+
   it("mês fechado é assunto resolvido, e falta de lado se diz", () => {
     expect(selo(c, true)).toEqual({ rotulo: "Mês fechado", tom: "neutro" });
     expect(selo(conciliacoesDe([solto])[0], false).rotulo).toBe("Falta o banco");

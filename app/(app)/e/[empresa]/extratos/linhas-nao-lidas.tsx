@@ -74,7 +74,10 @@ export function LinhasNaoLidas({ arquivo, ler }: { arquivo: ArquivoExtrato; ler:
   return (
     <div className="extrato-nao-lidas" aria-busy={resposta === null || undefined}>
       <h4 ref={titulo} tabIndex={-1}>
-        {formatarInteiro(naoLidas)} {naoLidas === 1 ? "linha não lida" : "linhas não lidas"}
+        {/* recusado inteiro, o backend grava um erro só: não é uma linha que faltou ler */}
+        {arquivo.situacao === "erro" && naoLidas === 1
+          ? "Motivo da recusa"
+          : `${formatarInteiro(naoLidas)} ${naoLidas === 1 ? "linha não lida" : "linhas não lidas"}`}
       </h4>
       {resposta === null && (
         <>

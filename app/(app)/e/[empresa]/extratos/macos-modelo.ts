@@ -118,10 +118,11 @@ export const problemaQueConta = (c: Conciliacao) => [c.banco, c.sistema].find((a
 
 /**
  * O selo do maço. "Conciliado" com pendência em aberto fazia a pessoa achar o mês resolvido e não abrir; um
- * problema numa versão substituída acendia o maço sem que ele contasse. Mês fechado é assunto resolvido.
+ * problema numa versão substituída acendia o maço sem que ele contasse. Mês fechado é assunto resolvido, menos para o que ficou fora da conciliação
+ * (rejeitado, ou enviado sem par): o fechamento não o contou.
  */
 export function selo(c: Conciliacao, fechado: boolean | null, semPares = false): { rotulo: string; tom: Tom } {
-  if (fechado) return { rotulo: "Mês fechado", tom: "neutro" };
+  if (fechado && parNaoLido(c)) return { rotulo: "Mês fechado", tom: "neutro" };
   const problema = problemaQueConta(c);
   if (problema) return situacao(problema);
   // sem as conciliações lidas, um lado sozinho pode ser só o par que não veio: a tela não afirma que falta (#457)

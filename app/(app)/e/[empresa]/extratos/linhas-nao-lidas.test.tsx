@@ -107,6 +107,15 @@ describe("Motivos das linhas não lidas", () => {
     expect(painel().queryByRole("status")).not.toBeInTheDocument();
   });
 
+  it("o arquivo recusado inteiro mostra o motivo, sem dizer que só uma linha não foi lida", async () => {
+    const user = userEvent.setup();
+    render(<Galeria arquivos={[{ ...arquivo("ruim", 1), situacao: "erro", lancamentos: null, conciliado: false }]} />);
+    await escolher(user, "ruim");
+    expect(painel().getByRole("heading", { name: "Motivo da recusa" })).toBeInTheDocument();
+    expect(await painel().findByText("motivo de ruim")).toBeInTheDocument();
+    expect(painel().queryByText(/linha não lida/)).not.toBeInTheDocument();
+  });
+
   it("não busca nada para o arquivo sem linha não lida", async () => {
     const user = userEvent.setup();
     render(<Galeria arquivos={[arquivo("um"), arquivo("dois")]} />);
