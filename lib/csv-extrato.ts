@@ -20,6 +20,8 @@ export type Tabela = {
   maiorLinha?: number;
   /** O que cada coluna recebe no arquivo, quando há linha curta ou com o fim vazio. Sem ele, vale só o nome da coluna. */
   conteudo?: ConteudoDaColuna[];
+  /** No arquivo separado por vírgula que não mostra centavos, as colunas onde ela pode tê-los partido (`centavosPartidos`). */
+  semCentavos?: boolean[];
   /** A linha do editor onde cada linha começa, quando não é a posição (linha em branco, quebra dentro de aspas). */
   numeros?: number[];
 };
@@ -125,8 +127,9 @@ function juntouDemais(campo: string, texto: string, fim: number, delimitador: st
  * CSV com aspas: separador, aspas dobradas e quebra de linha dentro do campo. Só
  * abrem no começo do campo; no meio são texto (`1/2" ACO`, #683).
  * Registro em branco (vazio ou só espaços) não conta; o curto fica curto.
+ * `comAspas` recebe as colunas que têm campo entre aspas fora do cabeçalho.
  */
-function lerRegistros(texto: string, delimitador: string): Registro[] {
+function lerRegistros(texto: string, delimitador: string, comAspas = new Set<number>()): Registro[] {
   const registros: Registro[] = [];
   let registro: string[] = [];
   let campo = "";
@@ -150,6 +153,7 @@ function lerRegistros(texto: string, delimitador: string): Registro[] {
     } else if (caractere === '"' && campo.trim() === "") {
       aspas = true;
       campo = "";
+      if (registros.length > 0) comAspas.add(registro.length);
     } else if (caractere === delimitador) {
       registro.push(campo);
       campo = "";
@@ -175,7 +179,9 @@ function lerRegistros(texto: string, delimitador: string): Registro[] {
 
 /** CSV com aspas: separador, aspas dobradas e quebra de linha dentro do campo. */
 export function lerTabela(texto: string, delimitador: string): Tabela {
-  return tabelaDe(lerRegistros(texto, delimitador));
+  const comAspas = new Set<number>();
+  const registros = lerRegistros(texto, delimitador, comAspas);
+  return tabelaDe(registros, delimitador, comAspas);
 }
 
 /**
@@ -183,7 +189,7 @@ export function lerTabela(texto: string, delimitador: string): Tabela {
  * maioria das linhas é o jeito de o sistema exportar, e sai (o rodapé de uma célula não conta). A linha com
  * mais sobra que as outras pode estar deslocada, e fica com a coluna a mais.
  */
-function tabelaDe(registros: Registro[]): Tabela {
+function tabelaDe(registros: Registro[], delimitador: string, comAspas: Set<number>): Tabela {
   const [cabecalho = [], ...lidas] = registros.map(({ celulas }) => celulas);
   const numeros = registros.slice(1).map(({ linha }) => linha);
   const colunas = cabecalho.map((nome) => nome.trim());
@@ -200,6 +206,7 @@ function tabelaDe(registros: Registro[]): Tabela {
     linhas,
     maiorLinha,
     ...(linhas.some((linha) => linha.length < colunas.length || terminaVazia(linha)) && { conteudo: conteudoDasColunas(colunas, linhas, maiorLinha) }),
+    ...(delimitador === "," && { semCentavos: colunasSemCentavos(colunas, linhas, comAspas) }),
     ...(numeros.some((numero, posicao) => numero !== posicao + 2) && { numeros }),
   };
 }
@@ -245,6 +252,32 @@ function semVaziasNoFim(linha: string[], sobra: number): string[] {
 
 function terminaVazia(linha: string[]): boolean {
   return linha.length > 0 && linha[linha.length - 1].trim() === "";
+}
+
+/**
+ * A coluna que mostra um valor com casas (com ponto ou entre aspas), ou que vem entre aspas, não foi partida pela
+ * vírgula. Se é uma coluna de dinheiro pelo nome, o sistema escreve assim os outros valores também: undefined.
+ */
+function colunasSemCentavos(colunas: string[], linhas: string[][], comAspas: Set<number>): boolean[] | undefined {
+  const sem = colunas.map((_, indice) => !comAspas.has(indice));
+  for (const linha of linhas) {
+    if (linha.length > colunas.length) continue;
+    linha.forEach((celula, indice) => {
+      if (sem[indice] && /[.,]\d{1,2}\D*$/.test(celula) && normalizarValor(celula) !== null) sem[indice] = false;
+    });
+  }
+  return colunas.some((nome, indice) => !sem[indice] && nomeDeDinheiro(nome)) ? undefined : sem;
+}
+
+/**
+ * Num arquivo separado por vírgula, o "-12" do valor e o "50" da coluna seguinte são -12,50? Pode ser, quando o
+ * arquivo não mostra centavos em lugar nenhum. Com zero na seguinte, o valor é o mesmo dos dois jeitos.
+ * shortcut: o arquivo só com valores inteiros e um código de até dois dígitos ao lado também fica de fora, com aviso;
+ * o milhar americano sem aspas ("1,234") não é reconhecido. Rever se um deles chegar de um cliente.
+ */
+function centavosPartidos(tabela: Tabela, linha: string[], { iValores }: IndicesDeValor): boolean {
+  if (!iValores.every((indice) => tabela.semCentavos?.[indice])) return false;
+  return iValores.some((indice) => normalizarValor(linha[indice] ?? "") !== null && /^(?!0+\s*$)\d{1,2}\s*[-a-z]*\s*$/i.test(linha[indice + 1] ?? ""));
 }
 
 /** Com célula a mais, não dá para saber de qual coluna é cada uma: o valor lido pela posição seria outro (#683). */
@@ -561,7 +594,7 @@ export function debitoJaNegativo(tabela: Tabela, mapa: Mapa): boolean {
   let soma = 0;
   let maioria = 0;
   for (const linha of tabela.linhas) {
-    if (temColunaAMais(tabela, linha) || perdeuColuna(tabela, linha, indices) || !normalizarData(linha[iData] ?? "")) continue;
+    if (temColunaAMais(tabela, linha) || centavosPartidos(tabela, linha, indices) || perdeuColuna(tabela, linha, indices) || !normalizarData(linha[iData] ?? "")) continue;
     const valor = Number(normalizarValor(linha[iDebito] ?? ""));
     soma += valor;
     maioria += Math.sign(valor);
@@ -603,6 +636,12 @@ function lerValor(
   if (temColunaAMais(tabela, celulas)) {
     return {
       motivo: `A linha tem ${celulas.length} colunas e o cabeçalho tem ${tabela.colunas.length}. Confira se há separador sobrando.`,
+    };
+  }
+  if (centavosPartidos(tabela, celulas, indices)) {
+    return {
+      motivo:
+        "Os centavos podem ter ficado na coluna seguinte, porque a vírgula também separa as colunas. Exporte com ponto e vírgula, ou com os valores entre aspas, e envie de novo.",
     };
   }
   if (perdeuColuna(tabela, celulas, indices)) {
@@ -749,14 +788,15 @@ export function analisarCsv(bytes: Uint8Array): Analise {
     );
   }
 
-  const registros = lerRegistros(texto, delimitador);
+  const comAspas = new Set<number>();
+  const registros = lerRegistros(texto, delimitador, comAspas);
   const solto = registros.find(({ aspasSoltas }) => aspasSoltas);
   if (solto) {
     return ilegivel(
       `A linha ${solto.linha} tem aspas que não fecham no lugar certo. Corrija a linha ou baixe o arquivo de novo e envie outra vez.`,
     );
   }
-  const tabela = tabelaDe(registros);
+  const tabela = tabelaDe(registros, delimitador, comAspas);
   if (tabela.linhas.length === 0) {
     return ilegivel("O arquivo tem só o cabeçalho, sem nenhum lançamento.");
   }
@@ -788,6 +828,7 @@ export function analisarCsv(bytes: Uint8Array): Analise {
           valorQueOBackendLe(linha[iValor]) &&
           linha[iDescricao].trim() !== "" &&
           !perdeuColuna(tabela, linha, indices) &&
+          !centavosPartidos(tabela, linha, indices) &&
           "valor" in aplicarSentido(linha[iValor].trim(), tabela, iSentido, linha),
       )
     ) {

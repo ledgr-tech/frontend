@@ -865,6 +865,57 @@ describe("o valor importado é o do arquivo (#683)", () => {
     });
   });
 
+  // "TED,-12,50" num arquivo separado por vírgula: o -12 fica no valor e o 50 na coluna seguinte
+  describe("a vírgula dos centavos é a que separa as colunas", () => {
+    it.each([
+      ["o saldo veio vazio", "data,historico,valor,saldo\n01/09/2026,TED,-12,50\n02/09/2026,PIX,100,"],
+      ["uma casa só", "data,historico,valor,saldo\n01/09/2026,TED,-12,5\n02/09/2026,PIX,100,"],
+      ["sinal no fim", "data,historico,valor,saldo\n01/09/2026,TED,12,50-\n02/09/2026,PIX,100,"],
+      ["débito e crédito", "data,historico,debito,credito\n01/09/2026,TED,12,50\n02/09/2026,PIX,,100"],
+      ["espaço ou moeda no fim", "data,historico,valor,saldo\n01/09/2026,TED,-12,50 BRL \n02/09/2026,PIX,100,"],
+      ["número entre aspas em outra coluna", 'data,historico,doc,valor,saldo\n01/09/2026,TED,"4471",-12,50\n02/09/2026,PIX,"4472",100,'],
+      ["cabeçalho entre aspas", '"data","historico","valor","saldo"\n01/09/2026,"TED",-12,50\n02/09/2026,"PIX",100,'],
+      ["linha curta", "data,historico,valor,saldo,obs\n01/09/2026,TED,-12,50\n02/09/2026,PIX,100,,"],
+      ["nos nomes do backend", "data,descricao,valor,saldo\n2026-09-01,TED,-12,50\n2026-09-02,PIX,100,"],
+    ])("a linha fica de fora, com o número e o que fazer: %s", async (_, csv) => {
+      const analise = analisarCsv(utf8(csv));
+      if (analise.pronto || analise.motivo === "ilegivel") throw new Error("devia ter a tabela");
+      const mapa = analise.mapa.map((papel, i) => (/^(debito|credito)$/.test(analise.tabela.colunas[i]) ? "valor" : papel));
+      const opcoes = { inverterDebito: true };
+      const { lancamentos, problemas } = montarLancamentos(analise.tabela, mapa, opcoes);
+      expect(lancamentos.map((l) => l.valor)).toEqual(["100"]);
+      expect(problemas).toEqual([{ linha: 2, motivo: expect.stringMatching(/centavos.*aspas/) }]);
+      const emBlocos = await montarEmBlocos(analise.tabela, mapa, opcoes, new AbortController().signal);
+      expect(emBlocos?.problemas).toEqual(problemas);
+    });
+
+    it.each(["SALDO EM,30.09.26,", ",Total 88.50,"])("um texto na coluna de valor não prova que o arquivo traz centavos: %s", (resto) => {
+      const { valores, problemas } = ler(`data,historico,valor,saldo\n01/09/2026,TED,-12,50\n02/09/2026,PIX,100,\n03/09/2026,${resto}`);
+      expect(valores).toEqual(["100"]);
+      expect(problemas.map((p) => p.linha)).toEqual([2, 4]);
+    });
+
+    it("a linha que não entra não muda a sugestão de sinal", () => {
+      const csv = "data,historico,debito,credito\n01/09/2026,A,100-,\n02/09/2026,B,12,50-\n03/09/2026,C,13,50-\n04/09/2026,D,,300";
+      expect(ler(csv).valores).toEqual(["-100", "300"]);
+    });
+
+    it.each([
+      ["centavos com ponto", "data,historico,valor,saldo\n01/09/2026,TED,-12,50\n02/09/2026,PIX,100.00,150.00", ["-12", "100.00"]],
+      ["centavos entre aspas", 'data,historico,valor,saldo\n01/09/2026,TED,-12,50\n02/09/2026,PIX,"100,00","150,00"', ["-12", "100.00"]],
+      ["uma casa com ponto", "data,historico,valor,categoria\n01/09/2026,TED,-150.5,3\n02/09/2026,PIX,100,12", ["-150.5", "100"]],
+      ["centavos com ponto no saldo", "data,historico,valor,parcela,saldo\n01/09/2026,TED,-150,1,1500.75", ["-150"]],
+      ["o valor entre aspas", 'data,historico,valor,banco\n01/09/2026,TED,"-150","33"', ["-150"]],
+      ["zero na coluna seguinte", "data,historico,debito,credito\n01/09/2026,TED,150,0\n02/09/2026,PIX,0,1200", ["-150", "1200"]],
+      ["saldo que não é centavo", "data,historico,valor,saldo\n01/09/2026,TED,-12,500", ["-12"]],
+      ["ponto e vírgula separando", "data;historico;valor;saldo\n01/09/2026;TED;-12;50", ["-12"]],
+    ])("o arquivo que não parte os centavos entra: %s", (_, csv, esperado) => {
+      const { valores, problemas } = ler(csv);
+      expect(problemas).toEqual([]);
+      expect(valores).toEqual(esperado);
+    });
+  });
+
   describe("débito e crédito em colunas separadas", () => {
     const comDebitos = (...debitos: string[]) =>
       `data;historico;debito;credito\n${debitos.map((d) => `01/09/2026;Boleto;${d};`).join("\n")}\n02/09/2026;Pix;;80,00`;
