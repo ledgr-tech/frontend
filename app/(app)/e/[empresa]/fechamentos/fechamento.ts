@@ -18,7 +18,7 @@ const MESES = [
   "dezembro",
 ];
 
-export type Pendencia = { status: StatusLinha; rotulo: string; tom: Tom; quantidade: number };
+type Pendencia = { status: StatusLinha; rotulo: string; tom: Tom; quantidade: number };
 
 /** Um mês na mesa de fechamento: todos os pares de extratos conciliados dele. */
 export type MesDeFechamento = {

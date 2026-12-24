@@ -3,7 +3,7 @@ import type { Edicao } from "@/lib/novidades";
 import { demonstracaoDaCaptura, tamanhoDaCaptura } from "./imagem-da-nota";
 import { TelaDaDemonstracao } from "../ajuda/demonstracao";
 
-export const mesEAno = (data: string) => {
+const mesEAno = (data: string) => {
   const texto = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${data}T00:00:00Z`));
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 };

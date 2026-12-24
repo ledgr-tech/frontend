@@ -23,7 +23,7 @@ const ALTURA = 800;
 /** até onde a câmera chega perto: o texto de 14 px, que na coluna de 680 fica com 7, vai a 12 */
 const ZOOM_MAXIMO = 1.7;
 
-export type PassoDaDemonstracao = {
+type PassoDaDemonstracao = {
   /** ms desde o começo da captura: o player toca no ritmo do gravador */
   t: number;
   cena: number;
@@ -343,7 +343,7 @@ function Replica({
   );
 }
 
-export type FiguraCapturada = {
+type FiguraCapturada = {
   cena: number;
   camada: number | null;
   menu?: string;

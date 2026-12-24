@@ -4,12 +4,12 @@ import { useRef, useState } from "react";
 import { BotaoFecharJanela, ModalDaTela } from "../empresas/modal-da-tela";
 
 /** O que muda ao cancelar (#232): o período pago vale até o fim; depois, só consulta. */
-export function textoDoCancelamento(fimDoPeriodo?: string): string {
+function textoDoCancelamento(fimDoPeriodo?: string): string {
   const ate = fimDoPeriodo ? `até ${fimDoPeriodo}, o fim do período já pago` : "até o fim do período já pago";
   return `Você continua com acesso a tudo ${ate}. Depois disso, o histórico continua disponível para consulta, mas nenhum extrato novo poderá ser conciliado.`;
 }
 
-export const NOTA_DO_CANCELAMENTO = "A cobrança ainda não está no ar: nada é cancelado por aqui.";
+const NOTA_DO_CANCELAMENTO = "A cobrança ainda não está no ar: nada é cancelado por aqui.";
 
 /**
  * "Cancelar assinatura" e a confirmação, na mesma janela das outras telas (`ModalDaTela`: o <dialog>

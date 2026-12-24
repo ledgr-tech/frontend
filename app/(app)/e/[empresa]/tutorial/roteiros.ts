@@ -14,7 +14,7 @@ export type PassoDoTutorial = {
   mascote?: string;
   requerAlvo?: boolean;
 };
-export type TutorialDaTela = { nome: string; mascote: string; passos: PassoDoTutorial[] };
+type TutorialDaTela = { nome: string; mascote: string; passos: PassoDoTutorial[] };
 
 export function passosDaAbertura(passos: PassoDoTutorial[], temAlvo: (passo: PassoDoTutorial) => boolean) {
   const visiveis = passos.filter(temAlvo);

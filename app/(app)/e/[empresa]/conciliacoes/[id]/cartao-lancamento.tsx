@@ -41,7 +41,7 @@ const MARGEM = 16;
 const VAO = 10;
 
 /** A decisão sobre a linha, quando há o que dizer dela no cartão; `lote` diz que veio junto com outras (#473). */
-export type NotaDoCartao = { titulo: string; texto: string | null; lote?: string };
+type NotaDoCartao = { titulo: string; texto: string | null; lote?: string };
 
 /** "Justificada junto com outras 4 linhas" (backend #237): só quando o lote tinha mais de uma linha. */
 export function juntoComOutras(decisao: { loteTamanho?: number; tipo?: string } | null | undefined): string | null {
@@ -57,7 +57,7 @@ export function quemDecidiu(decisao: { tipo: string; autor: string }): string {
   return `${decisao.tipo === "valor_do_banco_aceito" ? "Valor do banco aceito" : "Justificada"} por ${decisao.autor}`;
 }
 
-export function notaDaLinha(linha: LinhaComparacao, rodada: number): NotaDoCartao | null {
+function notaDaLinha(linha: LinhaComparacao, rodada: number): NotaDoCartao | null {
   const decisao = linha.decisao;
   if (!decisao) return null;
   const situacao = situacaoDaLinha(linha, rodada);
@@ -84,7 +84,7 @@ export function notaDaLinha(linha: LinhaComparacao, rodada: number): NotaDoCarta
 export type ValorDoLado = { data: string; valor: string } | null;
 
 /** Tudo o que se diz de uma linha ao lado da tabela: o balão de hoje e o painel da comparação leem daqui. */
-export type DadosDoLancamento = {
+type DadosDoLancamento = {
   /** "Valor diverge na mesma data · justificada": o status do motor, com a decisão junto. */
   rotulo: string;
   titulo: string;

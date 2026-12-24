@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ConsultaConvite } from "@/lib/adaptadores";
 import { MENSAGEM_GOOGLE, ehIdaAoGoogle, type ErroConviteGoogle } from "@/lib/google";
 import {
@@ -14,10 +14,12 @@ import {
   type ResultadoAceite,
 } from "../acoes";
 import { CampoTexto } from "../_compartilhado/campo-texto";
+import { estiloBotao, estiloTexto, estiloTitulo } from "../_compartilhado/estilos";
 import { MensagemErro } from "../_compartilhado/mensagem-erro";
 import { MolduraAuth } from "../_compartilhado/moldura-auth";
 import { MascoteDoRelogio } from "../_compartilhado/mascote-do-relogio";
-import { SENHA_MINIMA, validarSenhaNova } from "../_compartilhado/validacao";
+import { lerTokenDoLink } from "../_compartilhado/token-do-link";
+import { SENHA_MAXIMA_BYTES, SENHA_MINIMA, validarSenhaNova } from "../_compartilhado/validacao";
 
 /**
  * Onde cai o link do e-mail de convite (backend #69): `/aceitar-convite#token=...`.
@@ -27,7 +29,7 @@ import { SENHA_MINIMA, validarSenhaNova } from "../_compartilhado/validacao";
  * para onde a pessoa está entrando.
  */
 
-export type GoogleNoConvite = {
+type GoogleNoConvite = {
   /** `NEXT_PUBLIC_LEDGR_GOOGLE=1`: mostra "Aceitar com Google". */
   ligado: boolean;
   /** O motivo de o Google não ter aceitado o convite, que volta em `?google=`. */
@@ -41,7 +43,7 @@ const INVALIDO = "Este convite expirou ou já foi usado. Peça um novo a quem co
 
 const ERROS_DO_ACEITE: Record<Exclude<Extract<ResultadoAceite, { ok: false }>["erro"], "convite_invalido">, Erros> = {
   email_cadastrado: { geral: "Este e-mail já tem conta no Ledgr. Entre com ela.", jaTemConta: true },
-  senha_invalida: { senha: `A senha precisa ter de ${SENHA_MINIMA} a 72 caracteres.` },
+  senha_invalida: { senha: `A senha precisa ter de ${SENHA_MINIMA} a ${SENHA_MAXIMA_BYTES} caracteres.` },
   // a conta de quem convidou foi inativada pelo Ledgr (backend #156): o convite volta a valer na reativação
   conta_inativa: { geral: "A conta que enviou este convite está inativa e não recebe pessoas novas agora. Fale com quem convidou." },
   muitas_tentativas: { geral: "Muitas tentativas seguidas. Espere um minuto e tente de novo." },
@@ -52,24 +54,6 @@ const ERROS_DO_ACEITE: Record<Exclude<Extract<ResultadoAceite, { ok: false }>["e
 const SEM_RESPOSTA = "Não foi possível agora. Tente de novo em instantes. Se não der, abra de novo o link do e-mail e preencha outra vez.";
 const SEM_RESPOSTA_AO_ABRIR = "Não foi possível abrir o convite agora. Abra de novo o link do e-mail.";
 const SEM_RESPOSTA_DO_GOOGLE = "Não foi possível agora. Tente de novo em instantes. Se não der, abra de novo o link do e-mail.";
-
-const estiloTitulo: CSSProperties = {
-  margin: "0 0 clamp(8px, 1.5vh, 14px)",
-  fontSize: "clamp(28px, 3.4vw, 38px)",
-  fontWeight: 400,
-  lineHeight: 1.12,
-  letterSpacing: "-0.016em",
-  textWrap: "balance",
-};
-
-const estiloTexto: CSSProperties = {
-  margin: "0 0 clamp(16px, 2.6vh, 24px)",
-  fontSize: 15,
-  lineHeight: 1.65,
-  color: "color-mix(in srgb, var(--color-text) 72%, transparent)",
-};
-
-const estiloBotao: CSSProperties = { fontSize: 15.5, padding: "clamp(10px, 1.6vh, 13px) 22px" };
 
 const DE_NOVO_PELO_LINK = "Abra de novo o link do e-mail para tentar outra vez.";
 
@@ -121,10 +105,7 @@ export function AceitarConvite({ conectadoComo, google }: { conectadoComo: strin
       setEtapa("invalido");
       return;
     }
-    token.current = new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "";
-    if (window.location.hash) {
-      window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    }
+    token.current = lerTokenDoLink();
     if (token.current && !conectadoComo) {
       void consultar();
       return;

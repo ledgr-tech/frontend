@@ -23,6 +23,7 @@ import {
   type ConsultaConvite,
   type ConsultaConviteAPI,
 } from "@/lib/adaptadores";
+import { SENHA_MAXIMA_BYTES, SENHA_MINIMA } from "./_compartilhado/validacao";
 
 /**
  * Abrir e fechar sessão, e criar conta. Vive numa Server Action porque o
@@ -159,7 +160,7 @@ export async function voltarDaIdaAoGoogle(): Promise<string | null> {
 }
 
 /** Os campos do formulário que o `POST /register` recebe. */
-export type DadosCadastro = {
+type DadosCadastro = {
   nome: string;
   email: string;
   senha: string;
@@ -268,7 +269,7 @@ export async function cadastrar(dados: DadosCadastro): Promise<ResultadoCadastro
  * O CNPJ na Receita (backend #119). `nao_verificado` é "não deu para saber" (consulta desligada,
  * BrasilAPI fora, CNPJ já cadastrado) e nunca bloqueia.
  */
-export type SituacaoCnpj = "ativa" | "inativa" | "nao_encontrado" | "nao_verificado";
+type SituacaoCnpj = "ativa" | "inativa" | "nao_encontrado" | "nao_verificado";
 
 const SITUACOES_CNPJ: readonly SituacaoCnpj[] = ["ativa", "inativa", "nao_encontrado", "nao_verificado"];
 
@@ -440,7 +441,7 @@ export async function redefinirSenha(token: string, senhaNova: string): Promise<
   return { ok: true };
 }
 
-export type ResultadoConsultaConvite =
+type ResultadoConsultaConvite =
   | { ok: true; convite: ConsultaConvite }
   | { ok: false; erro: "convite_invalido" | "muitas_tentativas" | "falha" };
 
@@ -541,7 +542,7 @@ export async function sair(): Promise<void> {
 }
 
 /** O que o app guarda da conta logada, lido uma vez por carregamento do layout. */
-export type ContaDaSessao = {
+type ContaDaSessao = {
   /** A razão social, para o cabeçalho e o menu. Vazia quando o backend não respondeu. */
   empresa: string;
   /** O nome de quem está logado; vazio quando o backend não respondeu. */
@@ -736,7 +737,7 @@ function mensagemDaConta(erro: unknown): string {
   if (erro.status === 400 || erro.status === 409) return erro.detalhe;
   if (erro.status === 422 && erro.campos.includes("email_novo")) return "Confira o novo e-mail.";
   if (erro.status === 422 && erro.campos.includes("senha_nova")) {
-    return "A senha nova precisa ter de 8 a 72 caracteres.";
+    return `A senha nova precisa ter de ${SENHA_MINIMA} a ${SENHA_MAXIMA_BYTES} caracteres.`;
   }
   // sem campo é a regra da rota, com texto para a tela ("O e-mail novo é igual ao atual.", #149)
   if (erro.status === 422 && erro.campos.length === 0 && erro.detalhe) return erro.detalhe;

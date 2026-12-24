@@ -4,8 +4,7 @@
 // Decisões em docs/superpowers/specs/2026-09-15-tela-cadastro-design.md
 
 import { UFS } from "@/lib/uf";
-
-export const SENHA_MINIMA = 8;
+import { SENHA_MINIMA } from "../_compartilhado/validacao";
 
 export type CampoCadastro = {
   id: string;
@@ -32,7 +31,7 @@ export type CampoCadastro = {
   validar?: (valor: string) => string | undefined;
 };
 
-export type PassoCadastro = {
+type PassoCadastro = {
   id: "acesso" | "empresa" | "sistema";
   rotuloEtapa: string;
   eyebrow: string;

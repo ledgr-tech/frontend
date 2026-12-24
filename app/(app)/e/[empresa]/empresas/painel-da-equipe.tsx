@@ -33,7 +33,7 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 // abaixo disso o painel sobe para antes da lista (o mesmo corte do .conc-mesa em globals.css)
 const PAINEL_AO_LADO = "(min-width: 1100px)";
 
-export type EstadoDaEquipe = Equipe | "carregando" | "sem-rota" | "falhou";
+type EstadoDaEquipe = Equipe | "carregando" | "sem-rota" | "falhou";
 
 /** Carrega a equipe ao montar; `recarregar` volta a "carregando" e busca de novo. */
 export function useEquipe(): {

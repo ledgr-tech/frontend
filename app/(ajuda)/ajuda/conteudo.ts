@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { FuncaoDaAjuda, PaginaDeAjuda } from "./paginas";
 
 /** O que o assistente do backend lê da Central (backend #137): o texto, sem imagem nem vídeo. */
-export type ConteudoDaAjuda = {
+type ConteudoDaAjuda = {
   versao: string;
   paginas: {
     id: string;

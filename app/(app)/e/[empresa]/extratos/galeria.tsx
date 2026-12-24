@@ -28,7 +28,7 @@ import { LinhasNaoLidas, type LeitorDeMotivos } from "./linhas-nao-lidas";
  * "Abrir o arquivo" e "Copiar caminho": o backend não guarda nada disso.
  */
 
-export const ORIGEM = { banco: "Extrato do banco", sistema: "Extrato do sistema" };
+const ORIGEM = { banco: "Extrato do banco", sistema: "Extrato do sistema" };
 
 export function extensao(nome: string): string {
   const partes = nome.split(".");

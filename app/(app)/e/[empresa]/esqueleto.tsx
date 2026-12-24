@@ -21,7 +21,7 @@ export function Barra({
 }
 
 /** Cabeçalho de tela: título, uma linha de apoio e o botão da direita. */
-export function EsqueletoCabecalho() {
+function EsqueletoCabecalho() {
   return (
     <div className="dash-cabecalho">
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>

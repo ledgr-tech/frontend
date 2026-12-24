@@ -69,7 +69,7 @@ export async function autorizar(email: string, senha: string) {
   }
 }
 
-export type ResultadoLoginGoogle = { ok: true; usuario: User } | { ok: false; erro: ErroGoogle | "sem_conta" };
+type ResultadoLoginGoogle = { ok: true; usuario: User } | { ok: false; erro: ErroGoogle | "sem_conta" };
 
 /**
  * `POST /login/google` (backend #73) com o `id_token` do Google. O backend acha
@@ -96,7 +96,7 @@ export async function entrarNoBackendComGoogle(idToken: string): Promise<Resulta
   }
 }
 
-export type ResultadoConviteGoogle = { ok: true; usuario: User } | { ok: false; erro: ErroConviteGoogle };
+type ResultadoConviteGoogle = { ok: true; usuario: User } | { ok: false; erro: ErroConviteGoogle };
 
 /**
  * `POST /convites/aceitar/google` (backend #69/#73): cria a conta pelo convite com a

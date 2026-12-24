@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 /** ~18ms por letra, entre 0,6s e 2,2s no total: texto longo não vira espera. */
-export function duracaoDaDigitacao(texto: string): number {
+function duracaoDaDigitacao(texto: string): number {
   return Math.min(2200, Math.max(600, texto.length * 18));
 }
 
