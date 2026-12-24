@@ -3949,7 +3949,7 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 .extrato-painel-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .extrato-painel-nome { margin: 0; font-family: var(--font-titulo); font-size: 24px; font-weight: 500; overflow-wrap: anywhere; }
 .extrato-painel-topo .icone-origem {
-  flex: none; margin-top: 3px; color: color-mix(in srgb, var(--color-text) 68%, transparent);
+  order: 1; flex: none; margin-top: 3px; color: color-mix(in srgb, var(--color-text) 68%, transparent);
 }
 .extrato-campos { margin: 0; display: flex; flex-direction: column; }
 .extrato-campos > div {

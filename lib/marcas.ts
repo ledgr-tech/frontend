@@ -45,25 +45,28 @@ export function marcaDoBanco(codigo: string | null | undefined): Marca | null {
   return BANCOS[codigo.replace(/^0+/, "")] ?? null;
 }
 
-const SISTEMAS: { palavras: RegExp; marca: Marca }[] = [
-  { palavras: /\bomie\b/, marca: { sigla: "Omie", nome: "Omie" } },
-  { palavras: /\bbling\b/, marca: { sigla: "Bling", nome: "Bling" } },
+const SISTEMAS: { texto: RegExp; marca: Marca }[] = [
+  { texto: /^omie$/, marca: { sigla: "Omie", nome: "Omie" } },
+  { texto: /^bling$/, marca: { sigla: "Bling", nome: "Bling" } },
   // o Tiny passou a se chamar Olist: as duas palavras são o mesmo sistema
-  { palavras: /\b(tiny|olist)\b/, marca: { sigla: "Tiny", nome: "Tiny (Olist)" } },
-  { palavras: /\bconta ?azul\b/, marca: { sigla: "C. Azul", nome: "Conta Azul" } },
-  { palavras: /\b(totvs|protheus)\b/, marca: { sigla: "Totvs", nome: "TOTVS" } },
-  { palavras: /\bsankhya\b/, marca: { sigla: "Sankhya", nome: "Sankhya" } },
+  { texto: /^(tiny|olist)( (tiny|olist))?$/, marca: { sigla: "Tiny", nome: "Tiny (Olist)" } },
+  { texto: /^conta ?azul$/, marca: { sigla: "C. Azul", nome: "Conta Azul" } },
+  { texto: /^(totvs|protheus|totvs protheus)$/, marca: { sigla: "Totvs", nome: "TOTVS" } },
+  { texto: /^sankhya$/, marca: { sigla: "Sankhya", nome: "Sankhya" } },
 ];
 
 /**
- * O sistema de gestão pelo texto que a pessoa escreveu: o nome como palavra inteira ("ERP Omie", "omie.com.br").
- * Dois sistemas no mesmo texto, ou uma negação ("não uso Omie"), não dizem qual é.
+ * O sistema de gestão pelo texto que a pessoa escreveu. Só vale o texto que, sem as palavras neutras ("ERP Omie",
+ * "omie.com.br"), é o nome da marca: "ex-Omie", "Migrando do Omie para o SAP" e "Omie e Bling" trazem o nome sem
+ * dizer que é o sistema em uso.
  */
 export function marcaDoSistema(texto: string | null | undefined): Marca | null {
   if (typeof texto !== "string") return null;
   // sem acento: o \b só conhece as letras ASCII
-  const limpo = texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ");
-  if (/\b(nao|nenhum|sem)\b/.test(limpo)) return null;
-  const achados = SISTEMAS.filter(({ palavras }) => palavras.test(limpo));
-  return achados.length === 1 ? achados[0].marca : null;
+  const limpo = texto
+    .normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+    .replace(/\.com(\.br)?\b/g, " ")
+    .replace(/\b(erp|sistema|pro|by)\b|[!().,]/g, " ")
+    .replace(/\s+/g, " ").trim();
+  return SISTEMAS.find((sistema) => sistema.texto.test(limpo))?.marca ?? null;
 }

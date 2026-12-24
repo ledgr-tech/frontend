@@ -824,6 +824,13 @@ describe("ConciliacaoPage", () => {
       ).toBeInTheDocument();
     });
 
+    it("o título da folha diz o banco reconhecido também ao leitor de tela", async () => {
+      doBackend({ rodada: { ...RODADA_2, bancoCodigo: "0341" } });
+      render(<ConciliacaoPage />);
+      expect(await screen.findByRole("columnheader", { name: "Extrato do banco (Itaú)" })).toBeInTheDocument();
+      expect(screen.getByRole("columnheader", { name: "Sistema de gestão" })).toBeInTheDocument();
+    });
+
     describe("the line of rounds", () => {
       const RODADAS = [
         { numero: 1, total: 3, extratoSistemaId: "sis-1", arquivoSistema: "erp-setembro.csv", executadaEm: "2026-09-23T17:02:00Z" },

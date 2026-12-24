@@ -44,6 +44,9 @@ describe("marcaDoSistema", () => {
     ["ContaAzul Pro", "Conta Azul"],
     ["conta  azul", "Conta Azul"],
     ["TOTVS Protheus", "TOTVS"],
+    ["sistema Omie", "Omie"],
+    ["Bling (ERP)", "Bling"],
+    ["Tiny ERP by Olist", "Tiny (Olist)"],
   ])("%s é %s", (texto, nome) => expect(marcaDoSistema(texto)?.nome).toBe(nome));
 
   it.each([
@@ -55,6 +58,18 @@ describe("marcaDoSistema", () => {
     "conta corrente azul",
     "não uso Omie",
     "Sem sistema (era Bling)",
+    // o nome está lá, mas a empresa não usa, ou usa outro: só o texto que é o nome da marca vale
+    "nunca usei Omie",
+    "ex-Omie",
+    "Deixei o Omie",
+    "n uso Omie",
+    "Usava Bling, hoje planilha",
+    "antes era Tiny",
+    "Migrando do Omie para o SAP",
+    "Domínio e Omie",
+    "Omie + SAP",
+    "Omie?",
+    "ERP",
     "Omie e Bling",
     "",
     "   ",

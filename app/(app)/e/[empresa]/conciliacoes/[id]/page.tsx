@@ -43,7 +43,8 @@ import { parDoOutroLado } from "./par";
 import { aceitarValorNoBackend, podeAceitarValor, pontasDoAceite, ResumoDoAceite } from "./aceite-do-valor";
 import { decidir, type ResultadoDaDecisao } from "./decidir";
 import { aplicarDensidade, densidadeAtual, type Densidade } from "../../densidade";
-import { IconeOrigem, type Origem } from "../../icone-origem";
+import { IconeOrigem, useMarca, type Origem } from "../../icone-origem";
+import { marcaDoBanco, type Marca } from "@/lib/marcas";
 import { CartaoLancamento, juntoComOutras, ladosDaLinha, quemDecidiu, type CartaoAberto } from "./cartao-lancamento";
 import { Relatorio } from "./relatorio";
 import { NovaVersao } from "./nova-versao";
@@ -196,11 +197,15 @@ function RotuloDaDescricao() {
 const SEM_LINHAS: LinhaComparacao[] = [];
 const SEM_SELECAO: ReadonlySet<string> = new Set();
 
+/** O nome da folha para o leitor de tela: o aria-label do título esconde o texto do ícone. */
+const entreParenteses = (marca: Marca | null) => (marca ? ` (${marca.nome})` : "");
+
 export default function ConciliacaoPage() {
   // a barra do topo sai ao rolar para baixo: a tabela ganha a altura dela (topo-que-some.ts)
   useTopoQueSome();
   // aprovar ou rejeitar a justificativa é do admin e do gestor, como fechar o mês (backend #132)
   const podeAprovar = usePodeFechar();
+  const marcaDoErp = useMarca("sistema", null);
   // a conta inativa (backend #156/#214) recusa toda decisão: a tela nem oferece, como no mês fechado
   const contaInativa = useContaInativa();
   const params = useParams<{ id: string; empresa?: string }>();
@@ -1147,7 +1152,7 @@ export default function ConciliacaoPage() {
                     e o olho passa por ele no caminho de um lado ao outro. */}
                 <tr role="row" className="folhas-titulos">
                   <td className="folha-fora" aria-hidden="true" />
-                  <th colSpan={3} scope="colgroup" className="folha-banco folha-titulo" aria-label="Extrato do banco" aria-describedby={conciliacao.saldo ? "saldo-inicial-do-banco" : undefined}>
+                  <th colSpan={3} scope="colgroup" className="folha-banco folha-titulo" aria-label={`Extrato do banco${entreParenteses(marcaDoBanco(estado.rodada?.bancoCodigo))}`} aria-describedby={conciliacao.saldo ? "saldo-inicial-do-banco" : undefined}>
                     <span className="folha-titulo-conteudo">
                       <IconeOrigem origem="banco" bancoCodigo={estado.rodada?.bancoCodigo} />
                       <span className="folha-nome">Extrato do banco</span>
@@ -1156,7 +1161,7 @@ export default function ConciliacaoPage() {
                     </span>
                   </th>
                   <td className="folha-fora" aria-hidden="true" />
-                  <th colSpan={3} scope="colgroup" className="folha-sistema folha-titulo" aria-label="Sistema de gestão" aria-describedby={conciliacao.saldoSistema ? "saldo-inicial-do-sistema" : undefined}>
+                  <th colSpan={3} scope="colgroup" className="folha-sistema folha-titulo" aria-label={`Sistema de gestão${entreParenteses(marcaDoErp)}`} aria-describedby={conciliacao.saldoSistema ? "saldo-inicial-do-sistema" : undefined}>
                     <span className="folha-titulo-conteudo">
                       <IconeOrigem origem="sistema" />
                       <span className="folha-nome">Sistema de gestão</span>

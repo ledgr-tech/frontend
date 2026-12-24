@@ -8,7 +8,7 @@ import { TRACO_ICONE } from "./traco-icone";
 export type Origem = "banco" | "sistema";
 
 /** O sistema de gestão é um por empresa: vem da empresa ativa, e fora do app (a landing) não há nenhuma. */
-function useMarca(origem: Origem, bancoCodigo: string | null | undefined): Marca | null {
+export function useMarca(origem: Origem, bancoCodigo: string | null | undefined): Marca | null {
   const empresa = useEmpresaAtiva();
   return origem === "banco" ? marcaDoBanco(bancoCodigo) : marcaDoSistema(empresa?.sistemaGestao);
 }

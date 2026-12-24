@@ -22,7 +22,7 @@ export default function PrivacidadePage() {
       <ul>
         <li>
           <strong>Da conta:</strong> seu nome, seu e-mail, a razão social e o CNPJ da empresa, e o
-          sistema de gestão que ela usa, se você informar. A senha é guardada só como hash, um resumo
+          sistema de gestão que ela usa, informado no cadastro ou em Empresas. A senha é guardada só como hash, um resumo
           criptográfico que não permite ler a senha de volta.
         </li>
         <li>
@@ -41,7 +41,7 @@ export default function PrivacidadePage() {
           compartilhados com ninguém e não aparecem na API nem nas conexões com assistentes de IA.
         </li>
         <li>
-          <strong>Dos extratos:</strong> a data, o valor e a descrição de cada lançamento dos arquivos que
+          <strong>Dos extratos:</strong> o código do banco, quando o arquivo traz, a data, o valor e a descrição de cada lançamento dos arquivos que
           você envia, o resultado da conciliação e o histórico das conciliações. A descrição pode conter o
           nome de uma pessoa, como num Pix ou num pagamento a fornecedor.
         </li>
@@ -300,6 +300,10 @@ export default function PrivacidadePage() {
         os <Link href="/termos">Termos de uso</Link>.
       </p>
       <ul>
+        <li>
+          24 de dezembro de 2026: o sistema de gestão da empresa e o código do banco do extrato passam a ser
+          guardados, para identificar os arquivos na tela.
+        </li>
         <li>
           23 de dezembro de 2026: a conexão com o ChatGPT ou o Claude pode valer para várias empresas,
           escolhidas por quem autoriza.

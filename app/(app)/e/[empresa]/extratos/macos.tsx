@@ -34,6 +34,7 @@ import {
   type Mes,
 } from "./macos-modelo";
 import { ListaVazia } from "../lista-vazia";
+import { marcaDoBanco } from "@/lib/marcas";
 
 /**
  * Extratos em maços (desenho em docs/superpowers/specs/2026-12-22-extratos-em-macos-design.md). Cada conciliação é
@@ -339,6 +340,8 @@ export function Galeria({
     const aberta = espalhado === c.chave;
     const fechado = fechadoEm(mes);
     const versoes = versoesDoSistema(c);
+    const marca = marcaDoBanco(c.banco?.bancoCodigo);
+    const nomeDoBanco = marca ? ` (${marca.nome})` : "";
     return (
       <Fragment key={c.chave}>
         <button
@@ -363,7 +366,7 @@ export function Galeria({
           <span className="sr-only">
             {mes.titulo}
             {/* dois maços no mesmo mês (duas contas): o nome do banco os separa também para o leitor de tela */}
-            {varianteDoMaco(mes, c) && `, ${varianteDoMaco(mes, c)}`}: {c.banco && c.sistema ? "banco e sistema" : `${semPares ? "" : "só "}${c.banco ? "o banco" : "o sistema"}`}, {todos.length} {todos.length === 1 ? "arquivo" : "arquivos"}.
+            {varianteDoMaco(mes, c) && `, ${varianteDoMaco(mes, c)}`}: {c.banco && c.sistema ? `banco${nomeDoBanco} e sistema` : `${semPares ? "" : "só "}${c.banco ? `o banco${nomeDoBanco}` : "o sistema"}`}, {todos.length} {todos.length === 1 ? "arquivo" : "arquivos"}.
           </span>
           <Selo selo={seloDoMaco(c, fechado, semPares)} />
         </button>

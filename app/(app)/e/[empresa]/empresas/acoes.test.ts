@@ -358,6 +358,15 @@ describe("editarNomeDeExibicao", () => {
 });
 
 describe("editarSistemaDeGestao (backend #321)", () => {
+  it("a recusa do campo não mostra o texto em inglês do backend", async () => {
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(422, "O servidor respondeu 422.", ["sistema_gestao"], { sistema_gestao: "Extra inputs are not permitted" }));
+    expect(await editarSistemaDeGestao(empresaApi.id, "Bling")).toEqual({
+      ok: false,
+      status: 422,
+      erro: "Não foi possível salvar o sistema de gestão. Recarregue a página e tente de novo.",
+    });
+  });
+
   it("manda só o sistema_gestao aparado; vazio manda null, que apaga", async () => {
     contaDaSessao.mockResolvedValue({ papel: "gestor" });
     chamarBackend.mockResolvedValueOnce({ ...empresaApi, sistema_gestao: "Bling" });

@@ -56,7 +56,9 @@ function traduzir(erro: unknown, contexto: "geral" | "cadastro" | "edicao" = "ge
     return { ok: false, status, erro: erro.mensagens.cnpj.replace(/^Value error, /, "") };
   }
   if (contexto === "edicao" && status === 422) {
-    const mensagem = erro.mensagens.razao_social ?? erro.mensagens.nome_exibicao ?? erro.mensagens.sistema_gestao;
+    // o campo já limita o tamanho: o que resta é um backend sem ele, que recusa em inglês
+    if (erro.mensagens.sistema_gestao) return { ok: false, status, erro: "Não foi possível salvar o sistema de gestão. Recarregue a página e tente de novo." };
+    const mensagem = erro.mensagens.razao_social ?? erro.mensagens.nome_exibicao;
     if (mensagem) return { ok: false, status, erro: mensagem.replace(/^Value error, /, "") };
   }
   return { ok: false, status, erro: erro.detalhe };

@@ -273,8 +273,8 @@ describe("Extratos em maços", () => {
 describe("o mesmo extrato do sistema com dois bancos (#681)", () => {
   const nada = { conciliadoEm: "2026-10-02T10:00:00Z", rodada: { numero: 1, total: 1 } };
   const arquivos = [
-    arquivo({ id: "bb", nome: "bb.ofx", resultado: "/conciliacoes/bb", ligados: ["erp"], ultimaRodada: rodada(0) }),
-    arquivo({ id: "itau", nome: "itau.ofx", resultado: "/conciliacoes/itau", ligados: ["erp"], ultimaRodada: rodada(7) }),
+    arquivo({ id: "bb", nome: "bb.ofx", resultado: "/conciliacoes/bb", ligados: ["erp"], bancoCodigo: "001", ultimaRodada: rodada(0) }),
+    arquivo({ id: "itau", nome: "itau.ofx", resultado: "/conciliacoes/itau", ligados: ["erp"], bancoCodigo: "341", ultimaRodada: rodada(7) }),
     arquivo({
       id: "erp",
       nome: "erp.csv",
@@ -282,8 +282,8 @@ describe("o mesmo extrato do sistema com dois bancos (#681)", () => {
       situacao: "concluido",
       ultimaRodada: rodada(0),
       porBanco: {
-        bb: { ...nada, resultado: "/conciliacoes/bb?sistema=erp", ultimaRodada: { ...rodada(0), com: "bb.ofx" } },
-        itau: { ...nada, resultado: "/conciliacoes/itau?sistema=erp", ultimaRodada: { ...rodada(7), com: "itau.ofx" } },
+        bb: { ...nada, resultado: "/conciliacoes/bb?sistema=erp", ultimaRodada: { ...rodada(0), com: "bb.ofx", bancoCodigo: "001" } },
+        itau: { ...nada, resultado: "/conciliacoes/itau?sistema=erp", ultimaRodada: { ...rodada(7), com: "itau.ofx", bancoCodigo: "341" } },
       },
     }),
   ];
@@ -303,6 +303,16 @@ describe("o mesmo extrato do sistema com dois bancos (#681)", () => {
 
     await user.click(arquivoNoPainel().getByRole("button", { name: /Conciliação de outubro/ }));
     expect(conciliacao().getByText("itau.ofx")).toBeInTheDocument();
+  });
+
+  it("cada maço diz o seu banco, também para o leitor de tela e no arquivo do sistema", async () => {
+    const user = userEvent.setup();
+    render(<Galeria arquivos={arquivos} mesesFechados={[]} />);
+    expect(maco(/^Outubro de 2026, itau: banco \(Itaú\) e sistema, 2 arquivos/)).toBeInTheDocument();
+    await user.click(maco(/^Outubro de 2026, bb: banco \(Banco do Brasil\) e sistema, 2 arquivos/));
+    await user.click(faixa("Outubro de 2026").getByRole("button", { name: /erp\.csv/ }));
+    expect(arquivoNoPainel().getByText("BB")).toBeInTheDocument();
+    expect(arquivoNoPainel().queryByText("Itaú")).not.toBeInTheDocument();
   });
 
   it("a folha clicada é a do maço da faixa, mesmo depois de um filtro levar o painel a outro maço", async () => {
