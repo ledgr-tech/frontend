@@ -17,6 +17,7 @@ import { CampoTexto } from "../_compartilhado/campo-texto";
 import { MensagemErro } from "../_compartilhado/mensagem-erro";
 import { MolduraAuth } from "../_compartilhado/moldura-auth";
 import { MascoteDoRelogio } from "../_compartilhado/mascote-do-relogio";
+import { lerTokenDoLink } from "../_compartilhado/token-do-link";
 import { SENHA_MINIMA, validarSenhaNova } from "../_compartilhado/validacao";
 
 /**
@@ -121,10 +122,7 @@ export function AceitarConvite({ conectadoComo, google }: { conectadoComo: strin
       setEtapa("invalido");
       return;
     }
-    token.current = new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "";
-    if (window.location.hash) {
-      window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    }
+    token.current = lerTokenDoLink();
     if (token.current && !conectadoComo) {
       void consultar();
       return;

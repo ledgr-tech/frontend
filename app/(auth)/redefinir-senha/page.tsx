@@ -7,6 +7,7 @@ import { CampoTexto } from "../_compartilhado/campo-texto";
 import { MensagemErro } from "../_compartilhado/mensagem-erro";
 import { MolduraAuth } from "../_compartilhado/moldura-auth";
 import { MascoteDoRelogio } from "../_compartilhado/mascote-do-relogio";
+import { lerTokenDoLink } from "../_compartilhado/token-do-link";
 import {
   SENHA_MAXIMA_BYTES,
   SENHA_MINIMA,
@@ -68,10 +69,7 @@ export default function RedefinirSenhaPage() {
   useEffect(() => {
     if (tokenLido.current) return;
     tokenLido.current = true;
-    token.current = new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "";
-    if (window.location.hash) {
-      window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    }
+    token.current = lerTokenDoLink();
     // o fragmento só existe no navegador: não há como ler no primeiro render
     setEtapa(token.current ? "formulario" : "sem_token");
   }, []);
