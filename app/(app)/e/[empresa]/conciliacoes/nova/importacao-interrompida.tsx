@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   NOME_DO_DELIMITADOR,
+  debitoJaNegativo,
   gerarCsv,
   mapaCompleto,
   montarLancamentos,
@@ -57,7 +58,7 @@ function explicacao(analise: Parada, origem: "banco" | "sistema"): string {
   const seguir =
     " Nada foi enviado. Aponte quais colunas têm a data, o histórico e o valor, e o Ledgr ajusta o arquivo antes de enviar.";
   if (analise.motivo === "formato") {
-    return `As colunas do arquivo do ${origem} estão lá, mas os valores ou as datas estão num formato que o Ledgr ainda não lê direto (como 1.500,75). Nada foi enviado. Confirme as colunas e o Ledgr ajusta o arquivo antes de enviar.`;
+    return `As colunas do arquivo do ${origem} estão lá, mas os valores, as datas ou os separadores estão num formato que o Ledgr ainda não lê direto (como 1.500,75). Nada foi enviado. Confirme as colunas e o Ledgr ajusta o arquivo antes de enviar.`;
   }
   const faltando = analise.faltando.map((papel) => NOME_DO_PAPEL[papel]);
   if (faltando.length === 0) {
@@ -93,7 +94,8 @@ export function ImportacaoInterrompida({
 }) {
   const [etapa, setEtapa] = useState<"diagnostico" | "mapa">("diagnostico");
   const [mapa, setMapa] = useState<Mapa>(analise.mapa);
-  const [inverterDebito, setInverterDebito] = useState(true);
+  // null até a pessoa mexer na opção: vale o que a coluna de débito sugere
+  const [escolhaDoSinal, setEscolhaDoSinal] = useState<boolean | null>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   const primeiraVez = useRef(true);
 
@@ -107,6 +109,8 @@ export function ImportacaoInterrompida({
   }, [etapa]);
 
   const { tabela } = analise;
+  const sugestaoDoSinal = useMemo(() => !debitoJaNegativo(tabela, mapa), [tabela, mapa]);
+  const inverterDebito = escolhaDoSinal ?? sugestaoDoSinal;
   const linhas = tabela.linhas.length;
   const subtitulo = `${nome} · ${formatarInteiro(linhas)} ${linhas === 1 ? "linha" : "linhas"} · ${
     NOME_DO_DELIMITADOR[analise.delimitador] ?? analise.delimitador
@@ -301,7 +305,7 @@ export function ImportacaoInterrompida({
               <input
                 type="checkbox"
                 checked={inverterDebito}
-                onChange={(evento) => setInverterDebito(evento.target.checked)}
+                onChange={(evento) => setEscolhaDoSinal(evento.target.checked)}
               />
               <span>
                 <strong>Débito negativo, crédito positivo</strong>
