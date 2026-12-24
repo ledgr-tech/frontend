@@ -294,7 +294,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         faz: "Com os dois arquivos, o botão libera. A comparação abre sozinha quando a conciliação termina.",
         passos: [
           "Clique em **Conciliar extratos**.",
-          "Espere a comparação abrir.",
+          "Espere a comparação abrir. Se os períodos dos dois extratos não tiverem nenhum dia em comum, ou se alguma linha não puder ser lida, a tela avisa antes: **Voltar para corrigir**, **Conciliar mesmo assim** ou **Continuar com linhas válidas**.",
         ],
         figura: { largura: 362, altura: 64 },
       },
@@ -699,6 +699,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "lista",
         titulo: "A lista das empresas",
+        // no dia em que o backend ligar ACESSO_POR_EMPRESA_HABILITADO (#428), a última frase muda: o analista com acesso limitado vê só as liberadas
         faz: "Todas as empresas do escritório, com o CNPJ, a situação do mês e a marca **Ativa** na que você está usando. As favoritas vêm primeiro. Todas as pessoas do escritório veem todas elas.",
         passos: [
           "Abra **Empresas** no menu lateral.",
@@ -835,7 +836,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Para desativar a sua conta, clique em **Desativar conta**, digite a senha e confirme em **Desativar minha conta**. O administrador com outras pessoas na equipe passa antes a administração, em Empresas › Equipe, com **Tornar administrador**.",
           "Para excluir os dados da empresa, clique em **Pedir por e-mail** e escreva a partir do e-mail da conta.",
         ],
-        nota: "Desativar a conta tira o seu acesso na hora e não apaga os dados da empresa. O e-mail só muda quando você confirma pelo link; depois, as sessões abertas são encerradas e você entra com o e-mail novo. Quem entra só com o Google não tem senha no Ledgr, então não vê Trocar senha nem Trocar e-mail, e desativa a conta sem digitar senha: o e-mail é o da conta Google.",
+        nota: "Desativar a conta tira o seu acesso na hora e não apaga os dados da empresa. O e-mail só muda quando você confirma pelo link; depois, as sessões abertas são encerradas e você entra com o e-mail novo. Quem entra só com o Google não tem senha no Ledgr, então não vê Trocar senha nem Trocar e-mail: o e-mail é o da conta Google. Para desativar a conta, não digita senha.",
         figura: { largura: 1120, altura: 736 },
       },
       {
@@ -914,7 +915,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Se houver mais de um período disponível, selecione um para comparar os preços.",
           "Clique no plano para conferir os detalhes. Confira o total do período e o valor equivalente por mês.",
         ],
-        nota: "Os limites de empresas e de pessoas não aparecem antes da escolha. Para saber quais são, escreva para ledgrtech@gmail.com.",
+        nota: "Nesta tela, os limites de empresas e de pessoas só aparecem depois de assinar, em **Uso neste mês**. Para saber quais são antes, escreva para ledgrtech@gmail.com.",
       },
       {
         id: "assinar",

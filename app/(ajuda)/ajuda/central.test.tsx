@@ -542,8 +542,9 @@ describe("a ajuda diz o que a tela mostra (#610)", () => {
     expect(textoDaSecao("empresas", "equipe")).toContain("o gestor cancela só convites de analista");
   });
 
-  // desligada em produção (backend #132): os textos dela ficam em comentário até a flag ligar
-  it("nenhum texto ativo fala da aprovação de justificativas", () => {
+  // desligada em produção (backend #132): os textos dela ficam em comentário até a flag ligar. Fora daqui sobra a
+  // pergunta 8 de lib/perguntas-para-a-ia.ts, que também está na tela de Conexões
+  it("nenhuma explicação, passo ou nota fala da aprovação de justificativas", () => {
     for (const pagina of PAGINAS) {
       for (const funcao of pagina.funcoes) {
         expect(textoDaSecao(pagina.id, funcao.id), `${pagina.id}/${funcao.id}`).not.toMatch(/(aguard|esper)\S* aprovação|foi aprovada/i);
@@ -557,6 +558,9 @@ describe("a ajuda diz o que a tela mostra (#610)", () => {
     expect(textoDaSecao("configuracoes", "tolerancia")).toContain("**Usar N dias**");
     expect(textoDaSecao("extratos", "painel")).toContain("“Não informado no arquivo”");
     expect(textoDaSecao("assinatura", "periodo")).not.toContain("Confira os limites de empresas");
+    expect(textoDaSecao("assinatura", "periodo")).toContain("**Uso neste mês**");
+    const conciliar = paginaDeAjuda("nova-conciliacao")!.funcoes.find((f) => f.faz.includes("A comparação abre sozinha"))!;
+    expect(textoDaSecao("nova-conciliacao", conciliar.id)).toMatch(/\*\*Conciliar mesmo assim\*\*.*\*\*Continuar com linhas válidas\*\*/);
     const conexao = paginaDeAjuda("conectar-ia")!;
     expect(`${conexao.serve} ${textoDaSecao("conectar-ia", "perguntar")}`).not.toMatch(/meses da empresa/);
   });
