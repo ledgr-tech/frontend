@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { LinhaComparacao } from "@/lib/mock-data";
 import { Folha } from "../../(app)/e/[empresa]/fechamentos/folha";
 import { montarRelatorio, type RelatorioDoFechamento } from "../../(app)/e/[empresa]/fechamentos/relatorio";
-import { adaptarRelatorioPublico, type RelatorioPublicoAPI } from "./publico";
+import { adaptarRelatorioPublico } from "./publico";
 
 const decisao = {
   tipo: "valor_do_banco_aceito", texto: "Juros do boleto.", autor: "Ana",
@@ -52,14 +52,11 @@ function relatorios(aceitas: number, legado: boolean) {
     }],
   });
 
-  const pontas: RelatorioPublicoAPI["pares"][number]["pendentes"] = [
+  const pontas = [
     { descricao: banco, valor_banco: "12.00", valor_sistema: null },
     { descricao: sistema, valor_banco: null, valor_sistema: "11.00" },
-  ].map((ponta, indice) => ({
-    ...ponta, data, situacao: "divergente_valor",
-    justificativa: indice < aceitas ? decisao.texto : null,
-    justificada_por: indice < aceitas ? decisao.autor : null,
-    justificada_em: indice < aceitas ? decisao.em : null,
+  ].map((ponta) => ({
+    ...ponta, data, situacao: "divergente_valor" as const,
   }));
   const publico = adaptarRelatorioPublico({
     empresa: { razao_social: "Padaria Ltda", cnpj: "11222333000181" },
@@ -72,8 +69,13 @@ function relatorios(aceitas: number, legado: boolean) {
     },
     pares: [{
       arquivo_banco: "b.ofx", arquivo_sistema: "s.csv", rodada: 1, truncada: false,
-      justificadas: [], pendentes: pontas.slice(aceitas),
-      ...(legado ? {} : { valores_aceitos: pontas.slice(0, aceitas) }),
+      justificadas: [],
+      pendentes: pontas.slice(aceitas).map((ponta) => ({ ...ponta, justificativa: null, justificada_por: null, justificada_em: null })),
+      ...(legado ? {} : {
+        valores_aceitos: pontas.slice(0, aceitas).map((ponta) => ({
+          ...ponta, observacao: decisao.texto, aceito_por: decisao.autor, aceito_em: decisao.em,
+        })),
+      }),
     }],
     link: { expira_em: "2026-11-05T00:00:00Z" },
   });
@@ -122,7 +124,7 @@ describe("paridade da folha interna com o link público", () => {
       expect(app.justificadas).toHaveLength(aceitas);
       [banco, sistema].slice(0, aceitas).forEach((descricao, indice) => {
         expect(app.justificadas?.[indice]).toContain(descricao);
-        expect(app.justificadas?.[indice]).toContain("Valor do banco aceito: Juros do boleto.");
+        expect(app.justificadas?.[indice]).toContain("Valor do banco aceito: Juros do boleto.Ana · ");
       });
     }
   });
