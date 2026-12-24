@@ -86,8 +86,8 @@ describe("lerTabela", () => {
     });
   });
 
-  it("ignora linha em branco e completa linha curta", () => {
-    expect(lerTabela("a;b;c\r\n1;2\r\n\r\n", ";").linhas).toEqual([["1", "2", ""]]);
+  it("ignora linha em branco e deixa curta a linha curta", () => {
+    expect(lerTabela("a;b;c\r\n1;2\r\n\r\n", ";").linhas).toEqual([["1", "2"]]);
   });
 });
 
@@ -592,6 +592,38 @@ describe("o valor importado é o do arquivo (#683)", () => {
         mensagem:
           "A linha 3 tem aspas que não fecham no lugar certo. Corrija a linha ou baixe o arquivo de novo e envie outra vez.",
       });
+    });
+  });
+
+  describe("linha com menos colunas que o cabeçalho (#687)", () => {
+    it.each([
+      ["o valor no lugar do histórico", "02/09/2026;20,00;521,00"],
+      ["uma data no lugar do histórico", "02/09/2026;02/09/2026;20,00"],
+    ])("fica de fora com %s: o valor sairia da coluna seguinte", (_, linha) => {
+      expect(ler(`data;historico;valor;saldo\n01/09/2026;PIX;1,00;501,00\n${linha}`)).toEqual({
+        valores: ["1.00"],
+        descricoes: ["PIX"],
+        problemas: [{ linha: 3, motivo: "A linha tem 3 colunas e o cabeçalho tem 4. Confira se falta alguma." }],
+      });
+    });
+
+    it("entra quando só faltam as colunas vazias do fim", () => {
+      expect(ler("data;historico;valor;obs\n01/09/2026;PIX;1,00;ok\n02/09/2026;TED;20,00")).toEqual({
+        valores: ["1.00", "20.00"],
+        descricoes: ["PIX", "TED"],
+        problemas: [],
+      });
+    });
+
+    it("não esconde a coluna de débito/crédito das outras linhas", () => {
+      const { valores, problemas } = ler("data;historico;dc;valor\n01/09/2026;PIX;D;1,00\n02/09/2026;C;20,00");
+      expect(valores).toEqual(["-1.00"]);
+      expect(problemas.map((p) => p.linha)).toEqual([3]);
+    });
+
+    it("não muda a sugestão do sinal do débito", () => {
+      const csv = "data;historico;debito;credito\n01/09/2026;-900,00;-1.000,00\n02/09/2026;Boleto;50,00;";
+      expect(ler(csv).valores).toEqual(["-50.00"]);
     });
   });
 
