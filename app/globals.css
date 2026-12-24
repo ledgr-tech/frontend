@@ -3051,6 +3051,8 @@ html[data-tema="escuro"] .app-shell {
      valor cresce (#572, --valor-largura-estreita de largura.ts) e a tabela ainda cabe nos 739px de 1440 */
   .app-principal .dash-tabela-rolagem .folhas-com-eixo { min-width: calc(26.25rem + 2 * var(--valor-largura-estreita, 8rem)); }
   .app-principal .dash-tabela-rolagem .folhas-com-eixo:has(col.col-selecao) { min-width: calc(28.5rem + 2 * var(--valor-largura-estreita, 8rem)); }
+  /* a rodada antiga não tem a coluna Visto (3,5rem): com a conta cheia, em 768px o valor do sistema saía cortado */
+  .app-principal .dash-tabela-rolagem .folhas-com-eixo:not(:has(col.col-conferir)) { min-width: calc(25rem + 2 * var(--valor-largura-estreita, 8rem)); }
   .folhas-com-eixo col.col-selecao { width: 2.25rem; }
   .folhas-com-eixo col.col-data { width: 3.5rem; }
   .folhas-com-eixo col.col-valor { width: var(--valor-largura-estreita, 8rem); }
@@ -5769,10 +5771,14 @@ html[data-tema="escuro"] .app-shell {
 /* cada célula leva o filete de baixo; a grade iguala a altura da linha, e os filetes se alinham */
 @container (min-width: 560px) {
   .fech-passos { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
+  /* a lista de links ativos não cabe em meia coluna: esmagava o passo ao lado */
+  .fech-passo:has(.fech-link-cliente) { grid-column: 1 / -1; }
 }
 .fech-passo {
   display: flex; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--color-divider);
 }
+/* no celular a lista de links não cabe: rola aqui, em vez de cortar o cartão e o botão de copiar */
+.fech-link-lista { overflow-x: auto; }
 .fech-passo-icone {
   flex: none; display: flex; padding-top: 1px;
   color: color-mix(in srgb, var(--color-text) 45%, transparent);

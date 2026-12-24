@@ -120,6 +120,19 @@ test("o nome da categoria zerada cabe no cartão dela, sem cobrir o vizinho", as
   }
 });
 
+test("a rodada antiga cabe em 768px: sem a coluna Visto, o valor do sistema não sai cortado", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 900 });
+  const empresa = await entrar(page);
+  await page.goto(`/e/${empresa}/dashboard`);
+  const comparacao = page.locator(`a[href^="/e/${empresa}/conciliacoes/"]:not([href$="/nova"])`).first();
+  await page.goto((await comparacao.getAttribute("href"))!);
+  await page.getByRole("link", { name: /rodada 1|^1$/i }).first().click();
+  await page.waitForURL(/\?sistema=/);
+  const tabela = page.locator(".dash-tabela-rolagem");
+  await expect(tabela.locator("col.col-conferir")).toHaveCount(0);
+  await expect.poll(() => tabela.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+});
+
 test("Fechamentos mostra dois meses por linha em 1280px", async ({ page }) => {
   const empresa = await entrar(page);
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -128,6 +141,20 @@ test("Fechamentos mostra dois meses por linha em 1280px", async ({ page }) => {
   await expect(grade).toBeVisible();
   const colunas = await grade.evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(" ").length);
   expect(colunas).toBeGreaterThanOrEqual(2);
+});
+
+test("em Fechamentos, o cartão do link do cliente não esmaga o passo ao lado", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const empresa = await entrar(page);
+  await page.goto(`/e/${empresa}/fechamentos?mes=2026-08`);
+  const passos = page.locator(".fech-passo");
+  await expect(passos.nth(1)).toBeVisible();
+  // o backend falso não oferece o link: entra um cartão com a largura da lista de links ativos
+  await passos.last().locator(".fech-passo-corpo").evaluate((e) =>
+    e.insertAdjacentHTML("beforeend", '<div class="card fech-link-cliente"><div style="width: 360px">Links ativos</div></div>'),
+  );
+  const larguras = await passos.evaluateAll((lista) => lista.slice(0, 2).map((e) => e.getBoundingClientRect().width));
+  expect(Math.abs(larguras[0] - larguras[1])).toBeLessThanOrEqual(1);
 });
 
 test("no relatório, a situação que desce para a linha de baixo alinha com o título", async ({ page }) => {
