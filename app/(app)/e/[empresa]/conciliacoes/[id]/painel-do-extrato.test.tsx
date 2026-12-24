@@ -391,6 +391,19 @@ describe("PainelDoExtrato", () => {
       expect(onJustificar).toHaveBeenCalledWith("ok");
     });
 
+    it("com erro ao gravar, o campo continua ligado à dica ainda à vista", async () => {
+      const { user, onJustificar } = montar();
+      onJustificar.mockResolvedValue("Não foi possível gravar.");
+      await user.click(screen.getByRole("button", { name: "Justificar" }));
+      await user.type(screen.getByLabelText("Justificativa"), "ok");
+      await screen.findByText(DICA);
+      await user.click(screen.getByRole("button", { name: "Justificar" }));
+      await screen.findByText("Não foi possível gravar.");
+      const campo = screen.getByLabelText("Justificativa");
+      expect(campo).toHaveAccessibleDescription(expect.stringContaining(DICA));
+      expect(campo).toHaveAccessibleDescription(expect.stringContaining("Não foi possível gravar."));
+    });
+
     it("ao rejeitar, o motivo é opcional e não tem dica", async () => {
       const { user } = montar({
         linha: { ...DIVERGENTE, decisao: justificada("pendente") },

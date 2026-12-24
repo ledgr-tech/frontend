@@ -9,10 +9,11 @@ export function DicaDoMotivo({ id, texto }: { id: string; texto: string }) {
     const espera = setTimeout(() => setParado(texto), 600);
     return () => clearTimeout(espera);
   }, [texto]);
-  if (parado !== texto || !texto.trim() || !motivoPoucoClaro(texto)) return null;
+  const vago = parado === texto && texto.trim() !== "" && motivoPoucoClaro(texto);
   return (
-    <p id={id} className="espia-aviso">
-      Diga o que aconteceu, por exemplo: tarifa cobrada pelo banco e não lançada.
+    // sempre montado, como os outros anúncios da tela: a região que já nasce com o texto não é lida
+    <p id={id} role="status" className={vago ? "espia-aviso" : "sr-only"}>
+      {vago && "Diga o que aconteceu, por exemplo: tarifa cobrada pelo banco e não lançada."}
     </p>
   );
 }

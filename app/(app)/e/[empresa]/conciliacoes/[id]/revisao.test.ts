@@ -154,6 +154,10 @@ describe("saldoDaRevisao", () => {
     expect(saldoDaRevisao({ ...conciliacao([linha()]), diferencaSaldo: { valor: null, motivo } })).toEqual(esperado);
   });
 
+  it("motivo que o front não conhece: não inventa que falta saldo no arquivo", () => {
+    expect(saldoDaRevisao({ ...conciliacao([linha()]), diferencaSaldo: { valor: null, motivo: null } })).toBeNull();
+  });
+
   it("backend que não manda a diferença: null", () => {
     expect(saldoDaRevisao(conciliacao([linha()]))).toBeNull();
   });

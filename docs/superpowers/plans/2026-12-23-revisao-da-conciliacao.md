@@ -97,7 +97,7 @@ it.each(["IOF", "IOF.", "juros", "NF 45", "tarifa cobrada pelo banco", "ok, tari
 | diferença que vem de antes | −12 / — | 238 / 100 | 126 | `{ tipo: "com_sobra", diferenca: 12600, sobra: 13800, deAntes: true }` |
 | linhas não lidas | −12 / — | null / 100 | 126 | `{ tipo: "com_sobra", diferenca: 12600, sobra: 13800, deAntes: false }` |
 | lançamento depois do saldo não conta | −12 em 01/10 / — | 105 / 100 | 5 | `{ tipo: "com_sobra", diferenca: 500, sobra: 500, deAntes: true }` |
-| par dos dois lados do corte | `match_tolerancia` −50 em 30/09 / −50 em 01/10 | 100 / 100 | −50 | `{ tipo: "explicada", diferenca: -5000 }` |
+| par dos dois lados do corte | `match_tolerancia` −50 em 30/09 / −50 em 01/10 | 100 / 100 | −50 | `{ tipo: "sem_julgar", diferenca: -5000 }` (corrigido na revisão: quem explica é um par conciliado, não uma divergência) |
 | lote somado | `match_agrupado`: −30 / — ; — / −10 ; — / −20 | 100 / 100 | 0 | `{ tipo: "batem" }` |
 | valor do banco aceito | −12,60 / — e — / −12 | 100 / 100 | −0,60 | `{ tipo: "explicada", diferenca: -60 }` |
 | centavos sem erro de ponto flutuante | −0,10 / — e −0,20 / — | 100 / 100 | −0,30 | `{ tipo: "explicada", diferenca: -30 }` |

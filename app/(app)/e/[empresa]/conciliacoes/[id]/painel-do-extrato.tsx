@@ -465,7 +465,7 @@ function QuadroDoLancamento({
                 value={texto}
                 disabled={enviando}
                 aria-invalid={emBranco || undefined}
-                aria-describedby={mensagem ? idErro : modo === "justificar" ? idDica : undefined}
+                aria-describedby={[modo === "justificar" && idDica, mensagem && idErro].filter(Boolean).join(" ") || undefined}
                 onChange={(evento) => {
                   setTexto(evento.target.value);
                   if (evento.target.value.trim()) setEmBranco(false);

@@ -101,6 +101,18 @@ describe("RevisaoDaConciliacao", () => {
     expect(within(itens[0]).getByRole("link")).toHaveAttribute("href", "/conciliacoes/banco/l1?sistema=sistema");
   });
 
+  it("motivo comprido aparece cortado: o texto inteiro está no detalhe da linha", () => {
+    const texto = "Pagamento em duas parcelas ".repeat(20).trim();
+    const item = paraRever(1);
+    const { bloco } = montar({
+      motivoRepetido: { texto, linhas: 14 },
+      paraRever: [{ ...item, linha: { ...item.linha, decisao: { ...item.linha.decisao!, texto } } }],
+    });
+    expect(bloco).not.toHaveTextContent(texto);
+    expect(bloco).toHaveTextContent(/“Pagamento em duas parcelas .{40,80}…” em 14 linhas/);
+    expect(within(screen.getByRole("list", { name: "Vale olhar de novo" })).getByRole("link")).toHaveAccessibleName(/…”$/);
+  });
+
   it("mostra até cinco e diz quantas ficaram", () => {
     montar({ paraRever: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => paraRever(n)) });
     expect(screen.getAllByText("motivo pouco claro")).toHaveLength(5);

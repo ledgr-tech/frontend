@@ -17,6 +17,14 @@ describe("DicaDoMotivo", () => {
     expect(screen.getByText(DICA)).toHaveAttribute("id", "dica");
   });
 
+  it("o anúncio já está na página antes do texto: sem isso, o leitor de tela não o lê", () => {
+    render(<DicaDoMotivo id="dica" texto="ok" />);
+    const anuncio = screen.getByRole("status");
+    expect(anuncio).toBeEmptyDOMElement();
+    passar(600);
+    expect(anuncio).toHaveTextContent(DICA);
+  });
+
   it("quem segue digitando não vê a dica piscar", () => {
     const { rerender } = render(<DicaDoMotivo id="dica" texto="" />);
     for (const texto of ["t", "ta", "tar", "tari"]) {

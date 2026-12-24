@@ -60,6 +60,24 @@ describe("AvisoDeTudoDecidido", () => {
     expect(screen.getByRole("status")).toHaveTextContent(ANUNCIO);
   });
 
+  it("ao rolar até o bloco com o foco na faixa, o foco passa para ele em vez de se perder", () => {
+    const { rerender } = render(<Tela decidida={false} />);
+    rerender(<Tela decidida />);
+    blocoNaVista(false);
+    screen.getByRole("button", { name: "Ver a revisão" }).focus();
+    blocoNaVista(true);
+    expect(faixa()).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Bloco" })).toHaveFocus();
+  });
+
+  it("ao rolar até o bloco com o foco em outro lugar, o foco não muda", () => {
+    const { rerender } = render(<Tela decidida={false} />);
+    rerender(<Tela decidida />);
+    blocoNaVista(false);
+    blocoNaVista(true);
+    expect(document.body).toHaveFocus();
+  });
+
   it("não aparece ao abrir uma conciliação já decidida", () => {
     render(<Tela decidida />);
     blocoNaVista(false);

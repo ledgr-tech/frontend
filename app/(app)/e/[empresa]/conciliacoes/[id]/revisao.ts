@@ -28,7 +28,8 @@ export type SaldoDaRevisao =
 export function saldoDaRevisao({ linhas, saldo, saldoSistema, diferencaSaldo }: Conciliacao): SaldoDaRevisao | null {
   if (!diferencaSaldo) return null;
   if (diferencaSaldo.motivo === "datas_diferentes") return { tipo: "datas_diferentes" };
-  if (diferencaSaldo.valor === null) return { tipo: "sem_saldo" };
+  // motivo que o front não conhece chega como null: melhor calar que dizer que falta saldo no arquivo
+  if (diferencaSaldo.valor === null) return diferencaSaldo.motivo ? { tipo: "sem_saldo" } : null;
   const diferenca = centavos(diferencaSaldo.valor);
   if (diferenca === 0) return { tipo: "batem" };
 

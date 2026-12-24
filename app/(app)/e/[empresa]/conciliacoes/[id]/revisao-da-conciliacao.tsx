@@ -1,15 +1,16 @@
 import { useId, type Ref } from "react";
-import { caminhoDaConciliacao } from "@/lib/caminhos";
+import { caminhoDaConciliacao, caminhoDoFechamento } from "@/lib/caminhos";
 import Link from "@/lib/link-do-app";
 import { formatarMoeda, type Conciliacao } from "@/lib/mock-data";
-import { formatarInteiro } from "../../dashboard/resumo";
+import { formatarInteiro, plural } from "../../dashboard/resumo";
 import type { Revisao, SaldoDaRevisao } from "./revisao";
 
 /** Quantas linhas "Vale olhar de novo" mostra antes do "e mais N". */
 const LIMITE = 5;
 
 const reais = (centavos: number) => formatarMoeda(Math.abs(centavos) / 100);
-const contar = (n: number, um: string, varios: string) => `${formatarInteiro(n)} ${n === 1 ? um : varios}`;
+/** O motivo aceita 1.000 caracteres: aqui basta para reconhecê-lo, e o inteiro está no detalhe da linha. */
+const cortar = (texto: string) => (texto.length > 90 ? `${texto.slice(0, 90).trimEnd()}…` : texto);
 
 /** O que a linha dos saldos diz, a diferença, e embaixo a parte dela que as linhas não explicam. */
 function textoDoSaldo(saldo: SaldoDaRevisao): [string, string?, string?] {
@@ -63,23 +64,23 @@ export function RevisaoDaConciliacao({
   const resto = revisao.paraRever.length - LIMITE;
 
   return (
-    <section ref={ref} className="revisao" aria-labelledby={idTitulo} tabIndex={-1}>
+    <section ref={ref} className="card revisao" aria-labelledby={idTitulo} tabIndex={-1}>
       <h2 id={idTitulo} className="revisao-titulo">
         {revisao.divergencias > 0 ? "Tudo decidido. Confira antes de seguir para o fechamento." : "Nenhuma divergência para decidir."}
       </h2>
       <ul className="revisao-numeros">
         {revisao.justificadas > 0 && (
           <li>
-            {contar(revisao.justificadas, "justificada", "justificadas")} <strong>{formatarMoeda(revisao.valorJustificado)}</strong>
+            {plural(revisao.justificadas, "justificada", "justificadas")} <strong>{formatarMoeda(revisao.valorJustificado)}</strong>
           </li>
         )}
         {revisao.motivoRepetido && (
-          <li className="revisao-nota">{`“${revisao.motivoRepetido.texto}” em ${formatarInteiro(revisao.motivoRepetido.linhas)} linhas`}</li>
+          <li className="revisao-nota">{`“${cortar(revisao.motivoRepetido.texto)}” em ${formatarInteiro(revisao.motivoRepetido.linhas)} linhas`}</li>
         )}
         {revisao.aceitas > 0 && (
-          <li>{contar(revisao.aceitas, "linha com valor do banco aceito", "linhas com valor do banco aceito")}</li>
+          <li>{plural(revisao.aceitas, "linha com valor do banco aceito", "linhas com valor do banco aceito")}</li>
         )}
-        {revisao.aguardando > 0 && <li>{contar(revisao.aguardando, "aguarda aprovação", "aguardam aprovação")}</li>}
+        {revisao.aguardando > 0 && <li>{plural(revisao.aguardando, "aguarda aprovação", "aguardam aprovação")}</li>}
         {saldo && (
           <li>
             {saldo} {diferenca && <strong>{diferenca}</strong>} {sobra && <span className="revisao-nota revisao-sobra">{sobra}</span>}
@@ -95,7 +96,7 @@ export function RevisaoDaConciliacao({
             {revisao.paraRever.slice(0, LIMITE).map(({ linha, duplicidade, motivoVago }) => (
               <li key={linha.id}>
                 <Link href={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linha.id)}>
-                  {`${linha.data} · ${formatarMoeda(Math.abs(linha.valorBanco ?? linha.valorSistema ?? 0))} · “${linha.decisao?.texto ?? ""}”`}
+                  {`${linha.data} · ${formatarMoeda(Math.abs(linha.valorBanco ?? linha.valorSistema ?? 0))} · “${cortar(linha.decisao?.texto ?? "")}”`}
                 </Link>{" "}
                 <span className="revisao-nota">
                   {[duplicidade && "possível duplicidade justificada", motivoVago && "motivo pouco claro"].filter(Boolean).join(", ")}
@@ -112,7 +113,7 @@ export function RevisaoDaConciliacao({
             {rever[1]}
           </button>
         )}
-        <Link href={`/fechamentos?mes=${mes}`}>Ir para o fechamento</Link>
+        <Link href={caminhoDoFechamento(mes)}>Ir para o fechamento</Link>
       </div>
     </section>
   );

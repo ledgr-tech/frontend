@@ -5738,12 +5738,13 @@ html[data-tema="escuro"] .app-shell {
   font-size: var(--texto-corpo); line-height: 1.6; color: var(--texto-apagado);
 }
 /* a revisão no fim da conciliação: o mesmo filete neutro, porque é convite a conferir, e não sucesso */
+/* o papel, a sombra e a borda vêm do .card, como nos outros cartões principais do app */
 .revisao {
-  display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: var(--radius-md); border: 1px solid var(--color-divider);
+  gap: 14px; padding: 20px 22px;
   font-size: var(--texto-corpo); line-height: 1.6; scroll-margin-top: calc(var(--app-topo-altura, 78px) + 8px); overflow-wrap: anywhere;
 }
 .revisao-titulo { margin: 0; font-size: 20px; font-weight: 600; }
-.revisao-subtitulo { margin: 0 0 4px; font-family: var(--font-body); font-size: var(--texto-corpo); font-weight: 600; }
+.revisao-subtitulo { margin: 0 0 4px; font-size: var(--texto-corpo); font-weight: 600; }
 .app-shell .revisao-subtitulo { font-family: var(--font-body); }
 :is(.revisao-numeros, .revisao-itens) { list-style: none; margin: 0; padding: 0; }
 .revisao-numeros strong { margin-left: 8px; font-weight: 600; font-variant-numeric: tabular-nums; }
