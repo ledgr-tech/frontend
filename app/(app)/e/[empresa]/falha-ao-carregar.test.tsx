@@ -26,6 +26,12 @@ describe("FalhaAoCarregar", () => {
     expect(document.querySelector("img")?.getAttribute("src")).toContain(mascote);
   });
 
+  it.each([0, 429, 403, 400])("numa releitura (status %s) não afirma que nada mudou, e diz o que foi gravado", (status) => {
+    render(<FalhaAoCarregar oQue="a conciliação" status={status} releitura={{ aviso: "3 linhas justificadas." }} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("3 linhas justificadas.");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("Nenhum dado foi alterado");
+  });
+
   it("o título é h2 dentro de uma tela com cabeçalho", () => {
     render(<FalhaAoCarregar oQue="os extratos" status={0} />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Não foi possível carregar os extratos.");

@@ -26,7 +26,8 @@ export type EstadoConciliacao =
   | { situacao: "carregando" }
   | { situacao: "ausente" }
   /** Sem `status`, a Server Action nem respondeu. */
-  | { situacao: "falhou"; status?: number }
+  /** `releitura`: a tela já estava aberta, e pode ter acabado de gravar uma decisão. */
+  | { situacao: "falhou"; status?: number; releitura?: boolean }
   | {
       situacao: "pronta";
       conciliacao: Conciliacao;
@@ -131,7 +132,7 @@ export function useConciliacao(
           mostrar(
             resposta.status === 404 || resposta.status === 401
               ? { situacao: "ausente" }
-              : { situacao: "falhou", status: resposta.status },
+              : { situacao: "falhou", status: resposta.status, releitura: vez > 0 },
           );
           return;
         }
@@ -149,7 +150,7 @@ export function useConciliacao(
         });
       },
       () => {
-        if (!cancelado) mostrar({ situacao: "falhou" });
+        if (!cancelado) mostrar({ situacao: "falhou", releitura: vez > 0 });
       },
     );
     return () => {

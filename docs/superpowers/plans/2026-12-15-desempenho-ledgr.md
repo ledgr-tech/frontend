@@ -1063,6 +1063,18 @@ Variação de `TaskDuration` dividida pelo tempo de parede, sem mexer no mouse. 
 
 Durante o descanso a ocupação é de 0%. O que resta é o tempo dos gestos.
 
+Depois dos ajustes da revisão no motor e no relógio, uma segunda série com o código final: duas medidas de cada versão, alternadas, janelas de 12 s, em %.
+
+| Cena | 1.440 px, A | 1.440 px, B | 375 px, A | 375 px, B |
+| --- | --- | --- | --- | --- |
+| O problema | 21,4 / 22,3 | 12,2 / 13,1 | 18,1 / 10,5 | 9,9 / 9,1 |
+| Como funciona | 22,6 / 23,4 | 9,4 / 10 | 12,7 / 11,2 | 10 / 10,1 |
+| Mascote que clica | 26 / 29,1 | 7,6 / 9,1 | 10,4 / 10,1 | 3,8 / 4,6 |
+| Mascote sentado | 23,5 / 24,4 | 7,4 / 7,7 | 8,2 / 7,6 | 5,5 / 1,9 |
+| Perguntas | 19,1 / 17 | 7,4 / 8,5 | 5,3 / 9,2 | 1,2 / 5,7 |
+| Fim da página | 17,7 / 15,3 | 8,2 / 9 | 19 / 15 | 10,7 / 4,3 |
+| Login (já descansava) | 8,4 / 7 | 7,2 / 8,2 | 4,6 / 5,4 | 4,3 / 5,3 |
+
 ### Abertura no Lighthouse móvel
 
 Pares alternados, Chrome preso a quatro núcleos lentos. Mediana e faixa.

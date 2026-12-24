@@ -422,6 +422,7 @@ export default function ConciliacaoPage() {
       <FalhaAoCarregar
         oQue="a conciliação"
         status={estado.status}
+        releitura={estado.releitura ? { aviso: avisoDoLote } : undefined}
         tentar={recarregarOhNavegador}
         voltar={{ href: "/dashboard", rotulo: "Ver as conciliações" }}
         nivel="h1"

@@ -157,6 +157,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
       <FalhaAoCarregar
         oQue="a conciliação"
         status={estado.status}
+        releitura={estado.releitura ? { aviso: aviso ?? erro } : undefined}
         tentar={recarregarOhNavegador}
         voltar={{ href: "/dashboard", rotulo: "Voltar para Conciliações" }}
         nivel="h1"
