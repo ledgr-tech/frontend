@@ -205,21 +205,25 @@ function tabelaDe(registros: Registro[]): Tabela {
 }
 
 const TEM_CENTAVOS = /[.,]\d{2}\D*$/;
+const separadorDeCentavos = (celula = ""): string | undefined => TEM_CENTAVOS.exec(celula)?.[0][0];
 
 /** Pelas linhas mais compridas, que não perderam coluna. A coluna que nenhuma delas preenche só tem o nome. */
 function conteudoDasColunas(colunas: string[], linhas: string[][], maiorLinha: number): ConteudoDaColuna[] {
   const contas = colunas.map((nome) => ({ ...conteudoPeloNome(nome), preenchidas: 0, comCentavos: 0 }));
+  // havendo linha preenchida até o fim, a que termina vazia pode ser a deslocada: ela não faz maioria
+  const temFimCheio = linhas.some((linha) => linha.length === maiorLinha && !terminaVazia(linha));
   for (const linha of linhas) {
     if (linha.length < maiorLinha) continue;
+    const suspeita = temFimCheio && terminaVazia(linha);
     // a que passa do cabeçalho pode estar deslocada: conta para a maioria, e não prova que a coluna recebe dinheiro
     const aMais = linha.length > colunas.length;
     contas.forEach((coluna, indice) => {
       const celula = linha[indice]?.trim();
       if (!celula) return;
-      coluna.preenchidas += 1;
+      if (!suspeita) coluna.preenchidas += 1;
       const numero = normalizarValor(celula) !== null;
       const centavos = numero && TEM_CENTAVOS.test(celula);
-      if (centavos) coluna.comCentavos += 1;
+      if (centavos && !suspeita) coluna.comCentavos += 1;
       if (aMais) return;
       coluna.dinheiro ||= centavos;
       coluna.numero ||= numero;
@@ -235,7 +239,7 @@ function conteudoDasColunas(colunas: string[], linhas: string[][], maiorLinha: n
 /** Tira do fim da linha o separador que o sistema põe em todas. Uma linha deslocada volta a ficar curta (#687). */
 function semVaziasNoFim(linha: string[], sobra: number): string[] {
   let fim = linha.length;
-  while (fim > linha.length - sobra && terminaVazia(linha.slice(0, fim))) fim -= 1;
+  while (fim > linha.length - sobra && linha[fim - 1].trim() === "") fim -= 1;
   return linha.slice(0, fim);
 }
 
@@ -296,7 +300,8 @@ function conteudoPeloNome(nome: string): ConteudoDaColuna {
  * - o valor (ou o D/C) lido também cabe numa coluna adiante. Vale até quando só o saldo foi cortado: as duas linhas
  *   são iguais, e o Ledgr não escolhe.
  * A linha do tamanho do cabeçalho com a última coluna vazia pode ser uma dessas com um separador no fim: fica de
- * fora com os dois últimos sinais juntos, porque um saldo vazio, sozinho, é comum.
+ * fora com os dois últimos sinais juntos, porque um saldo vazio, sozinho, é comum, ou com débito e crédito
+ * preenchidos, porque um deles pode ser o saldo.
  * shortcut: valor deslocado sem centavos, ou para uma coluna de texto que nunca recebeu número, não é reconhecido;
  * trocar por um aviso em toda linha curta se isso chegar de um cliente.
  */
@@ -305,6 +310,8 @@ function perdeuColuna(tabela: Tabela, linha: string[], { iValores, iSentido, iHi
   if (temColunaAMais(tabela, linha) || (!curta && !terminaVazia(linha))) return false;
   // sem nenhuma linha completa, o que está nas colunas também pode estar deslocado: só o nome conta
   const temCompleta = tabela.maiorLinha === tabela.colunas.length;
+  // com o valor em vírgula, "3.01" é conta contábil, não dinheiro
+  const separadores = iValores.flatMap((indice) => separadorDeCentavos(linha[indice]) ?? []);
   const dinheiroForaDoLugar = linha
     .slice(0, Math.max(...iValores))
     .some(
@@ -312,8 +319,10 @@ function perdeuColuna(tabela: Tabela, linha: string[], { iValores, iSentido, iHi
         !iValores.includes(indice) &&
         normalizarValor(celula) !== null &&
         TEM_CENTAVOS.test(celula) &&
+        (separadores.length === 0 || separadores.includes(separadorDeCentavos(celula)!)) &&
         !(temCompleta ? conteudoDa(tabela, indice).deDinheiro : nomeDeDinheiro(tabela.colunas[indice])),
     );
+  if (!curta && iValores.length === 2 && iValores.every((indice) => Number(normalizarValor(linha[indice]) ?? 0) !== 0)) return true;
   if (!curta && !dinheiroForaDoLugar) return false;
   let fim = linha.length;
   while (fim > 0 && linha[fim - 1].trim() === "") fim -= 1;
@@ -429,7 +438,7 @@ const PARECE_DEBITO = /^(deb|debito|debitos|saida|saidas)(_|$)/;
 const PARECE_CREDITO = /^(cred|credito|creditos|entrada|entradas)(_|$)/;
 const PARECE_VALOR = /^(valor|vlr|vl|amount|montante|quantia)(_|$)/;
 const PARECE_DINHEIRO =
-  /^(saldo|sld|total|disponivel|bloqueado|tarifa|taxa|encargos?|juros|multa|iof|acrescimo|desconto|abatimento)(_|$)/;
+  /^(saldo|sld|total|tarifa|taxa|encargos?|juros|multa|iof|acrescimo|desconto|abatimento)(_|$)/;
 const PARECE_HISTORICO =
   /^(historico|hist|descricao|descr|desc|memo|complemento|detalhe|detalhes|lancamento|observacao|obs|favorecido|nome)(_|$)/;
 
@@ -459,17 +468,25 @@ function sentido(celula: string): "D" | "C" | null {
 }
 
 // Como _coluna_de_sentido do backend (#315), pelo conteúdo, sem depender do título.
+// Só a linha preenchida até o fim nega: na curta, ou que termina vazia, a célula pode ser da coluna seguinte, e o
+// arquivo inteiro perderia o sinal (#687).
 function colunaDeSentido(tabela: Tabela, indice: number): boolean {
   let preenchida = false;
+  let provada = false;
+  let duvida = false;
   for (const linha of tabela.linhas) {
     if (temColunaAMais(tabela, linha)) continue;
     const valor = linha[indice]?.trim();
     if (!valor) continue;
-    if (sentido(valor)) preenchida = true;
+    const inteira = linha.length === tabela.colunas.length && !terminaVazia(linha);
+    if (sentido(valor)) {
+      preenchida = true;
+      provada ||= inteira;
+    } else if (inteira) return false;
     // o valor da coluna seguinte não decide por esta
-    else if (!numeroDaColunaSeguinte(tabela, linha, valor) && !(terminaVazia(linha) && TEM_CENTAVOS.test(valor))) return false;
+    else if (!numeroDaColunaSeguinte(tabela, linha, valor) && !(terminaVazia(linha) && TEM_CENTAVOS.test(valor))) duvida = true;
   }
-  return preenchida;
+  return preenchida && (provada || !duvida);
 }
 
 /** O que dá para apontar sozinho: o primeiro de cada papel, o resto ignorado. */

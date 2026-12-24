@@ -725,6 +725,37 @@ describe("o valor importado é o do arquivo (#683)", () => {
       expect(ler(csv)).toMatchObject({ valores: ["1.00", "20.00"], problemas: [] });
     });
 
+    it("a referência vazia nas outras linhas não faz da deslocada a maioria", () => {
+      const linhas = "01/09/2026;PIX;;1,00;501,00\n02/09/2026;TED;20,00;521,00;\n03/09/2026;DOC;;3,00;524,00";
+      expect(ler(`data;historico;referencia;valor;saldo\n${linhas}`)).toMatchObject({
+        valores: ["1.00", "3.00"],
+        problemas: [{ linha: 3, motivo: FORA_DO_LUGAR }],
+      });
+    });
+
+    it.each([
+      ["e com a observação no lugar dele", "obs", "01/09/2026;PIX;1,00;D;ok\n02/09/2026;TED;20,00;tarifa"],
+      ["e com o saldo sem centavos no lugar dele", "saldo", "01/09/2026;PIX;1,00;D;501\n02/09/2026;TED;20,00;521;"],
+    ])("a linha sem o D/C %s não apaga o sinal das outras", (_, ultima, linhas) => {
+      const { valores, problemas } = ler(`data;historico;valor;dc;${ultima}\n${linhas}`);
+      expect(valores).toEqual(["-1.00"]);
+      expect(problemas.map((p) => p.linha)).toEqual([3]);
+    });
+
+    it("débito e crédito preenchidos com o saldo vazio: um deles pode ser o saldo", () => {
+      const cabecalho = "data;historico;debito;credito;saldo\n01/09/2026;PIX;;80,00;80,00\n";
+      expect(ler(`${cabecalho}02/09/2026;TED;50,00;130,00;`)).toMatchObject({ valores: ["80.00"], problemas: [{ linha: 3 }] });
+      // o zero que o sistema escreve do outro lado não conta
+      expect(ler(`${cabecalho}02/09/2026;TED;50,00;0,00;`)).toMatchObject({ valores: ["80.00", "-50.00"], problemas: [] });
+    });
+
+    it.each([
+      ["uma coluna de S/N chamada bloqueado", "data;historico;valor;bloqueado\n01/09/2026;PIX;1,00;N\n02/09/2026;TED;20,00"],
+      ["conta contábil com ponto e valores com vírgula", "data;historico;conta;valor;saldo\n01/09/2026;PIX;1.01.003;1,00;\n02/09/2026;TED;3.01;20,00;"],
+    ])("não estranha %s", (_, csv) => {
+      expect(ler(csv)).toMatchObject({ valores: ["1.00", "20.00"], problemas: [] });
+    });
+
     it("uma referência com centavos numa linha só não libera a linha deslocada", () => {
       const { valores, problemas } = ler(
         "data;historico;ref;valor;obs\n01/09/2026;NF;12,50;1,00;ok\n01/09/2026;PIX;REF1;2,00;ok\n02/09/2026;TED;-R$ 20,00;7",
