@@ -23,11 +23,15 @@ describe("PausaForaDaTela", () => {
     const { container } = render(
       <div className="landing">
         <section id="a" />
-        <section id="b" />
+        <section id="b">
+          {/* a folha da régua de preços hidrata depois, dentro de um Suspense: marcá-la antes disso
+              fazia o React acusar diferença de HTML, e a marca de `b` já pausa o que está nela */}
+          <section id="dentro-de-b" />
+        </section>
         <PausaForaDaTela />
       </div>,
     );
-    const [a, b] = container.querySelectorAll("section");
+    const [a, b] = container.querySelectorAll(".landing > section");
     expect(observados).toEqual([a, b]);
 
     avisar([
