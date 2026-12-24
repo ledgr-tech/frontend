@@ -41,8 +41,9 @@ export default function PrivacidadePage() {
           compartilhados com ninguém e não aparecem na API nem nas conexões com assistentes de IA.
         </li>
         <li>
-          <strong>Dos extratos:</strong> o código do banco, quando o arquivo traz, a data, o valor e a descrição de cada lançamento dos arquivos que
-          você envia, o resultado da conciliação e o histórico das conciliações. A descrição pode conter o
+          <strong>Dos extratos:</strong> a data, o valor e a descrição de cada lançamento dos arquivos que
+          você envia, o código do banco, quando o arquivo o traz, o resultado da conciliação e o histórico
+          das conciliações. A descrição pode conter o
           nome de uma pessoa, como num Pix ou num pagamento a fornecedor.
         </li>
         <li>

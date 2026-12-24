@@ -10,6 +10,9 @@
  */
 export type Marca = { /** Curta, para o selo. */ sigla: string; nome: string };
 
+/** " (Itaú)" depois do nome de uma coluna ou de um lado, para o leitor de tela; vazio sem marca. */
+export const entreParenteses = (marca: Marca | null) => (marca ? ` (${marca.nome})` : "");
+
 // código COMPE sem os zeros à esquerda, conferido em 24/12/2026 na lista de participantes do STR do Banco Central:
 // https://www.bcb.gov.br/content/estabilidadefinanceira/str1/ParticipantesSTR.csv
 const BANCOS: Record<string, Marca> = {
@@ -49,10 +52,11 @@ const SISTEMAS: { texto: RegExp; marca: Marca }[] = [
   { texto: /^omie$/, marca: { sigla: "Omie", nome: "Omie" } },
   { texto: /^bling$/, marca: { sigla: "Bling", nome: "Bling" } },
   // o Tiny passou a se chamar Olist: as duas palavras são o mesmo sistema
-  { texto: /^(tiny|olist)( (tiny|olist))?$/, marca: { sigla: "Tiny", nome: "Tiny (Olist)" } },
+  { texto: /^((tiny|olist)( |$))+$/, marca: { sigla: "Tiny", nome: "Tiny (Olist)" } },
   { texto: /^conta ?azul$/, marca: { sigla: "C. Azul", nome: "Conta Azul" } },
-  { texto: /^(totvs|protheus|totvs protheus)$/, marca: { sigla: "Totvs", nome: "TOTVS" } },
-  { texto: /^sankhya$/, marca: { sigla: "Sankhya", nome: "Sankhya" } },
+  // com os produtos dela; "RM" sozinho não diz de quem é
+  { texto: /^(?!rm$)((totvs|microsiga|protheus|datasul|winthor|rm)( |$))+$/, marca: { sigla: "Totvs", nome: "TOTVS" } },
+  { texto: /^sankhya( om)?$/, marca: { sigla: "Sankhya", nome: "Sankhya" } },
 ];
 
 /**
@@ -66,7 +70,7 @@ export function marcaDoSistema(texto: string | null | undefined): Marca | null {
   const limpo = texto
     .normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
     .replace(/\.com(\.br)?\b/g, " ")
-    .replace(/\b(erp|sistema|pro|by)\b|[!().,]/g, " ")
+    .replace(/\b(erp|sistema|de gestao|software|pro|by|https?|www|app|v?\d+)\b|[!().,:/|-]/g, " ")
     .replace(/\s+/g, " ").trim();
   return SISTEMAS.find((sistema) => sistema.texto.test(limpo))?.marca ?? null;
 }

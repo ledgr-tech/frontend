@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { flushSync } from "react-dom";
 import userEvent from "@testing-library/user-event";
 import type { Conciliacao, Decisao } from "@/lib/mock-data";
+import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import ConciliacaoPage from "./page";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
@@ -829,6 +830,13 @@ describe("ConciliacaoPage", () => {
       render(<ConciliacaoPage />);
       expect(await screen.findByRole("columnheader", { name: "Extrato do banco (Itaú)" })).toBeInTheDocument();
       expect(screen.getByRole("columnheader", { name: "Sistema de gestão" })).toBeInTheDocument();
+    });
+
+    it("e o sistema de gestão reconhecido, no título da folha dele", async () => {
+      doBackend({ rodada: RODADA_2 });
+      const ativa = { id: "e", razaoSocial: "Padaria", nome: "Padaria", cnpj: "", sistemaGestao: "Omie" };
+      render(<ProvedorDaEmpresa ativa={ativa} empresas={[ativa]}><ConciliacaoPage /></ProvedorDaEmpresa>);
+      expect(await screen.findByRole("columnheader", { name: "Sistema de gestão (Omie)" })).toBeInTheDocument();
     });
 
     describe("the line of rounds", () => {

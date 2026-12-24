@@ -44,7 +44,7 @@ import { aceitarValorNoBackend, podeAceitarValor, pontasDoAceite, ResumoDoAceite
 import { decidir, type ResultadoDaDecisao } from "./decidir";
 import { aplicarDensidade, densidadeAtual, type Densidade } from "../../densidade";
 import { IconeOrigem, useMarca, type Origem } from "../../icone-origem";
-import { marcaDoBanco, type Marca } from "@/lib/marcas";
+import { entreParenteses, marcaDoBanco } from "@/lib/marcas";
 import { CartaoLancamento, juntoComOutras, ladosDaLinha, quemDecidiu, type CartaoAberto } from "./cartao-lancamento";
 import { Relatorio } from "./relatorio";
 import { NovaVersao } from "./nova-versao";
@@ -196,9 +196,6 @@ function RotuloDaDescricao() {
 
 const SEM_LINHAS: LinhaComparacao[] = [];
 const SEM_SELECAO: ReadonlySet<string> = new Set();
-
-/** O nome da folha para o leitor de tela: o aria-label do título esconde o texto do ícone. */
-const entreParenteses = (marca: Marca | null) => (marca ? ` (${marca.nome})` : "");
 
 export default function ConciliacaoPage() {
   // a barra do topo sai ao rolar para baixo: a tabela ganha a altura dela (topo-que-some.ts)
@@ -1152,6 +1149,7 @@ export default function ConciliacaoPage() {
                     e o olho passa por ele no caminho de um lado ao outro. */}
                 <tr role="row" className="folhas-titulos">
                   <td className="folha-fora" aria-hidden="true" />
+                  {/* o aria-label esconde o texto do ícone: a marca vai nele */}
                   <th colSpan={3} scope="colgroup" className="folha-banco folha-titulo" aria-label={`Extrato do banco${entreParenteses(marcaDoBanco(estado.rodada?.bancoCodigo))}`} aria-describedby={conciliacao.saldo ? "saldo-inicial-do-banco" : undefined}>
                     <span className="folha-titulo-conteudo">
                       <IconeOrigem origem="banco" bancoCodigo={estado.rodada?.bancoCodigo} />

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ArquivoExtrato } from "../conciliacoes/acoes";
+import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import { Galeria } from "./macos";
 
 vi.mock("../conciliacoes/acoes", () => ({
@@ -303,6 +304,12 @@ describe("o mesmo extrato do sistema com dois bancos (#681)", () => {
 
     await user.click(arquivoNoPainel().getByRole("button", { name: /Conciliação de outubro/ }));
     expect(conciliacao().getByText("itau.ofx")).toBeInTheDocument();
+  });
+
+  it("o maço diz também o sistema de gestão ao leitor de tela", () => {
+    const ativa = { id: "e", razaoSocial: "Padaria", nome: "Padaria", cnpj: "", sistemaGestao: "Omie" };
+    render(<ProvedorDaEmpresa ativa={ativa} empresas={[ativa]}><Galeria arquivos={arquivos} mesesFechados={[]} /></ProvedorDaEmpresa>);
+    expect(maco(/^Outubro de 2026, itau: banco \(Itaú\) e sistema \(Omie\), 2 arquivos/)).toBeInTheDocument();
   });
 
   it("cada maço diz o seu banco, também para o leitor de tela e no arquivo do sistema", async () => {
