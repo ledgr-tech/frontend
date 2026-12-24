@@ -16,6 +16,7 @@ import { paraRevisar } from "../historico/execucoes";
 import { LinkPublico } from "./link-publico";
 import { chegarNaRolagem } from "@/lib/chegada-na-rolagem";
 import { useTrocaSuave } from "@/lib/troca-suave";
+import { avisarMascote } from "@/lib/eventos";
 import { FaixaFiltros } from "../faixa-filtros";
 import { AgruparPor, useAgrupamento } from "../agrupar-por";
 import { Grupo, alternarNoConjunto, mostrarPainelDoEscolhido } from "../grupo";
@@ -724,6 +725,13 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
     }
   }
 
+  const fechar = (comRessalva?: string) =>
+    executar(async () => {
+      const resposta = await fecharMes(mes.chave, comRessalva);
+      if (resposta.ok) avisarMascote("mes-fechado");
+      return resposta;
+    });
+
   if (estaFechado(mes)) {
     return (
       <div className="fech-acoes">
@@ -753,7 +761,7 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
       {mes.pronto ? (
         gestor && (
           <>
-            <button type="button" className="btn btn-primary" disabled={enviando || inativa} onClick={() => executar(() => fecharMes(mes.chave))}>
+            <button type="button" className="btn btn-primary" disabled={enviando || inativa} onClick={() => fechar()}>
               {`Fechar ${mesSozinho}`}
             </button>
             <AvisoDeContaInativa />
@@ -767,7 +775,7 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
           {/* com justificativa esperando aprovação, a ressalva não libera o mês: o backend recusa (409) */}
           {gestor && !pedeRessalva && mes.aguardandoAprovacao === 0 && (
             <>
-              <button type="button" className="btn btn-secondary" disabled={enviando || inativa} onClick={() => executar(() => fecharMes(mes.chave))}>
+              <button type="button" className="btn btn-secondary" disabled={enviando || inativa} onClick={() => fechar()}>
                 Fechar mesmo assim
               </button>
               <AvisoDeContaInativa />
@@ -793,7 +801,7 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
           className="fech-ressalva-form"
           onSubmit={(evento) => {
             evento.preventDefault();
-            void executar(() => fecharMes(mes.chave, ressalva));
+            void fechar(ressalva);
           }}
         >
           <label className="fech-campo">

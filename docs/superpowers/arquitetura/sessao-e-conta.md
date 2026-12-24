@@ -43,4 +43,4 @@ O botão do Google traz o "G" e o nome escrito. Continua valendo `NEXT_PUBLIC_LE
 
 ## Movimento do mascote
 
-Configurações → Aparência → Mascote no app controla os gestos de boas-vindas e assinatura neste navegador. A escolha Parado grava `ledgr_mascote_estatico=1` no armazenamento local. Animado remove a chave. Uma mudança se propaga entre abas pelo evento `storage`. Se o navegador bloquear o armazenamento, a tela começa parada e a escolha vale na página atual. A preferência por movimento reduzido do dispositivo prevalece. A configuração não altera a landing, o login ou o cadastro.
+Configurações → Aparência → Mascote no app controla os gestos do menu lateral, do chat, das boas-vindas e da assinatura neste navegador. A escolha Parado grava `ledgr_mascote_estatico=1` no armazenamento local. Animado remove a chave. Uma mudança se propaga entre abas pelo evento `storage`. Se o navegador bloquear o armazenamento, a tela começa parada e a escolha vale na página atual. A preferência por movimento reduzido do dispositivo prevalece. A configuração não altera a landing, o login ou o cadastro.

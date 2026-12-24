@@ -2830,14 +2830,16 @@ html:has(.app-shell):has(.painel-lateral) { overflow: hidden; scrollbar-gutter: 
   --folha-banco: #fdfcfa; --folha-sistema: #ebe8e3;
   /* o que sobe acima do trilho: a opção escolhida do controle segmentado; no claro, o papel do banco */
   --superficie-elevada: var(--folha-banco);
+  /* atrás do mascote; no escuro, claro o bastante para o contorno preto dele aparecer */
+  --papel-do-arco: var(--folha-banco);
 }
 @media (prefers-color-scheme: dark) {
   html:not([data-tema="claro"]) .app-shell {
-    --folha-banco: #2c2a27; --folha-sistema: #232120; --superficie-elevada: #3b3935;
+    --folha-banco: #2c2a27; --folha-sistema: #232120; --superficie-elevada: #3b3935; --papel-do-arco: #57534d;
   }
 }
 html[data-tema="escuro"] .app-shell {
-  --folha-banco: #2c2a27; --folha-sistema: #232120; --superficie-elevada: #3b3935;
+  --folha-banco: #2c2a27; --folha-sistema: #232120; --superficie-elevada: #3b3935; --papel-do-arco: #57534d;
 }
 
 .folha-banco { background: var(--folha-banco); }
@@ -4106,35 +4108,101 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
   width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 10px;
   border-radius: var(--radius-md); color: var(--color-text); background: transparent;
   font: inherit; text-align: left; cursor: pointer;
-  border: 1px solid color-mix(in srgb, var(--color-text) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-text) 20%, var(--color-surface));
   transition: border-color var(--dur-rapida) ease, background var(--dur-rapida) ease;
 }
 .app-assistente:hover { background: var(--tinta-hover); }
 .app-assistente[aria-expanded="true"] { background: var(--tinta-ativa); border-color: var(--color-text); }
 .app-assistente:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .app-assistente-mascote { flex: none; width: 36px; height: 36px; object-fit: contain; }
-/* aberto: o mascote espia do canto do cartão (cortado) e só a luva acena; recolhido, volta a
-   ser o ícone de 36px ao lado do texto */
-.app-assistente-figura { position: relative; flex: none; width: 36px; height: 36px; }
-.app-assistente-corpo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.app-assistente-mao {
-  position: absolute; left: 12.6%; top: 45.295%; width: 28.389%; height: 31.579%; display: block;
-  transform-origin: 50% 82%; /* o pulso */
-  animation: app-aceno 1100ms cubic-bezier(0.45, 0, 0.55, 1) 700ms backwards;
-}
-.app-assistente:hover .app-assistente-mao { animation-name: app-aceno-hover; }
-@keyframes app-aceno { 0%, 100% { transform: rotate(0deg); } 20% { transform: rotate(-14deg); } 45% { transform: rotate(10deg); } 70% { transform: rotate(-8deg); } 88% { transform: rotate(4deg); } }
-/* o mesmo aceno com outro nome: trocar o nome reinicia a animação ao passar o mouse */
-@keyframes app-aceno-hover { 0%, 100% { transform: rotate(0deg); } 20% { transform: rotate(-14deg); } 45% { transform: rotate(10deg); } 70% { transform: rotate(-8deg); } 88% { transform: rotate(4deg); } }
-@media (prefers-reduced-motion: reduce) { .app-assistente-mao, .app-assistente:hover .app-assistente-mao { animation: none; } }
-html:not([data-menu="recolhido"]) .app-assistente {
-  position: relative; overflow: hidden; min-height: 60px; padding: 10px 62px 10px 14px;
-}
-html:not([data-menu="recolhido"]) .app-assistente-figura {
-  position: absolute; right: -6px; bottom: -16px; width: 64px; height: 64px;
-  opacity: 0.9; transform: rotate(-6deg); pointer-events: none;
-}
+/* aberto, em janela baixa e no celular, o mascote fica à direita do texto; recolhido, é o ícone do cartão */
+html:not([data-menu="recolhido"]) .app-assistente { position: relative; min-height: 60px; padding: 10px 10px 10px 14px; gap: 6px; }
+html:not([data-menu="recolhido"]) .app-assistente .mini-mascote { order: 1; margin-left: auto; width: 40px; }
 .app-assistente-texto { display: flex; flex-direction: column; gap: 1px; }
+
+/* O mascote no arco (mascote-no-arco.tsx), em cima do cartão e no topo do chat. Duas linhas de 1px nascem da borda; o
+   arco e o corpo são cortados nela, e só os dedos passam na frente. */
+.mascote-arco { display: none; position: absolute; cursor: pointer; --fio-do-arco: color-mix(in srgb, var(--color-text) 20%, var(--color-surface)); }
+.mascote-arco[data-lugar="barra"] { right: 20px; bottom: calc(100% - 1px); width: 104px; height: 54px; --mascote: 84px; }
+.mascote-arco[data-lugar="chat"] { left: 12px; top: 21px; width: 88px; height: 48px; --mascote: 72px; }
+/* clicável é só o vão do arco: a camada dos dedos desce por cima do cartão */
+.mascote-arco > * { pointer-events: none; }
+/* corta só embaixo: o braço e a mão levantada passam dos lados */
+.mascote-arco-tras { position: absolute; inset: 0; clip-path: inset(-400px -400px 0); }
+.mascote-arco-moldura { position: absolute; inset: 0; display: block; overflow: visible; stroke: var(--fio-do-arco); }
+.mascote-arco-moldura path { fill: var(--papel-do-arco); }
+.mascote-arco-moldura path:first-child { fill: var(--color-surface); transition: fill var(--dur-rapida) ease; }
+.app-assistente:hover ~ .mascote-arco .mascote-arco-moldura path:first-child { fill: color-mix(in srgb, var(--color-text) 6%, var(--color-surface)); }
+.mascote-arco-palco, .mascote-arco-frente {
+  position: absolute; left: calc(50% - var(--mascote) / 2); width: var(--mascote); height: var(--mascote);
+}
+.mascote-arco-palco { bottom: 0.5px; }
+.mascote-arco-frente { z-index: 2; top: calc(100% - 0.5px); }
+.mascote-arco:not([data-pronto]) :is(.mascote-arco-palco, .mascote-arco-frente) svg { display: none; }
+:is(.mascote-arco-palco, .mascote-arco-frente) svg { display: block; width: 100%; height: 100%; overflow: visible; }
+/* a pose parada do login, com o mesmo corte: 360 até a borda e 50 de dedos. Só é baixada quando uma destas regras vale */
+.mascote-arco::after {
+  position: absolute; z-index: 2; pointer-events: none; left: calc(50% - var(--mascote) / 2); bottom: calc(0.5px - var(--mascote) * 0.0625);
+  width: var(--mascote); aspect-ratio: 800 / 410; background: url("/mascotes/mascote-no-cartao.webp") center / contain no-repeat;
+}
+.mascote-arco[data-parado]::after { content: ""; }
+@media (prefers-reduced-motion: reduce) { .mascote-arco::after { content: ""; } }
+/* o chat abriu: ele desce para trás do cartão e aparece lá */
+.mascote-arco-moldura, .mascote-arco-palco svg { transition: transform var(--dur-padrao) var(--ease-out); }
+.mascote-arco-frente svg, .mascote-arco::after { transition: opacity 100ms; }
+.mascote-arco[data-recolhido] { pointer-events: none; }
+.mascote-arco[data-recolhido] :is(.mascote-arco-moldura, .mascote-arco-palco svg) { transform: translateY(100%); }
+.mascote-arco[data-recolhido] .mascote-arco-frente svg, .mascote-arco[data-recolhido]::after { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .mascote-arco :is(svg, path), .mascote-arco::after { transition: none; } }
+@media (min-width: 901px) {
+  .mascote-arco[data-lugar="chat"] { display: block; }
+  .asst-painel .asst-topo { min-height: 69px; padding-left: 112px; }
+  .asst-painel .asst-topo > .mini-mascote { display: none; }
+}
+/* em janela mais baixa, o arco cobriria o fim do menu: fica ele em miniatura, dentro do cartão */
+@media (min-width: 901px) and (min-height: 660px) {
+  html:not([data-menu="recolhido"]) .mascote-arco[data-lugar="barra"] { display: block; }
+  html:not([data-menu="recolhido"]) .app-assistente-envelope { margin-top: 40px; }
+  html:not([data-menu="recolhido"]) .app-assistente { z-index: 1; }
+  html:not([data-menu="recolhido"]) .app-assistente .mini-mascote { display: none; }
+}
+
+/* O mesmo mascote em miniatura (rosto-do-ledgr.tsx): o arco é o ::before; ele, o ::after, um quadro da folha de dez rostos
+   gerada pelo ledgr-visual: 0 sereno, 1 piscando, 2 falando, 3 e 4 olhando para os lados, 5 e 6 lendo, 7 em dúvida,
+   8 preocupado, 9 espiando. A borda em que ele se apoia fica a 90% da altura. */
+.mini-mascote { position: relative; flex: none; display: block; width: 36px; aspect-ratio: 1; }
+.mini-mascote::before, .mini-mascote::after { content: ""; position: absolute; inset: 0; }
+.mini-mascote::before {
+  bottom: 10%; border: 1px solid color-mix(in srgb, var(--color-text) 20%, var(--color-surface));
+  border-radius: 50% 50% 3px 3px / 56% 56% 3px 3px; background: var(--papel-do-arco);
+}
+.mini-mascote::after {
+  --quadro: 0;
+  background: url("/mascotes/mascote-rostos.webp") calc(var(--quadro) * 100% / 9) 0 / 1000% 100% no-repeat;
+}
+.mini-mascote[data-rosto="procurando"]::after { --quadro: 3; }
+.mini-mascote[data-rosto="lendo"]::after { --quadro: 5; }
+.mini-mascote[data-rosto="duvida"]::after { --quadro: 7; }
+.mini-mascote[data-rosto="preocupado"]::after { --quadro: 8; }
+.mini-mascote[data-rosto="espiando"]::after { --quadro: 9; }
+/* Só a espera e a digitação se repetem, e acabam com a resposta. O resto é um gesto só: as respostas antigas ficam paradas. */
+@media (prefers-reduced-motion: no-preference) {
+  .mini-mascote:not([data-parado])::after { animation: 0s step-end; }
+  .app-assistente:hover .mini-mascote[data-rosto="sereno"]:not([data-parado])::after { animation-name: rosto-nota; animation-duration: 1.5s; }
+  .asst-linha .mini-mascote[data-rosto="sereno"]:not([data-parado])::after { animation-name: rosto-pisca; animation-duration: 140ms; animation-delay: 700ms; }
+  .mini-mascote[data-rosto="procurando"]:not([data-parado])::after { animation: rosto-procura 1.8s step-end infinite; }
+  .mini-mascote[data-rosto="lendo"]:not([data-parado])::after { animation: rosto-le 1.3s step-end infinite; }
+  .mini-mascote[data-rosto="duvida"]:not([data-parado])::after { animation-name: rosto-duvida; animation-duration: 1.2s; }
+  .mini-mascote[data-rosto="preocupado"]:not([data-parado])::after { animation: rosto-preocupa 420ms ease-in-out; }
+  .asst-linha:has([data-digitando]) .mini-mascote:not([data-parado], [data-rosto="preocupado"])::after { animation: rosto-fala 480ms step-end infinite; }
+}
+@keyframes rosto-nota { 0% { --quadro: 2; } 45% { --quadro: 1; } 54% { --quadro: 4; } }
+@keyframes rosto-pisca { 0% { --quadro: 1; } }
+@keyframes rosto-procura { 0% { --quadro: 3; } 44% { --quadro: 1; } 50% { --quadro: 4; } 94% { --quadro: 1; } }
+@keyframes rosto-le { 0% { --quadro: 5; } 60% { --quadro: 6; } }
+@keyframes rosto-duvida { 0% { --quadro: 3; } 40% { --quadro: 4; } 80% { --quadro: 7; } }
+@keyframes rosto-preocupa { 25%, 75% { transform: translateX(-1.5px); } 50% { transform: translateX(1.5px); } }
+@keyframes rosto-fala { 0% { --quadro: 2; } 50% { --quadro: 0; } }
 .app-assistente-titulo {
   font-family: var(--font-heading); font-size: var(--texto-grande); font-weight: 600; line-height: 1.15;
 }
@@ -4392,7 +4460,9 @@ html:not([data-menu="recolhido"]) .app-assistente-figura {
   flex: none; display: flex; align-items: center; gap: 11px;
   padding: 14px 14px 14px 16px; border-bottom: 1px solid var(--color-divider);
 }
-.asst-topo-texto { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.asst-topo > .mini-mascote { width: 40px; }
+/* no celular, a chamada comprida ("procurando na Central…") é cortada antes do fechar, e não passa por baixo dele */
+.asst-topo-texto { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-x: clip; }
 .app-shell .asst-chamada {
   margin: 0; display: flex; align-items: center; gap: 6px; white-space: nowrap;
   font-size: var(--texto-legenda); color: var(--color-accent-700);
@@ -4424,6 +4494,8 @@ html:not([data-menu="recolhido"]) .app-assistente-figura {
 .asst-mensagens::-webkit-scrollbar { display: none; }
 .asst-mensagens:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
 .asst-linha { display: flex; align-items: flex-start; gap: 9px; }
+/* numa resposta longa, ele desce com a rolagem ao lado do balão */
+.asst-linha > .mini-mascote { width: 34px; position: sticky; top: 0; }
 .asst-linha-voce { justify-content: flex-end; }
 .asst-linha[data-nova] { animation: asst-mensagem-entra var(--dur-padrao) var(--ease-out); }
 @keyframes asst-mensagem-entra { from { opacity: 0; transform: translateY(5px); } }

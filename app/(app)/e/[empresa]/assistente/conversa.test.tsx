@@ -64,6 +64,104 @@ function Conversa(props: Omit<ComponentProps<typeof ConversaDoLedgr>, "atualizar
   return <ConversaDoLedgr {...props} atualizarContexto={() => atualizarContexto(props.contexto)} />;
 }
 
+/** O rosto do mascote ao lado de cada fala do Ledgr, da mais antiga para a mais nova. */
+const rostos = () => [...document.querySelectorAll<HTMLElement>(".asst-linha .mini-mascote")].map((el) => el.dataset.rosto);
+
+describe("o rosto ao lado de cada resposta", () => {
+  beforeEach(() => {
+    perguntarAoAssistente.mockReset();
+  });
+
+  it("procura, responde, fica em dúvida quando não sabe e preocupado quando falha; os antigos não mudam", async () => {
+    const user = userEvent.setup();
+    let responder: (resposta: unknown) => void = () => {};
+    perguntarAoAssistente.mockImplementation(() => new Promise((ok) => (responder = ok)));
+    render(<Conversa contexto={null} onFechar={vi.fn()} />);
+    const perguntar = async (resposta: unknown) => {
+      await user.type(screen.getByRole("textbox"), "E o suporte?{Enter}");
+      expect(rostos().at(-1)).toBe("procurando");
+      await act(async () => responder(resposta));
+    };
+    await perguntar({ ok: true, dados: { resposta: "Em Ajuda.", respondida: true, links: [] } });
+    await perguntar({ ok: true, dados: { resposta: "Não achei na Central.", respondida: false, links: [] } });
+    await perguntar({ ok: false, status: 503, erro: "Indisponível" });
+    expect(rostos()).toEqual(["sereno", "sereno", "duvida", "preocupado"]);
+  });
+
+  it("lê os números na pergunta sobre o mês", async () => {
+    const user = userEvent.setup();
+    perguntarAoAssistente.mockReturnValue(new Promise(() => {}));
+    render(<Conversa contexto={CONTEXTO} onFechar={vi.fn()} />);
+    await user.type(screen.getByRole("textbox"), "Quanto falta conciliar?{Enter}");
+    expect(rostos().at(-1)).toBe("lendo");
+  });
+
+  it("se a última conciliação não carregou, já abre preocupado", () => {
+    render(<Conversa contexto={null} semDados="falhou" onFechar={vi.fn()} />);
+    expect(rostos()).toEqual(["preocupado"]);
+  });
+});
+
+describe("o mascote acompanha a conversa", () => {
+  const agir = vi.fn();
+  const seguir = vi.fn();
+  const mascote = { current: { agir, seguir, passarOMouse: vi.fn() } };
+  const abrir = (aberta = true) => <Conversa contexto={null} aberta={aberta} onFechar={vi.fn()} mascote={mascote} />;
+  beforeEach(() => {
+    agir.mockReset();
+    seguir.mockReset();
+    perguntarAoAssistente.mockReset();
+  });
+
+  it("espera a resposta e olha para o balão; na falha, fica preocupado", async () => {
+    const user = userEvent.setup();
+    let responder: (resposta: unknown) => void = () => {};
+    perguntarAoAssistente.mockImplementation(() => new Promise((ok) => (responder = ok)));
+    render(abrir());
+    expect(agir).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Como convido alguém da equipe?" }));
+    expect(agir.mock.calls).toEqual([["esperar", 0.2, 0.9]]);
+    await act(async () => responder({ ok: true, dados: { resposta: "Em Equipe.", respondida: true, links: [] } }));
+    expect(agir).toHaveBeenLastCalledWith("apoiar", 0.4, 0.95);
+
+    agir.mockReset();
+    await user.type(screen.getByRole("textbox"), "E o suporte?{Enter}");
+    await act(async () => responder({ ok: false, status: 503, erro: "Indisponível" }));
+    expect(agir.mock.calls.map(([gesto]) => gesto)).toEqual(["esperar", "consolar"]);
+  });
+
+  it("reaberto com a resposta por vir, volta a esperar", async () => {
+    const user = userEvent.setup();
+    perguntarAoAssistente.mockReturnValue(new Promise(() => {}));
+    const { rerender } = render(abrir());
+    await user.click(screen.getByRole("button", { name: "Como convido alguém da equipe?" }));
+    rerender(abrir(false));
+    agir.mockReset();
+    rerender(abrir());
+    expect(agir.mock.calls).toEqual([["esperar", 0.2, 0.9]]);
+  });
+
+  it("os olhos vão com a ponta do texto, e só a quantidade de letras chega a ele", async () => {
+    const user = userEvent.setup();
+    render(abrir());
+    await user.type(screen.getByRole("textbox"), "oi");
+    expect(seguir.mock.calls).toEqual([[-0.46, 0.95], [-0.42, 0.95]]);
+    await user.clear(screen.getByRole("textbox"));
+    expect(seguir).toHaveBeenLastCalledWith();
+    expect(agir).not.toHaveBeenCalled();
+  });
+
+  it("olha para a pergunta sugerida sob o mouse, e volta ao texto quando ele sai", () => {
+    render(abrir());
+    const pergunta = screen.getByRole("button", { name: "Como fecho o mês?" });
+    fireEvent.pointerEnter(pergunta);
+    expect(seguir).toHaveBeenLastCalledWith(expect.any(Number), 0.95);
+    fireEvent.pointerLeave(pergunta);
+    expect(seguir).toHaveBeenLastCalledWith();
+    expect(agir).not.toHaveBeenCalled();
+  });
+});
+
 describe("Conversa", () => {
   beforeEach(() => {
     explicarDivergencia.mockReset();
@@ -185,11 +283,8 @@ describe("Conversa", () => {
       "Setembro está 70,0% conciliado. Sobraram 42 pendências, a maior parte em “Sem correspondência no banco”.",
     );
     expect(screen.getByRole("heading", { level: 6 })).toHaveTextContent("Assistente · olhando setembro");
-    // em 28px, ao lado de cada mensagem, vai só o rosto; o mascote acenando com o balão fica no topo
-    const avatares = [...conversa().querySelectorAll("img")].map((img) => img.getAttribute("src"));
-    expect(avatares.length).toBeGreaterThan(0);
-    expect(avatares.every((src) => src?.includes("mascote-avatar"))).toBe(true);
-    expect(document.querySelector(".asst-topo img")?.getAttribute("src")).toContain("mascote-chatbot");
+    expect(rostos()).toEqual(["sereno"]);
+    expect(document.querySelector(".asst-topo .mini-mascote")).toHaveAttribute("data-rosto", "sereno");
     // o painel abriu para uma pergunta
     expect(screen.getByRole("textbox", { name: "Sua pergunta" })).toHaveFocus();
     expect(conversa()).toHaveAttribute("tabindex", "0");
@@ -257,6 +352,7 @@ describe("Conversa", () => {
 
     expect(await within(conversa()).findByRole("link", { name: "Abrir o Histórico" })).toHaveAttribute("href", "/historico");
     expect(conversa()).toHaveTextContent("Por enquanto eu leio só a conciliação mais recente, a de setembro.");
+    expect(rostos().at(-1)).toBe("duvida");
     expect(perguntarAoAssistente).toHaveBeenCalledWith("e agosto?", "fechamentos", [], true);
   });
 

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import postcss, { type AtRule } from "postcss";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { avisarToleranciaSalva } from "@/lib/eventos";
+import { avisarToleranciaSalva, MASCOTE_NOTA } from "@/lib/eventos";
 import userEvent from "@testing-library/user-event";
 import NovaConciliacaoPage from "./page";
 import { lerBytes } from "./ler-arquivo";
@@ -278,6 +278,26 @@ describe("NovaConciliacaoPage", () => {
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith("/conciliacoes/extrato-banco?sistema=extrato-sistema"),
     );
+  });
+
+  it.each([
+    ["conta ao mascote que os dois extratos foram lidos", [], ["extrato-lido"]],
+    ["não conta nada se um deles foi lido em parte", [{ identificador: "L12", motivo: "valor inválido" }], []],
+  ])("%s", async (_, erros, notas) => {
+    const nota = vi.fn();
+    const anotar = (evento: Event) => nota((evento as CustomEvent).detail);
+    window.addEventListener(MASCOTE_NOTA, anotar);
+    try {
+      situacaoDoExtrato.mockImplementation((id: string) =>
+        Promise.resolve(id === "extrato-banco" ? concluido("banco", erros) : concluido("sistema")),
+      );
+      await enviarOsDois();
+      if (erros.length) await screen.findByRole("alert");
+      else await waitFor(() => expect(conciliar).toHaveBeenCalledOnce());
+      expect(nota.mock.calls.flat()).toEqual(notas);
+    } finally {
+      window.removeEventListener(MASCOTE_NOTA, anotar);
+    }
   });
 
   it("retoma só o segundo arquivo se o primeiro já foi recebido", async () => {

@@ -15,6 +15,14 @@ export function avisarConciliacaoMudou(): void {
   window.dispatchEvent(new CustomEvent(CONCILIACAO_MUDOU));
 }
 
+/** O que deu certo e o mascote da barra ou do chat comenta com um gesto. */
+export const MASCOTE_NOTA = "ledgr:mascote-nota";
+export type NotaDoMascote = "extrato-lido" | "mes-fechado";
+
+export function avisarMascote(nota: NotaDoMascote): void {
+  window.dispatchEvent(new CustomEvent(MASCOTE_NOTA, { detail: nota }));
+}
+
 export function avisarToleranciaSalva(dias: number): void {
   window.dispatchEvent(new CustomEvent(TOLERANCIA_SALVA, { detail: dias }));
 }
