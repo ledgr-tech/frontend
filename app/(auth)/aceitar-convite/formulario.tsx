@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ConsultaConvite } from "@/lib/adaptadores";
 import { MENSAGEM_GOOGLE, ehIdaAoGoogle, type ErroConviteGoogle } from "@/lib/google";
 import {
@@ -14,6 +14,7 @@ import {
   type ResultadoAceite,
 } from "../acoes";
 import { CampoTexto } from "../_compartilhado/campo-texto";
+import { estiloBotao, estiloTexto, estiloTitulo } from "../_compartilhado/estilos";
 import { MensagemErro } from "../_compartilhado/mensagem-erro";
 import { MolduraAuth } from "../_compartilhado/moldura-auth";
 import { MascoteDoRelogio } from "../_compartilhado/mascote-do-relogio";
@@ -53,24 +54,6 @@ const ERROS_DO_ACEITE: Record<Exclude<Extract<ResultadoAceite, { ok: false }>["e
 const SEM_RESPOSTA = "Não foi possível agora. Tente de novo em instantes. Se não der, abra de novo o link do e-mail e preencha outra vez.";
 const SEM_RESPOSTA_AO_ABRIR = "Não foi possível abrir o convite agora. Abra de novo o link do e-mail.";
 const SEM_RESPOSTA_DO_GOOGLE = "Não foi possível agora. Tente de novo em instantes. Se não der, abra de novo o link do e-mail.";
-
-const estiloTitulo: CSSProperties = {
-  margin: "0 0 clamp(8px, 1.5vh, 14px)",
-  fontSize: "clamp(28px, 3.4vw, 38px)",
-  fontWeight: 400,
-  lineHeight: 1.12,
-  letterSpacing: "-0.016em",
-  textWrap: "balance",
-};
-
-const estiloTexto: CSSProperties = {
-  margin: "0 0 clamp(16px, 2.6vh, 24px)",
-  fontSize: 15,
-  lineHeight: 1.65,
-  color: "color-mix(in srgb, var(--color-text) 72%, transparent)",
-};
-
-const estiloBotao: CSSProperties = { fontSize: 15.5, padding: "clamp(10px, 1.6vh, 13px) 22px" };
 
 const DE_NOVO_PELO_LINK = "Abra de novo o link do e-mail para tentar outra vez.";
 
