@@ -5,15 +5,26 @@ import type { LinhaDoRelatorio, RelatorioDoFechamento } from "../../(app)/e/[emp
 import { formatarCnpj } from "../../(auth)/cadastro/passos";
 
 /** `POST /relatorios-publicos/consultar` (backend #175): só os campos da lista fechada do backend. */
-type LinhaAPI = {
+type LinhaBaseAPI = {
   data: string;
   descricao: string;
   valor_banco: string | null;
   valor_sistema: string | null;
   situacao: Divergencia;
+};
+
+type LinhaAPI = LinhaBaseAPI & {
   justificativa: string | null;
   justificada_por: string | null;
   justificada_em: string | null;
+};
+
+/** Backend #217: a decisão do aceite vem com nomes próprios, não com os da justificativa (#684). */
+type LinhaAceitaAPI = LinhaBaseAPI & {
+  observacao: string | null;
+  aceito_por: string;
+  /** ISO 8601. */
+  aceito_em: string;
 };
 
 export type RelatorioPublicoAPI = {
@@ -42,8 +53,8 @@ export type RelatorioPublicoAPI = {
     arquivo_sistema: string;
     rodada: number;
     justificadas: LinhaAPI[];
-    /** Aceites do par com os mesmos campos das justificadas. Ausentes nos fechamentos de antes. */
-    valores_aceitos?: LinhaAPI[];
+    /** Aceites do par. Ausentes no backend de antes da #217. */
+    valores_aceitos?: LinhaAceitaAPI[];
     pendentes: LinhaAPI[];
     truncada: boolean;
   }[];
@@ -71,11 +82,13 @@ function linha(item: LinhaAPI): LinhaDoRelatorio {
   };
 }
 
-function linhaAceita(item: LinhaAPI): LinhaDoRelatorio {
-  return {
-    ...linha(item),
-    justificativa: `Valor do banco aceito${item.justificativa ? `: ${item.justificativa}` : ""}`,
-  };
+function linhaAceita(item: LinhaAceitaAPI): LinhaDoRelatorio {
+  return linha({
+    ...item,
+    justificativa: `Valor do banco aceito${item.observacao ? `: ${item.observacao}` : ""}`,
+    justificada_por: item.aceito_por,
+    justificada_em: item.aceito_em,
+  });
 }
 
 /** O relatório do link no mesmo formato do da página do app, para as duas folhas serem a mesma. */

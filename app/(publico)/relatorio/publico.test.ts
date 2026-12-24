@@ -45,10 +45,11 @@ describe("os lotes conciliados por soma no relatório público (backend #131)", 
 });
 
 describe("o valor do banco aceito no relatório público (backend #217)", () => {
-  type Linha = RelatorioPublicoAPI["pares"][number]["justificadas"][number];
+  type Linha = NonNullable<RelatorioPublicoAPI["pares"][number]["valores_aceitos"]>[number];
+  // o formato de `_linha_valor_aceito` (app/services/relatorio_publico.py do backend)
   const banco: Linha = {
     data: "2026-09-04", descricao: "Boleto no banco", valor_banco: "12.00", valor_sistema: null,
-    situacao: "divergente_valor", justificativa: "Juros do boleto.", justificada_por: "Ana", justificada_em: "2026-10-05T13:00:00Z",
+    situacao: "divergente_valor", observacao: "Juros do boleto.", aceito_por: "Ana", aceito_em: "2026-10-05T13:00:00Z",
   };
   const sistema: Linha = { ...banco, descricao: "Boleto no sistema", valor_banco: null, valor_sistema: "11.00" };
 
@@ -62,14 +63,14 @@ describe("o valor do banco aceito no relatório público (backend #217)", () => 
   });
 
   it("lista as duas pontas depois da justificativa comum e aceita a decisão sem texto", () => {
-    const decisao = { justificativa: "Valor do banco aceito: Juros do boleto.", decididoPor: "Ana" };
+    const decisao = { justificativa: "Valor do banco aceito: Juros do boleto.", decididoPor: "Ana", decididoEm: "2026-10-05T13:00:00Z" };
     expect(comAceites([banco, sistema]).pares[0].justificadas).toMatchObject([
       { descricao: "Tarifa", justificativa: "Cobrança do banco" },
       { ...decisao, valorBanco: 12, valorSistema: null },
       { ...decisao, valorBanco: null, valorSistema: 11 },
     ]);
-    const semTexto = comAceites([{ ...banco, justificativa: null }]);
-    expect(semTexto.pares[0].justificadas?.[1].justificativa).toBe("Valor do banco aceito");
+    const semTexto = comAceites([{ ...banco, observacao: null }]);
+    expect(semTexto.pares[0].justificadas?.[1]).toMatchObject({ ...decisao, justificativa: "Valor do banco aceito" });
   });
 
   it("preserva a contagem e a única justificativa do fechamento antigo", () => {
@@ -79,7 +80,7 @@ describe("o valor do banco aceito no relatório público (backend #217)", () => 
   });
 
   it("deixa fora do relatório os campos restritos do aceite", () => {
-    const aceite = { ...banco, lote_id: "lote-sigiloso", valor_aceito: "12.00", autor_email: "ana@exemplo.com" } as Linha;
+    const aceite = { ...banco, decisao: "valor_do_banco_aceito", lote_id: "lote-sigiloso", valor_aceito: "12.00", autor_email: "ana@exemplo.com" } as Linha;
     const json = JSON.stringify(comAceites([aceite]));
     expect(json).not.toContain("lote-sigiloso");
     expect(json).not.toContain("valor_aceito");
