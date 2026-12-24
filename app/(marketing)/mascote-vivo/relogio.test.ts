@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Reacao } from "./motor";
 import { ligarMascote, type Ligado } from "./relogio";
 
-const mascote = { desenhar: vi.fn(), destruir: vi.fn(), distrair: vi.fn(() => false), mexendo: false };
+const mascote = { desenhar: vi.fn(), destruir: vi.fn(), distrair: vi.fn(() => false), piscar: vi.fn(), reagir: vi.fn(), apontar: vi.fn(() => 3), sair: vi.fn(() => 2), mexendo: false };
 vi.mock("./motor", () => ({ montar: () => mascote }));
 
 let avisos: ((entradas: Partial<IntersectionObserverEntry>[]) => void)[];
@@ -121,5 +122,81 @@ describe("o relógio do mascote no app", () => {
     await ligar(false);
     correr(3000, 130);
     expect(aoPreferirImagem).not.toHaveBeenCalled();
+  });
+});
+
+describe("o relógio do mascote na landing", () => {
+  async function ligarNaPagina(passatempos?: Reacao[]) {
+    const host = document.createElement("span");
+    host.innerHTML = olho([0, 90]);
+    ligado = ligarMascote({ area: host, host, opcoes: { passatempos }, aoAparecer: (_, mostrar) => mostrar() });
+    avisos.forEach((avisar) => avisar([{ isIntersecting: true, intersectionRatio: 1 }]));
+    await vi.waitFor(() => expect(quadro).toBeDefined());
+    agora = performance.now();
+    // só os temporizadores: o relógio dos quadros é o `agora` do teste
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  }
+  afterEach(() => void vi.useRealTimers());
+
+  it("para de desenhar quando o gesto acaba, e não antes", async () => {
+    await ligarNaPagina();
+    mascote.mexendo = true;
+    correr(8000);
+    expect(quadro).toBeDefined();
+    mascote.mexendo = false;
+    correr(1000);
+    expect(quadro).toBeUndefined();
+    expect(ligado.atual()).not.toBeNull();
+  });
+
+  it("no descanso pisca, volta a descansar e começa o próximo passatempo", async () => {
+    await ligarNaPagina();
+    correr(6000);
+    expect(quadro).toBeUndefined();
+    vi.advanceTimersByTime(2500);
+    expect(mascote.piscar).toHaveBeenCalledOnce();
+    expect(mascote.distrair).not.toHaveBeenCalled();
+    correr(2000);
+    expect(quadro).toBeUndefined();
+    mascote.distrair.mockReturnValueOnce(true);
+    vi.advanceTimersByTime(2500);
+    expect(mascote.distrair).toHaveBeenCalledOnce();
+    expect(quadro).toBeDefined();
+  });
+
+  it("segurando uma pose que não é de calma, continua piscando", async () => {
+    await ligarNaPagina();
+    correr(6000);
+    for (let vez = 1; vez <= 3; vez++) {
+      vi.advanceTimersByTime(2500);
+      expect(mascote.piscar).toHaveBeenCalledTimes(vez);
+      correr(2000);
+      // a vez do passatempo, que ele recusa
+      vi.advanceTimersByTime(2500);
+      expect(quadro).toBeUndefined();
+    }
+  });
+
+  it.each(["reagir", "apontar", "sair"] as const)("%s acorda o relógio e devolve o que o motor devolveu", async (acao) => {
+    await ligarNaPagina();
+    correr(6000);
+    expect(quadro).toBeUndefined();
+    const mandar = { reagir: () => ligado.atual()!.reagir("banco"), apontar: () => ligado.atual()!.apontar([[1, 2]]), sair: () => ligado.atual()!.sair(40) };
+    const devolvido = mandar[acao]();
+    expect(quadro).toBeDefined();
+    expect(mascote[acao]).toHaveBeenCalledOnce();
+    expect(devolvido).toBe(mascote[acao].mock.results[0].value);
+  });
+
+  it("ao voltar para a tela, mexe antes de descansar de novo", async () => {
+    await ligarNaPagina();
+    correr(6000);
+    const visivel = avisos[1];
+    visivel([{ isIntersecting: false, intersectionRatio: 0 }]);
+    vi.advanceTimersByTime(20_000);
+    expect(mascote.piscar).not.toHaveBeenCalled();
+    visivel([{ isIntersecting: true, intersectionRatio: 1 }]);
+    agora = performance.now();
+    expect(correr(1000)).toBeGreaterThan(10);
   });
 });

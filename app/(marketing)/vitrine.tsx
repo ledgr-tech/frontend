@@ -1,19 +1,5 @@
-import Image from "next/image";
-import {
-  ArrowLeftRight,
-  CalendarCheck,
-  ChevronsUpDown,
-  Building2,
-  CreditCard,
-  Files,
-  History,
-  House,
-  Plus,
-  type LucideIcon,
-} from "lucide-react";
 import { Cabecalho } from "@/app/(app)/e/[empresa]/cabecalho";
 import { Relatorio } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/relatorio";
-import { LogoBarras } from "@/app/(app)/e/[empresa]/logo-barras";
 import type { Divergencia } from "@/lib/adaptadores";
 import type { LinhaComparacao } from "@/lib/mock-data";
 import type { LinhaExtrato } from "./comparacao";
@@ -41,23 +27,9 @@ import { TabelaFolhas } from "./tabela-folhas";
  * com a CPU 4× mais lenta isso sozinho custava ~100 ms da hidratação (rodada 12A do plano de desempenho).
  */
 
-const LARGURA = 1280;
-// sem o menu lateral (a vitrine do hero), a tela do app tem a largura da área principal
-const LARGURA_COMPACTA = 1048;
+// sem o menu lateral, a tela do app tem a largura da área principal
+const LARGURA = 1048;
 const EMPRESA = "Sua empresa";
-
-// ponytail: cópia dos nomes e ícones do menu (ITENS em app/(app)/e/[empresa]/menu-lateral.tsx).
-// Se o menu do app mudar, esta lista muda junto.
-const MENU: [string, LucideIcon][] = [
-  ["Visão geral", House],
-  ["Extratos", Files],
-  ["Conciliações", ArrowLeftRight],
-  ["Fechamentos", CalendarCheck],
-  ["Histórico", History],
-  ["Empresas", Building2],
-  ["Assinatura", CreditCard],
-];
-const ICONE = { size: 18, strokeWidth: 1.5, "aria-hidden": true } as const;
 
 // As 157 linhas de agosto que pedem revisão, por categoria: o mesmo mês do topo da página.
 const PENDENTES: Record<Divergencia, number> = {
@@ -97,78 +69,26 @@ const LINHAS = (Object.entries(PENDENTES) as [Divergencia, number][]).flatMap(([
   linhasDe(status, quantidade),
 );
 
-/** O menu lateral da réplica (também o do mockup do vídeo); `ativo` é o item aceso. */
-export function MenuDaVitrine({ ativo, empresa = EMPRESA, conta = "Financeiro", iniciais = "FI" }: { ativo: string; empresa?: string; conta?: string; iniciais?: string }) {
-  return (
-    <div className="vitrine-menu">
-      <span className="vitrine-marca">
-        <LogoBarras className="app-logo" />
-        Ledgr
-      </span>
-      <span className="vitrine-item vitrine-nova">
-        <Plus {...ICONE} />
-        Nova conciliação
-      </span>
-      <div className="vitrine-nav">
-        {MENU.map(([nome, Icone]) => (
-          <span key={nome} className="vitrine-item" data-ativo={nome === ativo || undefined}>
-            <Icone {...ICONE} />
-            {nome}
-          </span>
-        ))}
-      </div>
-      <div className="vitrine-assistente">
-        <Image
-          src="/mascotes/mascote-chatbot.png"
-          alt=""
-          width={1254}
-          height={1254}
-          sizes="36px"
-          className="app-assistente-mascote"
-        />
-        <span className="app-assistente-texto">
-          <span className="app-assistente-chamada">Assistente</span>
-          <span className="app-assistente-titulo">Fale com o Ledgr</span>
-          <span className="app-assistente-detalhe">O mês e como usar o app</span>
-        </span>
-      </div>
-      <div className="vitrine-conta">
-        <span className="app-conta-iniciais">{iniciais}</span>
-        <span className="vitrine-conta-texto">
-          <span className="app-conta-nome">{conta}</span>
-          <span className="app-conta-empresa">{empresa}</span>
-        </span>
-        <ChevronsUpDown {...ICONE} size={15} className="vitrine-conta-seta" />
-      </div>
-    </div>
-    );
-}
-
 export function Vitrine({
   banco,
   sistema,
   destaque,
-  compacta = false,
 }: {
   banco: LinhaExtrato[];
   sistema: LinhaExtrato[];
   /** a descrição da linha que fica acesa na tabela */
   destaque: string;
-  /** sem o menu lateral, para a tabela caber maior (o hero) */
-  compacta?: boolean;
 }) {
   return (
-    <figure className={compacta ? "vitrine vitrine-compacta" : "vitrine"}>
+    <figure className="vitrine vitrine-compacta">
       {/* vitrine: fora do foco, do clique e do leitor de tela; quem descreve é a legenda */}
-      <JanelaEmEscala base={compacta ? LARGURA_COMPACTA : LARGURA}>
+      <JanelaEmEscala base={LARGURA}>
         <div className="vitrine-barra" aria-hidden="true">
           <span />
           <span />
           <span />
         </div>
-        <div className="vitrine-app" style={compacta ? { width: LARGURA_COMPACTA } : undefined}>
-          {!compacta && <MenuDaVitrine ativo="Conciliações" />}
-
+        <div className="vitrine-app" style={{ width: LARGURA }}>
           <div className="vitrine-principal">
             <div className="vitrine-topo">
               <div className="app-busca vitrine-busca">

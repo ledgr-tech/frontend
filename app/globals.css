@@ -1490,7 +1490,7 @@ html[data-abrindo="topo"]:not(:has(:target)) .landing > :is(section:nth-of-type(
   width: 1280px; display: grid; grid-template-columns: 232px minmax(0, 1fr);
   background: var(--color-bg); color: var(--color-text); text-align: left;
 }
-/* menu e barra de cima: o desenho do .app-aside e do .app-topo, com classes próprias (ver vitrine.tsx) */
+/* menu e barra de cima: o desenho do .app-aside e do .app-topo, com classes próprias (ver vitrine.tsx; o menu, menu-da-vitrine.tsx, na Central) */
 .vitrine-menu {
   display: flex; flex-direction: column; gap: 14px; padding: 18px 14px;
   background: var(--color-surface); border-right: 1px solid var(--color-divider);
@@ -1515,6 +1515,7 @@ html[data-abrindo="topo"]:not(:has(:target)) .landing > :is(section:nth-of-type(
   display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: var(--radius-md);
   border: 1px solid color-mix(in srgb, var(--color-text) 20%, transparent);
 }
+.vitrine-assistente > .mini-mascote { width: 40px; margin-left: auto; }
 .vitrine-conta {
   display: flex; align-items: center; gap: 10px; padding: 12px 6px 0;
   border-top: 1px solid var(--color-divider);
@@ -4114,7 +4115,6 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 .app-assistente:hover { background: var(--tinta-hover); }
 .app-assistente[aria-expanded="true"] { background: var(--tinta-ativa); border-color: var(--color-text); }
 .app-assistente:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-.app-assistente-mascote { flex: none; width: 36px; height: 36px; object-fit: contain; }
 /* aberto, em janela baixa e no celular, o mascote fica à direita do texto; recolhido, é o ícone do cartão */
 html:not([data-menu="recolhido"]) .app-assistente { position: relative; min-height: 60px; padding: 10px 10px 10px 14px; gap: 6px; }
 html:not([data-menu="recolhido"]) .app-assistente .mini-mascote { order: 1; margin-left: auto; width: 40px; }

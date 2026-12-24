@@ -320,7 +320,7 @@ export default async function LandingPage() {
           }}
         />
         <Hero
-          vitrine={<Vitrine banco={EXTRATO_BANCO} sistema={EXTRATO_SISTEMA} destaque="Pagamento fornecedor #1082" compacta />}
+          vitrine={<Vitrine banco={EXTRATO_BANCO} sistema={EXTRATO_SISTEMA} destaque="Pagamento fornecedor #1082" />}
         />
       </section>
 

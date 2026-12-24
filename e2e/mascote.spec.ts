@@ -292,8 +292,12 @@ test.describe("O mascote no app", () => {
     await page.getByLabel(/^senha$/i).fill("ledgr2026");
     await page.getByRole("button", { name: /^entrar$/i }).click();
     await page.waitForURL(/\/e\/[0-9a-f-]{36}\//);
+    // Numa conta nova vêm as boas-vindas e, depois delas, o tutorial. Qual aparece depende do que rodou antes no simulador.
+    const boasVindas = page.getByRole("dialog", { name: "Boas-vindas" });
     const pular = page.getByRole("button", { name: "Pular", exact: true });
-    await pular.waitFor({ timeout: 5000 }).then(() => pular.click()).catch(() => {});
+    await boasVindas.or(pular).first().waitFor({ timeout: 5000 }).catch(() => {});
+    if (await boasVindas.isVisible()) await boasVindas.getByRole("button", { name: "Fechar" }).click();
+    await pular.waitFor({ timeout: 2000 }).then(() => pular.click()).catch(() => {});
   }
 
   test("troca de lugar com o chat, sem cobrir o cartão", async ({ page }) => {

@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useAbaVisivel } from "@/lib/use-aba-visivel";
 import { useInView, useReducedMotion } from "motion/react";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
-import { MenuDaVitrine } from "@/app/(marketing)/vitrine";
+import { MenuDaVitrine } from "./menu-da-vitrine";
 import { Texto } from "./blocos";
 import type { ImagemDaAjuda } from "./paginas";
 

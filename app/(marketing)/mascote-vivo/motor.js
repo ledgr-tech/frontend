@@ -4136,12 +4136,13 @@ pecasComemoracao = {
     entrouEm=t;ultimaAcao=t+30;prontas.clear();cruas.clear();
     comeco=min(10,(passos.calcular(1).deslocamento*-1-longe)/avanco);
     trilha.splice(0,trilha.length,[t,'alegre'],[t+(QUEM_CHEGA-comeco)/RITMO_DA_ENTRADA+6,'sereno',3.4]);
+    ocupadoAte=t+(QUEM_CHEGA-comeco)/RITMO_DA_ENTRADA+16;
     pintar();
     return (QUEM_CHEGA-comeco)/RITMO_DA_ENTRADA/12;
    },
    /** Cai no lugar, de pé. Sentado, sobe por trás da borda e senta nela. */
    cair(){
-    caiuEm=t;ultimaAcao=t+20;prontas.clear();cruas.clear();
+    caiuEm=t;ultimaAcao=t+20;ocupadoAte=t+(sentado?SENTA+30:46)+8;prontas.clear();cruas.clear();
     if(sentado)trilha.splice(0,trilha.length,[t,'curioso'],[t+11,'alegre',3],[t+SENTA,'aliviado',2.6],[t+SENTA+9,'alegre',3],[t+SENTA+30,'sereno',3.4]);
     else trilha.splice(0,trilha.length,[t,'susto'],[t+9,'aliviado',3],[t+22,'alegre',3.4],[t+46,'sereno',3.4]);
     pintar();
@@ -4167,7 +4168,7 @@ pecasComemoracao = {
    /** Vai embora pelo lado de onde veio, com o `rosto` pedido. Devolve os segundos até passar da borda, a `distancia` pixels dele. */
    sair(distancia=0,rosto='alegre'){
     const largura=svg.getBoundingClientRect().width||340,longe=distancia*CAIXA[2]/largura+460;
-    largar(t);saiuEm=grade(t+.2);
+    largar(t);saiuEm=grade(t+.2);ocupadoAte=SEM_FIM;
     trilha.push([t+.5,rosto,3]);
     return (longe/avanco+8)/RITMO_DA_ENTRADA/12;
    },
@@ -4183,7 +4184,7 @@ pecasComemoracao = {
     const t0=grade(t+1.6);
     for(let i=trilha.length-1;i>0;i--)if(trilha[i][0]>t0)trilha.splice(i,1);
     trilha.push([t0,'malandro',3],[t0+20,'alegre',3],[t0+DURA+4,'sereno',3.4]);
-    aponta={t0,ponto:noDesenho[0]};ultimaAcao=t0+DURA;
+    aponta={t0,ponto:noDesenho[0]};ultimaAcao=t0+DURA;ocupadoAte=t0+DURA+12;
     return (DURA+8)/12;
    },
    /** Se há uma animação em andamento. */
@@ -4192,8 +4193,8 @@ pecasComemoracao = {
    distrair,
    /** Uma piscada, sem mudar a pose. */
    piscar(){pisca.push(t+1.5);ocupadoAte=Math.max(ocupadoAte,t+6)},
-   /** Se há um gesto curto em andamento: a tela decide se vale desenhar mais quadros. */
-   get mexendo(){return t<ocupadoAte},
+   /** Se há um gesto, uma animação inteira, a chegada ou a saída em andamento: a tela decide se vale desenhar mais quadros. */
+   get mexendo(){return t<ocupadoAte||atos.some(a=>t<min(a.t0+a.total+2*FOLGA,(a.corte??SEM_FIM)+CORTE))},
    get estado(){return {t,rosto:trilha.at(-1)[1],trilha:trilha.length,falhas}},
    /** Um instante exato, sem reações: só para cenas com roteiro pronto. */
    naHora(q,lado=0){t=grade(q);olho.x=lado;olho.f=lado?1:0;pintar()},
