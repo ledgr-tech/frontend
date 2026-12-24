@@ -508,6 +508,23 @@ describe("o valor importado é o do arquivo (#683)", () => {
       expect(problemas.map((p) => p.linha)).toEqual([2]);
     });
 
+    it.each([
+      [
+        "num arquivo que termina as linhas em separador",
+        "data;historico;debito;credito\n01/09/2026;BOLETO;1001;500,00;;\n02/09/2026;TARIFA;20,00;;\n03/09/2026;TED;;80,00;",
+        ["-20.00", "80.00"],
+      ],
+      [
+        "entre linhas mais curtas que o cabeçalho",
+        "data;historico;valor;obs\n01/09/2026;PIX;1001;500,00;\n02/09/2026;TED;20,00\n03/09/2026;DOC;3,00",
+        ["20.00", "3.00"],
+      ],
+    ])("a linha deslocada com a última coluna vazia fica de fora %s", (_, csv, esperado) => {
+      const { valores, problemas } = ler(csv);
+      expect(valores).toEqual(esperado);
+      expect(problemas.map((p) => p.linha)).toEqual([2]);
+    });
+
     it("primeira linha só com separadores não esconde o separador", () => {
       expect(ler(";;\ndata;historico;valor\n01/09/2026;PIX;10,00").valores).toEqual(["10.00"]);
     });
@@ -541,9 +558,31 @@ describe("o valor importado é o do arquivo (#683)", () => {
       });
     });
 
+    it("com vírgula dentro, no cabeçalho, não escondem o separador", () => {
+      const csv = '"Data";"Histórico";"Valor (R$, bruto)"\n"01/09/2026";"PIX";"1,00";\n"02/09/2026";"TED";"20,00";';
+      expect(ler(csv).valores).toEqual(["1.00", "20.00"]);
+    });
+
+    it("em volta de texto com separador e quebra de linha continuam um campo só", () => {
+      const csv = 'data;historico;valor\n01/09/2026;"Pix; ref ""A""\nlinha 2; 9";100,00\n02/09/2026;TED;20,00';
+      expect(ler(csv)).toMatchObject({ valores: ["100.00", "20.00"], problemas: [] });
+    });
+
+    it("sem escape num arquivo todo entre aspas recusam o arquivo: o valor sairia da coluna seguinte", () => {
+      const csv = '"data";"historico";"valor";"saldo"\n"01/09/2026";"PARAFUSO 1/2"";"100,00";"500,00"';
+      expect(analisarCsv(utf8(csv))).toMatchObject({ motivo: "ilegivel", mensagem: expect.stringContaining("A linha 2 tem aspas") });
+    });
+
+    it("que engolem um lançamento recusam até o arquivo com os nomes do contrato", () => {
+      const csv = 'data;valor;descricao\n2026-09-01;100.00;"ACO\n2026-09-02;200.00;TUBO 3/4"\n2026-09-03;5.00;Pix\n';
+      expect(analisarCsv(utf8(csv))).toMatchObject({ motivo: "ilegivel", mensagem: expect.stringContaining("A linha 2 tem aspas") });
+    });
+
     it.each([
       ["abertas até o fim do arquivo", '02/09/2026;"ACO;100,00\n03/09/2026;TED;200,00\n'],
       ["fechadas pelas aspas de outra linha", '02/09/2026;"ACO;100,00\n03/09/2026;"TUBO;200,00\n'],
+      ["fechadas em outra linha, antes de um espaço", '02/09/2026;"ACO;100,00\n03/09/2026;TUBO 3/4" PVC;200,00\n'],
+      ["fechadas em outra linha, antes do separador", '02/09/2026;"ACO;100,00\n03/09/2026;TUBO 3/4";200,00\n'],
       ["sozinhas na última linha", '"'],
     ])("%s recusam o arquivo, que perderia lançamentos", (_, linhas) => {
       const csv = `data;historico;valor\n01/09/2026;PIX;1,00\n${linhas}`;
@@ -564,12 +603,18 @@ describe("o valor importado é o do arquivo (#683)", () => {
       ["débito que já vem negativo continua negativo", ["-50,00", "-3,00"], ["-50.00", "-3.00", "80.00"]],
       ["débito positivo vira negativo", ["50,00", "3,00"], ["-50.00", "-3.00", "80.00"]],
       ["estorno entre débitos positivos", ["50,00", "-3,00", "-2,00"], ["-50.00", "3.00", "2.00", "80.00"]],
-      ["estorno entre débitos negativos", ["-50,00", "3,00"], ["-50.00", "3.00", "80.00"]],
+      ["estorno entre débitos negativos", ["-50,00", "-20,00", "3,00"], ["-50.00", "-20.00", "3.00", "80.00"]],
+      ["estorno maior que os débitos", ["50,00", "20,00", "-200,00"], ["-50.00", "-20.00", "200.00", "80.00"]],
     ])("%s, com a opção que o Ledgr sugere", (_, debitos, esperado) => {
       expect(ler(comDebitos(...debitos)).valores).toEqual(esperado);
     });
 
-    it("a opção escolhida pela pessoa vale sobre a sugestão", () => {
+    it("a linha que não entra não muda a sugestão", () => {
+      const csv = "data;historico;debito;credito\n;Saldo anterior;-1.000,00;\n;Bloqueado;-5,00;\n02/09/2026;Boleto;50,00;";
+      expect(ler(csv).valores).toEqual(["-50.00"]);
+    });
+
+    it("monta com a opção recebida, seja qual for o sinal do arquivo", () => {
       expect(ler(comDebitos("-50,00"), true).valores).toEqual(["50.00", "80.00"]);
       expect(ler(comDebitos("50,00"), false).valores).toEqual(["50.00", "80.00"]);
     });

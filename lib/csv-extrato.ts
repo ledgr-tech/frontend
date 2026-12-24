@@ -58,17 +58,24 @@ export function decodificar(bytes: Uint8Array): string {
   return texto.replace(/^﻿/, "");
 }
 
+// Campo inteiro entre aspas, entre dois separadores quaisquer: aqui ainda não se sabe qual é o do arquivo.
+const CAMPO_ENTRE_ASPAS = /(^|[;,\t|]) *"(?:[^"]|"")*(?:"(?= *(?:$|[;,\t|]))|$)/g;
+
 /**
  * O separador que aparece no cabeçalho e se repete igual nas linhas seguintes.
  * Vírgula decimal ("12,00") não engana: ela varia de linha para linha.
  */
 export function detectarDelimitador(texto: string): string | null {
-  const linhas = texto.split(/\r?\n/).filter((linha) => /[^\s;,|"]/.test(linha)).slice(0, 10);
+  const linhas = texto
+    .split(/\r?\n/)
+    .filter((linha) => /[^\s;,|"]/.test(linha))
+    .slice(0, 10)
+    .map((linha) => linha.replace(CAMPO_ENTRE_ASPAS, "$1"));
   if (linhas.length === 0) return null;
 
   let melhor: { delimitador: string; iguais: number; colunas: number } | null = null;
   for (const delimitador of DELIMITADORES) {
-    const contagens = linhas.map((linha) => lerRegistros(linha, delimitador)[0].celulas.length - 1);
+    const contagens = linhas.map((linha) => linha.split(delimitador).length - 1);
     if (contagens[0] === 0) continue;
     const iguais = contagens.filter((contagem) => contagem === contagens[0]).length;
     if (
@@ -84,9 +91,23 @@ export function detectarDelimitador(texto: string): string | null {
 
 /**
  * Um registro como está no arquivo, e a linha do editor onde ele começa (a 1 é a primeira).
- * `aspasSoltas`: as aspas dele só fecharam noutra linha, no meio de um campo, ou nem fecharam: juntou lançamentos.
+ * `aspasSoltas`: as aspas dele não fecharam no lugar certo e juntaram colunas ou lançamentos.
  */
 type Registro = { celulas: string[]; linha: number; aspasSoltas: boolean };
+
+/**
+ * O campo entre aspas que termina antes de `fim` juntou o que não devia? Sim se tem separador ou quebra de
+ * linha e, depois das aspas, vem texto; ou se uma linha dentro dele tem cara de lançamento (separador e data).
+ */
+function juntouDemais(campo: string, texto: string, fim: number, delimitador: string): boolean {
+  if (!campo.includes(delimitador) && !campo.includes("\n")) return false;
+  while (texto[fim] === " ") fim += 1;
+  if (fim < texto.length && texto[fim] !== delimitador && !/[\r\n]/.test(texto[fim])) return true;
+  return campo
+    .split("\n")
+    .slice(1)
+    .some((linha) => linha.includes(delimitador) && linha.split(delimitador).some((celula) => normalizarData(celula)));
+}
 
 /**
  * CSV com aspas: separador, aspas dobradas e quebra de linha dentro do campo. Só
@@ -110,8 +131,7 @@ function lerRegistros(texto: string, delimitador: string): Registro[] {
         i += 1;
       } else if (caractere === '"') {
         aspas = false;
-        const depois = texto[i + 1] ?? "\n";
-        if (campo.includes("\n") && depois !== delimitador && !/\s/.test(depois)) aspasSoltas = true;
+        aspasSoltas ||= juntouDemais(campo, texto, i + 1, delimitador);
       } else {
         campo += caractere;
       }
@@ -148,16 +168,19 @@ export function lerTabela(texto: string, delimitador: string): Tabela {
 
 /**
  * A primeira linha é o cabeçalho; linha curta ganha células vazias no fim. Separador sobrando no fim da
- * maioria das linhas é o jeito de o sistema exportar, e sai (o rodapé, mais curto, não conta); numa linha
- * ou outra, ela pode estar deslocada, e fica com a coluna a mais.
+ * maioria das linhas é o jeito de o sistema exportar, e sai (o rodapé de uma célula não conta). A linha com
+ * mais sobra que as outras pode estar deslocada, e fica com a coluna a mais.
  */
 function tabelaDe(registros: Registro[]): Tabela {
   const [cabecalho = [], ...lidas] = registros.map(({ celulas }) => celulas);
   const colunas = cabecalho.map((nome) => nome.trim());
-  const inteiras = lidas.filter((linha) => linha.length >= colunas.length);
-  const comSobra = inteiras.filter((linha) => linha.length > colunas.length && linha.at(-1)!.trim() === "");
-  const separadorNoFim = comSobra.length > inteiras.length / 2;
-  const linhas = separadorNoFim ? lidas.map((linha) => semVaziasNoFim(linha, colunas.length)) : lidas;
+  const sobras = lidas
+    .filter((linha) => linha.length > colunas.length && linha.at(-1)!.trim() === "")
+    .map((linha) => linha.length - colunas.length)
+    .sort((a, b) => a - b);
+  const separadorNoFim = sobras.length > lidas.filter((linha) => linha.length > 1).length / 2;
+  const sobra = separadorNoFim ? sobras[sobras.length >> 1] : 0; // a do meio: a mais comum
+  const linhas = sobra ? lidas.map((linha) => semVaziasNoFim(linha, colunas.length, sobra)) : lidas;
   return {
     colunas,
     linhas: linhas.map((linha) =>
@@ -168,9 +191,9 @@ function tabelaDe(registros: Registro[]): Tabela {
   };
 }
 
-function semVaziasNoFim(linha: string[], minimo: number): string[] {
+function semVaziasNoFim(linha: string[], colunas: number, sobra: number): string[] {
   let fim = linha.length;
-  while (fim > minimo && linha[fim - 1].trim() === "") fim -= 1;
+  while (fim > Math.max(colunas, linha.length - sobra) && linha[fim - 1].trim() === "") fim -= 1;
   return linha.slice(0, fim);
 }
 
@@ -375,17 +398,22 @@ function indiceDoDebito(tabela: Tabela, indices: number[]): number {
 }
 
 /**
- * O arquivo já traz o débito com sinal? Pela soma da coluna: os estornos, de sinal contrário, não passam dos
- * débitos. É só a sugestão de `inverterDebito`; quem decide é a pessoa, vendo a prévia (#683).
+ * O arquivo já traz o débito com sinal? Só se a maioria e a soma da coluna são negativas: um estorno grande ou
+ * vários pequenos não bastam. É a sugestão de `inverterDebito`; quem decide é a pessoa, vendo a prévia (#683).
  */
 export function debitoJaNegativo(tabela: Tabela, mapa: Mapa): boolean {
   const { iDebito } = indicesDeValor(tabela, mapa);
   if (iDebito < 0) return false;
+  const iData = mapa.indexOf("data");
   let soma = 0;
+  let maioria = 0;
   for (const linha of tabela.linhas) {
-    if (!temColunaAMais(tabela, linha)) soma += Number(normalizarValor(linha[iDebito] ?? ""));
+    if (temColunaAMais(tabela, linha) || !normalizarData(linha[iData] ?? "")) continue;
+    const valor = Number(normalizarValor(linha[iDebito] ?? ""));
+    soma += valor;
+    maioria += Math.sign(valor);
   }
-  return soma < 0;
+  return soma < 0 && maioria < 0;
 }
 
 export type OpcoesValor = { inverterDebito: boolean };
