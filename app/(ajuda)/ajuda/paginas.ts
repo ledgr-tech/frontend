@@ -422,6 +422,18 @@ export const PAGINAS: PaginaDeAjuda[] = [
         figura: { largura: 278, altura: 683 },
       },
       {
+        id: "revisao",
+        titulo: "Revisar antes do fechamento",
+        faz: "Quando nenhuma divergência espera decisão, um resumo aparece no topo da comparação: quantas foram justificadas e quanto somam, quantas aguardam aprovação e como estão os saldos finais.",
+        passos: [
+          "Se você decidiu a última linha longe do topo, clique em **Ver a revisão**, na faixa do pé da tela.",
+          "Em **Vale olhar de novo**, clique numa linha para abrir o detalhe. Aparecem ali as possíveis duplicidades justificadas e os motivos pouco claros, como “ok”.",
+          "Clique em **Rever as justificadas** para ver todas na tabela.",
+          "Clique em **Ir para o fechamento** para seguir com o mês.",
+        ],
+        nota: "O resumo só ajuda a conferir: não muda nenhuma decisão nem impede o fechamento.",
+      },
+      {
         id: "explicar",
         titulo: "Explicar esta divergência",
         faz: "O Ledgr explica, em linguagem simples, por que a linha não casou.",

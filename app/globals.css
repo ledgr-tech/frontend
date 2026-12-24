@@ -5737,6 +5737,22 @@ html[data-tema="escuro"] .app-shell {
   margin: 0; padding: 10px 14px; border-radius: var(--radius-md); border: 1px solid var(--color-divider);
   font-size: var(--texto-corpo); line-height: 1.6; color: var(--texto-apagado);
 }
+/* a revisão no fim da conciliação: o mesmo filete neutro, porque é convite a conferir, e não sucesso */
+/* o papel, a sombra e a borda vêm do .card, como nos outros cartões principais do app */
+.revisao {
+  gap: 14px; padding: 20px 22px;
+  font-size: var(--texto-corpo); line-height: 1.6; scroll-margin-top: calc(var(--app-topo-altura, 78px) + 8px); overflow-wrap: anywhere;
+}
+.revisao-titulo { margin: 0; font-size: 20px; font-weight: 600; }
+.revisao-subtitulo { margin: 0 0 4px; font-size: var(--texto-corpo); font-weight: 600; }
+.app-shell .revisao-subtitulo { font-family: var(--font-body); }
+:is(.revisao-numeros, .revisao-itens) { list-style: none; margin: 0; padding: 0; }
+.revisao-numeros strong { margin-left: 8px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.revisao-nota { margin: 0; color: var(--texto-apagado); }
+.revisao-sobra { display: block; }
+.revisao-pronta { font-size: var(--texto-corpo); font-weight: 600; }
+.revisao-itens li { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.revisao a { color: var(--color-text); text-decoration: underline; text-underline-offset: 3px; }
 .mes-fechado-aviso a, .mes-aviso a { color: var(--color-text); text-decoration: underline; text-underline-offset: 3px; }
 
 /* fechar e reabrir (backend #86): os botões numa linha; o erro e a ressalva, embaixo deles */

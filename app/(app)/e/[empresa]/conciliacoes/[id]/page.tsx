@@ -63,6 +63,10 @@ import { TelaCarregada } from "../../../../../transicao-de-tela";
 import { AvisoDeContaInativa, useContaInativa, useNome, usePodeFechar } from "../../conta";
 import { aprovadaDepois, podeDesfazerAprovacao } from "@/lib/aprovacao";
 import { aprovarLote, decidirLinhas, justificarLinhas, rejeitarLote } from "../acoes";
+import { AvisoDeTudoDecidido } from "./aviso-de-tudo-decidido";
+import { DicaDoMotivo } from "./dica-do-motivo";
+import { montarRevisao } from "./revisao";
+import { RevisaoDaConciliacao } from "./revisao-da-conciliacao";
 import { JustificarEmLote, textoDoLote } from "./justificar-em-lote";
 import { DecisaoEmLote } from "../decisao-em-lote";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
@@ -264,6 +268,7 @@ export default function ConciliacaoPage() {
   const faixaDaSelecao = useRef<HTMLDivElement | null>(null);
   // o grupo dos filtros: o aberto fica na tela mesmo quando a lista dele zera
   const grupoDosFiltros = useRef<HTMLDivElement>(null);
+  const blocoDaRevisao = useRef<HTMLElement>(null);
   /**
    * A faixa presa no pé cobre o fim da tela: a altura dela vira a margem de rolagem (scroll-margin, no CSS) dos
    * focáveis da comparação, para o Tab que desce pelas linhas não deixar o foco escondido atrás (WCAG 2.4.11).
@@ -344,6 +349,7 @@ export default function ConciliacaoPage() {
   const pronta = estado.situacao === "pronta" ? estado.conciliacao : null;
   const linhas = pronta?.linhas ?? SEM_LINHAS;
   const rodadaDasLinhas = pronta?.rodada ?? 1;
+  const revisao = useMemo(() => pronta && montarRevisao(pronta, rodadaDasLinhas), [pronta, rodadaDasLinhas]);
   const rodadaAberta = pronta
     ? `${params.empresa ?? ""}|${pronta.id}|${pronta.extratoSistemaId ?? ""}|${rodadaDasLinhas}`
     : "";
@@ -442,6 +448,9 @@ export default function ConciliacaoPage() {
   }
 
   const ligadas = decisoesLigadas(conciliacao, real);
+  const podeRevisar =
+    real && rodada && rodada.numero === rodada.total && !truncada && !fechamento && !fechamentoIndisponivel;
+  const revisaoAberta = podeRevisar ? revisao : null;
   const categoria = ehDivergencia(filtro) ? filtro : null;
   const deDoRascunho = rodadaAberta;
   // trocar de rodada ou de conciliação apaga a seleção, a busca e o ocultar (ajuste no render, o
@@ -793,14 +802,25 @@ export default function ConciliacaoPage() {
         )}
         {/* a conta inativa: conferir, justificar e enviar nova versão saem da tela; ler e exportar seguem */}
         {real && <AvisoDeContaInativa className="mes-fechado-aviso" />}
-        {/* decidida a conciliação, o próximo passo é o fechamento do mês (#505). Só então: com pendência,
-            o trabalho é aqui. Fechar é do mês inteiro, que só Fechamentos enxerga, então vai um link. Com mais de
-            uma rodada, a bandeira da linha das rodadas já diz "pronto para fechar" e leva ao mesmo lugar */}
-        {real && rodada && rodada.numero === rodada.total && rodadas.length <= 1 && !truncada && emRevisao.length === 0 && !fechamento && !fechamentoIndisponivel && (
-          <p className="mes-aviso">
-            {`Tudo decidido nesta conciliação. ${tituloDaCompetencia(competencia(rodada.periodoInicio, rodada.executadaEm))} continua em aberto, e o fechamento vale para todas as conciliações do mês. `}
-            <Link href={`/fechamentos?mes=${competencia(rodada.periodoInicio, rodada.executadaEm)}`}>Ir para o fechamento</Link>
-          </p>
+        {/* decidida a conciliação, o próximo passo é o fechamento do mês (#505): antes dele, o que foi decidido, para
+            conferir. Só na rodada que vale, com o mês aberto e todas as linhas à mão: com menos, a conta mentiria */}
+        {revisaoAberta && rodada && (
+          <RevisaoDaConciliacao
+            ref={blocoDaRevisao}
+            revisao={revisaoAberta}
+            conciliacao={conciliacao}
+            mes={competencia(rodada.periodoInicio, rodada.executadaEm)}
+            onRever={(proximo) => {
+              // a pílula do filtro pode nascer agora ("Valor aceito"): só depois do render há onde pôr o foco
+              // o bloco conta a conciliação inteira: a busca e a direção de antes esconderiam parte do que ele promete
+              flushSync(() => {
+                escolherFiltro(proximo);
+                setTermo("");
+                setDirecao("todas");
+              });
+              grupoDosFiltros.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+            }}
+          />
         )}
         {fechamentoIndisponivel && (
           <p role="status" className="mes-fechado-aviso">
@@ -1066,6 +1086,16 @@ export default function ConciliacaoPage() {
             </button>
           </div>
         )}
+
+        {/* no mesmo lugar da faixa da seleção, e nunca junto com ela */}
+        <AvisoDeTudoDecidido
+          identidade={rodadaAberta}
+          decidida={podeRevisar ? revisao !== null : null}
+          escondida={chavesSelecionadas.length > 0}
+          calado={linhaAberta !== null}
+          alvo={blocoDaRevisao}
+          prender={prenderFaixa}
+        />
 
         {/* sempre montado, como o anúncio da soma: o resultado do lote é dito mesmo com a faixa já fechada */}
         <p role="status" className={avisoDoLote ? "espia-aviso" : "sr-only"}>
@@ -1459,6 +1489,7 @@ function EspiaDaLinha({
   const idTitulo = useId();
   const idCampo = useId();
   const idAviso = useId();
+  const idDica = useId();
   const idErro = useId();
   const situacao = situacaoDaLinha(linha, rodada);
   const [texto, setTexto] = useState("");
@@ -1837,13 +1868,14 @@ function EspiaDaLinha({
                 value={texto}
                 disabled={enviando}
                 aria-invalid={emBranco || undefined}
-                aria-describedby={mensagem ? `${idAviso} ${idErro}` : idAviso}
+                aria-describedby={`${idDica} ${idAviso}${mensagem ? ` ${idErro}` : ""}`}
                 onChange={(evento) => {
                   setTexto(evento.target.value);
                   if (evento.target.value.trim()) setEmBranco(false);
                 }}
               />
             </div>
+            <DicaDoMotivo id={idDica} texto={texto} />
             <p id={idAviso} className="espia-aviso">
               Fica no registro com o seu nome e o horário. Desfazer depois gera um novo registro.
             </p>

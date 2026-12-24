@@ -36,6 +36,8 @@ function justificada(situacao: "pendente" | "aprovada"): Decisao {
   return { tipo: "justificada", texto: "Folha lançada em duas partes.", autor: "Marina", em: "2026-11-05T14:32:00Z", rodada: 1, situacao };
 }
 
+const DICA = "Diga o que aconteceu, por exemplo: tarifa cobrada pelo banco e não lançada.";
+
 type Props = Partial<React.ComponentProps<typeof PainelDoExtrato>>;
 
 function montar(props: Props = {}) {
@@ -376,6 +378,41 @@ describe("PainelDoExtrato", () => {
       await user.click(screen.getByRole("button", { name: "Voltar" }));
       expect(screen.queryByLabelText("Justificativa")).not.toBeInTheDocument();
       expect(onOcupar).toHaveBeenLastCalledWith(false);
+    });
+
+    it("com a dica do motivo vago à vista, Justificar grava do mesmo jeito", async () => {
+      const { user, onJustificar } = montar();
+      await user.click(screen.getByRole("button", { name: "Justificar" }));
+      const campo = screen.getByLabelText("Justificativa");
+      await user.type(campo, "ok");
+      await screen.findByText(DICA);
+      expect(campo).toHaveAccessibleDescription(DICA);
+      await user.click(screen.getByRole("button", { name: "Justificar" }));
+      expect(onJustificar).toHaveBeenCalledWith("ok");
+    });
+
+    it("com erro ao gravar, o campo continua ligado à dica ainda à vista", async () => {
+      const { user, onJustificar } = montar();
+      onJustificar.mockResolvedValue("Não foi possível gravar.");
+      await user.click(screen.getByRole("button", { name: "Justificar" }));
+      await user.type(screen.getByLabelText("Justificativa"), "ok");
+      await screen.findByText(DICA);
+      await user.click(screen.getByRole("button", { name: "Justificar" }));
+      await screen.findByText("Não foi possível gravar.");
+      const campo = screen.getByLabelText("Justificativa");
+      expect(campo).toHaveAccessibleDescription(expect.stringContaining(DICA));
+      expect(campo).toHaveAccessibleDescription(expect.stringContaining("Não foi possível gravar."));
+    });
+
+    it("ao rejeitar, o motivo é opcional e não tem dica", async () => {
+      const { user } = montar({
+        linha: { ...DIVERGENTE, decisao: justificada("pendente") },
+        rascunho: { modo: "rejeitar", texto: "ok" },
+      });
+      expect(screen.getByLabelText("Motivo da rejeição (opcional)")).toHaveValue("ok");
+      await user.click(screen.getByLabelText("Motivo da rejeição (opcional)"));
+      await new Promise((pronto) => setTimeout(pronto, 700));
+      expect(screen.queryByText(DICA)).not.toBeInTheDocument();
     });
 
     it("não oferece justificar sem onde gravar, nem na linha que bateu", () => {
