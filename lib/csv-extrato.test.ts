@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   analisarCsv,
+  debitoJaNegativo,
   decodificar,
   detectarDelimitador,
   gerarCsv,
@@ -445,5 +446,177 @@ describe("sentido do lançamento (#637)", () => {
     expect(sugerirMapa(tabela)).toEqual(["data", "valor", "historico", "ignorar"]);
     expect(analisarCsv(utf8("Data;Valor;Histórico;Tipo;DC\n01/09/2026;5,00;A;D;C")))
       .toMatchObject({ pronto: false, motivo: "ilegivel" });
+  });
+});
+
+describe("o valor importado é o do arquivo (#683)", () => {
+  const ler = (csv: string, escolha?: boolean) => {
+    const analise = analisarCsv(utf8(csv));
+    if (analise.pronto || analise.motivo === "ilegivel") throw new Error("devia ter a tabela");
+    const mapa = analise.mapa.map((papel) => papel ?? "valor");
+    const inverterDebito = escolha ?? !debitoJaNegativo(analise.tabela, mapa);
+    const { lancamentos, problemas } = montarLancamentos(analise.tabela, mapa, { inverterDebito });
+    return { valores: lancamentos.map((l) => l.valor), descricoes: lancamentos.map((l) => l.descricao), problemas };
+  };
+
+  describe("linha com mais colunas que o cabeçalho", () => {
+    it("fica de fora com o motivo, em vez de entrar com o valor de outra coluna", () => {
+      expect(ler("data;historico;valor\n01/09/2026;PIX;1,00;500,00\n02/09/2026;TED;20,00")).toEqual({
+        valores: ["20.00"],
+        descricoes: ["TED"],
+        problemas: [
+          { linha: 2, motivo: "A linha tem 4 colunas e o cabeçalho tem 3. Confira se há separador sobrando." },
+        ],
+      });
+    });
+
+    it("não é pronto nem com os nomes do contrato: o backend recusa o arquivo inteiro", () => {
+      const { valores, problemas } = ler("data;valor;descricao\n2026-09-01;5.00;Pix; ref 9\n2026-09-02;6.00;Ted");
+      expect(valores).toEqual(["6.00"]);
+      expect(problemas.map((p) => p.linha)).toEqual([2]);
+    });
+
+    it("não esconde a coluna de débito/crédito das outras linhas", () => {
+      const { valores } = ler("data;historico;valor;dc\n01/09/2026;PIX;1,00;500,00;D\n02/09/2026;TARIFA;20,00;D");
+      expect(valores).toEqual(["-20.00"]);
+    });
+
+    it("separador no fim de todas as linhas não é coluna a mais", () => {
+      expect(ler("data;historico;valor\n01/09/2026;PIX;1,00;\n02/09/2026;TED;20,00;")).toMatchObject({
+        valores: ["1.00", "20.00"],
+        problemas: [],
+      });
+      // com os nomes do contrato, o backend recusaria: precisa ser reescrito
+      expect(ler("data;valor;descricao\n2026-09-01;5.00;Pix;\n2026-09-02;6.00;Ted;").valores).toEqual(["5.00", "6.00"]);
+    });
+
+    it.each([
+      ["com um rodapé", "01/09/2026;PIX;1,00;\n02/09/2026;TED;20,00;\nTotal de 2 lancamentos", [4]],
+      ["sem ele na última linha", "01/09/2026;PIX;1,00;\n02/09/2026;TED;20,00;\n03/09/2026;DOC;3,00", []],
+      ["dobrado", "01/09/2026;PIX;1,00;;\n02/09/2026;TED;20,00;;", []],
+    ])("separador no fim das linhas, %s", (_, linhas, fora) => {
+      const { valores, problemas } = ler(`data;historico;valor\n${linhas}`);
+      expect(valores.slice(0, 2)).toEqual(["1.00", "20.00"]);
+      expect(problemas.map((p) => p.linha)).toEqual(fora);
+    });
+
+    it("separador no fim de uma linha só é suspeito: ela pode estar deslocada", () => {
+      const { valores, problemas } = ler(
+        "data;historico;valor;obs\n01/09/2026;PIX;1001;500,00;\n02/09/2026;TED;20,00;\n03/09/2026;DOC;3,00;x",
+      );
+      expect(valores).toEqual(["20.00", "3.00"]);
+      expect(problemas.map((p) => p.linha)).toEqual([2]);
+    });
+
+    it.each([
+      [
+        "num arquivo que termina as linhas em separador",
+        "data;historico;debito;credito\n01/09/2026;BOLETO;1001;500,00;;\n02/09/2026;TARIFA;20,00;;\n03/09/2026;TED;;80,00;",
+        ["-20.00", "80.00"],
+      ],
+      [
+        "entre linhas mais curtas que o cabeçalho",
+        "data;historico;valor;obs\n01/09/2026;PIX;1001;500,00;\n02/09/2026;TED;20,00\n03/09/2026;DOC;3,00",
+        ["20.00", "3.00"],
+      ],
+    ])("a linha deslocada com a última coluna vazia fica de fora %s", (_, csv, esperado) => {
+      const { valores, problemas } = ler(csv);
+      expect(valores).toEqual(esperado);
+      expect(problemas.map((p) => p.linha)).toEqual([2]);
+    });
+
+    it("primeira linha só com separadores não esconde o separador", () => {
+      expect(ler(";;\ndata;historico;valor\n01/09/2026;PIX;10,00").valores).toEqual(["10.00"]);
+    });
+
+    it("pega a linha deslocada mesmo quando todas terminam em separador", () => {
+      const { valores, problemas } = ler("data;historico;valor\n01/09/2026;PIX;1,00;500,00;\n02/09/2026;TED;20,00;");
+      expect(valores).toEqual(["20.00"]);
+      expect(problemas.map((p) => p.linha)).toEqual([2]);
+    });
+  });
+
+  describe("aspas", () => {
+    it("no meio do campo são texto: cada linha continua um lançamento", () => {
+      const csv = 'data;historico;valor\n01/09/2026;PARAFUSO 1/2" ACO;100,00\n02/09/2026;TUBO 3/4" PVC;200,00';
+      expect(ler(csv)).toEqual({
+        valores: ["100.00", "200.00"],
+        descricoes: ['PARAFUSO 1/2" ACO', 'TUBO 3/4" PVC'],
+        problemas: [],
+      });
+    });
+
+    it("no meio do campo não atrapalham achar o separador", () => {
+      const csv = 'Data;Valor (R$, bruto);Histórico;Doc\n01/09/2026;100,00;PARAFUSO 1/2" ACO;1\n02/09/2026;200,00;TUBO 3/4" PVC;2';
+      expect(detectarDelimitador(csv)).toBe(";");
+    });
+
+    it("depois de um espaço continuam valendo", () => {
+      expect(ler('data;historico;valor\n01/09/2026; "PIX; loja 9"; "100,00"')).toMatchObject({
+        valores: ["100.00"],
+        descricoes: ["PIX; loja 9"],
+      });
+    });
+
+    it("com vírgula dentro, no cabeçalho, não escondem o separador", () => {
+      const csv = '"Data";"Histórico";"Valor (R$, bruto)"\n"01/09/2026";"PIX";"1,00";\n"02/09/2026";"TED";"20,00";';
+      expect(ler(csv).valores).toEqual(["1.00", "20.00"]);
+    });
+
+    it("em volta de texto com separador e quebra de linha continuam um campo só", () => {
+      const csv = 'data;historico;valor\n01/09/2026;"Pix; ref ""A""\nlinha 2; 9";100,00\n02/09/2026;TED;20,00';
+      expect(ler(csv)).toMatchObject({ valores: ["100.00", "20.00"], problemas: [] });
+    });
+
+    it("sem escape num arquivo todo entre aspas recusam o arquivo: o valor sairia da coluna seguinte", () => {
+      const csv = '"data";"historico";"valor";"saldo"\n"01/09/2026";"PARAFUSO 1/2"";"100,00";"500,00"';
+      expect(analisarCsv(utf8(csv))).toMatchObject({ motivo: "ilegivel", mensagem: expect.stringContaining("A linha 2 tem aspas") });
+    });
+
+    it("que engolem um lançamento recusam até o arquivo com os nomes do contrato", () => {
+      const csv = 'data;valor;descricao\n2026-09-01;100.00;"ACO\n2026-09-02;200.00;TUBO 3/4"\n2026-09-03;5.00;Pix\n';
+      expect(analisarCsv(utf8(csv))).toMatchObject({ motivo: "ilegivel", mensagem: expect.stringContaining("A linha 2 tem aspas") });
+    });
+
+    it.each([
+      ["abertas até o fim do arquivo", '02/09/2026;"ACO;100,00\n03/09/2026;TED;200,00\n'],
+      ["fechadas pelas aspas de outra linha", '02/09/2026;"ACO;100,00\n03/09/2026;"TUBO;200,00\n'],
+      ["fechadas em outra linha, antes de um espaço", '02/09/2026;"ACO;100,00\n03/09/2026;TUBO 3/4" PVC;200,00\n'],
+      ["fechadas em outra linha, antes do separador", '02/09/2026;"ACO;100,00\n03/09/2026;TUBO 3/4";200,00\n'],
+      ["sozinhas na última linha", '"'],
+    ])("%s recusam o arquivo, que perderia lançamentos", (_, linhas) => {
+      const csv = `data;historico;valor\n01/09/2026;PIX;1,00\n${linhas}`;
+      expect(analisarCsv(utf8(csv))).toEqual({
+        pronto: false,
+        motivo: "ilegivel",
+        mensagem:
+          "A linha 3 tem aspas que não fecham no lugar certo. Corrija a linha ou baixe o arquivo de novo e envie outra vez.",
+      });
+    });
+  });
+
+  describe("débito e crédito em colunas separadas", () => {
+    const comDebitos = (...debitos: string[]) =>
+      `data;historico;debito;credito\n${debitos.map((d) => `01/09/2026;Boleto;${d};`).join("\n")}\n02/09/2026;Pix;;80,00`;
+
+    it.each([
+      ["débito que já vem negativo continua negativo", ["-50,00", "-3,00"], ["-50.00", "-3.00", "80.00"]],
+      ["débito positivo vira negativo", ["50,00", "3,00"], ["-50.00", "-3.00", "80.00"]],
+      ["estorno entre débitos positivos", ["50,00", "-3,00", "-2,00"], ["-50.00", "3.00", "2.00", "80.00"]],
+      ["estorno entre débitos negativos", ["-50,00", "-20,00", "3,00"], ["-50.00", "-20.00", "3.00", "80.00"]],
+      ["estorno maior que os débitos", ["50,00", "20,00", "-200,00"], ["-50.00", "-20.00", "200.00", "80.00"]],
+    ])("%s, com a opção que o Ledgr sugere", (_, debitos, esperado) => {
+      expect(ler(comDebitos(...debitos)).valores).toEqual(esperado);
+    });
+
+    it("a linha que não entra não muda a sugestão", () => {
+      const csv = "data;historico;debito;credito\n;Saldo anterior;-1.000,00;\n;Bloqueado;-5,00;\n02/09/2026;Boleto;50,00;";
+      expect(ler(csv).valores).toEqual(["-50.00"]);
+    });
+
+    it("monta com a opção recebida, seja qual for o sinal do arquivo", () => {
+      expect(ler(comDebitos("-50,00"), true).valores).toEqual(["50.00", "80.00"]);
+      expect(ler(comDebitos("50,00"), false).valores).toEqual(["50.00", "80.00"]);
+    });
   });
 });

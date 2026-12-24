@@ -58,27 +58,24 @@ export function decodificar(bytes: Uint8Array): string {
   return texto.replace(/^﻿/, "");
 }
 
-function contarForaDeAspas(linha: string, delimitador: string): number {
-  let aspas = false;
-  let total = 0;
-  for (const caractere of linha) {
-    if (caractere === '"') aspas = !aspas;
-    else if (caractere === delimitador && !aspas) total += 1;
-  }
-  return total;
-}
+// Campo inteiro entre aspas, entre dois separadores quaisquer: aqui ainda não se sabe qual é o do arquivo.
+const CAMPO_ENTRE_ASPAS = /(^|[;,\t|]) *"(?:[^"]|"")*(?:"(?= *(?:$|[;,\t|]))|$)/g;
 
 /**
  * O separador que aparece no cabeçalho e se repete igual nas linhas seguintes.
  * Vírgula decimal ("12,00") não engana: ela varia de linha para linha.
  */
 export function detectarDelimitador(texto: string): string | null {
-  const linhas = texto.split(/\r?\n/).filter((linha) => linha.trim()).slice(0, 10);
+  const linhas = texto
+    .split(/\r?\n/)
+    .filter((linha) => /[^\s;,|"]/.test(linha))
+    .slice(0, 10)
+    .map((linha) => linha.replace(CAMPO_ENTRE_ASPAS, "$1"));
   if (linhas.length === 0) return null;
 
   let melhor: { delimitador: string; iguais: number; colunas: number } | null = null;
   for (const delimitador of DELIMITADORES) {
-    const contagens = linhas.map((linha) => contarForaDeAspas(linha, delimitador));
+    const contagens = linhas.map((linha) => linha.split(delimitador).length - 1);
     if (contagens[0] === 0) continue;
     const iguais = contagens.filter((contagem) => contagem === contagens[0]).length;
     if (
@@ -92,11 +89,29 @@ export function detectarDelimitador(texto: string): string | null {
   return melhor?.delimitador ?? null;
 }
 
-/** Um registro como está no arquivo, e a linha do editor onde ele começa (a 1 é a primeira). */
-type Registro = { celulas: string[]; linha: number };
+/**
+ * Um registro como está no arquivo, e a linha do editor onde ele começa (a 1 é a primeira).
+ * `aspasSoltas`: as aspas dele não fecharam no lugar certo e juntaram colunas ou lançamentos.
+ */
+type Registro = { celulas: string[]; linha: number; aspasSoltas: boolean };
 
 /**
- * CSV com aspas: separador, aspas dobradas e quebra de linha dentro do campo.
+ * O campo entre aspas que termina antes de `fim` juntou o que não devia? Sim se tem separador ou quebra de
+ * linha e, depois das aspas, vem texto; ou se uma linha dentro dele tem cara de lançamento (separador e data).
+ */
+function juntouDemais(campo: string, texto: string, fim: number, delimitador: string): boolean {
+  if (!campo.includes(delimitador) && !campo.includes("\n")) return false;
+  while (texto[fim] === " ") fim += 1;
+  if (fim < texto.length && texto[fim] !== delimitador && !/[\r\n]/.test(texto[fim])) return true;
+  return campo
+    .split("\n")
+    .slice(1)
+    .some((linha) => linha.includes(delimitador) && linha.split(delimitador).some((celula) => normalizarData(celula)));
+}
+
+/**
+ * CSV com aspas: separador, aspas dobradas e quebra de linha dentro do campo. Só
+ * abrem no começo do campo; no meio são texto (`1/2" ACO`, #683).
  * Registro em branco (vazio ou só espaços) não conta; o curto fica curto.
  */
 function lerRegistros(texto: string, delimitador: string): Registro[] {
@@ -104,6 +119,7 @@ function lerRegistros(texto: string, delimitador: string): Registro[] {
   let registro: string[] = [];
   let campo = "";
   let aspas = false;
+  let aspasSoltas = false;
   let linha = 1;
   let inicio = 1;
 
@@ -115,18 +131,21 @@ function lerRegistros(texto: string, delimitador: string): Registro[] {
         i += 1;
       } else if (caractere === '"') {
         aspas = false;
+        aspasSoltas ||= juntouDemais(campo, texto, i + 1, delimitador);
       } else {
         campo += caractere;
       }
-    } else if (caractere === '"') {
+    } else if (caractere === '"' && campo.trim() === "") {
       aspas = true;
+      campo = "";
     } else if (caractere === delimitador) {
       registro.push(campo);
       campo = "";
     } else if (caractere === "\n") {
       registro.push(campo);
-      registros.push({ celulas: registro, linha: inicio });
+      registros.push({ celulas: registro, linha: inicio, aspasSoltas });
       registro = [];
+      aspasSoltas = false;
       campo = "";
       inicio = linha + 1;
     } else if (caractere !== "\r") {
@@ -134,12 +153,12 @@ function lerRegistros(texto: string, delimitador: string): Registro[] {
     }
     if (caractere === "\n") linha += 1;
   }
-  if (campo !== "" || registro.length > 0) {
+  if (campo !== "" || registro.length > 0 || aspas) {
     registro.push(campo);
-    registros.push({ celulas: registro, linha: inicio });
+    registros.push({ celulas: registro, linha: inicio, aspasSoltas: aspasSoltas || aspas });
   }
 
-  return registros.filter(({ celulas }) => celulas.some((cell) => cell.trim() !== ""));
+  return registros.filter(({ celulas, aspasSoltas }) => aspasSoltas || celulas.some((cell) => cell.trim() !== ""));
 }
 
 /** CSV com aspas: separador, aspas dobradas e quebra de linha dentro do campo. */
@@ -147,10 +166,21 @@ export function lerTabela(texto: string, delimitador: string): Tabela {
   return tabelaDe(lerRegistros(texto, delimitador));
 }
 
-/** A primeira linha é o cabeçalho; linha curta ganha células vazias no fim. */
+/**
+ * A primeira linha é o cabeçalho; linha curta ganha células vazias no fim. Separador sobrando no fim da
+ * maioria das linhas é o jeito de o sistema exportar, e sai (o rodapé de uma célula não conta). A linha com
+ * mais sobra que as outras pode estar deslocada, e fica com a coluna a mais.
+ */
 function tabelaDe(registros: Registro[]): Tabela {
-  const [cabecalho = [], ...linhas] = registros.map(({ celulas }) => celulas);
+  const [cabecalho = [], ...lidas] = registros.map(({ celulas }) => celulas);
   const colunas = cabecalho.map((nome) => nome.trim());
+  const sobras = lidas
+    .filter((linha) => linha.length > colunas.length && linha.at(-1)!.trim() === "")
+    .map((linha) => linha.length - colunas.length)
+    .sort((a, b) => a - b);
+  const separadorNoFim = sobras.length > lidas.filter((linha) => linha.length > 1).length / 2;
+  const sobra = separadorNoFim ? sobras[sobras.length >> 1] : 0; // a do meio: a mais comum
+  const linhas = sobra ? lidas.map((linha) => semVaziasNoFim(linha, colunas.length, sobra)) : lidas;
   return {
     colunas,
     linhas: linhas.map((linha) =>
@@ -159,6 +189,17 @@ function tabelaDe(registros: Registro[]): Tabela {
         : [...linha, ...Array<string>(colunas.length - linha.length).fill("")],
     ),
   };
+}
+
+function semVaziasNoFim(linha: string[], colunas: number, sobra: number): string[] {
+  let fim = linha.length;
+  while (fim > Math.max(colunas, linha.length - sobra) && linha[fim - 1].trim() === "") fim -= 1;
+  return linha.slice(0, fim);
+}
+
+/** Com célula a mais, não dá para saber de qual coluna é cada uma: o valor lido pela posição seria outro (#683). */
+function temColunaAMais(tabela: Tabela, linha: string[]): boolean {
+  return linha.length > tabela.colunas.length;
 }
 
 /**
@@ -287,6 +328,7 @@ function sentido(celula: string): "D" | "C" | null {
 function colunaDeSentido(tabela: Tabela, indice: number): boolean {
   let preenchida = false;
   for (const linha of tabela.linhas) {
+    if (temColunaAMais(tabela, linha)) continue;
     const valor = linha[indice]?.trim();
     if (!valor) continue;
     if (!sentido(valor)) return false;
@@ -355,6 +397,25 @@ function indiceDoDebito(tabela: Tabela, indices: number[]): number {
   return indices[0];
 }
 
+/**
+ * O arquivo já traz o débito com sinal? Só se a maioria e a soma da coluna são negativas: um estorno grande ou
+ * vários pequenos não bastam. É a sugestão de `inverterDebito`; quem decide é a pessoa, vendo a prévia (#683).
+ */
+export function debitoJaNegativo(tabela: Tabela, mapa: Mapa): boolean {
+  const { iDebito } = indicesDeValor(tabela, mapa);
+  if (iDebito < 0) return false;
+  const iData = mapa.indexOf("data");
+  let soma = 0;
+  let maioria = 0;
+  for (const linha of tabela.linhas) {
+    if (temColunaAMais(tabela, linha) || !normalizarData(linha[iData] ?? "")) continue;
+    const valor = Number(normalizarValor(linha[iDebito] ?? ""));
+    soma += valor;
+    maioria += Math.sign(valor);
+  }
+  return soma < 0 && maioria < 0;
+}
+
 export type OpcoesValor = { inverterDebito: boolean };
 
 /**
@@ -383,6 +444,11 @@ function lerValor(
   celulas: string[],
   { inverterDebito }: OpcoesValor,
 ): { valor: string } | { motivo: string } {
+  if (temColunaAMais(tabela, celulas)) {
+    return {
+      motivo: `A linha tem ${celulas.length} colunas e o cabeçalho tem ${tabela.colunas.length}. Confira se há separador sobrando.`,
+    };
+  }
   const brutos = iValores.map((indice) => (celulas[indice] ?? "").trim());
   if (brutos.every((bruto) => bruto === "")) return { motivo: "Linha sem valor." };
   const valores: string[] = [];
@@ -516,6 +582,12 @@ export function analisarCsv(bytes: Uint8Array): Analise {
   }
 
   const registros = lerRegistros(texto, delimitador);
+  const solto = registros.find(({ aspasSoltas }) => aspasSoltas);
+  if (solto) {
+    return ilegivel(
+      `A linha ${solto.linha} tem aspas que não fecham no lugar certo. Corrija a linha ou baixe o arquivo de novo e envie outra vez.`,
+    );
+  }
   const tabela = tabelaDe(registros);
   if (tabela.linhas.length === 0) {
     return ilegivel("O arquivo tem só o cabeçalho, sem nenhum lançamento.");
@@ -538,7 +610,9 @@ export function analisarCsv(bytes: Uint8Array): Analise {
         `A linha ${curto.linha} tem menos colunas que o cabeçalho (${curto.celulas.length} de ${tabela.colunas.length}). O arquivo pode ter sido cortado no download: baixe de novo e envie outra vez.`,
       );
     }
+    // com campo a mais, até vazio, o backend recusa o arquivo inteiro: vai para a reescrita
     if (
+      registros.every(({ celulas }) => celulas.length === tabela.colunas.length) &&
       tabela.linhas.every(
         (linha) =>
           normalizarData(linha[iData]) !== null &&
