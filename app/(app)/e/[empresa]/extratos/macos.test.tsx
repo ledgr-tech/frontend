@@ -56,6 +56,28 @@ const ARQUIVOS: ArquivoExtrato[] = [
   arquivo({ id: "b-ago-x", nome: "banco-ago.ofx", competencia: "2026-08", conciliado: false }),
 ];
 
+it("a folha e os painéis mostram o banco do OFX; sem o código, o prédio (#629)", async () => {
+  const user = userEvent.setup();
+  const { container } = render(
+    <Galeria
+      arquivos={[
+        arquivo({ id: "b-out", nome: "banco-out.ofx", bancoCodigo: "237", ligados: ["s-out"], ultimaRodada: { ...rodada(0), bancoCodigo: "237" } }),
+        arquivo({ id: "s-out", nome: "erp-out.csv", origem: "sistema", ligados: ["b-out"], ultimaRodada: { ...rodada(0), bancoCodigo: "237" } }),
+        arquivo({ id: "b-set", nome: "banco-set.csv", competencia: "2026-09" }),
+      ]}
+    />,
+  );
+  // as duas capas: a de outubro com a sigla, a de setembro (CSV) com o prédio
+  expect([...container.querySelectorAll(".maco-capa .marca-origem")].map((selo) => selo.textContent)).toEqual(["Brad"]);
+  expect(container.querySelectorAll(".maco-capa .lucide-landmark")).toHaveLength(1);
+  expect(conciliacao().getByText("Banco").nextElementSibling).toHaveTextContent("Bradesco: banco-out.ofx");
+
+  await user.click(maco(/Outubro de 2026/));
+  await user.click(screen.getByRole("button", { name: /^erp-out\.csv/ }));
+  const arquivoAberto = within(screen.getByRole("region", { name: "Arquivo selecionado" }));
+  expect(arquivoAberto.getByText("Conciliado com").nextElementSibling).toHaveTextContent("Bradesco:");
+});
+
 const maco = (mes: RegExp) => screen.getByRole("button", { name: mes });
 const conciliacao = () => within(screen.getByRole("region", { name: "Conciliação selecionada" }));
 const arquivoNoPainel = () => within(screen.getByRole("region", { name: "Arquivo selecionado" }));

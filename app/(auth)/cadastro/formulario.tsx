@@ -61,6 +61,7 @@ const INVALIDO: Record<CampoCadastroAPI, string> = {
   cnpj: "Os dígitos do CNPJ não conferem. Confira o número.",
   cidade: "A cidade deve ter de 2 a 80 caracteres.",
   uf: "Escolha um estado da lista.",
+  sistema: "O sistema de gestão pode ter até 100 caracteres.",
 };
 
 /** O aviso de quando a Receita preencheu o que estava vazio (backend #184). */
@@ -325,6 +326,7 @@ export function FormularioCadastro({ google }: PropsCadastro) {
       cnpj: valores.cnpj ?? "",
       cidade: (valores.cidade ?? "").trim(),
       uf: valores.uf ?? "",
+      sistema: (valores.sistema ?? "").trim(),
     };
     try {
       resultado = google

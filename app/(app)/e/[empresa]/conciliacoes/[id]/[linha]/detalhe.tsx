@@ -48,6 +48,7 @@ function CartaoExtrato({
   valor,
   campos,
   origem,
+  bancoCodigo,
   diverge,
 }: {
   titulo: string;
@@ -57,6 +58,7 @@ function CartaoExtrato({
   campos: { rotulo: string; valor: string }[] | undefined;
   /** O banco é a fonte da verdade; o valor do sistema é o que diverge dele. */
   origem: Origem;
+  bancoCodigo?: string;
   /** A linha ainda diverge: só então o valor do sistema vai na cor da divergência. */
   diverge: boolean;
 }) {
@@ -65,7 +67,7 @@ function CartaoExtrato({
     <div className={`det-cartao folha-${origem}`}>
       <div className="det-cartao-topo">
         <span className="det-cartao-titulo">
-          <IconeOrigem origem={origem} />
+          <IconeOrigem origem={origem} bancoCodigo={bancoCodigo} />
           {titulo}
         </span>
         <span className={marcaClasse}>{marca}</span>
@@ -451,6 +453,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
             valor={valorBanco}
             campos={linha.camposBanco ?? (par?.lado === "banco" ? par.campos : undefined)}
             origem="banco"
+            bancoCodigo={estado.rodada?.bancoCodigo}
             diverge={!resolvida}
           />
           <div className="det-delta">

@@ -298,6 +298,7 @@ describe("DetalheDivergenciaPage", () => {
             extratoSistemaId: SISTEMA,
             arquivoSistema: "erp-setembro-v2.csv",
             executadaEm: "2026-09-29T17:02:00Z",
+            bancoCodigo: "001",
           },
         },
       });
@@ -305,6 +306,9 @@ describe("DetalheDivergenciaPage", () => {
 
       const evento = await screen.findByText("Continua divergindo (rodada 2)");
       expect(evento.closest("tr")).toHaveTextContent("29/09/2026 14:02");
+      // o cartão do banco diz qual é, pelo código da rodada (#629); o do sistema, sem saber, fica no ícone
+      expect(screen.getByText("Extrato do banco").closest(".det-cartao")!.querySelector(".marca-origem")).toHaveAttribute("title", "Banco do Brasil");
+      expect(screen.getByText("Extrato do sistema").closest(".det-cartao")!.querySelector(".marca-origem")).toBeNull();
     });
   });
 

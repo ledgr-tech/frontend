@@ -20,6 +20,8 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 const SESSAO_EXPIRADA = "Sua sessão expirou. Entre de novo para continuar.";
 const PAPEL_NEGADO = "Seu papel no escritório não permite fazer isso.";
 const LIMITE_NOME_EXIBICAO = 120;
+const LIMITE_SISTEMA_GESTAO = 100;
+const SISTEMA_LONGO = "O sistema de gestão pode ter até 100 caracteres.";
 
 function limiteDeCadastros(segundos: number | undefined): string {
   if (!segundos) return "Muitos cadastros seguidos. Tente de novo mais tarde.";
@@ -54,7 +56,7 @@ function traduzir(erro: unknown, contexto: "geral" | "cadastro" | "edicao" = "ge
     return { ok: false, status, erro: erro.mensagens.cnpj.replace(/^Value error, /, "") };
   }
   if (contexto === "edicao" && status === 422) {
-    const mensagem = erro.mensagens.razao_social ?? erro.mensagens.nome_exibicao;
+    const mensagem = erro.mensagens.razao_social ?? erro.mensagens.nome_exibicao ?? erro.mensagens.sistema_gestao;
     if (mensagem) return { ok: false, status, erro: mensagem.replace(/^Value error, /, "") };
   }
   return { ok: false, status, erro: erro.detalhe };
@@ -109,12 +111,13 @@ export async function marcarFavorita(empresaId: string, favorita: boolean): Prom
  * O backend confere o resto: duplicado na conta, limite do plano, a Receita quando ligada. Server Action
  * é endpoint público: o que o formulário já recusaria também se recusa aqui, sem chamar o backend.
  */
-export async function cadastrarEmpresa(cnpj: string, razaoSocial: string): Promise<Resultado<EmpresaCliente>> {
+export async function cadastrarEmpresa(cnpj: string, razaoSocial: string, sistema = ""): Promise<Resultado<EmpresaCliente>> {
   if (typeof cnpj !== "string" || typeof razaoSocial !== "string") return { ok: false, status: 422, erro: "Informe a razão social." };
   const razao = razaoSocial.trim();
   if (!razao) return { ok: false, status: 422, erro: "Informe a razão social." };
   const recusaDoCnpj = validarCnpj(cnpj);
   if (recusaDoCnpj) return { ok: false, status: 422, erro: recusaDoCnpj };
+  if (typeof sistema !== "string" || sistema.trim().length > LIMITE_SISTEMA_GESTAO) return { ok: false, status: 422, erro: SISTEMA_LONGO };
   const porPapel = recusaPorPapel(await contaDaSessao(), podeFecharMes, PAPEL_NEGADO);
   if (porPapel) return porPapel;
   const recusa = await recusaNaDemonstracao();
@@ -122,7 +125,8 @@ export async function cadastrarEmpresa(cnpj: string, razaoSocial: string): Promi
   try {
     const criada = await chamarBackend<EmpresaClienteAPI>("/empresas", {
       method: "POST",
-      corpo: { cnpj: caracteresCnpj(cnpj), razao_social: razao },
+      // só quando há o que gravar: vazio e ausente são o mesmo para o backend (#321)
+      corpo: { cnpj: caracteresCnpj(cnpj), razao_social: razao, ...(sistema.trim() && { sistema_gestao: sistema.trim() }) },
     });
     return { ok: true, dados: adaptarEmpresaCliente(criada) };
   } catch (erro) {
@@ -132,7 +136,7 @@ export async function cadastrarEmpresa(cnpj: string, razaoSocial: string): Promi
 
 async function enviarEdicaoEmpresa(
   empresaId: string,
-  corpo: { nome_exibicao: string | null } | { razao_social: string },
+  corpo: { nome_exibicao: string | null } | { razao_social: string } | { sistema_gestao: string | null },
 ): Promise<Resultado<EmpresaCliente>> {
   const porPapel = recusaPorPapel(await contaDaSessao(), podeFecharMes, PAPEL_NEGADO);
   if (porPapel) return porPapel;
@@ -190,4 +194,18 @@ export async function editarRazaoSocial(
     return { ok: false, status: 422, erro: "Informe a razão social." };
   }
   return enviarEdicaoEmpresa(empresaId, { razao_social: aparada });
+}
+
+/**
+ * Muda ou apaga o sistema de gestão de uma empresa (`PATCH /empresas/{id}`, backend #321): só admin e gestor.
+ * Um backend anterior recusa o campo (422), por isso a tela só oferece a edição quando a chave veio na lista.
+ */
+export async function editarSistemaDeGestao(empresaId: string, sistema: string): Promise<Resultado<EmpresaCliente>> {
+  if (typeof empresaId !== "string" || !ehUuid(empresaId)) {
+    return { ok: false, status: 422, erro: "Empresa inválida." };
+  }
+  if (typeof sistema !== "string" || sistema.trim().length > LIMITE_SISTEMA_GESTAO) {
+    return { ok: false, status: 422, erro: SISTEMA_LONGO };
+  }
+  return enviarEdicaoEmpresa(empresaId, { sistema_gestao: sistema.trim() || null });
 }

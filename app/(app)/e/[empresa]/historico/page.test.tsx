@@ -133,6 +133,15 @@ function titulosDosMeses() {
 }
 
 describe("HistoricoPage", () => {
+  it("a folha e a prévia dizem o banco quando a execução traz o código (#629)", async () => {
+    com([execucao({ id: "e9", bancoCodigo: "748" })]);
+    await renderizar();
+
+    expect(conciliacoes()[0]).toHaveAccessibleName(/Sicredi: sicredi-e9\.ofx × /);
+    expect(conciliacoes()[0].querySelector(".marca-origem")).toHaveAttribute("title", "Sicredi");
+    expect(within(previa()).getByTitle("Sicredi")).toBeInTheDocument();
+  });
+
   it.each(["0", "1"])("informa o alcance do gráfico e da planilha na página de índice %s", async (pagina) => {
     com(RODADAS, 54, { B: "2026-09", A: "2026-08" });
     await renderizar(pagina);

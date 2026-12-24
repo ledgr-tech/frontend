@@ -242,6 +242,7 @@ describe("cadastrar", () => {
     // backend #184: a cidade vai aparada, na caixa em que veio; a UF, em maiúscula
     cidade: "  Ribeirão Preto ",
     uf: "sp",
+    sistema: "Omie",
   };
 
   function respostaDoBackend(status: number, corpo: object) {
@@ -264,6 +265,7 @@ describe("cadastrar", () => {
       cnpj: "12.345.678/0001-95",
       cidade: "Ribeirão Preto",
       uf: "SP",
+      sistema_gestao: "Omie",
     });
     expect(signIn).toHaveBeenCalledWith("credentials", {
       email: "ana@telhacerta.com.br",
@@ -394,7 +396,7 @@ describe("entrarComGoogle", () => {
 });
 
 describe("cadastrarComGoogle", () => {
-  const DADOS = { nome: "Ana Souza", razaoSocial: "Telha Certa Ltda", cnpj: "12.345.678/0001-95", cidade: " Ribeirão Preto", uf: "sp" };
+  const DADOS = { nome: "Ana Souza", razaoSocial: "Telha Certa Ltda", cnpj: "12.345.678/0001-95", cidade: " Ribeirão Preto", uf: "sp", sistema: "Omie" };
 
   function idToken(claims: object): string {
     const corpo = Buffer.from(JSON.stringify(claims)).toString("base64url");
@@ -425,6 +427,7 @@ describe("cadastrarComGoogle", () => {
       cnpj: "12.345.678/0001-95",
       cidade: "Ribeirão Preto",
       uf: "SP",
+      sistema_gestao: "Omie",
       nome: "Ana Souza",
     });
     expect(signIn).toHaveBeenCalledWith("google-cadastro", { redirect: false });
@@ -968,6 +971,23 @@ describe("contaDaSessao", () => {
     );
 
     expect((await contaDaSessao()).preferencias).toEqual({ tutoriaisDispensados: ["extratos"], roteiroDispensado: true });
+  });
+
+  it("lê o sistema_gestao de cada empresa do /me; ausente (backend antes do #321) continua ausente", async () => {
+    fetch.mockResolvedValue(
+      Response.json({
+        ...EU,
+        empresas: [
+          { id: "e1", razao_social: "Padaria Ltda", cnpj: "1", sistema_gestao: "Omie" },
+          { id: "e2", razao_social: "Mercado Ltda", cnpj: "2", sistema_gestao: null },
+          { id: "e3", razao_social: "Oficina Ltda", cnpj: "3" },
+        ],
+      }),
+    );
+
+    const { empresas } = await contaDaSessao();
+    expect(empresas.map((empresa) => empresa.sistemaGestao)).toEqual(["Omie", null, undefined]);
+    expect(empresas[2]).not.toHaveProperty("sistemaGestao");
   });
 
   it("lê integracao_sistema_habilitada e integracao_sistema_configurada do /me, tratando ausente ou não-true como falso", async () => {

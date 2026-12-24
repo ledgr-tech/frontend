@@ -70,7 +70,7 @@ export function Painel({
       <h6 style={{ margin: 0 }}>Arquivo · {selo.rotulo.toLowerCase()}</h6>
       <div className="extrato-painel-topo">
         <h3 className="extrato-painel-nome">{arquivo.nome}</h3>
-        <IconeOrigem origem={arquivo.origem} tamanho={22} />
+        <IconeOrigem origem={arquivo.origem} bancoCodigo={arquivo.bancoCodigo} tamanho={22} />
       </div>
       {aviso}
 
@@ -114,7 +114,7 @@ export function Painel({
           <div>
             <dt>Conciliado com</dt>
             <dd className="extrato-par">
-              <IconeOrigem origem={arquivo.origem === "banco" ? "sistema" : "banco"} tamanho={14} />
+              <IconeOrigem origem={arquivo.origem === "banco" ? "sistema" : "banco"} bancoCodigo={arquivo.ultimaRodada.bancoCodigo} tamanho={14} />
               {arquivo.ultimaRodada.com}
             </dd>
           </div>

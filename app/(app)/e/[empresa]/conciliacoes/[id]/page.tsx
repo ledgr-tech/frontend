@@ -1149,7 +1149,7 @@ export default function ConciliacaoPage() {
                   <td className="folha-fora" aria-hidden="true" />
                   <th colSpan={3} scope="colgroup" className="folha-banco folha-titulo" aria-label="Extrato do banco" aria-describedby={conciliacao.saldo ? "saldo-inicial-do-banco" : undefined}>
                     <span className="folha-titulo-conteudo">
-                      <IconeOrigem origem="banco" />
+                      <IconeOrigem origem="banco" bancoCodigo={estado.rodada?.bancoCodigo} />
                       <span className="folha-nome">Extrato do banco</span>
                       {/* o nome é só "Extrato do banco"; o saldo inicial chega ao leitor de tela como descrição */}
                       <SaldoDaFolha saldo={conciliacao.saldo} momento="inicial" id="saldo-inicial-do-banco" />
@@ -1325,6 +1325,7 @@ export default function ConciliacaoPage() {
             key={linhaAberta.id}
             linha={linhaAberta}
             rodada={rodadaDasLinhas}
+            bancoCodigo={estado.rodada?.bancoCodigo}
             linhas={conciliacao.linhas}
             real={real}
             podeDecidir={podeDecidir}
@@ -1451,10 +1452,13 @@ function EspiaDaLinha({
   onFechar,
   onAbrirDetalhe,
   linhas,
+  bancoCodigo,
 }: {
   linha: LinhaComparacao;
   /** A rodada das linhas na tela: diz se uma conferência ainda vale. */
   rodada: number;
+  /** O código do banco do extrato, para o ícone de origem. */
+  bancoCodigo?: string;
   /** Dado do backend: só nele o aceite do valor do banco aparece na janela da linha (#607). */
   real: boolean;
   /** Há onde gravar a decisão, e a rodada é a que vale: qualquer papel confere, justifica e desfaz. */
@@ -1590,7 +1594,7 @@ function EspiaDaLinha({
         <div style={{ display: "flex", gap: 16 }}>
           <div>
             <div className="rotulo-origem">
-              <IconeOrigem origem="banco" tamanho={14} />
+              <IconeOrigem origem="banco" bancoCodigo={bancoCodigo} tamanho={14} />
               Extrato do banco
             </div>
             <div className="font-titulo" style={{ fontSize: 24, fontWeight: 600 }}>

@@ -339,7 +339,6 @@ describe("CadastroPage", () => {
     await concluirCadastro(user);
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/visao-geral"));
-    // o sistema de gestão o backend ainda não guarda: não sai do navegador
     expect(cadastrar).toHaveBeenCalledWith({
       nome: "Ana Souza",
       email: "financeiro@telhacerta.com.br",
@@ -348,6 +347,7 @@ describe("CadastroPage", () => {
       cnpj: "12.345.678/0001-95",
       cidade: "Campinas",
       uf: "SP",
+      sistema: "Cigam",
     });
   });
 
@@ -889,6 +889,7 @@ describe("CadastroPage", () => {
           cnpj: "12.345.678/0001-95",
           cidade: "Campinas",
           uf: "SP",
+          sistema: "Omie",
         }, "ana@gmail.com"),
       );
       expect(cadastrar).not.toHaveBeenCalled();

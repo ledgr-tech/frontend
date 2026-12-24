@@ -42,7 +42,8 @@ preenchimento**, filete carregando a estrutura, identidade tipográfica.
 - **Banco e sistema são duas folhas** de canto arredondado: `--folha-banco` (papel
   claro) e `--folha-sistema` (cinza quente) — mesmo matiz, só a claridade muda;
   outra cor diria "outra coisa", não "outra folha". Com o ícone de origem
-  (`IconeOrigem`).
+  (`IconeOrigem`), que vira a sigla do banco ou do sistema de gestão num selo neutro quando se sabe
+  qual é (`lib/marcas.ts`); logo, só com a autorização da marca.
 - **Hover e seleção na cor do veredito:** linha de tabela com `data-tom` e cartão
   de extrato acendem no tom do seu status (verde, terracota, dourado, cinza).
 - **Filtros de duas a quatro opções em controle segmentado** (`.pills.segmentado`),

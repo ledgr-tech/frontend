@@ -14,6 +14,7 @@ const cadastrarEmpresa = vi.fn();
 const marcarFavorita = vi.fn();
 const editarNomeDeExibicao = vi.fn();
 const editarRazaoSocial = vi.fn();
+const editarSistemaDeGestao = vi.fn();
 const removerEmpresa = vi.fn();
 const carregarEmpresasRemovidas = vi.fn();
 const restaurarEmpresa = vi.fn();
@@ -27,6 +28,7 @@ vi.mock("./acoes", () => ({
   marcarFavorita: (...args: unknown[]) => marcarFavorita(...args),
   editarNomeDeExibicao: (...args: unknown[]) => editarNomeDeExibicao(...args),
   editarRazaoSocial: (...args: unknown[]) => editarRazaoSocial(...args),
+  editarSistemaDeGestao: (...args: unknown[]) => editarSistemaDeGestao(...args),
 }));
 vi.mock("../../../../(auth)/acoes", () => ({ salvarPreferencias: async () => true }));
 // a equipe carrega junto com a tela; aqui o backend responde com três pessoas e um convite
@@ -66,10 +68,11 @@ function montar({
   cobranca = true,
   inativa = false,
   indisponivel = false,
-}: { papel?: Papel; limites?: LimitesDaConta | null; aba?: "equipe"; empresas?: EmpresaCliente[]; cobranca?: boolean; inativa?: boolean; indisponivel?: boolean } = {}) {
+  sistemaGestao,
+}: { papel?: Papel; limites?: LimitesDaConta | null; aba?: "equipe"; empresas?: EmpresaCliente[]; cobranca?: boolean; inativa?: boolean; indisponivel?: boolean; sistemaGestao?: string | null } = {}) {
   if (aba) window.history.replaceState(null, "", "/e/x/empresas?aba=equipe");
   return render(
-    <ProvedorDaEmpresa ativa={{ id: A.id, razaoSocial: A.razaoSocial, nome: A.nome, cnpj: A.cnpj }} empresas={[A, B]}>
+    <ProvedorDaEmpresa ativa={{ id: A.id, razaoSocial: A.razaoSocial, nome: A.nome, cnpj: A.cnpj, sistemaGestao }} empresas={[A, B]}>
       <ProvedorDaConta cobrancaHabilitada={cobranca} preferencias={null} limites={limites} papel={papel} contaInativa={inativa} indisponivel={indisponivel}>
         <PainelDeEmpresas empresas={empresas} />
       </ProvedorDaConta>
@@ -592,8 +595,24 @@ describe("o cadastro de empresa", () => {
     await user.click(screen.getByRole("button", { name: "Cadastrar empresa" }));
 
     await waitFor(() => expect(router.push).toHaveBeenCalledWith(`/e/${NOVA.id}/visao-geral`));
-    expect(cadastrarEmpresa).toHaveBeenCalledWith("11.444.777/0001-61", "Cliente Dois Ltda");
+    expect(cadastrarEmpresa).toHaveBeenCalledWith("11.444.777/0001-61", "Cliente Dois Ltda", "");
     expect(document.cookie).toContain(`ledgr-empresa-recente=${NOVA.id}`);
+  });
+
+  it("pergunta o sistema de gestão só quando o backend o conhece (#321), e o manda", async () => {
+    cadastrarEmpresa.mockResolvedValue({ ok: true, dados: NOVA });
+    const { user } = await formulario({ sistemaGestao: null });
+
+    await preencher(user);
+    await user.type(screen.getByLabelText("Sistema de gestão (opcional)"), "Omie");
+    await user.click(screen.getByRole("button", { name: "Cadastrar empresa" }));
+
+    await waitFor(() => expect(cadastrarEmpresa).toHaveBeenCalledWith("11.444.777/0001-61", "Cliente Dois Ltda", "Omie"));
+  });
+
+  it("com um backend anterior ao #321, não pergunta o sistema de gestão", async () => {
+    await formulario();
+    expect(screen.queryByLabelText("Sistema de gestão (opcional)")).not.toBeInTheDocument();
   });
 
   it("dois envios no mesmo instante chamam a ação uma vez só; o botão diz Cadastrando… e fica desligado", async () => {
@@ -1026,6 +1045,41 @@ describe("a contagem do plano concorda com o máximo (#512)", () => {
 
     expect(screen.queryByText("1 de 5 empresa")).not.toBeInTheDocument();
     expect(screen.queryByText("1 de 5 empresa do plano")).not.toBeInTheDocument();
+  });
+});
+
+describe("sistema de gestão da empresa (#629, backend #321)", () => {
+  const painel = () => screen.getByRole("complementary", { name: "Empresa escolhida" });
+  const COM_SISTEMA: EmpresaCliente[] = [{ ...A, nomeExibicao: null, sistemaGestao: "Omie" }];
+
+  it("sem a chave (backend anterior), a linha não aparece", () => {
+    montar({ empresas: [A] });
+    expect(within(painel()).queryByText("Sistema de gestão")).not.toBeInTheDocument();
+  });
+
+  it("o analista vê o sistema e não o edita", () => {
+    montar({ papel: "analista", empresas: COM_SISTEMA });
+    expect(within(painel()).getByText("Sistema de gestão").nextElementSibling).toHaveTextContent("Omie");
+    expect(within(painel()).queryByRole("button", { name: "Editar sistema de gestão" })).not.toBeInTheDocument();
+  });
+
+  it("o gestor apaga o sistema: vazio é aceito, a linha diz Não informado e o /me é relido", async () => {
+    editarSistemaDeGestao.mockResolvedValue({ ok: true, dados: { ...A, nomeExibicao: null, sistemaGestao: null } });
+    const user = userEvent.setup();
+    montar({ papel: "gestor", empresas: COM_SISTEMA });
+
+    await user.click(within(painel()).getByRole("button", { name: "Editar sistema de gestão" }));
+    // um formulário por vez, como na razão social
+    expect(within(painel()).queryByRole("button", { name: "Editar razão social" })).not.toBeInTheDocument();
+    expect(within(painel()).queryByRole("button", { name: "Editar nome" })).not.toBeInTheDocument();
+    const campo = within(painel()).getByLabelText("Sistema de gestão");
+    expect(campo).toHaveValue("Omie");
+    await user.clear(campo);
+    await user.click(within(painel()).getByRole("button", { name: "Salvar" }));
+
+    await waitFor(() => expect(within(painel()).getByText("Não informado")).toBeInTheDocument());
+    expect(editarSistemaDeGestao).toHaveBeenCalledWith(A.id, "");
+    expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 });
 

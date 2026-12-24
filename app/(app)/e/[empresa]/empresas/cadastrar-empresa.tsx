@@ -3,6 +3,7 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 import { BotaoFecharJanela } from "./modal-da-tela";
 import type { EmpresaCliente } from "@/lib/adaptadores";
+import { useEmpresaAtiva } from "@/lib/empresa-ativa";
 import { gravarEmpresaRecente } from "@/lib/empresa-recente";
 import LinkDoApp from "@/lib/link-do-app";
 import { comEmpresa } from "@/lib/rotas";
@@ -15,7 +16,7 @@ import { cadastrarEmpresa } from "./acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 /**
- * CNPJ e razão social, e o retorno do backend, na janela de cadastro da tela Empresas. Cadastrou, abre a empresa nova
+ * CNPJ, razão social e, com o backend #321, o sistema de gestão (opcional), e o retorno do backend, na janela de cadastro da tela Empresas. Cadastrou, abre a empresa nova
  * (quem cadastra um cliente quase sempre vai subir o extrato dele em seguida). No limite do plano o
  * botão da tela fica desligado; o 402 do backend, quando o contador da tela está velho, mostra a
  * mensagem dele e relê a página.
@@ -24,6 +25,9 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
   const router = useRoteador();
   const [cnpj, setCnpj] = useState("");
   const [razaoSocial, setRazaoSocial] = useState("");
+  const [sistema, setSistema] = useState("");
+  // sem a chave no GET /me, o backend é anterior ao #321 e a resposta se perderia: não pergunta
+  const perguntaSistema = useEmpresaAtiva()?.sistemaGestao !== undefined;
   const [enviando, setEnviando] = useState(false);
   // o estado só vale depois do próximo render: dois envios no mesmo instante passariam os dois
   const emCurso = useRef(false);
@@ -34,6 +38,7 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
   const inativa = useContaInativa();
   const cnpjId = useId();
   const razaoId = useId();
+  const sistemaId = useId();
   const erroCnpjId = useId();
   const erroRazaoId = useId();
   const avisoId = useId();
@@ -49,7 +54,7 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
     if (recusaDoCnpj || recusaDaRazao) return;
     emCurso.current = true;
     setEnviando(true);
-    const resposta = await cadastrarEmpresa(cnpj, razaoSocial).catch(
+    const resposta = await cadastrarEmpresa(cnpj, razaoSocial, sistema).catch(
       (): Resultado<EmpresaCliente> => ({ ok: false, status: 0, erro: SEM_SERVIDOR }),
     );
     emCurso.current = false;
@@ -57,6 +62,7 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
     if (resposta.ok) {
       setCnpj("");
       setRazaoSocial("");
+      setSistema("");
       aoCadastrar();
       gravarEmpresaRecente(resposta.dados.id);
       router.push(comEmpresa(resposta.dados.id, "/visao-geral"));
@@ -108,6 +114,21 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
         />
         {erroDaRazao && <MensagemErro id={erroRazaoId}>{erroDaRazao}</MensagemErro>}
       </div>
+      {perguntaSistema && (
+        <div className="field">
+          <label htmlFor={sistemaId}>Sistema de gestão (opcional)</label>
+          <input
+            id={sistemaId}
+            className="input"
+            autoComplete="off"
+            maxLength={100}
+            placeholder="Omie, Bling, Tiny, outro…"
+            value={sistema}
+            disabled={inativa}
+            onChange={(evento) => setSistema(evento.target.value)}
+          />
+        </div>
+      )}
       {aviso && <MensagemErro id={avisoId}>{aviso.texto}</MensagemErro>}
       <div className="empresas-form-botoes">
         <button type="submit" className="btn btn-primary" disabled={enviando || noLimite || inativa}>

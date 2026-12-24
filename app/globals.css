@@ -383,6 +383,9 @@ p.eyebrow {
   color: color-mix(in srgb, var(--color-text) 68%, transparent); background: color-mix(in srgb, var(--color-text) 7%, transparent);
 }
 .nova-folha-icone svg { width: 17px; height: 17px; }
+/* a sigla não cabe no círculo: ele estica, e já é a moldura dela */
+.nova-folha-icone:has(.marca-origem) { width: auto; min-width: 32px; padding: 0 10px; border-radius: 999px; }
+.nova-folha-icone .marca-origem { padding: 0; border: 0; }
 .nova-folha[data-pronto] .nova-folha-icone { color: var(--color-accent-700); background: color-mix(in srgb, var(--color-accent) 22%, transparent); }
 .nova-folha-titulo { font-family: var(--font-titulo); font-size: 24px; font-weight: 500; line-height: 1.2; overflow-wrap: anywhere; }
 .nova-folha-dica { max-width: 46ch; font-size: var(--texto-destaque); color: color-mix(in srgb, var(--color-text) 78%, transparent); }
@@ -2667,6 +2670,11 @@ html:has(.app-shell):has(.painel-lateral) { overflow: hidden; scrollbar-gutter: 
 .hist-taxa { font-variant-numeric: tabular-nums; }
 .hist-arquivo { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .hist-arquivo .icone-origem { flex: none; }
+/* a sigla do banco ou do sistema de gestão no lugar do ícone (IconeOrigem, #629): a cor é a do ícone que ela troca */
+.marca-origem {
+  flex: none; padding: 0 4px; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: var(--radius-xs);
+  font-family: var(--font-body); font-size: var(--texto-micro); font-weight: 600; line-height: 1.35; letter-spacing: 0; text-transform: none; white-space: nowrap;
+}
 /* numa linha (NomeDoArquivo): o nome-base encolhe com reticências e a extensão fica sempre à vista (#629) */
 .hist-arquivo-nome { display: flex; min-width: 0; white-space: nowrap; }
 /* pre: como itens de um flex, as partes perderiam o espaço da emenda ("novembro 2026" virava "novembro2026") */
@@ -8319,7 +8327,7 @@ html:active-view-transition-type(sistema)::view-transition-new(barra-superior) {
 .maco-capa .mes-folha-ano { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.25; }
 .maco-capa .vg-progresso { margin-top: 8px; }
 .maco-capa-sumario { display: flex; flex-direction: column; gap: 3px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--color-divider); }
-.maco-capa-item { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 6px; font-size: var(--texto-legenda); color: var(--texto-apagado); }
+.maco-capa-item { display: grid; grid-template-columns: minmax(14px, auto) minmax(0, 1fr) auto; align-items: center; gap: 6px; font-size: var(--texto-legenda); color: var(--texto-apagado); }
 .maco-capa-item b { font-weight: 600; color: var(--color-text); font-variant-numeric: tabular-nums; }
 .maco-capa-item[data-falta] b { font-weight: 500; font-style: italic; color: var(--color-risco-700); }
 .maco-capa-versoes {

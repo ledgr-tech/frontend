@@ -20,6 +20,7 @@ import {
   integracaoSistemaConfigurada,
   integracaoSistemaLigada,
   nomeDaEmpresa,
+  sistemaDaEmpresa,
   type ConsultaConvite,
   type ConsultaConviteAPI,
 } from "@/lib/adaptadores";
@@ -168,6 +169,8 @@ export type DadosCadastro = {
   /** Da conta (backend #184): a cidade vai aparada, na caixa em que veio; a UF, em maiúscula. */
   cidade: string;
   uf: string;
+  /** O sistema de gestão da empresa, em texto livre de até 100 caracteres (backend #321). */
+  sistema: string;
 };
 
 export type CampoCadastroAPI = keyof DadosCadastro;
@@ -201,6 +204,7 @@ const CAMPO_DO_FORMULARIO: Record<string, CampoCadastroAPI> = {
   cnpj: "cnpj",
   cidade: "cidade",
   uf: "uf",
+  sistema_gestao: "sistema",
 };
 
 /** A cidade e a UF como o `/register` e o `/register/google` recebem (backend #184). */
@@ -221,8 +225,7 @@ function recusaDaReceita(erro: ErroBackend): "cnpj_nao_encontrado" | "cnpj_inati
 
 /**
  * Cria empresa e usuário numa chamada só (`POST /register`) e já entra com a
- * mesma senha. O sistema de gestão, que o formulário também pede, o backend
- * ainda não guarda: fica no navegador.
+ * mesma senha. Um backend anterior ao #321 ignora o `sistema_gestao` do corpo.
  */
 export async function cadastrar(dados: DadosCadastro): Promise<ResultadoCadastro> {
   try {
@@ -235,6 +238,7 @@ export async function cadastrar(dados: DadosCadastro): Promise<ResultadoCadastro
         razao_social: dados.razaoSocial,
         cnpj: dados.cnpj,
         ...localDaConta(dados),
+        sistema_gestao: dados.sistema,
       },
       publica: true,
     });
@@ -280,7 +284,7 @@ const SITUACOES_CNPJ: readonly SituacaoCnpj[] = ["ativa", "inativa", "nao_encont
  * `id_token`.
  */
 export async function cadastrarComGoogle(
-  dados: Pick<DadosCadastro, "nome" | "razaoSocial" | "cnpj" | "cidade" | "uf">,
+  dados: Pick<DadosCadastro, "nome" | "razaoSocial" | "cnpj" | "cidade" | "uf" | "sistema">,
   /** O e-mail do Google que esta aba mostrou: outra aba pode ter trocado o cookie por outra identidade. */
   emailEsperado: string,
 ): Promise<ResultadoCadastro> {
@@ -299,6 +303,7 @@ export async function cadastrarComGoogle(
         razao_social: dados.razaoSocial,
         cnpj: dados.cnpj,
         ...localDaConta(dados),
+        sistema_gestao: dados.sistema,
         // sem nome, o backend usa o da conta Google; vazio ele recusa
         ...(dados.nome && { nome: dados.nome }),
       },
@@ -591,6 +596,7 @@ function adaptarEmpresas(
         id?: unknown;
         razao_social?: unknown;
         nome_exibicao?: unknown;
+        sistema_gestao?: unknown;
         cnpj?: unknown;
         integracao_sistema_configurada?: unknown;
         acesso_expira_em?: unknown;
@@ -607,6 +613,7 @@ function adaptarEmpresas(
             ...(typeof empresa.acesso_expira_em === "string" && { acessoExpiraEm: empresa.acesso_expira_em }),
             razaoSocial: typeof empresa.razao_social === "string" ? empresa.razao_social.trim() : "",
             nome: nomeDaEmpresa(empresa.razao_social, empresa.nome_exibicao).nome,
+            ...sistemaDaEmpresa(empresa.sistema_gestao),
             cnpj: typeof empresa.cnpj === "string" ? empresa.cnpj : "",
             ...("integracao_sistema_configurada" in empresa && {
               integracaoSistemaConfigurada: !demonstracao && integracaoSistemaConfigurada(empresa),
@@ -638,6 +645,7 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
           id?: unknown;
           razao_social?: unknown;
           nome_exibicao?: unknown;
+          sistema_gestao?: unknown;
           cnpj?: unknown;
           integracao_sistema_configurada?: unknown;
           acesso_expira_em?: unknown;

@@ -72,3 +72,13 @@ Cada clique chama `carregarMaisLinhas` para o mesmo banco e, quando conhecido, o
 `anexarLinhas` conserva as linhas existentes e distingue as chaves repetidas das próximas linhas na ordem de chegada. O mês considera a data mais antiga do banco. As contagens de aprovação priorizam a informação da API. A tabela recalcula os filtros e as somas sobre o conjunto carregado, preservando as chaves já selecionadas. Os grupos são reunidos em listas locais sem copiar os membros a cada inclusão.
 
 A continuação é local a cada tela. Uma releitura, inclusive após uma ação em lote, começa pelo bloco inicial. Uma rodada anterior truncada não é carregada em segundo plano para calcular diferenças. Visão geral, relatórios e demais consumidores mantêm seus limites e salvaguardas. Paginação por posição não garante um retrato estável se itens mudarem sem alterar o total, os IDs verificados ou a borda.
+
+## O banco e o sistema de gestão no ícone de origem (#629, backend #321)
+
+`IconeOrigem` mostra a sigla do banco ou do sistema de gestão num selo neutro (`.marca-origem`) quando se sabe qual é, e o prédio ou a base de dados quando não se sabe. `lib/marcas.ts` faz o reconhecimento.
+
+- **Banco:** `banco_codigo` (o BANKID do OFX, só números, ou null) vem em `GET /extratos` e `GET /execucoes` e vira `bancoCodigo` em `Execucao`, `ArquivoExtrato`, `ResumoDaRodada`, `ArquivoConciliado` e `RodadaVista`. A tela o passa ao ícone, sem chamada nova. CSV, JSON, extrato antigo e backend anterior ficam no prédio. Os zeros à esquerda não contam ("33", "033" e "0033" são o Santander), mas um código de oito dígitos é um ISPB, outra numeração, e não é reconhecido.
+- **Sistema:** é da empresa, não do extrato. O ícone lê `sistemaGestao` da empresa ativa (`useEmpresaAtiva`, do `GET /me`), então nenhuma tela o passa. O texto é livre: vale o nome como palavra inteira, e dois sistemas no mesmo texto ou uma negação deixam o ícone genérico. Quem troca de sistema vê a sigla nova também nos extratos antigos.
+- **Leitor de tela:** o desenho é `aria-hidden`; o nome inteiro vai no `title` e num texto `sr-only` ao lado ("Itaú: extrato.ofx"). Nas folhas de Conciliações e Histórico, que são `aria-hidden`, quem diz é `ParParaLeitor`.
+- **Sem logo:** a sigla é texto porque os termos do Itaú pedem autorização prévia e expressa para a marca, os do Nubank não a dão, e a licença de um pacote de ícones não cobre a marca. Para usar o logo de uma marca faltam a autorização dela (ou um manual que permita este uso) e o arquivo oficial no repositório.
+- **Continua genérico:** a folha do banco em Nova conciliação e no palco do envio (o arquivo ainda não foi lido pelo backend) e a landing. Fechamentos não usa `IconeOrigem`: o resumo do fechamento não traz o código.

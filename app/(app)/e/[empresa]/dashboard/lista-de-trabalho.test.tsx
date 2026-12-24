@@ -242,3 +242,12 @@ describe("ListaDeTrabalho — busca (#647)", () => {
     expect(folhas()[0]).toHaveAccessibleName(expect.stringContaining("bradesco-0826.ofx"));
   });
 });
+
+it("a folha e a prévia dizem o banco quando a execução traz o código (#629)", () => {
+  const comBanco = { ...NOV_ITAU, execucao: { ...NOV_ITAU.execucao, bancoCodigo: "341" } };
+  render(<ListaDeTrabalho conciliacoes={[comBanco, SET_SICREDI]} fechamentos={[]} parcial={false} emAndamento={null} />);
+
+  expect(screen.getByRole("button", { name: /Itaú: Extrato Itaú 11\.ofx × bling-11\.csv/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /^sicredi-0926\.ofx × / })).toBeInTheDocument();
+  expect(within(previa()).getByTitle("Itaú")).toHaveTextContent("Itaú");
+});
