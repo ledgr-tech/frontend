@@ -63,6 +63,7 @@ import { TelaCarregada } from "../../../../../transicao-de-tela";
 import { AvisoDeContaInativa, useContaInativa, useNome, usePodeFechar } from "../../conta";
 import { aprovadaDepois, podeDesfazerAprovacao } from "@/lib/aprovacao";
 import { aprovarLote, decidirLinhas, justificarLinhas, rejeitarLote } from "../acoes";
+import { AvisoDeTudoDecidido } from "./aviso-de-tudo-decidido";
 import { DicaDoMotivo } from "./dica-do-motivo";
 import { montarRevisao } from "./revisao";
 import { RevisaoDaConciliacao } from "./revisao-da-conciliacao";
@@ -267,6 +268,7 @@ export default function ConciliacaoPage() {
   const faixaDaSelecao = useRef<HTMLDivElement | null>(null);
   // o grupo dos filtros: o aberto fica na tela mesmo quando a lista dele zera
   const grupoDosFiltros = useRef<HTMLDivElement>(null);
+  const blocoDaRevisao = useRef<HTMLElement>(null);
   /**
    * A faixa presa no pé cobre o fim da tela: a altura dela vira a margem de rolagem (scroll-margin, no CSS) dos
    * focáveis da comparação, para o Tab que desce pelas linhas não deixar o foco escondido atrás (WCAG 2.4.11).
@@ -446,8 +448,9 @@ export default function ConciliacaoPage() {
   }
 
   const ligadas = decisoesLigadas(conciliacao, real);
-  const revisaoAberta =
-    real && rodada && rodada.numero === rodada.total && !truncada && !fechamento && !fechamentoIndisponivel ? revisao : null;
+  const podeRevisar =
+    real && rodada && rodada.numero === rodada.total && !truncada && !fechamento && !fechamentoIndisponivel;
+  const revisaoAberta = podeRevisar ? revisao : null;
   const categoria = ehDivergencia(filtro) ? filtro : null;
   const deDoRascunho = rodadaAberta;
   // trocar de rodada ou de conciliação apaga a seleção, a busca e o ocultar (ajuste no render, o
@@ -803,6 +806,7 @@ export default function ConciliacaoPage() {
             conferir. Só na rodada que vale, com o mês aberto e todas as linhas à mão: com menos, a conta mentiria */}
         {revisaoAberta && rodada && (
           <RevisaoDaConciliacao
+            ref={blocoDaRevisao}
             revisao={revisaoAberta}
             conciliacao={conciliacao}
             mes={competencia(rodada.periodoInicio, rodada.executadaEm)}
@@ -1077,6 +1081,15 @@ export default function ConciliacaoPage() {
             </button>
           </div>
         )}
+
+        {/* no mesmo lugar da faixa da seleção, e nunca junto com ela */}
+        <AvisoDeTudoDecidido
+          identidade={rodadaAberta}
+          decidida={podeRevisar ? revisao !== null : null}
+          escondida={chavesSelecionadas.length > 0}
+          alvo={blocoDaRevisao}
+          prender={prenderFaixa}
+        />
 
         {/* sempre montado, como o anúncio da soma: o resultado do lote é dito mesmo com a faixa já fechada */}
         <p role="status" className={avisoDoLote ? "espia-aviso" : "sr-only"}>

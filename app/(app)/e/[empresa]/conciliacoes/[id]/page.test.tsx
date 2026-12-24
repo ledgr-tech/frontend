@@ -1409,6 +1409,47 @@ describe("ConciliacaoPage", () => {
         expect(revisao()).not.toBeInTheDocument();
       });
 
+      it("o lote que decide as últimas mostra a faixa do pé uma vez, depois que a da seleção fecha", async ({ onTestFinished }) => {
+        // o bloco está sempre fora da vista
+        vi.stubGlobal(
+          "IntersectionObserver",
+          class {
+            constructor(private cb: (entradas: { isIntersecting: boolean }[]) => void) {}
+            observe() {
+              this.cb([{ isIntersecting: false }]);
+            }
+            unobserve() {}
+            disconnect() {}
+          },
+        );
+        onTestFinished(() => { vi.unstubAllGlobals(); });
+        const faixaDaRevisao = () => screen.queryAllByRole("region", { name: "Revisão da conciliação" });
+        doBackend(comCampo);
+        justificarLinhas.mockReset().mockResolvedValue({
+          ok: true,
+          dados: { processadas: 3, ignoradas: 0, porMotivo: { naoEncontrada: 0, naoDiverge: 0, repetida: 0, aprovada: 0 }, loteId: "l1" },
+        });
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+
+        for (const caixa of await screen.findAllByRole("checkbox", { name: /^Selecionar: / })) await user.click(caixa);
+        const selecao = screen.getByRole("region", { name: "Linhas selecionadas" });
+        await user.click(within(selecao).getByRole("button", { name: "Justificar as 3 linhas selecionadas" }));
+        await user.type(within(selecao).getByRole("textbox", { name: "Motivo da justificativa" }), "Juros do mês.");
+        doBackend(todasJustificadas);
+        await user.click(within(selecao).getByRole("button", { name: "Justificar" }));
+
+        await waitFor(() => expect(faixaDaRevisao()).toHaveLength(1));
+        expect(screen.queryByRole("region", { name: "Linhas selecionadas" })).not.toBeInTheDocument();
+        // marcar outra linha troca uma faixa pela outra: nunca as duas
+        await user.click(screen.getAllByRole("checkbox", { name: /^Selecionar: / })[0]);
+        expect(faixaDaRevisao()).toHaveLength(0);
+        await user.click(screen.getByRole("button", { name: "Limpar seleção" }));
+        await user.click(screen.getByRole("button", { name: "Ver a revisão" }));
+        expect(revisao()).toHaveFocus();
+        expect(faixaDaRevisao()).toHaveLength(0);
+      });
+
       it("Rever as justificadas aplica o filtro e leva o foco à pílula dele", async () => {
         doBackend(todasJustificadas);
         const user = userEvent.setup();
