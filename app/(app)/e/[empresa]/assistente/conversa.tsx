@@ -352,7 +352,7 @@ export function Conversa({
         return;
       }
       if (!atual.dados) {
-        mostrarResposta({ de: "ledgr", texto: saudacaoSemDados("vazio"), links: [{ href: "/conciliacoes/nova", rotulo: "Nova conciliação" }] }, inicio);
+        mostrarResposta({ de: "ledgr", texto: saudacaoSemDados("vazio"), links: [{ href: "/conciliacoes/nova", rotulo: "Nova conciliação" }], rosto: "duvida" }, inicio);
         return;
       }
       // com o mês recém-lido: outro mês pode ter sido conciliado com o painel aberto
@@ -364,7 +364,7 @@ export function Conversa({
           de: "ledgr",
           texto: resposta?.texto ?? foraDoRoteiro(atual.dados),
           links: resposta?.link ? [resposta.link] : undefined,
-          rosto: resposta ? undefined : "duvida",
+          rosto: resposta && !resposta.naoSabe ? undefined : "duvida",
         }, inicio);
       }
     } catch {

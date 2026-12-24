@@ -352,6 +352,7 @@ describe("Conversa", () => {
 
     expect(await within(conversa()).findByRole("link", { name: "Abrir o Histórico" })).toHaveAttribute("href", "/historico");
     expect(conversa()).toHaveTextContent("Por enquanto eu leio só a conciliação mais recente, a de setembro.");
+    expect(rostos().at(-1)).toBe("duvida");
     expect(perguntarAoAssistente).toHaveBeenCalledWith("e agosto?", "fechamentos", [], true);
   });
 

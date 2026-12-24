@@ -339,6 +339,12 @@ test.describe("O mascote no app", () => {
     await page.evaluate(() => { document.documentElement.dataset.menu = "aberto"; });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(barra).toBeHidden();
+    await page.locator('[aria-controls="secoes-do-app"]').click();
+    await expect(figura).toBeVisible();
+    await page.locator(".app-assistente").click();
+    await expect(page.locator(".asst-topo .mini-mascote")).toBeVisible();
+    await expect(page.locator(".asst-linha .mini-mascote")).toBeVisible();
+    await expect(page.locator('.mascote-arco[data-lugar="chat"]')).toBeHidden();
   });
 
   test("o menu cabe sem rolagem com o arco na janela mais baixa que o mostra", async ({ page }) => {

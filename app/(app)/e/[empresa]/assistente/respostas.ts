@@ -89,6 +89,8 @@ export type Resposta = {
   link?: { href: string; rotulo: string };
   /** Pede a explicação da maior divergência à IA, em vez de responder daqui. */
   explicar?: true;
+  /** Diz que não sabe: o mascote fica em dúvida. */
+  naoSabe?: true;
 };
 
 function sobraSemDinheiro(linhas: number): string {
@@ -169,6 +171,7 @@ function respostaDeOutroMes(pergunta: string, contexto: Contexto): Resposta | nu
   return {
     texto: `Por enquanto eu leio só a conciliação mais recente, a de ${contexto.mes}. Se ${nome} foi conciliado, ele está no Histórico.`,
     link: { href: "/historico", rotulo: "Abrir o Histórico" },
+    naoSabe: true,
   };
 }
 

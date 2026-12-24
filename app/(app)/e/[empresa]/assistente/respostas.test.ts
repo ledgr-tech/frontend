@@ -252,6 +252,7 @@ describe("responder", () => {
     expect(responder("e agosto?", contexto())).toEqual({
       texto: "Por enquanto eu leio só a conciliação mais recente, a de setembro. Se agosto foi conciliado, ele está no Histórico.",
       link: { href: "/historico", rotulo: "Abrir o Histórico" },
+      naoSabe: true,
     });
     expect(responder("E março?", contexto())!.texto).toContain("Se março foi conciliado");
     expect(responder("Como envio o extrato de agosto?", contexto())).toBeNull();
