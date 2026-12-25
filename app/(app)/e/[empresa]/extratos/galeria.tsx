@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
@@ -298,6 +298,14 @@ export function ConciliarArquivo({
   const [semPlano, setSemPlano] = useState(false);
   const cobranca = useCobranca();
   const emCurso = useRef(false);
+  // quem saiu daqui durante a espera não é puxado para a comparação
+  const vivo = useRef(true);
+  useEffect(() => {
+    vivo.current = true;
+    return () => {
+      vivo.current = false;
+    };
+  }, []);
 
   // o mês da conciliação é o do extrato do banco, que aqui pode ser o escolhido no seletor (#701)
   const doBanco = arquivo.origem === "banco" ? arquivo : escolhido;
@@ -328,7 +336,8 @@ export function ConciliarArquivo({
     }
     if (resposta.ok) {
       avisarConciliacaoMudou();
-      router.push(caminhoDaConciliacao(banco, sistema));
+      if (vivo.current) router.push(caminhoDaConciliacao(banco, sistema));
+      else router.refresh();
       return;
     }
     emCurso.current = false;

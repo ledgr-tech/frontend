@@ -356,7 +356,7 @@ p.eyebrow {
 }
 /* estreita, o painel fica depois das folhas: aqui a primeira ação é soltar os arquivos, e o Conciliar
    vem logo abaixo delas (nas listas, a prévia sobe porque mostra a escolhida) */
-@container tela (max-width: 1099px) { .nova-corpo > .conc-previa { order: 0; } }
+@container tela (max-width: 1084px) { .nova-corpo > .conc-previa { order: 0; } }
 .nova-apagado { color: var(--texto-apagado); }
 .nova-erro { margin: 24px 0 0; }
 /* num escritório com várias empresas: para qual delas o envio vai (#169) */
@@ -2733,8 +2733,9 @@ html:has(.app-shell):has(.painel-lateral) { overflow: hidden; scrollbar-gutter: 
    Abaixo de 1100px a prévia sobe para antes das folhas (PREVIA_AO_LADO em lista-de-trabalho.tsx). */
 .conc-mesa { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
 /* estreita, a prévia vem antes das folhas: a primeira da fila fica onde ficava o "Continue de onde parou" */
-@container tela (max-width: 1099px) { .conc-previa { order: -1; } }
-@container tela (min-width: 1100px) {
+@container tela (max-width: 1084px) { .conc-previa { order: -1; } }
+/* 1085: a janela de 1100 (PREVIA_AO_LADO) menos a calha de 15px da barra de rolagem */
+@container tela (min-width: 1085px) {
   .conc-mesa { grid-template-columns: minmax(0, 7fr) minmax(320px, 5fr); }
   /* no fim da coluna, a prévia passa por baixo dos filtros (z 10); os 28px deixam o degradê livre */
   .conc-previa { position: sticky; z-index: 9; top: calc(var(--app-topo-altura, 0px) + var(--extratos-filtros-altura, 58px) + 28px); }

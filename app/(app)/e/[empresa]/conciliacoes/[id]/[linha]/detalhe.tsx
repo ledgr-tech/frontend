@@ -404,10 +404,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
 
       <div className="det-corpo">
         {podeMexerNoValor && temDecisaoDoValor && faltaPonta && (
-          <>
-            <p className="espia-aviso">O aceite vale para duas linhas e a outra ainda não foi carregada. Carregue mais linhas para desfazer.</p>
-            <LinhasParciais detalhe estado={estado} carregarMais={carregarMais} recarregar={recarregar} />
-          </>
+          <LinhasParciais detalhe="aceite" estado={estado} carregarMais={carregarMais} recarregar={recarregar} />
         )}
         {real && aceitando && (
           <form className="espia-decisao" onSubmit={aceitarNoBackend} noValidate aria-label="Aceitar o valor do banco">

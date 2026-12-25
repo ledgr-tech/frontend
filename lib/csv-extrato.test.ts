@@ -651,6 +651,11 @@ describe("o valor importado é o do arquivo (#683)", () => {
     expect(analise.mapa).toEqual(["data", "historico", null, null]);
     expect(ler(csv).valores).toEqual(["80.00", "-50.00"]);
     expect(reconhecerColuna("Valor débito/crédito")).toBe("valor");
+    expect(ler(csv.replace("Valor Crédito;Valor Débito", "Valor Crédito (R$);Valor Débito (R$)")).valores).toEqual(["80.00", "-50.00"]);
+  });
+
+  it("com histórico e descrição, o histórico é o que vem antes: a descrição pode ser só o complemento", () => {
+    expect(ler("DATA;HISTORICO;DESCRICAO;VALOR\n01/09/2026;TED;Obs;1.500,75\n02/09/2026;PIX;;20,00").descricoes).toEqual(["TED", "PIX"]);
   });
 
   describe("linha com mais colunas que o cabeçalho", () => {

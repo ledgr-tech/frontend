@@ -140,7 +140,9 @@ export function MesaDeFechamento({
   podeFechar: boolean;
 }) {
   const router = useRoteador();
-  const [filtro, setFiltro] = useState<Filtro>("todos");
+  const [filtroEscolhido, setFiltro] = useState<Filtro>("todos");
+  // sem a situação dos meses a faixa dos filtros sai, e o escolhido antes esconderia meses sem ninguém ver
+  const filtro = podeFechar ? filtroEscolhido : "todos";
   const filtroAtual = FILTROS.find((item) => item.id === filtro);
   // o backend não diz se o link público está ligado: o 404 do primeiro "Gerar link" vale para todos os
   // meses até recarregar (fica aqui, e não no cartão, que monta de novo a cada mês)
@@ -545,7 +547,7 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
             titulo={plural(mes.aguardandoAprovacao, "decisão aguardando aprovação", "decisões aguardando aprovação")}
           >
             <span className="fech-passo-texto">O mês só fecha depois que o admin ou o gestor aprovar ou rejeitar cada uma.</span>
-            <AprovarPendentes mes={mes} />
+            <AprovarPendentes key={mes.chave} mes={mes} />
           </Passo>
         )}
 
@@ -582,7 +584,11 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
           {/* o documento do mês (#117): só existe com o mês fechado, porque leva o resumo do fechamento */}
           <div className="fech-relatorio">
             <span className="fech-passo-texto">
-              {fechado ? "Resumo do mês, divergências e como cada uma foi resolvida." : `O PDF sai depois de fechar o mês.${conciliadas.length > 0 ? " O CSV já pode ser baixado." : ""}`}
+              {fechado
+                ? "Resumo do mês, divergências e como cada uma foi resolvida."
+                : !podeFechar
+                  ? `Não deu para saber se o mês está fechado, e o PDF só sai com ele fechado.${conciliadas.length > 0 ? " O CSV já pode ser baixado." : ""}`
+                  : `O PDF sai depois de fechar o mês.${conciliadas.length > 0 ? " O CSV já pode ser baixado." : ""}`}
             </span>
             {fechado ? (
               <Link
