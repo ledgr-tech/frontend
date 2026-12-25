@@ -448,6 +448,10 @@ describe("sentido do lançamento (#637)", () => {
     const D = "01/09/2026;PIX;100,00;D;ok";
     const P = "02/09/2026;TED;20,00;P;";
     const mapaDe = (csv: string) => sugerirMapa(lerTabela(csv, ";"));
+    const lerTudo = (csv: string) => {
+      const { lancamentos, problemas } = montarLancamentos(lerTabela(csv, ";"), mapaDe(csv), { inverterDebito: false });
+      return { valores: lancamentos.map((l) => l.valor), linhas: problemas.map((p) => p.linha) };
+    };
 
     // o nome não decide: "Tipo" e "Outra" também servem a uma coluna de débito e crédito
     it.each(["situacao", "Status", "Tipo", "Outra"])("a observação vazia não faz de %s débito e crédito, em qualquer ordem", async (nome) => {
@@ -462,6 +466,51 @@ describe("sentido do lançamento (#637)", () => {
         const blocos = await montarEmBlocos(analise.tabela, analise.mapa, { inverterDebito: false }, new AbortController().signal);
         expect(blocos).toMatchObject({ quantidade: 2, problemas: [] });
         expect(blocos?.partes.join("")).toBe(gerarCsv(lancamentos));
+      }
+    });
+
+    it.each(["D/C", "Débito/Crédito", "Tipo (D/C)"])("um número inválido em %s não muda o débito de outra linha", async (nome) => {
+      for (const final of ["387", "387;", "387;ok"]) {
+        const csv = ["data;historico;valor;" + nome + ";obs", D, "02/09/2026;TED;20,00;" + final].join("\n");
+        const analise = analisarCsv(utf8(csv));
+        if (analise.pronto || analise.motivo === "ilegivel") throw new Error("devia abrir o mapeamento");
+        expect(analise.mapa[3]).toBe("sentido");
+        const opcoes = { inverterDebito: false };
+        const { lancamentos, problemas } = montarLancamentos(analise.tabela, analise.mapa, opcoes);
+        expect(lancamentos.map((l) => l.valor)).toEqual(["-100.00"]);
+        expect(problemas.map((p) => p.linha)).toEqual([3]);
+        const blocos = await montarEmBlocos(analise.tabela, analise.mapa, opcoes, new AbortController().signal);
+        expect(blocos?.partes.join("")).toBe(gerarCsv(lancamentos));
+        expect(blocos?.problemas).toEqual(problemas);
+      }
+    });
+
+    it("impede o envio direto quando o D/C contém um número no formato do backend", () => {
+      const csv = "data;valor;descricao;D/C\n2026-09-01;100.00;PIX;D\n2026-09-02;20.00;TED;387";
+      expect(analisarCsv(utf8(csv))).toMatchObject({ pronto: false, motivo: "formato" });
+      expect(lerTudo(csv)).toEqual({ valores: ["-100.00"], linhas: [3] });
+    });
+
+    it.each(["D/C saldo", "Saldo (D/C)", "Status DC"])("o nome %s não impõe o sinal ao lançamento com conteúdo misto", async (nome) => {
+      const csv = [
+        `data;historico;valor;saldo;${nome}`,
+        "01/09/2026;PIX recebido;100,00;-300,00;D",
+        "02/09/2026;TED recebida;300,00;0,00;0",
+      ].join("\n");
+      const mapa = mapaDe(csv);
+      expect(mapa[4]).toBe("ignorar");
+      expect(lerTudo(csv)).toEqual({ valores: ["100.00", "300.00"], linhas: [] });
+      const blocos = await montarEmBlocos(lerTabela(csv, ";"), mapa, { inverterDebito: false }, new AbortController().signal);
+      expect(blocos).toMatchObject({ quantidade: 2, problemas: [] });
+      expect(blocos?.partes.join("")).toContain("2026-09-01;100.00;PIX recebido");
+    });
+
+    it.each(["situação", "status", "statusLancamento", "situacaoOperacao"])("um status raro em %s não inverte valores ao crescer a lista", (nome) => {
+      for (const n of [10, 11, 24]) {
+        const linhas = Array.from({ length: n }, (_, i) => (i % 2 ? D.replace(";D;", ";C;") : D));
+        const csv = ["data;historico;valor;" + nome + ";obs", ...linhas, P].join("\n");
+        expect(mapaDe(csv)[3]).toBe("ignorar");
+        expect(lerTudo(csv)).toEqual({ valores: [...Array<string>(n).fill("100.00"), "20.00"], linhas: [] });
       }
     });
 
@@ -481,11 +530,6 @@ describe("sentido do lançamento (#637)", () => {
       expect(problemas).toEqual([]);
       expect(lancamentos.map((l) => l.valor).sort()).toEqual(["100.00", "20.00"]);
     });
-
-    const lerTudo = (csv: string) => {
-      const { lancamentos, problemas } = montarLancamentos(lerTabela(csv, ";"), mapaDe(csv), { inverterDebito: false });
-      return { valores: lancamentos.map((l) => l.valor), linhas: problemas.map((p) => p.linha) };
-    };
 
     it.each([
       ["um número, com o valor logo depois", "situacao;valor;obs", ["D;100,00;ok", "1;20,00;"]],

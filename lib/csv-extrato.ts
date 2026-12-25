@@ -507,26 +507,29 @@ function sentido(celula: string): "D" | "C" | null {
   return null;
 }
 
-// "D/C", "Débito/Crédito", "Tipo (D/C)": o nome só pode ser de uma coluna de débito e crédito.
-const NOME_DE_SENTIDO = /(^|_)(dc|d_c|c_d|deb(ito)?_(ou_)?cred(ito)?|cred(ito)?_(ou_)?deb(ito)?)(_|$)/;
+// O nome inteiro precisa indicar o sentido do lançamento. "D/C saldo" se refere a outro valor.
+const NOME_DE_SENTIDO =
+  /^((tipo|natureza|indicador|sinal)_)?(dc|d_c|c_d|deb(ito)?_(ou_)?cred(ito)?|cred(ito)?_(ou_)?deb(ito)?)(_(do_)?(lancamento|movimento))?$/;
 /**
- * Como _coluna_de_sentido do backend (#315), pelo conteúdo: um valor que não é débito nem crédito nega, mesmo na
- * linha que termina vazia, porque a observação vazia é comum e um status também tem D e C (#687). Só não nega a
- * célula que a própria linha mostra ser de outra coluna, senão uma linha deslocada tiraria o sinal do arquivo:
- * - um número com centavos, ou o que caberia na coluna seguinte, se o conteúdo dela não está lá;
- * - qualquer texto com o D ou C na coluna de antes, que as linhas preenchidas até o fim nunca trazem ali;
- * - qualquer texto, quando o nome da coluna diz que ela é de débito e crédito.
- * Sem isso, o resto do arquivo decide: as linhas inteiras precisam trazer D e C, e ser mais de dez para cada linha
- * que os contradiz.
- * shortcut: num arquivo pequeno, ou só com débitos ou só com créditos, o texto deslocado ainda tira o sinal de todas
- * as linhas, como antes da #687; pedir à pessoa que confirme a coluna se isso chegar de um cliente.
+ * Com D/C explícito e ao menos um sentido válido, aplicarSentido aponta os erros linha a linha (#687).
+ * Nos demais casos vale o conteúdo, como em _coluna_de_sentido do backend (#315). Desconsideramos
+ * células deslocadas para que uma só linha não tire o sinal das outras. Os indícios são um número com
+ * centavos, o conteúdo da coluna seguinte fora de lugar ou o D/C na coluna anterior.
+ * Em Status, Situação ou Saldo, um valor contrário sem sinal de deslocamento impede inferir D/C. Para nomes
+ * genéricos como Tipo, aceita-se a exceção se há D e C e mais de dez linhas completas por linha duvidosa.
+ * shortcut: num arquivo pequeno, ou só com débitos ou só com créditos, um texto deslocado em Tipo ainda
+ * tira o sinal de todas as linhas. Pedir confirmação da coluna se isso chegar de um cliente.
  */
 function colunaDeSentido(tabela: Tabela, indice: number, inteiras: string[][]): boolean {
   const texto = (linha: string[], coluna: number) => (linha[coluna] ?? "").trim();
+  const nome = nomeSimples(tabela.colunas[indice]);
+  if (NOME_DE_SENTIDO.test(nome)) {
+    return tabela.linhas.some((linha) => !temColunaAMais(tabela, linha) && sentido(texto(linha, indice)) !== null);
+  }
   const sentidos = inteiras.map((linha) => texto(linha, indice)).filter(Boolean).map(sentido);
   if (sentidos.includes(null)) return false;
   const provada = sentidos.length > 0;
-  const nomeCerto = NOME_DE_SENTIDO.test(nomeSimples(tabela.colunas[indice]));
+  const statusOuSaldo = /status|situacao|saldo|(^|_)sld(_|$)/.test(nome);
   const anteriorTraz = inteiras.some((linha) => sentido(texto(linha, indice - 1)));
   let preenchida = provada;
   let duvida = false;
@@ -547,8 +550,9 @@ function colunaDeSentido(tabela: Tabela, indice: number, inteiras: string[][]): 
     const deslocada =
       normalizarValor(valor) !== null
         ? centavos || (curta ? daSeguinte.numero && normalizarValor(seguinte) === null : !seguinte && daSeguinte.deDinheiro && !daSeguinte.centavos)
-        : nomeCerto || (!anteriorTraz && sentido(texto(linha, indice - 1)) !== null);
+        : !anteriorTraz && sentido(texto(linha, indice - 1)) !== null;
     if (!deslocada) {
+      if (statusOuSaldo) return false;
       // com o dinheiro da coluna seguinte no lugar dele, a linha não se deslocou
       if (daSeguinte.deDinheiro && normalizarValor(seguinte) !== null) return false;
       contra += 1;
@@ -557,7 +561,7 @@ function colunaDeSentido(tabela: Tabela, indice: number, inteiras: string[][]): 
     if (!numeroDaColunaSeguinte(tabela, linha, valor) && !(terminaVazia(linha) && centavos)) duvida = true;
   }
   if (contra > 0 && !(sentidos.includes("D") && sentidos.includes("C") && sentidos.length > contra * 10)) return false;
-  return preenchida && (provada || nomeCerto || !duvida);
+  return preenchida && (provada || !duvida);
 }
 
 /** O que dá para apontar sozinho: o primeiro de cada papel, o resto ignorado. */
