@@ -413,6 +413,17 @@ p.eyebrow {
 .nova-ia-card .btn { margin-top: 6px; }
 .nova-ia-card .btn svg, .nova-sistema-card .btn svg { width: 16px; height: 16px; }
 .nova-ia-mascote { position: absolute; right: -8px; bottom: -34px; width: 170px; height: auto; opacity: 0.9; transform: rotate(-6deg); pointer-events: none; }
+/* destaque discreto ao passar o mouse: a borda acende e o mascote sobe um pouco */
+.nova-ia-card { transition: border-color var(--dur-padrao) ease; }
+.nova-ia-mascote { transition: transform var(--dur-painel) var(--ease-out), opacity var(--dur-padrao) ease; }
+@media (hover: hover) {
+  .nova-ia-card:not(.ass-volume):hover { border-color: color-mix(in srgb, var(--color-accent) 60%, var(--color-divider)); }
+  .nova-ia-card:not(.ass-volume):hover .nova-ia-mascote { opacity: 1; transform: translateY(-8px) rotate(-3deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nova-ia-mascote { transition: none; }
+  .nova-ia-card:not(.ass-volume):hover .nova-ia-mascote { transform: rotate(-6deg); }
+}
 
 .nova-sistema-quadro { display: flex; flex-direction: column; gap: 12px; width: 100%; margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--color-divider); }
 .nova-sistema-periodo { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
@@ -6691,6 +6702,14 @@ html[data-tema="escuro"] .ajd-barra-menu {
 .ajd-fig .mockup-app * { animation: none !important; }
 .ajd-fig .mockup-app { pointer-events: none; }
 .ajd-fig .mockup-cena { animation: none; transition: none; }
+/* na réplica ela não tem pé de tela para se prender: fica depois da tabela, sem cobrir as linhas */
+.ajd-fig .comparacao-corpo > .lote-faixa { position: static; }
+/* o relatório do fechamento na grade do computador, também quando quem lê está no celular */
+.ajd-fig .rel-numeros { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ajd-fig .rel-numeros.rel-saldos { grid-template-columns: none; grid-auto-flow: column; }
+/* gravada com o menu recolhido (64px, como em html[data-menu="recolhido"]); a figura nunca mostra o menu */
+.ajd-fig[data-menu-recolhido] .vitrine-app { grid-template-columns: 64px minmax(0, 1fr); }
+.ajd-fig[data-menu-recolhido] .vitrine-menu { visibility: hidden; }
 /* numa janela ou no painel por cima da página, só ela aparece: sem o fundo escuro e sem a tela atrás */
 .ajd-fig[data-na-camada] .ajd-demo-camada { background: none; backdrop-filter: none; }
 .ajd-fig[data-na-camada] :is(.mockup-principal, .vitrine-menu) { visibility: hidden; }
@@ -7835,61 +7854,21 @@ html .ajd-sistema .selo.nov-origem { padding-block: 3px; }
 }
 .nov-quem { margin: 14px 0 0; font-size: var(--texto-destaque); color: color-mix(in srgb, var(--color-text) 68%, transparent); }
 
-/* a imagem da tela, numa foto levemente inclinada */
-.nov-foto {
-  margin: 26px 0 0; padding: 12px 12px 10px; border-radius: var(--radius-sm); background: var(--folha-banco);
+/* a imagem da tela, numa foto levemente inclinada: só o papel gira, atrás; com a tela girada junto, o texto dela borra */
+.nov-foto { position: relative; isolation: isolate; margin: 26px 0 0; padding: 12px 12px 10px; }
+.nov-foto::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--radius-sm); background: var(--folha-banco);
   transform: rotate(-0.5deg); box-shadow: 0 20px 40px -18px rgb(45 43 43 / 0.3), 0 1px 3px rgb(45 43 43 / 0.1);
 }
-.nov-foto[data-inclinada="direita"] { transform: rotate(0.5deg); }
+.nov-foto[data-inclinada="direita"]::before { transform: rotate(0.5deg); }
 .nov-foto figcaption { padding: 10px 4px 0; font-size: var(--texto-nota); color: color-mix(in srgb, var(--color-text) 68%, transparent); }
-.nov-foto-central { margin: 0 auto; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--color-divider); }
-.nov-foto-captura { display: block; width: 100%; height: auto; border-radius: var(--radius-sm); border: 1px solid var(--color-divider); }
-
-/* ilustração estática: só a cara do app (folhas, selos, botões) e linhas cinza no lugar dos dados */
-.nov-ilu {
-  height: 168px; overflow: hidden; border-radius: 8px; border: 1px solid var(--color-divider); background: var(--folha-sistema);
-  padding: 14px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--color-text);
+.nov-foto-tela { width: min(100%, var(--largura)); margin: 0 auto; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--color-divider); }
+/* no celular uma tabela inteira ficaria com o texto em 5px: a imagem encolhe até 72% (texto de ~10px) e rola de lado */
+@media (max-width: 720px) {
+  /* o que rola recebe o foco do Tab: a margem é a dos focáveis da Central, para não parar atrás da barra */
+  .nov-foto-tela { overflow-x: auto; scroll-margin-top: 88px; }
+  .nov-foto-tela > .ajd-fig { min-width: calc(var(--largura) * 0.72); }
 }
-.nov-ilu-conteudo { width: 100%; max-width: 310px; display: flex; justify-content: center; }
-.nov-ilu .selo { padding: 1px 8px; font-size: 9.5px; }
-.nov-ilu-pilha { width: 100%; display: flex; flex-direction: column; gap: 7px; }
-.nov-ilu-centro { align-items: center; }
-.nov-ilu-folha {
-  background: var(--folha-banco); border: 1px solid var(--color-divider); border-radius: 8px; box-shadow: var(--shadow-sm);
-  padding: 4px 10px; display: flex; flex-direction: column;
-}
-.nov-ilu-cartao { width: 100%; padding: 12px; gap: 8px; box-shadow: var(--shadow-md); }
-.nov-ilu-cartao[data-lado="sistema"] { background: var(--folha-sistema); }
-.nov-ilu-cartao[data-lado] { padding: 8px 10px; gap: 5px; box-shadow: var(--shadow-sm); }
-.nov-ilu-inicio { align-items: flex-start; }
-.nov-ilu-faixa { flex-direction: row; justify-content: flex-end; padding: 6px 8px; box-shadow: var(--shadow-md); }
-.nov-ilu-colunas { width: 100%; display: flex; gap: 10px; }
-.nov-ilu-colunas > div { flex: 1; display: flex; flex-direction: column; gap: 5px; }
-.nov-ilu-meio { align-items: center; }
-.nov-ilu-rotulo { color: var(--texto-apagado); }
-.nov-ilu-total { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--color-divider); padding-top: 8px; }
-.nov-ilu-linha { display: block; flex: none; height: 6px; border-radius: 3px; background: var(--color-neutral-300); }
-.nov-ilu-linha[data-forte] { height: 7px; background: var(--color-neutral-400); }
-.nov-ilu-linha-tabela { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
-.nov-ilu-linha-tabela + .nov-ilu-linha-tabela { border-top: 1px solid var(--color-divider); }
-.nov-ilu-linha-tabela .selo { margin-left: auto; }
-.nov-ilu-linha-tabela .nov-ilu-linha:last-child:not(:first-child) { margin-left: auto; }
-.nov-ilu-caixa {
-  flex: none; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--color-neutral-500);
-  display: inline-flex; align-items: center; justify-content: center;
-}
-.nov-ilu-caixa[data-marcada] { background: var(--color-text); border-color: var(--color-text); color: var(--color-bg); }
-.nov-ilu-busca {
-  flex: 1; display: flex; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 12px;
-  border: 1px solid var(--color-accent); background: var(--folha-banco); color: var(--texto-apagado);
-}
-.nov-ilu-opcao { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.nov-ilu-campo { flex: 1; display: flex; padding: 7px 8px; border: 1px solid var(--color-accent); border-radius: 8px; }
-.nov-ilu-botao {
-  flex: none; padding: 4px 10px; border-radius: 12px; border: 1px solid var(--color-accent);
-  color: var(--color-accent-700); font-weight: 600; white-space: nowrap;
-}
-.nov-ilu-botao[data-neutro] { border-color: var(--color-divider); color: var(--color-text); }
 
 /* links da nota */
 .nov-nota-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; margin-top: 20px; font-size: var(--texto-destaque); }

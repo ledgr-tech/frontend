@@ -368,7 +368,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Clique em **Limpar seleção**, na faixa, para recomeçar.",
         ],
         nota: "Só as divergências aceitam seleção, justificadas ou não; as que bateram e as com o valor do banco aceito ficam de fora. A seleção continua ao trocar de filtro, some ao trocar de rodada e não grava nada.",
-        figura: { largura: 1132, altura: 404 },
+        figura: { largura: 1132, altura: 448 },
       },
       {
         id: "justificar-em-lote",

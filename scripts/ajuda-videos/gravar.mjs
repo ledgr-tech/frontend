@@ -9,6 +9,9 @@
 //   node scripts/ajuda-videos/gravar.mjs comparacao extratos ...    → public/ajuda/<tela>.json (campo demonstracao)
 //   node scripts/ajuda-videos/gravar.mjs --figuras extratos ...      → public/ajuda/<tela>--figuras.json (campo figura,
 //                                                                      com o tamanho que ele mostra de cada uma)
+//   node scripts/ajuda-videos/gravar.mjs --figuras novidades        → as fotos de /novidades, uma por nota (o tamanho
+//                                                                      vai em lib/novidades.ts); FAKE aponta o
+//                                                                      backend-fake, se não for o da porta 8001
 //   node scripts/ajuda-videos/gravar.mjs --landing                  → app/(marketing)/cenas/index.ts (o mockup de
 //                                                                      "Por dentro" da landing, sem menu nem barra)
 // Sem tela, grava todas. A Nova conciliação ENVIA os CSVs de verdade e o Detalhe da linha justifica uma linha: grave
@@ -368,6 +371,9 @@ const abrirConciliacaoDe = async (t, banco) => {
   await t.page.getByRole("link", { name: /abrir a comparação/i }).first().click();
   await t.esperar(/\/conciliacoes\/[0-9a-f-]{20,}/);
 };
+const linhasDaComparacao = (page, de, ate) => page.locator(Array.from({ length: ate - de }, (_, i) => `main tbody tr:nth-child(${de + i + 1})`).join(", "));
+// só no backend-fake: GET /fechamentos passa a falhar, para a tela mostrar o aviso do #457
+const foraDoAr = (ligado) => fetch(`${process.env.FAKE ?? "http://localhost:8001"}/dev/fechamentos-fora?ligado=${ligado ? 1 : 0}`, { method: "POST" });
 const FIGURAS = {
   "visao-geral": {
     inicio: "visao-geral",
@@ -444,8 +450,8 @@ const FIGURAS = {
               p.locator("main tbody tr").nth(1),
               alvo(p, "painel").locator(".soma-das-selecionadas"),
             ],
-            // na réplica da Central (.mockup-principal) a coluna é mais estreita e filtros/cabeçalho quebram em mais linhas
-            min: 380,
+            // na réplica o painel não rola: a soma fica abaixo dos botões da linha
+            min: 424,
           },
         ],
       },
@@ -554,6 +560,185 @@ const FIGURAS = {
       },
     ],
   },
+  // as fotos de /novidades: o id é o da nota em lib/novidades.ts. Recortes de até ~650px, a largura da coluna da
+  // página: a tela aparece no tamanho real, sem encolher o texto
+  novidades: {
+    tomadas: [
+      {
+        altura: 720,
+        replica: 1400,
+        antes: async (t) => {
+          await abrirConciliacaoDe(t, /^09-setembro-banco/);
+          await t.page.locator('main tbody tr[data-situacao="a_conferir"]').filter({ hasText: "Valor diverge" }).first().locator("button.celula-abrir").first().click();
+          await pausa(600);
+        },
+        figuras: [{ id: "aceitar-valor-do-banco", alvo: (p) => alvo(p, "painel").locator(".comp-foco"), pad: 4 }],
+      },
+      {
+        antes: async (t) => {
+          await abrirComparacao(t);
+          await botao(t.page, /^Maior valor em aberto primeiro$/).click();
+          await pausa(600);
+        },
+        figuras: [
+          { id: "maior-valor-em-aberto", alvo: (p) => [grupoDe(alvo(p, "filtros")), linhasDaComparacao(p, 0, 4)] },
+        ],
+      },
+      {
+        antes: async ({ page }) => {
+          await botao(page, /^Maior valor em aberto primeiro$/).click();
+          await page.getByRole("searchbox", { name: "Buscar nesta conciliação" }).fill("pix");
+          await page.getByRole("checkbox", { name: "Ocultar conferidas" }).check();
+          await pausa(600);
+        },
+        figuras: [{ id: "busca-na-conciliacao", alvo: (p) => [grupoDe(alvo(p, "filtros")), linhasDaComparacao(p, 0, 4)] }],
+      },
+      {
+        antes: async ({ page }) => {
+          await page.getByRole("checkbox", { name: "Ocultar conferidas" }).uncheck();
+          await page.getByRole("searchbox", { name: "Buscar nesta conciliação" }).fill("");
+          await botao(page, /^Só revisão/).click();
+          await pausa(800);
+        },
+        figuras: [
+          { id: "saldo-do-sistema", alvo: (p) => p.locator("table.tabela-folhas") },
+          { id: "saldo-do-banco", alvo: (p) => p.locator("table.tabela-folhas .folha-banco"), pad: 2 },
+        ],
+      },
+      {
+        // no meio da lista, com os dois botões ligados
+        antes: async ({ page }) => {
+          await botao(page, /^Todos \(/).click();
+          await pausa(600);
+          await linhaParaJustificar(page).locator("button.celula-abrir").first().click();
+          await pausa(600);
+        },
+        figuras: [{ id: "anterior-e-proxima", alvo: (p) => [alvo(p, "painel").locator(".comp-foco-topo"), alvo(p, "painel").locator(".comp-lados")] }],
+      },
+      {
+        altura: 720,
+        replica: 1400,
+        antes: async ({ page }) => {
+          await alvo(page, "painel").getByRole("button", { name: "Justificar", exact: true }).click();
+          await alvo(page, "painel").locator("textarea").fill("Boleto pago em 06/10 por outra conta. O banco lança em novembro.");
+          await pausa(400);
+        },
+        figuras: [{ id: "rascunho-da-justificativa", alvo: (p) => alvo(p, "painel").locator(".comp-foco"), pad: 4 }],
+      },
+      {
+        antes: async (t) => {
+          await abrirComparacao(t);
+          await botao(t.page, /^Só revisão/).click();
+          await pausa(600);
+          const caixas = t.page.locator('main tbody tr input[type="checkbox"]');
+          await caixas.nth(0).check();
+          await caixas.nth(1).check();
+          await pausa(600);
+        },
+        figuras: [
+          { id: "justificar-em-lote", alvo: (p) => [p.locator("table.tabela-folhas"), p.locator(".lote-faixa")] },
+          { id: "soma-das-selecionadas", alvo: (p) => alvo(p, "painel").locator(".soma-das-selecionadas"), pad: 6 },
+        ],
+      },
+      {
+        antes: async (t) => {
+          await t.abrir("visao-geral");
+          await t.page.getByRole("combobox").first().fill("energia");
+          await t.page.locator(".app-busca-achado").first().waitFor();
+          await pausa(900);
+        },
+        figuras: [{ id: "busca-do-topo", alvo: (p) => p.locator(".app-busca, .app-busca-painel"), comBarra: true, pad: 0, max: 400 }],
+      },
+      {
+        antes: async (t) => {
+          await t.abrir("extratos");
+          await botao(t.page, /^Incompletos/).click();
+          await pausa(900);
+        },
+        figuras: [{ id: "extratos-nao-conciliados", alvo: (p) => [alvo(p, "filtros").locator(".pills").first(), grupoDe(botao(p, /^Ver todos$/))] }],
+      },
+      {
+        antes: async (t) => {
+          await t.abrir("fechamentos");
+          await cartao(t.page, /^Competência\s*Outubro/).click();
+          await pausa(1200);
+        },
+        figuras: [{ id: "atalho-do-fechamento", alvo: (p) => alvo(p, "painel"), max: 268, fixa: true }],
+      },
+      {
+        antes: async (t) => {
+          await foraDoAr(true);
+          await t.abrir("fechamentos");
+          await cartao(t.page, /^Competência\s*Outubro/).click();
+          await pausa(1200);
+          await foraDoAr(false);
+        },
+        figuras: [{ id: "situacao-do-mes", alvo: (p) => alvo(p, "painel"), max: 238, fixa: true }],
+      },
+      {
+        antes: (t) => t.abrir("fechamentos/2026-08/relatorio"),
+        figuras: [
+          { id: "pdf-do-fechamento", alvo: (p) => [p.locator(".rel-topo"), p.locator(".rel-secao").first().locator(".rel-numeros")] },
+          { id: "saldos-no-relatorio", alvo: (p) => p.locator(".rel-par").first().locator("h2, .rel-nota, .rel-saldos") },
+        ],
+      },
+      {
+        antes: async (t) => {
+          await t.abrir("empresas");
+          await botao(t.page, /^Construtora Horizonte/).click();
+          await pausa(600);
+          await botao(t.page, /^Editar razão social$/).click();
+          await pausa(400);
+        },
+        figuras: [{ id: "razao-social", alvo: (p) => alvo(p, "previa"), fixa: true }],
+      },
+      {
+        antes: async ({ page }) => {
+          await botao(page, /^Cancelar$/).click();
+          await botao(page, /^Editar nome$/).click();
+          await page.getByRole("textbox", { name: "Nome de exibição" }).fill("Horizonte Matriz");
+          await pausa(400);
+        },
+        figuras: [{ id: "nome-de-exibicao", alvo: (p) => alvo(p, "previa"), fixa: true }],
+      },
+      {
+        antes: async (t) => {
+          await t.abrir("empresas");
+          await t.page.locator(".seletor-topo-botao:visible").first().click();
+          await t.page.locator(".seletor-janela").waitFor();
+          await pausa(900);
+        },
+        figuras: [{ id: "empresas-clientes", alvo: (p) => p.locator("dialog[open]"), pad: 0 }],
+      },
+      {
+        antes: (t) => t.abrir("conciliacoes/nova"),
+        figuras: [{ id: "importar-via-ia", alvo: (p) => p.locator(".nova-ia-card") }],
+      },
+      {
+        largura: 940,
+        // o CSV baixado pela metade: a última linha perde as colunas do fim
+        antes: async ({ page }) => {
+          const inteiro = fs.readFileSync(path.join(AQUI, "erp-dezembro-2025.csv"), "utf8").trimEnd();
+          await page.locator('input[aria-label="Extrato do sistema"]').setInputFiles({
+            name: "erp-dezembro-2025.csv",
+            mimeType: "text/csv",
+            buffer: Buffer.from(inteiro.slice(0, inteiro.lastIndexOf(";"))),
+          });
+          await page.locator('input[aria-label="Extrato do banco"]').setInputFiles(path.join(AQUI, "banco-dezembro-2025.csv"));
+          await pausa(400);
+          await alvo(page, "conciliar").click();
+          await page.getByText(/cortado no download/).first().waitFor();
+          await pausa(600);
+        },
+        figuras: [{ id: "csv-cortado", alvo: (p) => [p.locator(".nova-erro"), alvo(p, "encaixe")] }],
+      },
+      {
+        largura: 940,
+        antes: (t) => t.abrir("visao-geral"),
+        figuras: [{ id: "visao-geral-em-blocos", alvo: (p) => alvo(p, "estado-do-mes") }],
+      },
+    ],
+  },
 };
 
 async function fotografar(page, t, receita, tela) {
@@ -564,8 +749,10 @@ async function fotografar(page, t, receita, tela) {
   const indice = (lista, html) => (lista.includes(html) ? lista.indexOf(html) : lista.push(html) - 1);
   let primeira = null;
   for (const tomada of receita.tomadas) {
-    const alturaDaTela = tomada.altura ?? 800;
-    await page.setViewportSize({ width: 1280, height: alturaDaTela });
+    const larguraDaTela = tomada.largura ?? 1280;
+    // replica: o painel preso na janela fica mais baixo na réplica, que não rola como a página; ela precisa sobrar embaixo
+    const alturaDaTela = tomada.replica ?? tomada.altura ?? 800;
+    await page.setViewportSize({ width: larguraDaTela, height: tomada.altura ?? 800 });
     if (tomada.antes) await tomada.antes(t);
     await pausa(500);
     for (const f of tomada.figuras) {
@@ -581,8 +768,14 @@ async function fotografar(page, t, receita, tela) {
       const y = Math.min(...rs.map((r) => r.top));
       return [id, { w: Math.max(...rs.map((r) => r.right)) - x, h: Math.max(...rs.map((r) => r.bottom)) - y }];
     })), tomada.figuras.map((f) => f.id));
+    // fixa: a largura do painel vai na cópia, porque no celular as @media do app o abririam na largura toda
+    const fixas = tomada.figuras.filter((f) => f.fixa).map((f) => f.id);
+    await page.evaluate((ids) => ids.forEach((id) => document.querySelectorAll(`[data-figura="${id}"]`).forEach((e) => (e.style.width = `${e.offsetWidth}px`))), fixas);
     const lido = await lerTela(page);
-    await page.evaluate(() => document.querySelectorAll("[data-figura]").forEach((e) => e.removeAttribute("data-figura")));
+    await page.evaluate((ids) => {
+      ids.forEach((id) => document.querySelectorAll(`[data-figura="${id}"]`).forEach((e) => (e.style.width = "")));
+      document.querySelectorAll("[data-figura]").forEach((e) => e.removeAttribute("data-figura"));
+    }, fixas);
     primeira ??= lido;
     const cena = indice(cenas, lido.html);
     const camada = lido.camada ? indice(camadas, lido.camada) : null;
@@ -596,6 +789,9 @@ async function fotografar(page, t, receita, tela) {
         menu: lido.menu,
         alturaDaTela,
         pad,
+        ...(larguraDaTela !== 1280 && { larguraDaTela }),
+        ...(lido.menuRecolhido && { menuRecolhido: true }),
+        ...(f.comBarra && { barra: lido.barra }),
         largura: Math.round(caixa.w + 2 * pad),
         altura: Math.round(Math.max(Math.min(caixa.h, f.max ?? Infinity), f.min ?? 0) + 2 * pad),
       };
@@ -625,7 +821,7 @@ async function gravar(browser, estado, empresa, tela) {
   });
   await ctx.addInitScript(semTutoriais, EMAIL);
   // o painel da comparação só cabe em 1280px com o menu recolhido (#560: aberto, só a partir de 1440px)
-  if (tela === "comparacao") await ctx.addInitScript(() => localStorage.setItem("ledgr_menu", "recolhido"));
+  if (tela === "comparacao" || tela === "novidades") await ctx.addInitScript(() => localStorage.setItem("ledgr_menu", "recolhido"));
   const page = await ctx.newPage();
   page.setDefaultTimeout(10000);
   const t = ferramentas(page, empresa);
@@ -686,6 +882,7 @@ const lerTela = (page) =>
         html: limpar(conteudo),
         camada: camadas.map(limpar).join(""),
         menu: texto('.app-aside a[aria-current="page"]'),
+        menuRecolhido: document.documentElement.dataset.menu === "recolhido",
         barra: limpar(document.querySelector(".app-topo")),
         conta: { nome: texto(".app-conta-nome"), empresa: texto(".app-conta-empresa"), iniciais: texto(".app-conta-iniciais") },
       };

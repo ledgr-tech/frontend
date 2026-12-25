@@ -1,6 +1,7 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it, expect } from "vitest";
+import type { DadosDasFiguras } from "@/app/(ajuda)/ajuda/demonstracao";
 import { PAGINAS } from "@/app/(ajuda)/ajuda/paginas";
 import { SECOES } from "@/lib/rotas";
 import {
@@ -30,7 +31,7 @@ const nota = (id: string, data: string, origem: Novidade["origem"] = "funcao"): 
   titulo: id,
   texto: id,
   tela: { nome: "Conciliações", caminho: "/conciliacoes" },
-  figura: { ilustracao: "lote" },
+  figura: { largura: 1, altura: 1 },
   legenda: id,
 });
 const edicao = (id: string, data: string, novidades: Novidade[]): Edicao => ({
@@ -60,7 +61,6 @@ describe("as notas seguem o modelo de nota", () => {
     // /conciliacoes sozinho não tem página: a lista de Conciliações é /dashboard, como no menu
     expect(n.tela.caminho, n.id).not.toBe("/conciliacoes");
     if ("central" in n.figura) expect(secaoDaCentral(n.figura.central)?.figura, `figura ${n.figura.central} na Central`).toBeDefined();
-    if ("captura" in n.figura) expect(noPublic(n.figura.captura), n.figura.captura).toBe(true);
     if (n.ajuda) expect(secaoDaCentral(n.ajuda.replace(/^\/ajuda\//, "")), `seção ${n.ajuda} na Central`).toBeDefined();
   });
 
@@ -80,6 +80,30 @@ describe("as notas seguem o modelo de nota", () => {
       // as pílulas da edição são as telas das notas dela
       expect([...e.telas].sort()).toEqual([...new Set(e.novidades.map((n) => n.tela.nome))].sort());
       expect(noPublic(e.capa.imagem), e.capa.imagem).toBe(true);
+    }
+  });
+});
+
+// as fotos são gravadas do app (gravar.mjs --figuras novidades): se uma perder o recorte, some sem erro nenhum
+describe("as fotos das notas", () => {
+  const dados: DadosDasFiguras = JSON.parse(readFileSync(join("public", "ajuda", "novidades--figuras.json"), "utf8"));
+  const gravadas = TODAS.flatMap(({ n }) => ("central" in n.figura ? [] : [[n.id, n.figura] as const]));
+
+  it.each(gravadas)("%s: acha o que recorta, no tamanho da nota", (id, tamanho) => {
+    const figura = dados.figuras[id];
+    expect(figura, id).toBeDefined();
+    expect({ largura: figura.largura, altura: figura.altura }).toEqual(tamanho);
+    const tela = (figura.barra ?? "") + dados.cenas[figura.cena] + (figura.camada == null ? "" : dados.camadas![figura.camada]);
+    expect(tela).toContain(`data-figura="${id}"`);
+  });
+
+  it("não sobra foto sem nota, nem nada que rode ou aponte para o app", () => {
+    expect(Object.keys(dados.figuras).sort()).toEqual(gravadas.map(([id]) => id).sort());
+    const barras = Object.values(dados.figuras).map((f) => f.barra ?? "");
+    for (const html of [dados.barra, ...barras, ...dados.cenas, ...(dados.camadas ?? [])]) {
+      expect(html).not.toMatch(/<script/i);
+      expect(html).not.toMatch(/href="\/e\//);
+      expect(html).not.toMatch(/localhost|127\.0\.0\.1/);
     }
   });
 });

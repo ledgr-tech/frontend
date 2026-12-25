@@ -11,8 +11,9 @@
  * 5. Como usar (`passos`): até 3 passos, cada um com uma ação. Botões entre aspas, como aparecem na tela.
  *    Omita se a mudança aparece sozinha.
  * 6. Para quem (`quem`): só quando não vale para todos os papéis.
- * 7. Imagem da tela (`figura`, `legenda`): a parte da tela onde mudou, do app de verdade (a figura da Central
- *    de ajuda); sem ela, uma ilustração só com as classes do app. A legenda diz o que olhar nela.
+ * 7. Imagem da tela (`figura`, `legenda`): a parte da tela onde mudou, do app de verdade, com a mudança à vista. A
+ *    receita dela fica em FIGURAS.novidades (`scripts/ajuda-videos/gravar.mjs`), com o id da nota; o gravador mostra
+ *    o tamanho a pôr aqui. Recorte só o que a nota conta, em até 650 px de largura. A legenda diz o que olhar nela.
  * 8. Links (`tela.caminho`, `ajuda`): sempre "Abrir em <Tela>"; "Como funciona" só se a Central já tiver a seção.
  *
  * Antes de publicar:
@@ -37,14 +38,12 @@ export const ORIGENS: Record<Origem, { rotulo: string; filtro: string }> = {
   correcao: { rotulo: "Correção identificada", filtro: "Correções" },
 };
 
-/** As ilustrações estáticas do protótipo (`Figura.dc.html`): só classes do app, linhas anônimas, nenhum valor inventado. */
-export type Ilustracao = "lote" | "soma" | "saldo" | "busca" | "topo" | "nome" | "mes";
-
 /**
- * A imagem da nota, em ordem de preferência: a figura de uma seção da Central (`<pagina>#<funcao>`, a réplica
- * real do app, `FiguraDaTela`); uma ilustração estática; ou a captura da tela inteira que a Central já usa de capa.
+ * A imagem da nota: a tela do app recortada no que mudou, gravada para ela em `public/ajuda/novidades--figuras.json`
+ * com o id da nota (o tamanho aqui reserva o espaço); ou a figura de uma seção da Central (`<pagina>#<funcao>`),
+ * quando ela já mostra a mudança.
  */
-export type Figura = { central: string } | { ilustracao: Ilustracao } | { captura: string };
+export type Figura = { largura: number; altura: number } | { central: string };
 
 export type Novidade = {
   id: string;
@@ -107,9 +106,8 @@ export const EDICOES: Edicao[] = [
           "Escreva uma observação, se quiser, e clique em “Confirmar”.",
         ],
         tela: { nome: "Conciliações", caminho: "/dashboard" },
-        // a figura da Central (comparacao#painel) foi gravada antes do botão: a captura mostra a comparação inteira
-        figura: { captura: "/ajuda/comparacao.webp" },
-        legenda: "A comparação: o botão fica no painel da linha que diverge no valor.",
+        figura: { largura: 262, altura: 587 },
+        legenda: "O painel de uma linha que diverge no valor, com “Aceitar valor do banco”.",
       },
       {
         id: "maior-valor-em-aberto",
@@ -120,9 +118,8 @@ export const EDICOES: Edicao[] = [
           "Para fechar o mês, o que pesa mais vem primeiro. Com um clique, a comparação põe no topo as linhas com o maior valor ainda em aberto, e as conciliadas vão para o fim. Clique de novo para voltar à ordem por data.",
         passos: ["Abra uma conciliação.", "Clique em “Maior valor em aberto primeiro”, acima da tabela."],
         tela: { nome: "Conciliações", caminho: "/dashboard" },
-        // a figura da Central (comparacao#filtros) foi gravada antes do botão da ordem nova
-        figura: { central: "comparacao#filtros" },
-        legenda: "Os filtros acima da tabela: o botão da ordem nova fica junto deles.",
+        figura: { largura: 849, altura: 439 },
+        legenda: "“Maior valor em aberto primeiro”, acima da tabela, com as pendências no topo.",
       },
       {
         id: "anterior-e-proxima",
@@ -133,8 +130,8 @@ export const EDICOES: Edicao[] = [
           "Com uma linha aberta no painel ao lado da comparação, você vai para a seguinte ou volta para a anterior sem procurar na tabela. O painel mostra em que linha você está, na ordem e no filtro da tela.",
         passos: ["Clique numa linha da comparação.", "No painel, use “Anterior” e “Próxima”."],
         tela: { nome: "Conciliações", caminho: "/dashboard" },
-        figura: { central: "comparacao#painel" },
-        legenda: "O painel da linha, ao lado da comparação.",
+        figura: { largura: 240, altura: 297 },
+        legenda: "No alto do painel, “Anterior” e “Próxima” com a posição da linha.",
         ajuda: "/ajuda/comparacao#painel",
       },
       {
@@ -146,8 +143,8 @@ export const EDICOES: Edicao[] = [
           "Em Extratos, o filtro “Incompletos” mostra só as conciliações em que falta o arquivo do banco ou o do sistema, ou que ainda não foram feitas. Quando não sobra nenhum, a tela avisa que todo extrato já tem o seu par.",
         passos: ["Abra Extratos.", "Clique em “Incompletos”."],
         tela: { nome: "Extratos", caminho: "/extratos" },
-        figura: { central: "extratos#filtros" },
-        legenda: "Os filtros de Extratos, com “Incompletos”.",
+        figura: { largura: 611, altura: 256 },
+        legenda: "O filtro “Incompletos”, quando todo extrato já tem o seu par.",
         ajuda: "/ajuda/extratos#filtros",
       },
       {
@@ -158,8 +155,8 @@ export const EDICOES: Edicao[] = [
         texto:
           "O relatório do fechamento, na tela e no PDF, agora mostra em cada conta o saldo final do banco, o do sistema e se os dois batem. Assim você confere o fim do mês de cada conta sem abrir a conciliação.",
         tela: { nome: "Fechamentos", caminho: "/fechamentos" },
-        figura: { central: "fechamentos#relatorio" },
-        legenda: "O relatório do fechamento de um mês.",
+        figura: { largura: 770, altura: 264 },
+        legenda: "No relatório, os saldos finais do banco e do sistema em cada conta.",
         ajuda: "/ajuda/fechamentos#relatorio",
       },
       {
@@ -170,8 +167,8 @@ export const EDICOES: Edicao[] = [
         texto:
           "Antes, se a janela ficasse mais estreita enquanto você escrevia uma justificativa no painel da comparação, o texto se perdia. Agora o rascunho fica guardado e volta quando o painel reaparece.",
         tela: { nome: "Conciliações", caminho: "/dashboard" },
-        figura: { central: "comparacao#painel" },
-        legenda: "O painel da linha, onde você escreve a justificativa.",
+        figura: { largura: 262, altura: 587 },
+        legenda: "O rascunho da justificativa, no painel da linha.",
         ajuda: "/ajuda/comparacao#justificar",
       },
       {
@@ -182,8 +179,8 @@ export const EDICOES: Edicao[] = [
         texto:
           "Um CSV baixado pela metade passava como pronto e só dava erro depois. Agora a importação aponta a linha com colunas faltando e pede para baixar o arquivo de novo. No celular, o aviso cabe na tela sem rolar para o lado.",
         tela: { nome: "Conciliações", caminho: "/conciliacoes/nova" },
-        figura: { captura: "/ajuda/nova-conciliacao.webp" },
-        legenda: "A nova conciliação, onde você envia os extratos.",
+        figura: { largura: 819, altura: 375 },
+        legenda: "O aviso com a linha em que o CSV foi cortado.",
         ajuda: "/ajuda/nova-conciliacao#enviar",
       },
       {
@@ -194,8 +191,8 @@ export const EDICOES: Edicao[] = [
         texto:
           "No PDF do fechamento em A4, o atalho “Pular para o conteúdo” saía impresso sobre a descrição de um lançamento. Ele não aparece mais na impressão.",
         tela: { nome: "Fechamentos", caminho: "/fechamentos" },
-        figura: { central: "fechamentos#relatorio" },
-        legenda: "O relatório do fechamento, como sai no PDF.",
+        figura: { largura: 770, altura: 402 },
+        legenda: "O começo do relatório do fechamento.",
         ajuda: "/ajuda/fechamentos#relatorio",
       },
     ],
@@ -227,9 +224,8 @@ export const EDICOES: Edicao[] = [
           "Marque “Ocultar conferidas” para esconder o que você já conferiu.",
         ],
         tela: { nome: "Conciliações", caminho: "/dashboard" },
-        // a figura da Central (comparacao#filtros) mostra só os filtros, sem a busca nem "Ocultar conferidas"
-        figura: { ilustracao: "busca" },
-        legenda: "A busca da conciliação e a opção de ocultar as conferidas.",
+        figura: { largura: 849, altura: 439 },
+        legenda: "A busca por “pix” na conciliação, com as conferidas ocultas.",
         ajuda: "/ajuda/comparacao#filtros",
       },
       {
@@ -246,8 +242,8 @@ export const EDICOES: Edicao[] = [
         ],
         quem: "Para o administrador e o gestor.",
         tela: { nome: "Empresas", caminho: "/empresas" },
-        figura: { ilustracao: "nome" },
-        legenda: "O painel da empresa, com o nome de exibição e a razão social.",
+        figura: { largura: 481, altura: 429 },
+        legenda: "A razão social em edição, no painel da empresa.",
         ajuda: "/ajuda/empresas#razao-social",
       },
     ],
@@ -274,8 +270,8 @@ export const EDICOES: Edicao[] = [
         texto:
           "Em Fechamentos, as ações do mês ficam logo abaixo da barra de progresso. Na comparação, quando não sobra pendência, “Ir para o fechamento” leva direto ao mês. Com o mês fechado, o botão para começar o mês seguinte fica ao lado de “Ver o fechamento”.",
         tela: { nome: "Fechamentos", caminho: "/fechamentos" },
-        figura: { central: "fechamentos#o-que-falta" },
-        legenda: "O cartão do mês, com as ações logo abaixo do progresso.",
+        figura: { largura: 753, altura: 292 },
+        legenda: "O mês em Fechamentos, com as ações logo abaixo do progresso.",
         ajuda: "/ajuda/fechamentos#fechar",
       },
       {
@@ -291,7 +287,7 @@ export const EDICOES: Edicao[] = [
           "Clique em “Justificar”.",
         ],
         tela: { nome: "Conciliações", caminho: "/dashboard" },
-        figura: { central: "comparacao#justificar-em-lote" },
+        figura: { largura: 849, altura: 310 },
         legenda: "A faixa da seleção, com o botão que justifica as linhas marcadas.",
         ajuda: "/ajuda/comparacao#justificar-em-lote",
       },
@@ -307,8 +303,8 @@ export const EDICOES: Edicao[] = [
           "Confira a soma no painel da direita, ou na faixa do pé da tela no celular.",
         ],
         tela: { nome: "Conciliações", caminho: "/dashboard" },
-        figura: { central: "comparacao#selecionar" },
-        legenda: "O painel da comparação somando banco e sistema.",
+        figura: { largura: 266, altura: 175 },
+        legenda: "A soma das linhas marcadas, com a diferença entre banco e sistema.",
         ajuda: "/ajuda/comparacao#selecionar",
       },
       {
@@ -319,8 +315,8 @@ export const EDICOES: Edicao[] = [
         texto:
           "Cada coluna da comparação mostra o saldo do seu extrato, quando o arquivo traz: o inicial no topo e o final no pé. Entre as duas, aparece a diferença dos saldos finais, ou “Saldos finais batem” quando ela é zero.",
         tela: { nome: "Conciliações", caminho: "/dashboard" },
-        figura: { ilustracao: "saldo" },
-        legenda: "Os saldos finais do banco e do sistema, lado a lado, com a diferença.",
+        figura: { largura: 849, altura: 235 },
+        legenda: "Os saldos do banco e do sistema no alto e no pé de cada coluna, com a diferença no meio.",
         ajuda: "/ajuda/comparacao#saldo",
       },
       {
@@ -332,7 +328,7 @@ export const EDICOES: Edicao[] = [
           "A busca do alto da tela procura em todas as conciliações da empresa, não só na que está aberta. Digite um valor, um fornecedor ou uma data e vá direto ao lançamento.",
         passos: ["Clique na busca do alto da tela, ou aperte Ctrl K (⌘K no Mac).", "Digite um valor, um fornecedor ou uma data e escolha o resultado."],
         tela: { nome: "Conciliações", caminho: "/dashboard" },
-        figura: { ilustracao: "topo" },
+        figura: { largura: 617, altura: 400 },
         legenda: "A busca do alto da tela, com resultados de várias conciliações.",
       },
       {
@@ -345,8 +341,8 @@ export const EDICOES: Edicao[] = [
         passos: ["Em Empresas, clique na empresa e depois em “Editar nome”, no painel ao lado.", "Escreva o nome e clique em “Salvar”."],
         quem: "Para o administrador e o gestor.",
         tela: { nome: "Empresas", caminho: "/empresas" },
-        figura: { ilustracao: "nome" },
-        legenda: "O nome de exibição acima da razão social, no painel da empresa.",
+        figura: { largura: 481, altura: 490 },
+        legenda: "O nome de exibição em edição, no painel da empresa.",
         ajuda: "/ajuda/empresas#nome",
       },
       {
@@ -357,8 +353,8 @@ export const EDICOES: Edicao[] = [
         texto:
           "Quando o Ledgr não conseguia ler a situação dos meses, Fechamentos podia mostrar um mês como aberto. Agora a tela avisa “Situação do mês indisponível”, e você não fecha nem concilia achando que está tudo em dia.",
         tela: { nome: "Fechamentos", caminho: "/fechamentos" },
-        figura: { ilustracao: "mes" },
-        legenda: "O aviso que aparece quando a situação do mês não pôde ser lida.",
+        figura: { largura: 753, altura: 262 },
+        legenda: "O mês com “Situação do mês indisponível”, sem a opção de fechar.",
       },
     ],
   },
@@ -384,7 +380,7 @@ export const EDICOES: Edicao[] = [
         texto:
           "A Visão geral mostra quanto do mês aberto já foi conciliado, num anel, e quanto ainda está em aberto, com o saldo final do banco ao lado. Se houver pendências, “Revisar” leva direto a elas.",
         tela: { nome: "Visão geral", caminho: "/visao-geral" },
-        figura: { central: "visao-geral#estado-do-mes" },
+        figura: { largura: 819, altura: 306 },
         legenda: "O cartão do mês, no alto da Visão geral.",
         ajuda: "/ajuda/visao-geral#estado-do-mes",
       },
@@ -397,8 +393,8 @@ export const EDICOES: Edicao[] = [
           "Cada empresa cliente tem os próprios extratos, conciliações e fechamentos. Escolha a empresa no seletor do alto da tela e tudo passa a ser dela. A tela Empresas, no menu, lista todas.",
         passos: ["Clique no nome da empresa, no alto da tela.", "Escolha outra empresa na lista."],
         tela: { nome: "Empresas", caminho: "/empresas" },
-        figura: { captura: "/ajuda/empresas.webp" },
-        legenda: "A tela Empresas, com a lista das empresas clientes.",
+        figura: { largura: 720, altura: 313 },
+        legenda: "A lista que abre no seletor de empresa, no alto da tela.",
         ajuda: "/ajuda/empresas#lista",
       },
       {
@@ -414,8 +410,8 @@ export const EDICOES: Edicao[] = [
           "Envie o arquivo que a IA devolver e confira o rascunho.",
         ],
         tela: { nome: "Nova conciliação", caminho: "/conciliacoes/nova" },
-        figura: { captura: "/ajuda/nova-conciliacao.webp" },
-        legenda: "A Nova conciliação, onde fica o “Importar via IA”.",
+        figura: { largura: 664, altura: 206 },
+        legenda: "Na Nova conciliação, o cartão com “Importar via IA”.",
         ajuda: "/ajuda/nova-conciliacao#importar-via-ia",
       },
       {
@@ -426,9 +422,8 @@ export const EDICOES: Edicao[] = [
         texto:
           "Quando o arquivo do banco traz o saldo, o Ledgr mostra o inicial e o final na comparação, nos Extratos e nos Fechamentos. Assim você confere com o internet banking sem sair daqui.",
         tela: { nome: "Conciliações", caminho: "/dashboard" },
-        // a figura do painel de Extratos foi gravada com um arquivo sem saldo: a da comparação mostra o saldo
-        figura: { central: "comparacao#saldo" },
-        legenda: "Na comparação, o saldo do extrato no pé de cada coluna.",
+        figura: { largura: 316, altura: 215 },
+        legenda: "Na comparação, o saldo inicial no alto e o final no pé da coluna do banco.",
         ajuda: "/ajuda/comparacao#saldo",
       },
     ],

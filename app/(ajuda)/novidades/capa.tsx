@@ -1,7 +1,7 @@
 import Image from "next/image";
 import type { Edicao } from "@/lib/novidades";
-import { demonstracaoDaCaptura, tamanhoDaCaptura } from "./imagem-da-nota";
 import { TelaDaDemonstracao } from "../ajuda/demonstracao";
+import { PAGINAS } from "../ajuda/paginas";
 
 export const mesEAno = (data: string) => {
   const texto = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${data}T00:00:00Z`));
@@ -14,8 +14,9 @@ export const mesEAno = (data: string) => {
  * `novas` é null até o navegador dizer o que a pessoa já viu.
  */
 export function Capa({ edicao, novas }: { edicao: Edicao; novas: number | null }) {
-  const tamanho = tamanhoDaCaptura(edicao.capa.imagem);
-  const demonstracao = demonstracaoDaCaptura(edicao.capa.imagem);
+  // a página da Central de que esta captura é a capa: a demonstração dela mostra a mesma tela em HTML
+  const pagina = PAGINAS.find((p) => p.capa.src === edicao.capa.imagem);
+  const demonstracao = pagina?.demonstracao;
   const situacao = novas === null ? null : novas === 0 ? "tudo em dia" : `${novas} ${novas === 1 ? "nova" : "novas"} para você`;
   return (
     <header className="nov-capa">
@@ -42,8 +43,8 @@ export function Capa({ edicao, novas }: { edicao: Edicao; novas: number | null }
             <Image
               src={edicao.capa.imagem}
               alt={edicao.capa.alt}
-              width={tamanho.largura}
-              height={tamanho.altura}
+              width={pagina?.capa.largura ?? 1600}
+              height={pagina?.capa.altura ?? 1000}
               sizes="(max-width: 920px) 100vw, 880px"
               preload
             />

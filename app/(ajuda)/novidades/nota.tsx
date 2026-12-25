@@ -67,7 +67,7 @@ export function Nota({
         </div>
       )}
       {nota.quem && <p className="nov-quem">{nota.quem}</p>}
-      <ImagemDaNota figura={nota.figura} legenda={nota.legenda} inclinada={posicao % 2 ? "direita" : "esquerda"} />
+      <ImagemDaNota id={nota.id} figura={nota.figura} legenda={nota.legenda} inclinada={posicao % 2 ? "direita" : "esquerda"} />
       <div className="nov-nota-links">
         <Link href={nota.tela.caminho} className="nov-link">
           Abrir em {nota.tela.nome} <span aria-hidden="true">→</span>
