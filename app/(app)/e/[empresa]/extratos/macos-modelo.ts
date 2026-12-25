@@ -13,7 +13,7 @@ export type Conciliacao = {
   /** O id do extrato do banco; o do sistema quando o maço não tem banco. */
   chave: string;
   banco: ArquivoExtrato | null;
-  /** O do sistema que vale (a rodada em uso); null quando falta o lado do sistema. */
+  /** A versão em uso. Pode não ter vindo na página, mesmo quando há versões anteriores. */
   sistema: ArquivoExtrato | null;
   /** As versões substituídas do sistema, da mais antiga para a mais nova. */
   anteriores: ArquivoExtrato[];
@@ -73,21 +73,27 @@ export function conciliacoesDe(arquivos: ArquivoExtrato[]): Conciliacao[] {
     const sistemas = arquivos
       .filter((a) => a.origem === "sistema" && banco.ligados?.includes(a.id))
       .map((a) => (a.porBanco?.[banco.id] ? { ...a, ...a.porBanco[banco.id] } : a));
-    const vigente = sistemas.find((a) => versaoAnterior(a) === null) ?? sistemas[0] ?? null;
+    // A página pode terminar antes da versão em uso. Uma substituída continua no histórico.
+    const vigente = sistemas.find((a) => versaoAnterior(a) === null) ?? null;
     sistemas.forEach((a) => usados.add(a.id));
     const anteriores = sistemas.filter((a) => a !== vigente).sort((a, b) => numeroDaVersao(a) - numeroDaVersao(b));
     lista.push({ chave: banco.id, banco, sistema: vigente, anteriores });
   }
-  for (const sistema of arquivos.filter((a) => a.origem === "sistema" && !usados.has(a.id)))
-    lista.push({ chave: sistema.id, banco: null, sistema, anteriores: [] });
+  for (const sistema of arquivos.filter((a) => a.origem === "sistema" && !usados.has(a.id))) {
+    const anterior = versaoAnterior(sistema) !== null;
+    lista.push({ chave: sistema.id, banco: null, sistema: anterior ? null : sistema, anteriores: anterior ? [sistema] : [] });
+  }
   return lista;
 }
+
+/** Se a lista veio cortada, até o banco pode não ter vindo com a versão substituída. */
+export const arquivoDeReferencia = (c: Conciliacao) => c.banco ?? c.sistema ?? c.anteriores[0];
 
 /** Os maços por mês (o do extrato do banco, a regra do fechamento), do mais recente; sem período, no fim. */
 export function porMes(arquivos: ArquivoExtrato[]): Mes[] {
   const grupos = new Map<string, Conciliacao[]>();
   for (const c of conciliacoesDe(arquivos)) {
-    const chave = (c.banco ?? c.sistema)?.competencia ?? SEM_PERIODO;
+    const chave = arquivoDeReferencia(c)?.competencia ?? SEM_PERIODO;
     grupos.set(chave, [...(grupos.get(chave) ?? []), c]);
   }
   return [...grupos]
@@ -107,11 +113,14 @@ export function pendencias(c: Conciliacao): number {
   return rodada ? Math.max(rodada.divergencias - rodada.justificadas - (rodada.valoresAceitos ?? 0), 0) : 0;
 }
 
-/** Falta um lado, ou o maço ainda não entrou em conciliação. */
-export const incompleto = (c: Conciliacao) => !c.banco || !c.sistema || !c.banco.conciliado;
+/** Uma rodada anterior comprova que existe um par, mesmo se a versão atual não veio na página. */
+export function incompleto(c: Conciliacao): boolean {
+  if (!c.sistema && c.anteriores.length > 0) return false;
+  return !c.banco?.conciliado || !c.sistema;
+}
 
 /** Sem as conciliações, `/extratos` ainda diz se o arquivo entrou em alguma: só esse tem um par que não carregou. */
-export const parNaoLido = (c: Conciliacao) => (c.banco ?? c.sistema)?.conciliado === true;
+export const parNaoLido = (c: Conciliacao) => arquivoDeReferencia(c)?.conciliado === true;
 
 /** O problema de leitura que conta: o do banco ou o do sistema em uso (o de uma versão substituída, não). */
 export const problemaQueConta = (c: Conciliacao) => [c.banco, c.sistema].find((a): a is ArquivoExtrato => a !== null && temProblema(a)) ?? null;

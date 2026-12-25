@@ -565,28 +565,28 @@ function colunaDeSentido(tabela: Tabela, indice: number, inteiras: string[][]): 
   return preenchida && (provada || !duvida);
 }
 
-/** O que dá para apontar sozinho: o primeiro de cada papel, o resto ignorado. */
+/** Data e valor têm preferência pelo nome exato. Sem ele, vale a primeira coluna que sugere o papel. */
 export function sugerirMapa(tabela: Tabela): Mapa {
   const usados = new Set<Papel>();
-  // Um nome como "Detalhe" também sugere histórico, mas não deve tomar o lugar de "descricao".
-  const temDescricao = tabela.colunas.some((nome) => nome.toLowerCase() === "descricao");
-  const inteiras = tabela.linhas.filter((linha) => linha.length === tabela.colunas.length && !terminaVazia(linha));
-  // com as três colunas do contrato, o backend lê "data" e "valor": "valor_bruto" antes de "valor" não toma o lugar dela
   const nomes = tabela.colunas.map((nome) => nome.toLowerCase());
-  const colunasCertas = ["data", "valor", "descricao"].every((nome) => nomes.includes(nome));
+  const temData = nomes.includes("data");
+  const temValor = nomes.includes("valor");
+  const temDescricao = nomes.includes("descricao");
+  const inteiras = tabela.linhas.filter((linha) => linha.length === tabela.colunas.length && !terminaVazia(linha));
   return tabela.colunas.map((nome, indice) => {
     const papel = reconhecerColuna(nome);
     if (
-      !["data", "valor", "descricao", "saldo"].includes(nome.toLowerCase()) &&
+      !["data", "valor", "descricao", "saldo"].includes(nomes[indice]) &&
       (papel !== "historico" || temDescricao || usados.has(papel)) &&
       colunaDeSentido(tabela, indice, inteiras)
     ) return "sentido";
     if (papel === "ambigua") return null;
     if (papel === "ignorar") return "ignorar";
     if (usados.has(papel)) return "ignorar";
-    // no histórico, só uma coluna "historico" antes passa na frente de "descricao", que aí é o complemento dela;
-    // "lancamento" ou "obs" antes, não
-    if (colunasCertas && nomes[indice] !== (papel === "historico" ? "descricao" : papel) && !nomes[indice].startsWith("hist")) return "ignorar";
+    if (papel === "data" && temData && nomes[indice] !== "data") return "ignorar";
+    if (papel === "valor" && temValor && nomes[indice] !== "valor") return "ignorar";
+    // "historico" pode vir antes de "descricao" quando ela é só um complemento.
+    if (papel === "historico" && temDescricao && nomes[indice] !== "descricao" && !nomes[indice].startsWith("hist")) return "ignorar";
     usados.add(papel);
     return papel;
   });

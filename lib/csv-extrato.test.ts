@@ -644,6 +644,25 @@ describe("o valor importado é o do arquivo (#683)", () => {
     expect(analise.mapa[0]).toBe("ignorar");
   });
 
+  it.each(["Descrição", "Histórico", "descricao"])("prioriza Data e Valor mesmo com %s e colunas parecidas antes", (historico) => {
+    const csv = `valor_bruto;Data do pedido;Data;VALOR;${historico}\n100,00;30/09/2026;01/10/2026;95,00;Pix`;
+    const analise = analisarCsv(utf8(csv));
+    if (analise.pronto || analise.motivo === "ilegivel") throw new Error("devia ter a tabela");
+    expect(analise.mapa).toEqual(["ignorar", "ignorar", "data", "valor", "historico"]);
+    const resultado = montarLancamentos(analise.tabela, analise.mapa, { inverterDebito: false });
+    expect(resultado.problemas).toEqual([]);
+    expect(gerarCsv(resultado.lancamentos)).toBe("data;valor;descricao\n2026-10-01;95.00;Pix\n");
+  });
+
+  it("mantém o valor líquido em todos os blocos quando o cabeçalho tem descrição com acento", async () => {
+    const csv = "valor_bruto;data;valor;descrição\n" + "100,00;01/10/2026;95,00;Pix\n".repeat(2001);
+    const analise = analisarCsv(utf8(csv));
+    if (analise.pronto || analise.motivo === "ilegivel") throw new Error("devia ter a tabela");
+    const resultado = await montarEmBlocos(analise.tabela, analise.mapa, { inverterDebito: false }, new AbortController().signal);
+    expect(resultado?.problemas).toEqual([]);
+    expect(resultado?.partes.join("")).toBe("data;valor;descricao\n" + "2026-10-01;95.00;Pix\n".repeat(2001));
+  });
+
   it("Valor Débito e Valor Crédito são as duas colunas, com o débito negativo", () => {
     const csv = "Data;Histórico;Valor Crédito;Valor Débito\n01/09/2026;Pix;80,00;\n02/09/2026;Boleto;;50,00";
     const analise = analisarCsv(utf8(csv));
