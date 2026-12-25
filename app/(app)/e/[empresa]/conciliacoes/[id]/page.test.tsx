@@ -1424,6 +1424,22 @@ describe("ConciliacaoPage", () => {
         expect(revisao()).not.toBeInTheDocument();
       });
 
+      it.each<[string, Record<string, unknown>]>([
+        ["mês fechado", {
+          fechamento: {
+            competencia: "2026-09", estado: "fechado", ressalva: null, fechadoPor: "Maria", fechadoEm: "2026-10-06T15:20:00Z",
+            reabertoPor: null, reabertoEm: null,
+          },
+        }],
+        ["/fechamentos falhou", { fechamentoIndisponivel: true }],
+      ])("a bandeira não diz pronto para fechar: %s", async (_caso, extra) => {
+        const RODADA_1 = { ...RODADA_2, numero: 1, extratoSistemaId: "00000000-0000-4000-8000-000000000001" };
+        doBackend(todasJustificadas, { rodadas: [RODADA_1, RODADA_2], ...extra });
+        render(<ConciliacaoPage />);
+        expect(await screen.findByRole("link", { name: "Fechamento" })).toBeInTheDocument();
+        expect(screen.queryByText(/pronto para fechar/)).not.toBeInTheDocument();
+      });
+
       it("sem revisão na demonstração do navegador", async () => {
         buscarConciliacao.mockReturnValue(todasJustificadas);
         render(<ConciliacaoPage />);

@@ -634,6 +634,25 @@ describe("o valor importado é o do arquivo (#683)", () => {
     return { valores: lancamentos.map((l) => l.valor), descricoes: lancamentos.map((l) => l.descricao), problemas };
   };
 
+  it.each([
+    ["centavos partidos", "valor_bruto,data,valor,obs,descricao\n100,2026-10-01,95,50,Pagamento\n100,2026-10-02,95,,Pix"],
+    ["outra coluna de valor antes", "valor_bruto;data;valor;descricao\n100,00;01/10/2026;95,00;Pix"],
+  ])("a coluna valor é a do contrato, não a parecida que vem antes: %s", (_, csv) => {
+    const analise = analisarCsv(utf8(csv));
+    if (analise.pronto || analise.motivo === "ilegivel") throw new Error("devia ter a tabela");
+    expect(analise.mapa[analise.tabela.colunas.indexOf("valor")]).toBe("valor");
+    expect(analise.mapa[0]).toBe("ignorar");
+  });
+
+  it("Valor Débito e Valor Crédito são as duas colunas, com o débito negativo", () => {
+    const csv = "Data;Histórico;Valor Crédito;Valor Débito\n01/09/2026;Pix;80,00;\n02/09/2026;Boleto;;50,00";
+    const analise = analisarCsv(utf8(csv));
+    if (analise.pronto || analise.motivo === "ilegivel") throw new Error("devia ter a tabela");
+    expect(analise.mapa).toEqual(["data", "historico", null, null]);
+    expect(ler(csv).valores).toEqual(["80.00", "-50.00"]);
+    expect(reconhecerColuna("Valor débito/crédito")).toBe("valor");
+  });
+
   describe("linha com mais colunas que o cabeçalho", () => {
     it("fica de fora com o motivo, em vez de entrar com o valor de outra coluna", () => {
       expect(ler("data;historico;valor\n01/09/2026;PIX;1,00;500,00\n02/09/2026;TED;20,00")).toEqual({

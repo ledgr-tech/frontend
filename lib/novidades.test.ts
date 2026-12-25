@@ -101,7 +101,7 @@ describe("as fotos das notas", () => {
     expect(Object.keys(dados.figuras).sort()).toEqual(gravadas.map(([id]) => id).sort());
     const barras = Object.values(dados.figuras).map((f) => f.barra ?? "");
     for (const html of [dados.barra, ...barras, ...dados.cenas, ...(dados.camadas ?? [])]) {
-      expect(html).not.toMatch(/<script/i);
+      expect(html).not.toMatch(/(?<!<noscript[^>]*>)<(script|style|iframe|object|embed|base|link|meta)\b|\son\w+\s*=|javascript:/i);
       expect(html).not.toMatch(/href="\/e\//);
       expect(html).not.toMatch(/localhost|127\.0\.0\.1/);
     }

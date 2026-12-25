@@ -833,6 +833,15 @@ describe("FechamentosPage", () => {
       expect(screen.queryByRole("button", { name: /Dezembro de 2024/ })).not.toBeInTheDocument();
     });
 
+    it("never calls a past year ready, nor folds it, when the closures could not be read", async () => {
+      await renderizar(VARIOS_ANOS, {}, null);
+
+      expect(within(ano("2024")).getByText("2 competências")).toBeInTheDocument();
+      expect(within(ano("2024")).getByRole("button", { name: /Dezembro de 2024/ })).toBeInTheDocument();
+      expect(screen.queryByText(/pronta|meses prontos|mês pronto/)).not.toBeInTheDocument();
+      expect(document.querySelector(".mes-folha[data-pronto]")).toBeNull();
+    });
+
     it("folds a past year that is all ready into one line, and opens it on click", async () => {
       const user = userEvent.setup();
       await renderizar(VARIOS_ANOS);

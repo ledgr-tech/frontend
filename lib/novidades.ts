@@ -13,7 +13,7 @@
  * 6. Para quem (`quem`): só quando não vale para todos os papéis.
  * 7. Imagem da tela (`figura`, `legenda`): a parte da tela onde mudou, do app de verdade, com a mudança à vista. A
  *    receita dela fica em FIGURAS.novidades (`scripts/ajuda-videos/gravar.mjs`), com o id da nota; o gravador mostra
- *    o tamanho a pôr aqui. Recorte só o que a nota conta, em até 650 px de largura. A legenda diz o que olhar nela.
+ *    o tamanho a pôr aqui. Recorte só o que a nota conta, perto de 650 px de largura (até 850). A legenda diz o que olhar nela.
  * 8. Links (`tela.caminho`, `ajuda`): sempre "Abrir em <Tela>"; "Como funciona" só se a Central já tiver a seção.
  *
  * Antes de publicar:

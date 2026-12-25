@@ -474,8 +474,9 @@ function nomeSimples(nome: string): string {
 }
 
 const PARECE_DATA = /^(data|dt|date)(_|$)|^data/;
-const PARECE_DEBITO = /^(deb|debito|debitos|saida|saidas)(_|$)/;
-const PARECE_CREDITO = /^(cred|credito|creditos|entrada|entradas)(_|$)/;
+// "Valor Débito" só com o nome inteiro: "Valor débito/crédito" é uma coluna de valor só
+const PARECE_DEBITO = /^(deb|debito|debitos|saida|saidas)(_|$)|^(valor|vlr|vl)_((a|de|do)_)?(deb|debitos?|saidas?)$/;
+const PARECE_CREDITO = /^(cred|credito|creditos|entrada|entradas)(_|$)|^(valor|vlr|vl)_((a|de|do)_)?(cred|creditos?|entradas?)$/;
 const PARECE_VALOR = /^(valor|vlr|vl|amount|montante|quantia)(_|$)/;
 const PARECE_DINHEIRO =
   /^(saldo|sld|total|tarifa|taxa|encargos?|juros|multa|iof|acrescimo|desconto|abatimento)(_|$)/;
@@ -570,6 +571,10 @@ export function sugerirMapa(tabela: Tabela): Mapa {
   // Um nome como "Detalhe" também sugere histórico, mas não deve tomar o lugar de "descricao".
   const temDescricao = tabela.colunas.some((nome) => nome.toLowerCase() === "descricao");
   const inteiras = tabela.linhas.filter((linha) => linha.length === tabela.colunas.length && !terminaVazia(linha));
+  // com as três colunas do contrato, o backend lê essas: "valor_bruto" antes de "valor" não toma o lugar dela
+  const nomes = tabela.colunas.map((nome) => nome.toLowerCase());
+  const doContrato = { data: "data", valor: "valor", historico: "descricao" };
+  const colunasCertas = Object.values(doContrato).every((nome) => nomes.includes(nome));
   return tabela.colunas.map((nome, indice) => {
     const papel = reconhecerColuna(nome);
     if (
@@ -580,6 +585,7 @@ export function sugerirMapa(tabela: Tabela): Mapa {
     if (papel === "ambigua") return null;
     if (papel === "ignorar") return "ignorar";
     if (usados.has(papel)) return "ignorar";
+    if (colunasCertas && papel in doContrato && nomes[indice] !== doContrato[papel as keyof typeof doContrato]) return "ignorar";
     usados.add(papel);
     return papel;
   });

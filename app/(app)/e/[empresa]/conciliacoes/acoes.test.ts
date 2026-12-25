@@ -423,6 +423,20 @@ describe("carregarConciliacoes", () => {
     });
   });
 
+  it("com as linhas pela metade, conta pelo que /execucoes sabe", async () => {
+    backendComRodadas(duasRodadas());
+    const completo = chamarBackend.getMockImplementation()!;
+    chamarBackend.mockImplementation(async (caminho: string) => {
+      const resposta = await completo(caminho);
+      return caminho.startsWith(`/conciliacoes/${BANCO_RECENTE}`) ? { ...resposta, total: 12000 } : resposta;
+    });
+
+    const resultado = await carregarConciliacoes();
+    if (!resultado.ok) throw new Error(resultado.erro);
+    expect(resultado.dados.emAndamento?.batem).toBe(1); // o match_exato da execução; as linhas lidas não têm nenhum
+    expect(resultado.dados.emAndamento?.conferidas).toBeNull();
+  });
+
   it("não tem nada em andamento quando nada pede decisão", async () => {
     backendCom([{ ...execucao("e-1", BANCO_RECENTE), contagens: { ...execucao("e-1", BANCO_RECENTE).contagens, match_exato: 2, sem_correspondencia: 0 } }]);
 

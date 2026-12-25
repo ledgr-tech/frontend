@@ -668,10 +668,13 @@ const FIGURAS = {
       {
         antes: async (t) => {
           await foraDoAr(true);
-          await t.abrir("fechamentos");
-          await cartao(t.page, /^Competência\s*Outubro/).click();
-          await pausa(1200);
-          await foraDoAr(false);
+          try {
+            await t.abrir("fechamentos");
+            await cartao(t.page, /^Competência\s*Outubro/).click();
+            await pausa(1200);
+          } finally {
+            await foraDoAr(false);
+          }
         },
         figuras: [{ id: "situacao-do-mes", alvo: (p) => alvo(p, "painel"), max: 238, fixa: true }],
       },
@@ -872,7 +875,8 @@ const lerTela = (page) =>
           }
           if (o.matches(".comp-painel")) c.style.maxHeight = getComputedStyle(o).maxHeight;
         });
-        for (const x of copia.querySelectorAll("[data-camada]")) x.remove();
+        // um <style> gravado valeria para a página inteira de quem lê
+        for (const x of copia.querySelectorAll("[data-camada], style")) x.remove();
         for (const a of copia.querySelectorAll("[href]")) a.removeAttribute("href");
         for (const nome of ["id", "tabindex", "data-camada"]) copia.removeAttribute(nome);
         return copia.outerHTML;

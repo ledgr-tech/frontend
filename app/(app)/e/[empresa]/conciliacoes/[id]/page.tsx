@@ -851,8 +851,13 @@ export default function ConciliacaoPage() {
                   aberta={rodada.numero}
                   // o mês do fechamento como Fechamentos o calcula: o do período do extrato do banco
                   mes={competencia(rodada.periodoInicio, rodada.executadaEm)}
-                  // o que falta é o da rodada que vale; numa passada, a conta não diria nada
-                  pendentes={!truncada && rodada.numero === rodada.total ? emRevisao.length : null}
+                  // o que falta é o da rodada que vale; numa passada, a conta não diria nada. Com o mês fechado, ou
+                  // sem saber se está, o zero não vira "pronto para fechar" (#457)
+                  pendentes={
+                    !truncada && rodada.numero === rodada.total && (emRevisao.length > 0 || (!fechamento && !fechamentoIndisponivel))
+                      ? emRevisao.length
+                      : null
+                  }
                 />
               </div>
             )}

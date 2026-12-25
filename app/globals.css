@@ -2734,7 +2734,7 @@ html:has(.app-shell):has(.painel-lateral) { overflow: hidden; scrollbar-gutter: 
 .conc-mesa { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
 /* estreita, a prévia vem antes das folhas: a primeira da fila fica onde ficava o "Continue de onde parou" */
 @container tela (max-width: 1099px) { .conc-previa { order: -1; } }
-@media (min-width: 1100px) {
+@container tela (min-width: 1100px) {
   .conc-mesa { grid-template-columns: minmax(0, 7fr) minmax(320px, 5fr); }
   /* no fim da coluna, a prévia passa por baixo dos filtros (z 10); os 28px deixam o degradê livre */
   .conc-previa { position: sticky; z-index: 9; top: calc(var(--app-topo-altura, 0px) + var(--extratos-filtros-altura, 58px) + 28px); }
@@ -6702,6 +6702,8 @@ html[data-tema="escuro"] .ajd-barra-menu {
 .ajd-fig .mockup-app * { animation: none !important; }
 .ajd-fig .mockup-app { pointer-events: none; }
 .ajd-fig .mockup-cena { animation: none; transition: none; }
+/* a barra é a do computador também no celular, onde a do app esconde a empresa */
+.ajd-fig .app-topo > .seletor-topo-botao { display: flex; }
 /* na réplica ela não tem pé de tela para se prender: fica depois da tabela, sem cobrir as linhas */
 .ajd-fig .comparacao-corpo > .lote-faixa { position: static; }
 /* o relatório do fechamento na grade do computador, também quando quem lê está no celular */

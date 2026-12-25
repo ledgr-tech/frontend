@@ -10,7 +10,7 @@ const carregarSentry = () => import("./sentry-navegador");
  */
 export function useAvisarErro(erro: unknown) {
   useEffect(() => {
-    void carregarSentry().then((sentry) => sentry.captureException(erro));
+    void carregarSentry().then((sentry) => sentry.captureException(erro)).catch(() => {}); // sem o SDK, não há a quem avisar
   }, [erro]);
 }
 

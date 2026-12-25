@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { ImportarViaIa } from "./importar-via-ia";
 import { ProvedorDaConta } from "../../../conta";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 const importarViaIa = vi.fn();
 vi.mock("./acoes", () => ({ importarViaIa: (dados: FormData) => importarViaIa(dados) }));
@@ -18,6 +19,7 @@ function painel() {
 describe("ImportarViaIa", () => {
   beforeEach(() => {
     importarViaIa.mockReset();
+    push.mockReset();
     Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn().mockResolvedValue(undefined) }, configurable: true });
   });
 
@@ -68,6 +70,32 @@ describe("ImportarViaIa", () => {
 
     expect(importarViaIa).toHaveBeenCalledOnce();
     expect((importarViaIa.mock.calls[0][0] as FormData).get("arquivo")).toBe(arquivo);
+  });
+
+  it("depois de importar, outro clique não cria um segundo rascunho enquanto a revisão abre", async () => {
+    importarViaIa.mockResolvedValue({ ok: true, dados: { importacaoId: "rascunho" } });
+    const user = userEvent.setup();
+    render(<ImportarViaIa prompt={PROMPT} />);
+    await user.upload(screen.getByLabelText("Arquivo da IA"), new File(["{}"], "resposta.json", { type: "application/json" }));
+    const formulario = painel().closest("form")!;
+    fireEvent.submit(formulario);
+    await vi.waitFor(() => expect(push).toHaveBeenCalledOnce());
+    fireEvent.submit(formulario);
+    await Promise.resolve();
+    expect(importarViaIa).toHaveBeenCalledOnce();
+  });
+
+  it("quem sai da tela durante o envio não é puxado para o rascunho", async () => {
+    let responder!: (r: unknown) => void;
+    importarViaIa.mockReturnValue(new Promise((resolver) => (responder = resolver)));
+    const user = userEvent.setup();
+    const { unmount } = render(<ImportarViaIa prompt={PROMPT} />);
+    await user.upload(screen.getByLabelText("Arquivo da IA"), new File(["{}"], "resposta.json", { type: "application/json" }));
+    await user.click(within(painel()).getByRole("button", { name: /Importar e conferir/ }));
+    unmount();
+    responder({ ok: true, dados: { importacaoId: "rascunho" } });
+    await new Promise((resolver) => setTimeout(resolver, 0));
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("marca os passos no painel conforme a pessoa avança", async () => {

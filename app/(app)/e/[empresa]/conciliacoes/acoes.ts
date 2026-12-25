@@ -658,8 +658,8 @@ export async function carregarConciliacoes(): Promise<Resultado<ListaDeConciliac
     return { ok: true, dados: { conciliacoes, fechamentos, emAndamento: null, parcial } };
   }
   const aberta = await carregarConciliacao(primeira.extratoBancoId, primeira.extratoSistemaId);
-  // sem as linhas, a lista ainda serve: o cartão conta pelo que `/execucoes` sabe
-  const emAndamento = aberta.ok
+  // sem as linhas, ou só com parte delas, o cartão conta pelo que `/execucoes` sabe
+  const emAndamento = aberta.ok && !aberta.dados.truncada
     ? contarDecisoes(primeira, aberta.dados.conciliacao)
     : {
         extratoBancoId: primeira.extratoBancoId,
