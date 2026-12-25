@@ -17,6 +17,7 @@ const push = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
   usePathname: () => "/conciliacoes/nova",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 // os avisos saem da conciliação mais recente, no servidor (aqui, da mesma visão); a busca tem sua própria action
