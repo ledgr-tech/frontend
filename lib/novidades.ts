@@ -80,6 +80,86 @@ const ALT_DA_COMPARACAO = "A comparação de uma conciliação, com o extrato do
 // ponytail: escrita à mão, em ordem de data; ordenarPorData garante a ordem na tela
 export const EDICOES: Edicao[] = [
   {
+    id: "2026-12-25",
+    data: "2026-12-25",
+    numero: 5,
+    titulo: { inicio: "Do extrato à", destaque: "revisão do mês" },
+    abertura:
+      "Abra os arquivos de cada conciliação juntos, confira o que ficou decidido e leve o histórico para o Excel.",
+    telas: ["Extratos", "Nova conciliação", "Conciliações", "Histórico"],
+    capa: {
+      imagem: "/ajuda/extratos.webp",
+      alt: "Extratos do banco e do sistema reunidos por conciliação e organizados por mês.",
+      frase: "Veja os extratos de cada conciliação juntos e revise as decisões antes de fechar o mês.",
+    },
+    novidades: [
+      {
+        id: "extratos-em-macos",
+        origem: "funcao",
+        data: "2026-12-25",
+        titulo: "Veja os extratos de cada conciliação juntos",
+        texto:
+          "Cada maço reúne o extrato do banco e as versões do sistema. A capa mostra quanto bateu e se há pendências. Ao abrir o maço, você vê qual versão está em uso e pode consultar as anteriores.",
+        passos: ["Em Extratos, clique no maço do mês.", "Escolha uma folha para ver os detalhes do arquivo."],
+        tela: { nome: "Extratos", caminho: "/extratos" },
+        figura: { central: "extratos#arquivos" },
+        legenda: "Os maços de cada mês, com o banco e o sistema na mesma capa.",
+        ajuda: "/ajuda/extratos#arquivos",
+      },
+      {
+        id: "valor-do-csv",
+        origem: "correcao",
+        data: "2026-12-25",
+        titulo: "Confira o valor do CSV antes de importar",
+        texto:
+          "Se o CSV traz “valor_bruto” antes de “valor”, o Ledgr agora sugere “valor” mesmo quando o histórico se chama “Descrição”. Você pode conferir a data, o histórico e o valor das primeiras linhas antes de continuar.",
+        passos: ["Se a importação parar, clique em “Apontar as colunas”.", "Confira a prévia e clique em “Confirmar mapeamento”."],
+        tela: { nome: "Nova conciliação", caminho: "/conciliacoes/nova" },
+        figura: { largura: 790, altura: 609 },
+        legenda: "Na prévia, o Pix entra por R$ 95,00, o valor indicado na coluna “valor”.",
+        ajuda: "/ajuda/nova-conciliacao#apontar-colunas",
+      },
+      {
+        id: "buscar-conciliacao",
+        origem: "funcao",
+        data: "2026-12-25",
+        titulo: "Encontre uma conciliação pelo arquivo ou pelo mês",
+        texto:
+          "Digite parte do nome do arquivo do banco ou do sistema, ou o mês que quer conferir. A busca respeita o filtro escolhido. Para procurar em toda a lista, selecione “Todas”.",
+        tela: { nome: "Conciliações", caminho: "/dashboard" },
+        figura: { central: "conciliacoes#filtros" },
+        legenda: "A busca por arquivo ou mês fica junto dos filtros de Conciliações.",
+        ajuda: "/ajuda/conciliacoes#filtros",
+      },
+      {
+        id: "revisao-da-conciliacao",
+        origem: "funcao",
+        data: "2026-12-25",
+        titulo: "Revise as decisões antes de fechar o mês",
+        texto:
+          "Depois da última decisão, a comparação mostra um resumo das justificativas, dos valores aceitos e dos saldos. Se houver possíveis duplicidades justificadas ou motivos pouco claros, você pode abrir cada linha para conferir.",
+        passos: ["Na comparação do mês aberto, vá ao resumo no topo.", "Clique em “Rever as justificadas” para conferir as linhas na tabela."],
+        tela: { nome: "Conciliações", caminho: "/dashboard" },
+        figura: { largura: 849, altura: 221 },
+        legenda: "O resumo da conciliação e o atalho para rever as justificativas.",
+        ajuda: "/ajuda/comparacao#revisao",
+      },
+      {
+        id: "historico-em-excel",
+        origem: "funcao",
+        data: "2026-12-25",
+        titulo: "Baixe o histórico em Excel",
+        texto:
+          "Agora você pode baixar o histórico das conciliações em uma planilha .xlsx. Se o histórico ocupar mais de uma página, cada arquivo leva apenas os registros da página aberta.",
+        passos: ["Abra Histórico.", "Clique em “Exportar histórico” ou, se houver mais de uma página, em “Exportar esta página”."],
+        tela: { nome: "Histórico", caminho: "/historico" },
+        figura: { largura: 790, altura: 427 },
+        legenda: "O botão de exportação fica no topo do Histórico, acima do gráfico.",
+        ajuda: "/ajuda/historico#lista",
+      },
+    ],
+  },
+  {
     id: "2026-12-13",
     data: "2026-12-13",
     numero: 4,

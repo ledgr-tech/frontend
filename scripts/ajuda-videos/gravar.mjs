@@ -740,6 +740,41 @@ const FIGURAS = {
         antes: (t) => t.abrir("visao-geral"),
         figuras: [{ id: "visao-geral-em-blocos", alvo: (p) => alvo(p, "estado-do-mes") }],
       },
+      {
+        largura: 840,
+        antes: (t) => t.abrir("historico"),
+        figuras: [{ id: "historico-em-excel", alvo: (p) => [p.locator(".dash-cabecalho"), alvo(p, "grafico")] }],
+      },
+      {
+        largura: 840,
+        antes: async (t) => {
+          await t.abrir("conciliacoes/nova");
+          await t.page.getByLabel("Extrato do sistema", { exact: true }).setInputFiles({
+            name: "sistema-dezembro.csv",
+            mimeType: "text/csv",
+            buffer: Buffer.from("valor_bruto;data;valor;descrição\n100,00;01/12/2025;95,00;Pix\n80,00;02/12/2025;76,00;Cartão"),
+          });
+          await t.page.getByLabel("Extrato do banco", { exact: true }).setInputFiles(path.join(AQUI, "banco-dezembro-2025.csv"));
+          await alvo(t.page, "conciliar").click();
+          await botao(t.page, /^Apontar as colunas$/).click();
+          await t.page.locator(".importacao-previa").getByText(/95,00/).waitFor();
+        },
+        figuras: [{ id: "valor-do-csv", alvo: (p) => p.locator(".importacao-mapa") }],
+      },
+      {
+        // Por último: justificar o lote muda a comparação no simulador.
+        antes: async (t) => {
+          await abrirConciliacaoDe(t, /^09-setembro-banco/);
+          await botao(t.page, /^Só revisão/).click();
+          await t.page.getByRole("checkbox", { name: /^Selecionar todas as divergências/ }).check();
+          await botao(t.page, /^Justificar as .* linhas selecionadas$/).click();
+          await t.page.getByRole("textbox", { name: "Motivo da justificativa" }).fill("Conferidas com os comprovantes.");
+          await botao(t.page, /^Justificar$/).click();
+          await t.page.locator(".card.revisao").waitFor();
+          await pausa(900);
+        },
+        figuras: [{ id: "revisao-da-conciliacao", alvo: (p) => p.locator(".card.revisao") }],
+      },
     ],
   },
 };
