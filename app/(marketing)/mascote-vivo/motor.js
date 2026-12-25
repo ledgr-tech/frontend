@@ -3684,8 +3684,11 @@ pecasComemoracao = {
  const PASSO=30,COMECO=9,TOQUE=8;
  const BATE=[40,48,56];
  const exemplo=[[1180,520],[1180,330],[1180,170]];
- const vareta=(cor,w)=>'<path data-vivo="" d="" stroke="'+cor+'" stroke-width="'+w+'"/>';
- const remoto='<rect x="-58" y="-70" width="196" height="46" rx="15" fill="#383634"/><path d="M58 -47h.1M84 -47h.1M110 -47h.1" stroke="'+papel+'" stroke-width="10"/><g data-move="botao"><path d="M8 -72v-9q0 -6 6 -6h26q6 0 6 6v9Z" fill="'+coral+'" stroke-width="7"/></g><g data-move="polegar"><path d="M-46 -12Q-38 -84 22 -104" stroke="#020202" stroke-width="50"/><path d="M-46 -12Q-38 -84 22 -104" stroke="#fffdf8" stroke-width="34.5"/></g>';
+ const dedo=(d,w)=>'<path d="'+d+'" stroke="#020202" stroke-width="'+w+'"/><path d="'+d+'" stroke="#fffdf8" stroke-width="'+(w-15.5)+'"/>';
+ const haste=(cor,h)=>'<rect y="'+-h/2+'" width="1" height="'+h+'" fill="'+cor+'" stroke="none"/>';
+ const caneta='<g transform="rotate(-50) translate(-9 -14)"><g data-move="caneta"><g data-move="haste">'+haste(tinta,19)+haste(ouro,8)+'</g><g data-move="ponta"><circle r="15" fill="'+coral+'" stroke-width="7"/></g><path d="M126 24H-106Q-116 24 -116 0T-106 -24H126Z" fill="'+coral+'"/><path d="M126 -24L172 -9V9L126 24Z" fill="'+ouro+'"/></g></g>'
+  +dedo('M-46 -31Q-28 -56 -2 -43',48)+dedo('M9 38Q-2 40 -28 41',43)+dedo('M12 11Q-2 13 -31 14',43)+dedo('M9 -16Q-2 -14 -28 -13',43);
+ const remoto='<rect x="-58" y="-70" width="196" height="46" rx="15" fill="#383634"/><path d="M58 -47h.1M84 -47h.1M110 -47h.1" stroke="'+papel+'" stroke-width="10"/><g data-move="botao"><path d="M8 -72v-9q0 -6 6 -6h26q6 0 6 6v9Z" fill="'+coral+'" stroke-width="7"/></g><g data-move="polegar">'+dedo('M-46 -12Q-38 -84 22 -104',50)+'</g>';
  registrar('Landing',{
   controle:{nome:'Dar play com o controle remoto',onde:'Vídeo do produto na landing',total:66,espelha:true,toque:24,camera:80,
    trilha:[[0,'sereno'],[4,'malandro',3],[30,'alegre',3],[56,'sereno',3]],aperta:[24],
@@ -3724,16 +3727,16 @@ pecasComemoracao = {
    duracao:o=>COMECO+PASSO*(o?.pontos||exemplo).length+14,toques:o=>(o?.pontos||exemplo).map((_,i)=>COMECO+i*PASSO+TOQUE),
    trilha:[[0,'sereno'],[4,'concentrado',3],[COMECO+TOQUE+2,'alegre',3],[COMECO+PASSO*3+4,'sereno',3]],
    sons:[0,1,2].map(i=>[COMECO+i*PASSO+TOQUE,'toque',.9]),
-   pecas:{vara:{camada:'maoD',arte:vareta(tinta,19)},miolo:{camada:'maoD',arte:vareta(ouro,8)},bola:{camada:'maoD',arte:'<circle r="15" fill="'+coral+'" stroke-width="7"/>'}},
+   pecas:{caneta:{camada:'sobreD',arte:caneta}},
    corpo(p,t,k,o){const b=(o?.pontos||exemplo).reduce((a,_,i)=>a+batida(t,COMECO+i*PASSO+TOQUE,2.6),0);corpo(p,{x:9*b,r:1.6*b,y:3*b})},
    atuar(p,t,n,o){
-    const pontos=o?.pontos||exemplo,fim=COMECO+pontos.length*PASSO,[ox,oy]=naCapa(p,...OMBRO),guarda=[ox+250,oy-40];
-    const acima=pontos.every(([,y])=>y<OMBRO[1]);
-    const ponta=v(t,[[4,guarda],[COMECO,guarda],...pontos.flatMap(([x,y],i)=>{const a=COMECO+i*PASSO;return [[a+TOQUE-2.4,[x-22,y-34]],[a+TOQUE,[x,y]],[a+PASSO-3,[x,y]]]}),[fim+6,guarda]]);
-    const w=j(t,3,9,fim+4,fim+12),dx=ponta[0]-ox,dy=ponta[1]-oy,d=hypot(dx,dy)||1,alcance=min(182,d*.6);
-    levar(p,1,[ox+dx/d*alcance,oy+dy/d*alcance],90+atan2(dy,dx)*180/PI,w,{dobra:acima?-1:1,dedos:1,costas:0});
-    const s=j(t,5,9,fim+2,fim+7),[mx,my]=mao(p,1),px=(ponta[0]-mx)*s,py=(ponta[1]-my)*s;
-    if(s>.02){const risco='M'+(-px/d*34).toFixed(1)+' '+(-py/d*34).toFixed(1)+'L'+px.toFixed(1)+' '+py.toFixed(1);n.vara={d:risco};n.miolo={d:risco};n.bola={x:px,y:py,s:1+.35*pontos.reduce((a,_,i)=>a+batida(t,COMECO+i*PASSO+TOQUE,2),0)}}
+    const pontos=o?.pontos||exemplo,fim=COMECO+pontos.length*PASSO,[ox,oy]=naCapa(p,...OMBRO),guarda=[ox+300,oy+110];
+    const acima=pontos.every(([,y])=>y<OMBRO[1]),[px,py]=acima?[92,192]:[157,17],lado=py-14;
+    const ponta=v(t,[[4,guarda],[COMECO,guarda],...pontos.flatMap(([x,y],i)=>{const a=COMECO+i*PASSO;return [[a+TOQUE-2.4,[x-22,y-34]],[a+TOQUE,[x,y]],[a+PASSO-3,[x,y]]]}),[fim+3,guarda]]);
+    const dx=ponta[0]-ox,dy=ponta[1]-oy,d=Math.max(lado,hypot(dx,dy)),mira=atan2(dy,dx)-Math.asin(lado/d),c=cos(mira),e=sin(mira);
+    levar(p,1,[ox+px*c-py*e,oy+px*e+py*c],140+mira*180/PI,j(t,3,8,fim+5,fim+12),{dobra:acima?-1:1,dedos:1,costas:0});
+    const s=surge(t,7,fim+2),longe=Math.max(172,Math.sqrt(d*d-lado*lado)-px+9),toque=pontos.reduce((a,_,i)=>a+batida(t,COMECO+i*PASSO+TOQUE,2),0);
+    if(s)n.caneta={r:p[1].pulso-90,move:{caneta:'scale('+s+')',haste:'scale('+longe+' 1)',ponta:'translate('+longe+' 0) scale('+(1+.35*toque)+')'}};
     const u=(t-COMECO)%PASSO,olha=j(t,5,8,fim,fim+4)*(1-j(u,TOQUE+5,TOQUE+8,PASSO-6,PASSO-3));
     p.cara.gx=m(p.cara.gx,.95,olha);p.cara.gy=m(p.cara.gy,Math.max(-.9,min(.9,dy/300)),olha);
    }}
