@@ -78,8 +78,8 @@ const FORMATOS: Record<Origem, string> = { banco: "OFX ou CSV", sistema: "CSV" }
 export function motivoDaRecusa(situacao: SituacaoExtrato): string {
   const [primeira] = situacao.erros;
   if (primeira) {
-    // nenhuma linha passou: a primeira recusada já diz o que há de errado com o arquivo
-    return `Nenhuma linha do extrato do ${situacao.origem} pôde ser lida (linha ${primeira.identificador}: ${primeira.motivo}).`;
+    // sem dizer quantas linhas passaram: no arquivo com erros demais, quase todas podem estar certas (#693)
+    return `O extrato do ${situacao.origem} não foi importado (linha ${primeira.identificador}: ${primeira.motivo}).`;
   }
   // erro do arquivo inteiro: o backend não grava o motivo, só o status
   return `O servidor não conseguiu ler o extrato do ${situacao.origem}. Confira se é o arquivo certo, exportado em ${FORMATOS[situacao.origem]}.`;

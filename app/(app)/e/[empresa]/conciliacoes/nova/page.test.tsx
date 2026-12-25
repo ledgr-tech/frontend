@@ -937,7 +937,7 @@ describe("NovaConciliacaoPage", () => {
       );
     });
 
-    it("mostra a primeira linha recusada quando nenhuma foi lida", async () => {
+    it("mostra a linha e o motivo da recusa", async () => {
       situacaoDoExtrato.mockImplementation((id: string) =>
         Promise.resolve(
           id === "extrato-sistema"
@@ -956,7 +956,7 @@ describe("NovaConciliacaoPage", () => {
       await enviarOsDois();
 
       expect(await screen.findByRole("alert")).toHaveTextContent(
-        "Nenhuma linha do extrato do sistema pôde ser lida (linha 2: Valor inválido no CSV: 'doze').",
+        "O extrato do sistema não foi importado (linha 2: Valor inválido no CSV: 'doze').",
       );
     });
   });

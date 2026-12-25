@@ -869,7 +869,7 @@ export type ListaDeExtratos = {
   /** Quantos o backend tem; mais que `arquivos` quando a lista passou do teto de páginas. */
   total: number;
   /**
-   * `/execucoes` não respondeu ou passou do teto de páginas: o par de alguns arquivos pode faltar, e a tela não
+   * `/execucoes` não respondeu, ou uma das duas listas passou do teto de páginas: o par de alguns arquivos pode faltar, e a tela não
    * pode dizer "Falta o banco" de um arquivo que só não teve o par lido (#457).
    */
   paresIncompletos?: true;
@@ -905,7 +905,7 @@ export async function listarExtratos(): Promise<Resultado<ListaDeExtratos>> {
   // sem as execuções a lista ainda serve: o extrato do sistema fica sem saber onde abre, e a tela avisa que os
   // pares podem faltar (paresIncompletos), em vez de mostrar meio maço como se faltasse um lado
   const doBackend = execucoes.ok ? execucoes.dados.execucoes : [];
-  const paresIncompletos = !execucoes.ok || execucoes.dados.historicoIncompleto;
+  const paresIncompletos = !execucoes.ok || execucoes.dados.historicoIncompleto || lista.itens.length < lista.total;
   const conciliacoes = new Map(extratosDasExecucoes(doBackend).map((arquivo) => [arquivo.id, arquivo]));
   // o mês de um extrato do sistema conciliado é o da conciliação, que é o do extrato do banco (o
   // período do sistema pode começar antes, numa linha que o banco não tem); vale a mais recente

@@ -858,6 +858,19 @@ describe("os maços de Extratos: ligados e paresIncompletos", () => {
     expect(daLista("erp-antigo")).not.toHaveProperty("porBanco");
   });
 
+  it("com a lista de extratos cortada, avisa que os pares podem faltar: o do outro lado pode ter ficado fora", async () => {
+    chamarBackend.mockImplementation(async (caminho: string) => {
+      if (caminho.startsWith("/execucoes")) return { total: 1, itens: [rodada("e-1", "s-1")] };
+      // o banco vem na primeira página, e o do sistema dele ficou depois do teto
+      const offset = Number(new URLSearchParams(caminho.split("?")[1]).get("offset"));
+      return { total: 1500, itens: Array.from({ length: 100 }, (_, i) => item(offset + i === 0 ? BANCO : `x-${offset + i}`, "banco")) };
+    });
+    const resultado = await listarExtratos();
+    if (!resultado.ok) throw new Error(resultado.erro);
+    expect(resultado.dados.arquivos).toHaveLength(1000);
+    expect(resultado.dados.paresIncompletos).toBe(true);
+  });
+
   it("sem /execucoes, avisa que os pares podem faltar em vez de deixar o maço pela metade em silêncio (#457)", async () => {
     chamarBackend.mockImplementation(async (caminho: string) => {
       if (caminho.startsWith("/extratos?")) return { total: 2, itens: [item(BANCO, "banco"), item("s-1", "sistema")] };

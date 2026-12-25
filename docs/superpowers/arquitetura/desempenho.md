@@ -62,7 +62,7 @@ O relógio de `app/(marketing)/mascote-vivo/relogio.ts` usa `fluidez.ts` quando 
 
 Os formatadores de data em `lib/adaptadores.ts` e de data e moeda em `lib/assinatura.ts` são criados no primeiro uso e reaproveitados. Mantêm o fuso, as localidades e a representação de espaços dos valores.
 
-**Pausa fora da tela:** `[data-fora-da-tela]` para as animações das seções longe da janela. A regra lista `*`, `*::before` e `*::after` por extenso: pseudo-elemento dentro de `:is()` é descartado pelo navegador sem aviso, e por isso o anel da dica do mouse animava a página inteira. `guia-de-estilo.test.ts` confere.
+**Pausa fora da tela:** `[data-fora-da-tela]` para as animações das seções longe da janela. Só as seções de topo (`.landing > section`) são marcadas: a marca delas vale para o que está dentro, e marcar uma aninhada antes de o `Suspense` dela hidratar (a folha da régua de preços) dava aviso de hidratação. A regra lista `*`, `*::before` e `*::after` por extenso: pseudo-elemento dentro de `:is()` é descartado pelo navegador sem aviso, e por isso o anel da dica do mouse animava a página inteira. `guia-de-estilo.test.ts` confere.
 
 ## Abertura do login em tarefas curtas (14)
 

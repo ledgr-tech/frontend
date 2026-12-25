@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { aguardarProcessamento, enviarSeNecessario, marcarEtapa, periodosSemDiaEmComum, segurarEtapa } from "./envio";
+import { aguardarProcessamento, enviarSeNecessario, marcarEtapa, motivoDaRecusa, periodosSemDiaEmComum, segurarEtapa } from "./envio";
 import { enviarExtrato, situacaoDoExtrato, type SituacaoExtrato } from "./acoes";
 
 vi.mock("./acoes", () => ({ situacaoDoExtrato: vi.fn(), enviarExtrato: vi.fn() }));
@@ -101,4 +101,20 @@ it("as quatro etapas rápidas somam 1,4 s de palco", async () => {
     await fim;
   }
   expect(Date.now() - antes).toBe(1400);
+});
+
+// O extrato recusado pode ter milhares de linhas boas (o teto de erros do backend): a frase não diz quantas passaram (#693).
+it.each([
+  ["banco", "3", "o arquivo tem mais de 1.000 linhas com erro e não foi importado. Primeiro erro: Valor inválido no CSV: 'x'"],
+  ["sistema", "2", "Valor inválido no CSV: 'doze'"],
+] as const)("a recusa do extrato do %s traz a linha e o motivo do backend, como vieram", (origem, identificador, motivo) => {
+  const recusado = { origem, status: "erro", erros: [{ identificador, motivo }] } as unknown as SituacaoExtrato;
+  expect(motivoDaRecusa(recusado)).toBe(`O extrato do ${origem} não foi importado (linha ${identificador}: ${motivo}).`);
+});
+
+it("sem motivo do backend, a recusa pede para conferir o arquivo", () => {
+  const recusado = { origem: "banco", status: "erro", erros: [] } as unknown as SituacaoExtrato;
+  expect(motivoDaRecusa(recusado)).toBe(
+    "O servidor não conseguiu ler o extrato do banco. Confira se é o arquivo certo, exportado em OFX ou CSV.",
+  );
 });

@@ -71,7 +71,7 @@ const por = (id: string, lista = ARQUIVOS) => lista.find((a) => a.id === id)!;
 
 /** O painel do arquivo, como a tela de Extratos o mostra ao escolher uma folha. */
 function mostrar(a: ArquivoExtrato, arquivos: ArquivoExtrato[] = ARQUIVOS) {
-  return render(<Painel lerMotivos={criarLeitorDeMotivos()} arquivo={a} arquivos={arquivos} />);
+  return render(<Painel mesesFechados={null} lerMotivos={criarLeitorDeMotivos()} arquivo={a} arquivos={arquivos} />);
 }
 
 function painel() {
@@ -174,7 +174,7 @@ describe("O painel do arquivo", () => {
   });
 
   it("põe o caminho de volta antes do título e o aviso depois do nome", () => {
-    render(<Painel lerMotivos={criarLeitorDeMotivos()} arquivo={por("b-set")} arquivos={ARQUIVOS} antes={<button type="button">Voltar</button>} aviso={<p>Substituída</p>} />);
+    render(<Painel mesesFechados={null} lerMotivos={criarLeitorDeMotivos()} arquivo={por("b-set")} arquivos={ARQUIVOS} antes={<button type="button">Voltar</button>} aviso={<p>Substituída</p>} />);
     const regiao = screen.getByRole("region", { name: "Arquivo selecionado" });
     const ordem = [...regiao.querySelectorAll("button, h6, h3, p")].map((el) => el.textContent);
     expect(ordem.indexOf("Voltar")).toBeLessThan(ordem.findIndex((t) => t?.startsWith("Arquivo ·")));
@@ -217,7 +217,7 @@ describe("O painel do arquivo", () => {
       conciliar.mockResolvedValue({ ok: false, status: 402, erro: "O teste acabou. Escolha um plano para conciliar." });
       render(
         <ProvedorDaConta cobrancaHabilitada preferencias={null}>
-          <Painel lerMotivos={criarLeitorDeMotivos()} arquivo={por("s-ago")} arquivos={ARQUIVOS} />
+          <Painel mesesFechados={null} lerMotivos={criarLeitorDeMotivos()} arquivo={por("s-ago")} arquivos={ARQUIVOS} />
         </ProvedorDaConta>,
       );
       await user.click(painel().getByRole("button", { name: "Conciliar" }));
@@ -293,7 +293,7 @@ describe("O painel do arquivo", () => {
     function comConta(a: ArquivoExtrato, { papel = "admin", guarda = true }: { papel?: Papel; guarda?: boolean } = {}) {
       return render(
         <ProvedorDaConta cobrancaHabilitada preferencias={null} papel={papel} guardaArquivoOriginal={guarda}>
-          <Painel lerMotivos={criarLeitorDeMotivos()} arquivo={a} arquivos={[a]} />
+          <Painel mesesFechados={null} lerMotivos={criarLeitorDeMotivos()} arquivo={a} arquivos={[a]} />
         </ProvedorDaConta>,
       );
     }

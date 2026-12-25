@@ -18,7 +18,16 @@ export type Tabela = {
   linhas: string[][];
   /** Quantas colunas tem a maior linha do arquivo, sem as que passam do cabeçalho. Sem ela, vale o cabeçalho. */
   maiorLinha?: number;
+  /** O que cada coluna recebe no arquivo, quando há linha curta ou com o fim vazio. Sem ele, vale só o nome da coluna. */
+  conteudo?: ConteudoDaColuna[];
+  /** No arquivo separado por vírgula que não mostra centavos, as colunas onde ela pode tê-los partido (`centavosPartidos`). */
+  semCentavos?: boolean[];
+  /** A linha do editor onde cada linha começa, quando não é a posição (linha em branco, quebra dentro de aspas). */
+  numeros?: number[];
 };
+
+/** `dinheiro`: alguma célula tem centavos (ou o nome diz); `deDinheiro`: a maioria tem; `centavos`: o separador deles, se o arquivo os mostra nela. */
+type ConteudoDaColuna = { dinheiro: boolean; deDinheiro: boolean; numero: boolean; sentido: boolean; centavos?: string };
 
 export type Papel = "data" | "historico" | "valor" | "sentido" | "ignorar";
 
@@ -118,8 +127,9 @@ function juntouDemais(campo: string, texto: string, fim: number, delimitador: st
  * CSV com aspas: separador, aspas dobradas e quebra de linha dentro do campo. Só
  * abrem no começo do campo; no meio são texto (`1/2" ACO`, #683).
  * Registro em branco (vazio ou só espaços) não conta; o curto fica curto.
+ * `comAspas` recebe as colunas que têm campo entre aspas fora do cabeçalho.
  */
-function lerRegistros(texto: string, delimitador: string): Registro[] {
+function lerRegistros(texto: string, delimitador: string, comAspas = new Set<number>()): Registro[] {
   const registros: Registro[] = [];
   let registro: string[] = [];
   let campo = "";
@@ -143,6 +153,7 @@ function lerRegistros(texto: string, delimitador: string): Registro[] {
     } else if (caractere === '"' && campo.trim() === "") {
       aspas = true;
       campo = "";
+      if (registros.length > 0) comAspas.add(registro.length);
     } else if (caractere === delimitador) {
       registro.push(campo);
       campo = "";
@@ -168,7 +179,9 @@ function lerRegistros(texto: string, delimitador: string): Registro[] {
 
 /** CSV com aspas: separador, aspas dobradas e quebra de linha dentro do campo. */
 export function lerTabela(texto: string, delimitador: string): Tabela {
-  return tabelaDe(lerRegistros(texto, delimitador));
+  const comAspas = new Set<number>();
+  const registros = lerRegistros(texto, delimitador, comAspas);
+  return tabelaDe(registros, delimitador, comAspas);
 }
 
 /**
@@ -176,8 +189,9 @@ export function lerTabela(texto: string, delimitador: string): Tabela {
  * maioria das linhas é o jeito de o sistema exportar, e sai (o rodapé de uma célula não conta). A linha com
  * mais sobra que as outras pode estar deslocada, e fica com a coluna a mais.
  */
-function tabelaDe(registros: Registro[]): Tabela {
+function tabelaDe(registros: Registro[], delimitador: string, comAspas: Set<number>): Tabela {
   const [cabecalho = [], ...lidas] = registros.map(({ celulas }) => celulas);
+  const numeros = registros.slice(1).map(({ linha }) => linha);
   const colunas = cabecalho.map((nome) => nome.trim());
   const sobras = lidas
     .filter((linha) => linha.length > colunas.length && linha.at(-1)!.trim() === "")
@@ -185,15 +199,88 @@ function tabelaDe(registros: Registro[]): Tabela {
     .sort((a, b) => a - b);
   const separadorNoFim = sobras.length > lidas.filter((linha) => linha.length > 1).length / 2;
   const sobra = separadorNoFim ? sobras[sobras.length >> 1] : 0; // a do meio: a mais comum
-  const linhas = sobra ? lidas.map((linha) => semVaziasNoFim(linha, colunas.length, sobra)) : lidas;
+  const linhas = sobra ? lidas.map((linha) => semVaziasNoFim(linha, sobra)) : lidas;
   const maiorLinha = linhas.reduce((maior, { length }) => (length > colunas.length ? maior : Math.max(maior, length)), 0);
-  return { colunas, linhas, maiorLinha };
+  return {
+    colunas,
+    linhas,
+    maiorLinha,
+    ...(linhas.some((linha) => linha.length < colunas.length || terminaVazia(linha)) && { conteudo: conteudoDasColunas(colunas, linhas, maiorLinha) }),
+    ...(delimitador === "," && { semCentavos: colunasSemCentavos(colunas, linhas, comAspas) }),
+    ...(numeros.some((numero, posicao) => numero !== posicao + 2) && { numeros }),
+  };
 }
 
-function semVaziasNoFim(linha: string[], colunas: number, sobra: number): string[] {
+const TEM_CENTAVOS = /[.,]\d{2}\D*$/;
+const separadorDeCentavos = (celula = ""): string | undefined => TEM_CENTAVOS.exec(celula)?.[0][0];
+
+/** Pelas linhas mais compridas, que não perderam coluna. A coluna que nenhuma delas preenche só tem o nome. */
+function conteudoDasColunas(colunas: string[], linhas: string[][], maiorLinha: number): ConteudoDaColuna[] {
+  const contas = colunas.map((nome) => ({ ...conteudoPeloNome(nome), preenchidas: 0, comCentavos: 0 }));
+  // havendo linha preenchida até o fim, a que termina vazia pode ser a deslocada: ela não faz maioria
+  const temFimCheio = linhas.some((linha) => linha.length === maiorLinha && !terminaVazia(linha));
+  for (const linha of linhas) {
+    if (linha.length < maiorLinha) continue;
+    const suspeita = temFimCheio && terminaVazia(linha);
+    // a que passa do cabeçalho pode estar deslocada: conta para a maioria, e não prova que a coluna recebe dinheiro
+    const aMais = linha.length > colunas.length;
+    contas.forEach((coluna, indice) => {
+      const celula = linha[indice]?.trim();
+      if (!celula) return;
+      if (!suspeita) coluna.preenchidas += 1;
+      const numero = normalizarValor(celula) !== null;
+      const centavos = numero && TEM_CENTAVOS.test(celula);
+      if (centavos && !suspeita) {
+        coluna.comCentavos += 1;
+        coluna.centavos ??= separadorDeCentavos(celula);
+      }
+      if (aMais) return;
+      coluna.dinheiro ||= centavos;
+      coluna.numero ||= numero;
+      coluna.sentido ||= sentido(celula) !== null;
+    });
+  }
+  return contas.map(({ preenchidas, comCentavos, ...coluna }) => ({
+    ...coluna,
+    deDinheiro: coluna.deDinheiro || comCentavos * 2 > preenchidas,
+  }));
+}
+
+/** Tira do fim da linha o separador que o sistema põe em todas. Uma linha deslocada volta a ficar curta (#687). */
+function semVaziasNoFim(linha: string[], sobra: number): string[] {
   let fim = linha.length;
-  while (fim > Math.max(colunas, linha.length - sobra) && linha[fim - 1].trim() === "") fim -= 1;
+  while (fim > linha.length - sobra && linha[fim - 1].trim() === "") fim -= 1;
   return linha.slice(0, fim);
+}
+
+function terminaVazia(linha: string[]): boolean {
+  return linha.length > 0 && linha[linha.length - 1].trim() === "";
+}
+
+/**
+ * A coluna que mostra um valor com casas (com ponto ou entre aspas), ou que vem entre aspas, não foi partida pela
+ * vírgula. Se é uma coluna de dinheiro pelo nome, o sistema escreve assim os outros valores também: undefined.
+ */
+function colunasSemCentavos(colunas: string[], linhas: string[][], comAspas: Set<number>): boolean[] | undefined {
+  const sem = colunas.map((_, indice) => !comAspas.has(indice));
+  for (const linha of linhas) {
+    if (linha.length > colunas.length) continue;
+    linha.forEach((celula, indice) => {
+      if (sem[indice] && /[.,]\d{1,2}\D*$/.test(celula) && normalizarValor(celula) !== null) sem[indice] = false;
+    });
+  }
+  return colunas.some((nome, indice) => !sem[indice] && nomeDeDinheiro(nome)) ? undefined : sem;
+}
+
+/**
+ * Num arquivo separado por vírgula, o "-12" do valor e o "50" da coluna seguinte são -12,50? Pode ser, quando o
+ * arquivo não mostra centavos em lugar nenhum. Com zero na seguinte, o valor é o mesmo dos dois jeitos.
+ * shortcut: o arquivo só com valores inteiros e um código de até dois dígitos ao lado também fica de fora, com aviso;
+ * o milhar americano sem aspas ("1,234") não é reconhecido. Rever se um deles chegar de um cliente.
+ */
+function centavosPartidos(tabela: Tabela, linha: string[], { iValores }: IndicesDeValor): boolean {
+  if (!iValores.every((indice) => tabela.semCentavos?.[indice])) return false;
+  return iValores.some((indice) => normalizarValor(linha[indice] ?? "") !== null && /^(?!0+\s*$)\d{1,2}\s*[-a-z]*\s*$/i.test(linha[indice + 1] ?? ""));
 }
 
 /** Com célula a mais, não dá para saber de qual coluna é cada uma: o valor lido pela posição seria outro (#683). */
@@ -208,19 +295,87 @@ function temColunaAMais(tabela: Tabela, linha: string[]): boolean {
  */
 function numeroDaColunaSeguinte(tabela: Tabela, linha: string[], celula: string): boolean {
   if (linha.length >= tabela.colunas.length || normalizarValor(celula) === null) return false;
-  return /[.,]\d{2}\D*$/.test(celula) || linha.length < (tabela.maiorLinha ?? tabela.colunas.length);
+  return TEM_CENTAVOS.test(celula) || linha.length < (tabela.maiorLinha ?? tabela.colunas.length);
 }
 
 /**
- * Linha curta costuma ser só a coluna vazia do fim que o sistema cortou, e entra. Com um valor ou uma data no
- * lugar do histórico, falta uma coluna antes dele, e o valor lido pela posição seria outro (#687).
- * shortcut: a falta entre o histórico e o valor não aparece aqui, e um histórico só de números na linha mais curta
- * que as outras fica de fora com aviso; trocar por um aviso na prévia se isso chegar de um cliente.
+ * As células a partir de `inicio` cabem todas, na mesma ordem, uma ou mais colunas adiante? Então a coluna que
+ * falta pode estar antes delas, e o que foi lido em `inicio` pode ser de outra coluna.
  */
-function perdeuColuna(tabela: Tabela, linha: string[], iHistorico: number): boolean {
-  if (linha.length >= tabela.colunas.length) return false;
+function cabeAdiante(tabela: Tabela, linha: string[], inicio: number): boolean {
+  if (!linha[inicio]?.trim()) return false;
+  let coluna = inicio;
+  return linha.slice(inicio).every((celula) => {
+    do coluna += 1;
+    while (coluna < tabela.colunas.length && !aceita(tabela, coluna, celula));
+    return coluna < tabela.colunas.length;
+  });
+}
+
+/** A coluna recebe uma célula destas? Texto cabe em qualquer uma; dinheiro, número e D/C, só onde o arquivo os traz. */
+function aceita(tabela: Tabela, indice: number, celula: string): boolean {
+  const { dinheiro, numero, sentido: deSentido } = conteudoDa(tabela, indice);
+  if (normalizarValor(celula) !== null) return TEM_CENTAVOS.test(celula) ? dinheiro : numero;
+  return sentido(celula) === null || deSentido;
+}
+
+function conteudoDa(tabela: Tabela, indice: number): ConteudoDaColuna {
+  return tabela.conteudo?.[indice] ?? conteudoPeloNome(tabela.colunas[indice]);
+}
+
+function conteudoPeloNome(nome: string): ConteudoDaColuna {
+  const dinheiro = nomeDeDinheiro(nome);
+  return { dinheiro, deDinheiro: dinheiro, numero: dinheiro, sentido: false };
+}
+
+/**
+ * Linha curta costuma ser só a coluna vazia do fim que o sistema cortou, e entra. Quando a coluna que falta pode
+ * estar antes do valor, ele sairia da seguinte (o saldo, por exemplo), e a linha fica de fora com aviso (#687):
+ * - um valor ou uma data está no lugar do histórico;
+ * - um valor com centavos está, antes da coluna de valor, numa coluna que não recebe dinheiro;
+ * - o valor (ou o D/C) lido também cabe numa coluna adiante. Vale até quando só o saldo foi cortado: as duas linhas
+ *   são iguais, e o Ledgr não escolhe.
+ * A linha do tamanho do cabeçalho com a última coluna vazia pode ser uma dessas com um separador no fim: fica de
+ * fora com os dois últimos sinais juntos, porque um saldo vazio, sozinho, é comum; com o segundo e um valor sem os
+ * centavos que a coluna mostra; ou com débito e crédito preenchidos, porque um deles pode ser o saldo.
+ * shortcut: a quantidade ou a alíquota com casas ao lado de um valor inteiro ("1,50;20;") também fica de fora, com
+ * aviso; valor deslocado sem centavos, ou para uma coluna de texto que nunca recebeu número, não é reconhecido;
+ * trocar por um aviso em toda linha curta se isso chegar de um cliente.
+ */
+function perdeuColuna(tabela: Tabela, linha: string[], { iValores, iSentido, iHistorico }: IndicesDeValor): boolean {
+  const curta = linha.length < tabela.colunas.length;
+  if (temColunaAMais(tabela, linha) || (!curta && !terminaVazia(linha))) return false;
+  // sem nenhuma linha completa, o que está nas colunas também pode estar deslocado: só o nome conta
+  const temCompleta = tabela.maiorLinha === tabela.colunas.length;
+  // com o valor em vírgula, "3.01" é conta contábil, não dinheiro
+  const separadores = iValores.flatMap((indice) => separadorDeCentavos(linha[indice]) ?? conteudoDa(tabela, indice).centavos ?? []);
+  const dinheiroForaDoLugar = linha
+    .slice(0, Math.max(...iValores))
+    .some(
+      (celula, indice) =>
+        !iValores.includes(indice) &&
+        normalizarValor(celula) !== null &&
+        TEM_CENTAVOS.test(celula) &&
+        (separadores.length === 0 || separadores.includes(separadorDeCentavos(celula)!)) &&
+        !(temCompleta ? conteudoDa(tabela, indice).deDinheiro : nomeDeDinheiro(tabela.colunas[indice])),
+    );
+  if (!curta && iValores.length === 2 && iValores.every((indice) => Number(normalizarValor(linha[indice]) ?? 0) !== 0)) return true;
+  if (!curta && !dinheiroForaDoLugar) return false;
+  // o dinheiro ficou na coluna de antes, e no lugar dele veio um número sem os centavos que a coluna mostra
+  const perdeuCentavos = (indice: number) => conteudoDa(tabela, indice).centavos !== undefined && /^-?\d+$/.test(normalizarValor(linha[indice] ?? "") ?? "");
+  if (!curta && iValores.every(perdeuCentavos)) return true;
+  let fim = linha.length;
+  while (fim > 0 && linha[fim - 1].trim() === "") fim -= 1;
+  const preenchida = linha.slice(0, fim);
+  const cabeEmOutra = [...iValores, iSentido].some((indice) => cabeAdiante(tabela, preenchida, indice));
+  if (!curta) return cabeEmOutra;
   const historico = linha[iHistorico] ?? "";
-  return normalizarData(historico) !== null || numeroDaColunaSeguinte(tabela, linha, historico);
+  return (
+    dinheiroForaDoLugar ||
+    cabeEmOutra ||
+    normalizarData(historico) !== null ||
+    numeroDaColunaSeguinte(tabela, linha, historico)
+  );
 }
 
 /**
@@ -236,11 +391,11 @@ function valorQueOBackendLe(bruto: string): boolean {
 
 /**
  * Valor como o ERP exporta → decimal com ponto: "1.500,75", "(980,00)",
- * "980,00-" e "R$ 7.912,40" viram "1500.75", "-980.00", "-980.00" e "7912.40".
+ * "980,00-" e "-R$ 7.912,40" viram "1500.75", "-980.00", "-980.00" e "-7912.40".
  * Com um separador só, ele é o decimal — "1.500" vira 1,5, como no backend.
  */
 export function normalizarValor(bruto: string): string | null {
-  let texto = bruto.trim().replace(/^R\$/i, "").replace(/\s/g, "");
+  let texto = bruto.replace(/\s/g, "").replace(/^([-+(]?)R\$/i, "$1");
   let negativo = false;
   const entreParenteses = texto.match(/^\((.*)\)$/);
   if (entreParenteses) {
@@ -322,8 +477,15 @@ const PARECE_DATA = /^(data|dt|date)(_|$)|^data/;
 const PARECE_DEBITO = /^(deb|debito|debitos|saida|saidas)(_|$)/;
 const PARECE_CREDITO = /^(cred|credito|creditos|entrada|entradas)(_|$)/;
 const PARECE_VALOR = /^(valor|vlr|vl|amount|montante|quantia)(_|$)/;
+const PARECE_DINHEIRO =
+  /^(saldo|sld|total|tarifa|taxa|encargos?|juros|multa|iof|acrescimo|desconto|abatimento)(_|$)/;
 const PARECE_HISTORICO =
   /^(historico|hist|descricao|descr|desc|memo|complemento|detalhe|detalhes|lancamento|observacao|obs|favorecido|nome)(_|$)/;
+
+function nomeDeDinheiro(nome: string): boolean {
+  const simples = nomeSimples(nome);
+  return [PARECE_VALOR, PARECE_DEBITO, PARECE_CREDITO, PARECE_DINHEIRO].some((padrao) => padrao.test(simples));
+}
 
 /**
  * O papel que o nome da coluna sugere. Débito e crédito ficam "ambigua": o
@@ -345,18 +507,61 @@ function sentido(celula: string): "D" | "C" | null {
   return null;
 }
 
-// Como _coluna_de_sentido do backend (#315), pelo conteúdo, sem depender do título.
-function colunaDeSentido(tabela: Tabela, indice: number): boolean {
-  let preenchida = false;
+// O nome inteiro precisa indicar o sentido do lançamento. "D/C saldo" se refere a outro valor.
+const NOME_DE_SENTIDO =
+  /^((tipo|natureza|indicador|sinal)_)?(dc|d_c|c_d|deb(ito)?_(ou_)?cred(ito)?|cred(ito)?_(ou_)?deb(ito)?)(_(do_)?(lancamento|movimento))?$/;
+/**
+ * Com D/C explícito e ao menos um sentido válido, aplicarSentido aponta os erros linha a linha (#687).
+ * Nos demais casos vale o conteúdo, como em _coluna_de_sentido do backend (#315). Desconsideramos
+ * células deslocadas para que uma só linha não tire o sinal das outras. Os indícios são um número com
+ * centavos, o conteúdo da coluna seguinte fora de lugar ou o D/C na coluna anterior.
+ * Em Status, Situação ou Saldo, um valor contrário sem sinal de deslocamento impede inferir D/C. Para nomes
+ * genéricos como Tipo, aceita-se a exceção se há D e C e mais de dez linhas completas por linha duvidosa.
+ * shortcut: num arquivo pequeno, ou só com débitos ou só com créditos, um texto deslocado em Tipo ainda
+ * tira o sinal de todas as linhas. Pedir confirmação da coluna se isso chegar de um cliente.
+ */
+function colunaDeSentido(tabela: Tabela, indice: number, inteiras: string[][]): boolean {
+  const texto = (linha: string[], coluna: number) => (linha[coluna] ?? "").trim();
+  const nome = nomeSimples(tabela.colunas[indice]);
+  if (NOME_DE_SENTIDO.test(nome)) {
+    return tabela.linhas.some((linha) => !temColunaAMais(tabela, linha) && sentido(texto(linha, indice)) !== null);
+  }
+  const sentidos = inteiras.map((linha) => texto(linha, indice)).filter(Boolean).map(sentido);
+  if (sentidos.includes(null)) return false;
+  const provada = sentidos.length > 0;
+  const statusOuSaldo = /status|situacao|saldo|(^|_)sld(_|$)/.test(nome);
+  const anteriorTraz = inteiras.some((linha) => sentido(texto(linha, indice - 1)));
+  let preenchida = provada;
+  let duvida = false;
+  let contra = 0;
   for (const linha of tabela.linhas) {
     if (temColunaAMais(tabela, linha)) continue;
-    const valor = linha[indice]?.trim();
+    const valor = texto(linha, indice);
     if (!valor) continue;
-    if (sentido(valor)) preenchida = true;
+    if (sentido(valor)) {
+      preenchida = true;
+      continue;
+    }
+    const curta = linha.length < tabela.colunas.length;
+    const centavos = TEM_CENTAVOS.test(valor);
+    const seguinte = texto(linha, indice + 1);
+    // só a linha inteira chega aqui sem coluna seguinte, e ela já negou acima
+    const daSeguinte = conteudoDa(tabela, indice + 1);
+    const deslocada =
+      normalizarValor(valor) !== null
+        ? centavos || (curta ? daSeguinte.numero && normalizarValor(seguinte) === null : !seguinte && daSeguinte.deDinheiro && !daSeguinte.centavos)
+        : !anteriorTraz && sentido(texto(linha, indice - 1)) !== null;
+    if (!deslocada) {
+      if (statusOuSaldo) return false;
+      // com o dinheiro da coluna seguinte no lugar dele, a linha não se deslocou
+      if (daSeguinte.deDinheiro && normalizarValor(seguinte) !== null) return false;
+      contra += 1;
+    }
     // o valor da coluna seguinte não decide por esta
-    else if (!numeroDaColunaSeguinte(tabela, linha, valor)) return false;
+    if (!numeroDaColunaSeguinte(tabela, linha, valor) && !(terminaVazia(linha) && centavos)) duvida = true;
   }
-  return preenchida;
+  if (contra > 0 && !(sentidos.includes("D") && sentidos.includes("C") && sentidos.length > contra * 10)) return false;
+  return preenchida && (provada || !duvida);
 }
 
 /** O que dá para apontar sozinho: o primeiro de cada papel, o resto ignorado. */
@@ -364,12 +569,13 @@ export function sugerirMapa(tabela: Tabela): Mapa {
   const usados = new Set<Papel>();
   // Um nome como "Detalhe" também sugere histórico, mas não deve tomar o lugar de "descricao".
   const temDescricao = tabela.colunas.some((nome) => nome.toLowerCase() === "descricao");
+  const inteiras = tabela.linhas.filter((linha) => linha.length === tabela.colunas.length && !terminaVazia(linha));
   return tabela.colunas.map((nome, indice) => {
     const papel = reconhecerColuna(nome);
     if (
       !["data", "valor", "descricao", "saldo"].includes(nome.toLowerCase()) &&
       (papel !== "historico" || temDescricao || usados.has(papel)) &&
-      colunaDeSentido(tabela, indice)
+      colunaDeSentido(tabela, indice, inteiras)
     ) return "sentido";
     if (papel === "ambigua") return null;
     if (papel === "ignorar") return "ignorar";
@@ -424,13 +630,14 @@ function indiceDoDebito(tabela: Tabela, indices: number[]): number {
  * vários pequenos não bastam. É a sugestão de `inverterDebito`; quem decide é a pessoa, vendo a prévia (#683).
  */
 export function debitoJaNegativo(tabela: Tabela, mapa: Mapa): boolean {
-  const { iDebito, iHistorico } = indicesDeValor(tabela, mapa);
+  const indices = indicesDeValor(tabela, mapa);
+  const { iDebito } = indices;
   if (iDebito < 0) return false;
   const iData = mapa.indexOf("data");
   let soma = 0;
   let maioria = 0;
   for (const linha of tabela.linhas) {
-    if (temColunaAMais(tabela, linha) || perdeuColuna(tabela, linha, iHistorico) || !normalizarData(linha[iData] ?? "")) continue;
+    if (temColunaAMais(tabela, linha) || centavosPartidos(tabela, linha, indices) || perdeuColuna(tabela, linha, indices) || !normalizarData(linha[iData] ?? "")) continue;
     const valor = Number(normalizarValor(linha[iDebito] ?? ""));
     soma += valor;
     maioria += Math.sign(valor);
@@ -454,6 +661,8 @@ export function valorDaLinha(
   return lerValor(tabela, indicesDeValor(tabela, mapa), celulas, opcoes);
 }
 
+type IndicesDeValor = ReturnType<typeof indicesDeValor>;
+
 function indicesDeValor(tabela: Tabela, mapa: Mapa) {
   const iValores = mapa.flatMap((papel, indice) => (papel === "valor" ? [indice] : []));
   const iDebito = iValores.length === 2 ? indiceDoDebito(tabela, iValores) : -1;
@@ -462,18 +671,28 @@ function indicesDeValor(tabela: Tabela, mapa: Mapa) {
 
 function lerValor(
   tabela: Tabela,
-  { iValores, iDebito, iSentido, iHistorico }: ReturnType<typeof indicesDeValor>,
+  indices: IndicesDeValor,
   celulas: string[],
   { inverterDebito }: OpcoesValor,
 ): { valor: string } | { motivo: string } {
+  const { iValores, iDebito, iSentido } = indices;
   if (temColunaAMais(tabela, celulas)) {
     return {
       motivo: `A linha tem ${celulas.length} colunas e o cabeçalho tem ${tabela.colunas.length}. Confira se há separador sobrando.`,
     };
   }
-  if (perdeuColuna(tabela, celulas, iHistorico)) {
+  if (centavosPartidos(tabela, celulas, indices)) {
     return {
-      motivo: `A linha tem ${celulas.length} colunas e o cabeçalho tem ${tabela.colunas.length}. Confira se falta alguma.`,
+      motivo:
+        "Os centavos podem ter ficado na coluna seguinte, porque a vírgula também separa as colunas. Exporte com ponto e vírgula, ou com os valores entre aspas, e envie de novo.",
+    };
+  }
+  if (perdeuColuna(tabela, celulas, indices)) {
+    return {
+      motivo:
+        celulas.length < tabela.colunas.length
+          ? `A linha tem ${celulas.length} colunas e o cabeçalho tem ${tabela.colunas.length}: não dá para saber qual falta. No arquivo, ponha uma coluna vazia no lugar da que falta e envie de novo.`
+          : "A linha tem um valor fora do lugar e termina com a coluna vazia: parece faltar uma coluna no meio. Corrija no arquivo e envie de novo.",
     };
   }
   const brutos = iValores.map((indice) => (celulas[indice] ?? "").trim());
@@ -529,7 +748,7 @@ export function montarLancamentos(
   const lancamentos: Lancamento[] = [];
   const problemas: Problema[] = [];
   tabela.linhas.forEach((celulas, posicao) => {
-    const linha = posicao + 2;
+    const linha = tabela.numeros?.[posicao] ?? posicao + 2;
     const data = normalizarData(celulas[iData] ?? "");
     if (!data) {
       problemas.push({ linha, motivo: `Data que não dá para ler: "${(celulas[iData] ?? "").trim()}".` });
@@ -559,12 +778,16 @@ export async function montarEmBlocos(tabela: Tabela, mapa: Mapa, opcoes: OpcoesV
   for (let i = 0; i < tabela.linhas.length; i += tamanho) {
     await new Promise<void>((resolver) => setTimeout(resolver, 0));
     if (sinal.aborted) return null;
-    const bloco = montarLancamentos({ ...tabela, linhas: tabela.linhas.slice(i, i + tamanho) }, mapa, opcoes);
+    const bloco = montarLancamentos(
+      { ...tabela, linhas: tabela.linhas.slice(i, i + tamanho), numeros: tabela.numeros?.slice(i, i + tamanho) },
+      mapa,
+      opcoes,
+    );
     // A confirmação só junta as partes. Não retemos uma segunda tabela inteira na memória.
     partes.push(linhasCsv(bloco.lancamentos));
     quantidade += bloco.lancamentos.length;
     for (const problema of bloco.problemas) {
-      problema.linha += i;
+      if (!tabela.numeros) problema.linha += i;
       problemas.push(problema);
     }
   }
@@ -608,14 +831,15 @@ export function analisarCsv(bytes: Uint8Array): Analise {
     );
   }
 
-  const registros = lerRegistros(texto, delimitador);
+  const comAspas = new Set<number>();
+  const registros = lerRegistros(texto, delimitador, comAspas);
   const solto = registros.find(({ aspasSoltas }) => aspasSoltas);
   if (solto) {
     return ilegivel(
       `A linha ${solto.linha} tem aspas que não fecham no lugar certo. Corrija a linha ou baixe o arquivo de novo e envie outra vez.`,
     );
   }
-  const tabela = tabelaDe(registros);
+  const tabela = tabelaDe(registros, delimitador, comAspas);
   if (tabela.linhas.length === 0) {
     return ilegivel("O arquivo tem só o cabeçalho, sem nenhum lançamento.");
   }
@@ -637,6 +861,7 @@ export function analisarCsv(bytes: Uint8Array): Analise {
         `A linha ${curto.linha} tem menos colunas que o cabeçalho (${curto.celulas.length} de ${tabela.colunas.length}). O arquivo pode ter sido cortado no download: baixe de novo e envie outra vez.`,
       );
     }
+    const indices = indicesDeValor(tabela, mapa);
     // com campo a mais, até vazio, o backend recusa o arquivo inteiro: vai para a reescrita
     if (
       registros.every(({ celulas }) => celulas.length === tabela.colunas.length) &&
@@ -645,6 +870,8 @@ export function analisarCsv(bytes: Uint8Array): Analise {
           normalizarData(linha[iData]) !== null &&
           valorQueOBackendLe(linha[iValor]) &&
           linha[iDescricao].trim() !== "" &&
+          !perdeuColuna(tabela, linha, indices) &&
+          !centavosPartidos(tabela, linha, indices) &&
           "valor" in aplicarSentido(linha[iValor].trim(), tabela, iSentido, linha),
       )
     ) {
