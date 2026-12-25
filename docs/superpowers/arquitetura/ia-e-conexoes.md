@@ -16,6 +16,8 @@ Como o front fala com o backend nesta área, o que está atrás de flag e o que 
 
 ## Atualização do Assistente e do consentimento
 
+A Política de privacidade e a autorização usam a mesma lista, `DADOS_DA_CONEXAO` em `lib/conexao-ia.ts`. Ela inclui o nome de exibição, os lançamentos do mês mesmo quando conciliados, entradas, saídas e saldos finais disponíveis. O painel Conexões e a Central usam `RESUMO_DA_CONEXAO`. Os dados e as permissões da conexão continuam sob controle do backend.
+
 A saudação inicial é calculada na montagem da conversa. Os balões existentes reutilizam o conteúdo durante a digitação no campo de pergunta. Quando a aba ou o painel fica oculto, o efeito de digitação pausa e o texto integral continua no histórico acessível. Ao reabrir, o efeito continua de onde parou. O roteiro de fechamento é compartilhado com a Central sem precisar baixar o catálogo para responder.
 
 A tela de consentimento consulta um conjunto de IDs para exibir as empresas marcadas. A ordem do array enviado à autorização, as restrições de papel e as regras de revogação continuam as mesmas.

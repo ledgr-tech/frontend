@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
-import { DOCUMENTACAO_DA_IA, NOME_DA_IA, PLANO_SEM_MCP, VOLTA_COM_O_PLANO, type IaDaConexao } from "@/lib/conexao-ia";
+import { DOCUMENTACAO_DA_IA, NOME_DA_IA, PLANO_SEM_MCP, RESUMO_DA_CONEXAO, VOLTA_COM_O_PLANO, type IaDaConexao } from "@/lib/conexao-ia";
 import LinkDoApp from "@/lib/link-do-app";
 import { enderecoExterno } from "@/lib/rotas";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
@@ -242,8 +242,8 @@ export function PainelDeConexoes({
           ))}
         </ul>
         <p className="conexao-texto conexao-texto-fraco">
-          Ele lê o resumo de cada mês, as divergências (categoria, data, valor e situação) e os fechamentos. Nunca vê
-          a descrição dos lançamentos, o texto das justificativas nem nomes de pessoas ou de arquivos. Só lê: não
+          <strong>O que a IA lê</strong> · {RESUMO_DA_CONEXAO} Nunca vê
+          a descrição dos lançamentos, o texto das justificativas e das ressalvas, o nome de quem usa o Ledgr ou os nomes dos arquivos. Só lê: não
           concilia, não justifica e não fecha mês. Cada conexão lê as empresas liberadas ao autorizar, o escritório tem até 10 ativas, e você
           revoga quando quiser.
         </p>

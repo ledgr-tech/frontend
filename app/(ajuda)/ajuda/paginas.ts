@@ -1,4 +1,5 @@
 import { perguntasDisponiveis } from "@/lib/perguntas-para-a-ia";
+import { RESUMO_DA_CONEXAO } from "@/lib/conexao-ia";
 import { FECHAR_O_MES, idDaAjuda } from "./ajuda-contextual";
 import type { TelaDoTutorial } from "@/lib/preferencias";
 
@@ -869,7 +870,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "conexoes",
         titulo: "Conectar o ChatGPT ou o Claude",
-        faz: "Deixa o ChatGPT ou o Claude consultar o Ledgr numa conversa, só para ler: o resumo de cada mês, as conciliações, as divergências e os fechamentos das empresas que você liberar. Só o administrador e o gestor veem esta seção e autorizam conexões.",
+        faz: "Deixa o ChatGPT ou o Claude consultar lançamentos, saldos, conciliações e fechamentos das empresas que você liberar. Só o administrador e o gestor veem esta seção e autorizam conexões.",
         passos: [
           "Abra **Conexões** e escolha **ChatGPT** ou **Claude**: o guia mostra os quatro passos, com o desenho de cada tela, e marca todos quando a conexão está ativa.",
           "Clique em **Copiar** no **Endereço do conector**, logo abaixo do guia.",
@@ -1021,7 +1022,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         // o mesmo catálogo da tela de Conexões (#429): só as perguntas que as ferramentas de hoje respondem
         grupos: perguntasDisponiveis().map((grupo) => ({ titulo: grupo.titulo, frases: grupo.perguntas.map((pergunta) => pergunta.texto) })),
         itens: [
-          { titulo: "A IA lê", texto: "O resumo de cada mês, as conciliações, as divergências (categoria, data, valor e situação) e os fechamentos." },
+          { titulo: "A IA lê", texto: RESUMO_DA_CONEXAO },
           { titulo: "A IA nunca vê", texto: "A descrição dos lançamentos, o texto das justificativas e das ressalvas, o nome de quem usa o Ledgr e o nome dos arquivos enviados. Por isso, “qual é a descrição deste lançamento?” ou “quem justificou?” ficam sem resposta." },
         ],
         nota: "As respostas são da IA e podem errar: confira os números no Ledgr antes de decidir.",
