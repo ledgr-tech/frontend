@@ -178,6 +178,7 @@ export const PASSOS: PassoCadastro[] = [
         exemplo: "Omie, Bling, Tiny, outro…",
         tipo: "text",
         autoComplete: "off",
+        maxLength: 100,
         mensagemVazio: "Informe o sistema de gestão.",
       },
       {

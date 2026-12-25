@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function PrivacidadePage() {
   return (
-    <DocumentoLegal titulo="Política de privacidade" versao="23 de dezembro de 2026">
+    <DocumentoLegal titulo="Política de privacidade" versao="24 de dezembro de 2026">
       <h2>Quem é quem</h2>
       <p>
         O Ledgr concilia o extrato do banco com o extrato do sistema de gestão da sua empresa. Nos
@@ -21,8 +21,9 @@ export default function PrivacidadePage() {
       <h2>Que dados tratamos</h2>
       <ul>
         <li>
-          <strong>Da conta:</strong> seu nome, seu e-mail, a razão social e o CNPJ da empresa. A senha é
-          guardada só como hash, um resumo criptográfico que não permite ler a senha de volta.
+          <strong>Da conta:</strong> seu nome, seu e-mail, a razão social e o CNPJ da empresa, e o
+          sistema de gestão que ela usa, informado no cadastro ou em Empresas. A senha é guardada só como hash, um resumo
+          criptográfico que não permite ler a senha de volta.
         </li>
         <li>
           <strong>Entrada pelo Google:</strong> se você entra com a sua conta Google, recebemos dela o seu
@@ -41,7 +42,8 @@ export default function PrivacidadePage() {
         </li>
         <li>
           <strong>Dos extratos:</strong> a data, o valor e a descrição de cada lançamento dos arquivos que
-          você envia, o resultado da conciliação e o histórico das conciliações. A descrição pode conter o
+          você envia, o código do banco, quando o arquivo o traz, o resultado da conciliação e o histórico
+          das conciliações. A descrição pode conter o
           nome de uma pessoa, como num Pix ou num pagamento a fornecedor.
         </li>
         <li>
@@ -73,8 +75,7 @@ export default function PrivacidadePage() {
         <li>
           <strong>O que fica só no seu navegador:</strong> as preferências de tela (tema, densidade das
           tabelas, menu recolhido), a saudação do login e a contagem de tentativas de entrada. O cadastro
-          também pergunta o sistema de gestão e o e-mail do responsável; hoje essas respostas não são
-          enviadas nem guardadas.
+          também pergunta o e-mail do responsável; hoje essa resposta não é enviada nem guardada.
         </li>
       </ul>
 
@@ -300,6 +301,10 @@ export default function PrivacidadePage() {
         os <Link href="/termos">Termos de uso</Link>.
       </p>
       <ul>
+        <li>
+          24 de dezembro de 2026: o sistema de gestão da empresa e o código do banco do extrato passam a ser
+          guardados, para identificar os arquivos na tela.
+        </li>
         <li>
           23 de dezembro de 2026: a conexão com o ChatGPT ou o Claude pode valer para várias empresas,
           escolhidas por quem autoriza.

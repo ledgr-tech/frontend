@@ -89,7 +89,7 @@ function novaConta(id, nome, situacao, plano, teste_termina_em = null) {
 
 function novaEmpresa(conta, id, razao_social, cnpj) {
   const empresa = {
-    id, conta_id: conta.id, razao_social, nome_exibicao: null, cnpj, cnpj_verificado_em: null, criado_em: agora(),
+    id, conta_id: conta.id, razao_social, nome_exibicao: null, sistema_gestao: null, cnpj, cnpj_verificado_em: null, criado_em: agora(),
     /** id -> { origem, nome, formato, lancamentos, erros, periodoInicio, periodoFim, enviadoEm } */
     extratos: new Map(),
     /** da mais recente para a mais antiga */
@@ -234,7 +234,9 @@ function registrarExtrato(b, nome, origem, bytes, enviadoEm = agora(), fator = 1
   const datas = lancamentos.map((l) => l.data).sort();
   const id = randomUUID();
   const saldo = origem === "banco" && formato === "ofx" ? saldoDoOfx(texto, lancamentos, erros, fator) : undefined;
-  b.extratos.set(id, { origem, nome, formato, lancamentos, erros, saldo, periodoInicio: datas[0] ?? null, periodoFim: datas.at(-1) ?? null, enviadoEm });
+  // como o backend (#321): só do OFX, só números, com os zeros que o arquivo trouxer
+  const bancoCodigo = (formato === "ofx" && /<BANKID>\s*(\d{1,10})\s*(?:<|$)/im.exec(texto)?.[1]) || null;
+  b.extratos.set(id, { origem, nome, formato, lancamentos, erros, saldo, bancoCodigo, periodoInicio: datas[0] ?? null, periodoFim: datas.at(-1) ?? null, enviadoEm });
   return id;
 }
 
@@ -359,6 +361,7 @@ function executar(b, bancoId, sistemaId, executadaEm = new Date().toISOString())
     extrato_sistema_id: sistemaId,
     nome_arquivo_banco: banco.nome,
     nome_arquivo_sistema: sistema.nome,
+    ...comBanco(banco),
     executada_em: executadaEm,
     tolerancia_dias: configuracoes.tolerancia_dias,
     contagens: { ...contagens, justificadas: 0 },
@@ -561,13 +564,19 @@ const pessoa = ({ id, nome, email, papel, criado_em }) => ({ id, nome, email, pa
 // O nome de exibição (backend #236). NOME_DE_EXIBICAO=0 é o backend de antes: a chave não sai e o PATCH não existe.
 const NOME_DE_EXIBICAO = process.env.NOME_DE_EXIBICAO !== "0";
 const comNome = (e) => (NOME_DE_EXIBICAO ? { nome_exibicao: e.nome_exibicao } : {});
+// O banco do OFX e o sistema de gestão (backend #321). BANCO_E_SISTEMA=0 é o backend de antes: as chaves não saem e o PATCH recusa.
+const BANCO_E_SISTEMA = process.env.BANCO_E_SISTEMA !== "0";
+const comSistema = (e) => (BANCO_E_SISTEMA ? { sistema_gestao: e.sistema_gestao } : {});
+const comBanco = (extrato) => (BANCO_E_SISTEMA ? { banco_codigo: extrato?.bancoCodigo ?? null } : {});
+const textoDoSistema = (valor) => String(valor ?? "").trim().replace(/\s+/g, " ") || null;
 const nomeMostrado = (e) => (NOME_DE_EXIBICAO && e.nome_exibicao) || e.razao_social;
 const porNome = (a, b) => nomeMostrado(a).localeCompare(nomeMostrado(b), "pt-BR", { sensitivity: "base" });
-const empresaCliente = (e) => ({ id: e.id, razao_social: e.razao_social, ...comNome(e), cnpj: e.cnpj, cnpj_verificado_em: e.cnpj_verificado_em, criado_em: e.criado_em });
+const empresaCliente = (e) => ({ id: e.id, razao_social: e.razao_social, ...comNome(e), ...comSistema(e), cnpj: e.cnpj, cnpj_verificado_em: e.cnpj_verificado_em, criado_em: e.criado_em });
 const empresaDoMe = (e) => ({
   id: e.id,
   razao_social: e.razao_social,
   ...comNome(e),
+  ...comSistema(e),
   cnpj: e.cnpj,
   integracao_sistema_configurada: INTEGRACAO_SISTEMA && Boolean(e.integracao),
 });
@@ -799,7 +808,7 @@ const servidor = createServer(async (req, res) => {
     if ([...empresas.values()].some((e) => e.cnpj === cnpj)) return json(res, 409, { detail: "CNPJ já cadastrado." });
     // como o backend: a conta nasce sem plano (TESTE_NO_CADASTRO_HABILITADO desligada) e assina na Assinatura
     const conta = novaConta(randomUUID(), corpo.razao_social ?? corpo.nome, "sem_plano", null);
-    novaEmpresa(conta, randomUUID(), corpo.razao_social ?? corpo.nome, cnpj);
+    novaEmpresa(conta, randomUUID(), corpo.razao_social ?? corpo.nome, cnpj).sistema_gestao = textoDoSistema(corpo.sistema_gestao);
     const u = novoUsuario(conta, randomUUID(), corpo.nome, email, "admin", corpo.senha);
     return json(res, 201, respostaDeLogin(u));
   }
@@ -1124,7 +1133,7 @@ const servidor = createServer(async (req, res) => {
     if (!alvo) return json(res, 404, { detail: "Empresa não encontrada." });
     const corpo = await corpoJson(req);
     const chaves = Object.keys(corpo ?? {});
-    if (!chaves.length || chaves.some((c) => c !== "nome_exibicao" && c !== "razao_social")) return json(res, 422, { detail: "Campo inválido." });
+    if (!chaves.length || chaves.some((c) => c !== "nome_exibicao" && c !== "razao_social" && !(BANCO_E_SISTEMA && c === "sistema_gestao"))) return json(res, 422, { detail: "Campo inválido." });
     if ("nome_exibicao" in corpo) {
       const nome = corpo.nome_exibicao;
       if (nome !== null && typeof nome !== "string") return json(res, 422, { detail: "Nome inválido." });
@@ -1137,12 +1146,17 @@ const servidor = createServer(async (req, res) => {
       if (!razao) return json(res, 422, { detail: "Informe a razão social." });
       alvo.razao_social = razao;
     }
+    if ("sistema_gestao" in corpo) {
+      const sistema = textoDoSistema(corpo.sistema_gestao);
+      if (sistema && sistema.length > 100) return json(res, 422, { detail: "o sistema de gestão deve ter no máximo 100 caracteres" });
+      alvo.sistema_gestao = sistema;
+    }
     return json(res, 200, empresaCliente(alvo));
   }
 
   if (rota("POST", "/empresas")) {
     if (!gestao) return proibido();
-    const { cnpj, razao_social } = await corpoJson(req);
+    const { cnpj, razao_social, sistema_gestao } = await corpoJson(req);
     const limpo = String(cnpj ?? "").toUpperCase();
     if (conta.empresas.some((id) => empresas.get(id).cnpj === limpo)) return json(res, 409, { detail: "Esta empresa já está cadastrada." });
     const removida = [...empresas.values()].find((e) => e.conta_id === conta.id && e.cnpj === limpo && e.removida_em);
@@ -1151,7 +1165,9 @@ const servidor = createServer(async (req, res) => {
       : { codigo: "empresa_sendo_apagada", detail: "Esta empresa foi removida e está sendo apagada. Tente cadastrá-la de novo mais tarde." });
     const maximo = (MAXIMOS[conta.plano] ?? MAXIMOS.padrao).empresas;
     if (maximo !== null && conta.empresas.length >= maximo) return json(res, 402, { detail: `O plano permite ${maximo} empresas.` });
-    return json(res, 201, empresaCliente(novaEmpresa(conta, randomUUID(), String(razao_social).trim(), limpo)));
+    const criada = novaEmpresa(conta, randomUUID(), String(razao_social).trim(), limpo);
+    criada.sistema_gestao = textoDoSistema(sistema_gestao);
+    return json(res, 201, empresaCliente(criada));
   }
 
   // ----- equipe e convites -----
@@ -1571,6 +1587,7 @@ const servidor = createServer(async (req, res) => {
       .map(([id, e]) => ({
         extrato_id: id,
         nome_arquivo: e.nome,
+        ...comBanco(e),
         origem: e.origem,
         formato: e.formato,
         // como o backend (#13): linha rejeitada deixa o extrato `concluido_com_erros`
@@ -1968,6 +1985,8 @@ conceder(dina, { empresa_ids: [sol.id], prazo_dias: 1 }, "Operador");
 // Conta 1 (plano Padrao, ativa): o escritorio da Telha Certa, com tres empresas clientes e os tres papeis.
 const escritorio = novaConta("c0000000-0000-4000-8000-000000000001", "Telha Certa", "ativo", "padrao");
 const telha = novaEmpresa(escritorio, "e0000000-0000-4000-8000-000000000001", "Telha Certa Materiais de Construção Ltda", "12345678000195");
+// só esta empresa disse o sistema de gestão: as outras ficam no ícone genérico
+telha.sistema_gestao = "Omie";
 const horizonte = novaEmpresa(escritorio, "e0000000-0000-4000-8000-000000000002", "Construtora Horizonte Ltda", "11222333000181");
 novaEmpresa(escritorio, "e0000000-0000-4000-8000-000000000003", "Padaria Pão Quente ME", "45997418000153");
 const quem = {

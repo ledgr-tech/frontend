@@ -21,7 +21,7 @@ import { formatarDataHora } from "../dashboard/resumo";
 import { FaixaFiltros } from "../faixa-filtros";
 import { mostrarPreviaDoEscolhido } from "../grupo";
 import { SITUACAO, combina, ordemDeEmpresas, useFavoritaOtimista } from "../seletor-de-empresa";
-import { carregarEmpresas, editarNomeDeExibicao, editarRazaoSocial } from "./acoes";
+import { carregarEmpresas, editarNomeDeExibicao, editarRazaoSocial, editarSistemaDeGestao } from "./acoes";
 import { ConfirmarRemocao, EmpresasRemovidas } from "./empresas-removidas";
 import type { EmpresaRemovida } from "./remocao-acoes";
 import { CadastrarEmpresa } from "./cadastrar-empresa";
@@ -487,7 +487,7 @@ function PreviaDaEmpresa({
   );
 }
 
-type EdicaoDaPrevia = "nome" | "razao" | null;
+type EdicaoDaPrevia = "nome" | "razao" | "sistema" | null;
 
 function DetalhesDaPrevia({
   empresa,
@@ -505,17 +505,27 @@ function DetalhesDaPrevia({
   aoRemover: () => void;
 }) {
   const [edicao, setEdicao] = useState<EdicaoDaPrevia>(null);
+  const gerencia = usePodeFechar();
+  // o que muda entre os campos editados na própria lista de dados: qual deles está aberto
+  const doCampo = (campo: "razao" | "sistema") => ({
+    editando: edicao === campo,
+    outraAberta: edicao !== null && edicao !== campo,
+    aoAbrirEdicao: () => setEdicao(campo),
+    aoFecharEdicao: () => setEdicao((atual) => (atual === campo ? null : atual)),
+    aoAtualizar,
+  });
   return (
     <>
       <dl className="conc-previa-dados">
         <dt>Razão social</dt>
-        <RazaoSocialDaPrevia
-          empresa={empresa}
-          editando={edicao === "razao"}
-          outraAberta={edicao === "nome"}
-          aoAbrirEdicao={() => setEdicao("razao")}
-          aoFecharEdicao={() => setEdicao((atual) => (atual === "razao" ? null : atual))}
-          aoAtualizar={aoAtualizar}
+        <CampoDaPrevia
+          rotulo="Razão social"
+          valor={empresa.razaoSocial}
+          // só com o backend #236 (`nomeExibicao` presente) e só para admin e gestor
+          podeEditar={gerencia && empresa.nomeExibicao !== undefined}
+          recusaVazio="Informe a razão social."
+          gravar={(valor) => editarRazaoSocial(empresa.id, valor)}
+          {...doCampo("razao")}
         />
         <dt>CNPJ</dt>
         <dd>{formatarCnpj(empresa.cnpj)}</dd>
@@ -524,6 +534,20 @@ function DetalhesDaPrevia({
         {/* só o dia: os dez primeiros caracteres de "dd/mm/aaaa hh:mm", no fuso de Brasília */}
         <dt>Cadastrada em</dt>
         <dd>{formatarDataHora(empresa.criadaEm).slice(0, 10)}</dd>
+        {/* só com o backend #321; vazio apaga, e os extratos voltam ao ícone genérico */}
+        {empresa.sistemaGestao !== undefined && (
+          <>
+            <dt>Sistema de gestão</dt>
+            <CampoDaPrevia
+              rotulo="Sistema de gestão"
+              valor={empresa.sistemaGestao}
+              podeEditar={gerencia}
+              maximo={100}
+              gravar={(valor) => editarSistemaDeGestao(empresa.id, valor)}
+              {...doCampo("sistema")}
+            />
+          </>
+        )}
         {empresa.situacao && (
           <>
             <dt>Mês</dt>
@@ -537,7 +561,7 @@ function DetalhesDaPrevia({
         empresa={empresa}
         ativa={ativa}
         editando={edicao === "nome"}
-        outraAberta={edicao === "razao"}
+        outraAberta={edicao !== null && edicao !== "nome"}
         aoAbrirEdicao={() => setEdicao("nome")}
         aoFecharEdicao={() => setEdicao((atual) => (atual === "nome" ? null : atual))}
         aoAbrir={aoAbrir}
@@ -618,24 +642,35 @@ function useEdicaoDaPrevia({
   return { valor, setValor, enviando, erro, setErro, botaoEditar, campoId, erroId, abrir, cancelar, salvar };
 }
 
-function RazaoSocialDaPrevia({
-  empresa,
+/** Um dado da empresa que se edita no lugar: a razão social e o sistema de gestão. */
+function CampoDaPrevia({
+  rotulo,
+  valor: atual,
+  podeEditar,
+  recusaVazio,
+  maximo,
+  gravar,
   editando,
   outraAberta,
   aoAbrirEdicao,
   aoFecharEdicao,
   aoAtualizar,
 }: {
-  empresa: EmpresaCliente;
+  rotulo: string;
+  valor: string | null;
+  podeEditar: boolean;
+  /** o erro do campo vazio; sem ele, vazio apaga o dado */
+  recusaVazio?: string;
+  maximo?: number;
+  gravar: (valor: string) => Promise<Resultado<EmpresaCliente>>;
   editando: boolean;
-  /** o formulário do nome está aberto (ou salvando): trocar de formulário apagaria o erro dele sem ninguém ver */
+  /** outro formulário está aberto (ou salvando): trocar de formulário apagaria o erro dele sem ninguém ver */
   outraAberta: boolean;
   aoAbrirEdicao: () => void;
   aoFecharEdicao: () => void;
   aoAtualizar: (empresa: EmpresaCliente) => void;
 }) {
-  // só com o backend #236 (`nomeExibicao` presente) e só para admin e gestor
-  const podeEditar = usePodeFechar() && empresa.nomeExibicao !== undefined;
+  const editar = `Editar ${rotulo.toLowerCase()}`;
   const inativa = useContaInativa();
   const { valor, setValor, enviando, erro, setErro, botaoEditar, campoId, erroId, abrir, cancelar, salvar } =
     useEdicaoDaPrevia({ editando, aoAbrirEdicao, aoFecharEdicao, aoAtualizar });
@@ -643,23 +678,24 @@ function RazaoSocialDaPrevia({
   function enviar(evento: FormEvent) {
     evento.preventDefault();
     if (inativa) return;
-    if (!valor.trim()) {
-      setErro("Informe a razão social.");
+    if (recusaVazio && !valor.trim()) {
+      setErro(recusaVazio);
       return;
     }
-    void salvar(() => editarRazaoSocial(empresa.id, valor));
+    void salvar(() => gravar(valor));
   }
 
   if (editando && podeEditar) {
     return (
       <dd>
-        <form className="empresas-form" onSubmit={enviar} noValidate aria-label="Editar razão social">
+        <form className="empresas-form" onSubmit={enviar} noValidate aria-label={editar}>
           <div className="field">
-            <label htmlFor={campoId} className="sr-only">Razão social</label>
+            <label htmlFor={campoId} className="sr-only">{rotulo}</label>
             <input
               id={campoId}
               className="input"
               autoComplete="off"
+              maxLength={maximo}
               autoFocus
               value={valor}
               disabled={enviando || inativa}
@@ -686,15 +722,15 @@ function RazaoSocialDaPrevia({
     <dd>
       {podeEditar ? (
         <span className="empresas-celula">
-          <span>{empresa.razaoSocial}</span>
+          <span>{atual ?? "Não informado"}</span>
           {!outraAberta && (
-            <button ref={botaoEditar} type="button" className="btn btn-ghost" disabled={inativa} onClick={() => abrir(empresa.razaoSocial)}>
-              Editar razão social
+            <button ref={botaoEditar} type="button" className="btn btn-ghost" disabled={inativa} onClick={() => abrir(atual ?? "")}>
+              {editar}
             </button>
           )}
         </span>
       ) : (
-        empresa.razaoSocial
+        atual ?? "Não informado"
       )}
     </dd>
   );
@@ -715,7 +751,7 @@ function AcoesDaPrevia({
   empresa: EmpresaCliente;
   ativa: boolean;
   editando: boolean;
-  /** o formulário da razão social está aberto (ou salvando): sem editar o nome nem remover no meio dele */
+  /** o formulário de um dos dados está aberto (ou salvando): sem editar o nome nem remover no meio dele */
   outraAberta: boolean;
   aoAbrirEdicao: () => void;
   aoFecharEdicao: () => void;

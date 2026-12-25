@@ -337,6 +337,8 @@ export type RodadaVista = {
   executadaEm: string;
   /** O início do período do extrato do banco, o mesmo em todas as rodadas: dá o mês dela. */
   periodoInicio: string | null;
+  /** O código do banco lido do OFX, como em `Execucao`. */
+  bancoCodigo?: string;
 };
 
 export type ConciliacaoEmRodadas = {
@@ -445,6 +447,7 @@ export async function carregarConciliacaoEmRodadas(
     arquivoSistema: item.arquivoSistema,
     executadaEm: item.execucao.executadaEm,
     periodoInicio: item.execucao.periodoInicio,
+    ...(item.execucao.bancoCodigo && { bancoCodigo: item.execucao.bancoCodigo }),
   }));
   const rodada = vistas[alvo.numero - 1];
 
@@ -766,7 +769,7 @@ export async function salvarToleranciaDias(dias: number): Promise<Resultado<Regr
   }
 }
 
-export type ArquivoExtrato = Partial<Pick<ArquivoConciliado, "conciliadoEm" | "resultado" | "rodada">> & {
+export type ArquivoExtrato = Partial<Pick<ArquivoConciliado, "conciliadoEm" | "resultado" | "rodada" | "bancoCodigo">> & {
   id: string;
   nome: string;
   origem: "banco" | "sistema";
@@ -807,6 +810,8 @@ export type ArquivoExtrato = Partial<Pick<ArquivoConciliado, "conciliadoEm" | "r
 export type ResumoDaRodada = {
   /** O arquivo do outro lado da conciliação. */
   com: string;
+  /** O código do banco da conciliação, como em `Execucao`. */
+  bancoCodigo?: string;
   /** Percentual de 0 a 100 do que bateu (exato e na tolerância); null sem lançamento. */
   acerto: number | null;
   divergencias: number;
@@ -831,6 +836,7 @@ function rodadaDoArquivo(execucoes: Execucao[], id: string, origem: "banco" | "s
 function resumoDaRodada(execucao: Execucao, origem: "banco" | "sistema"): ResumoDaRodada {
   return {
     com: origem === "banco" ? execucao.arquivoSistema : execucao.arquivoBanco,
+    ...(execucao.bancoCodigo && { bancoCodigo: execucao.bancoCodigo }),
     acerto: taxaDeMatch(execucao),
     divergencias: Object.values(execucao.divergencias).reduce((soma, n) => soma + (n ?? 0), 0),
     justificadas: execucao.justificadas,
@@ -932,6 +938,7 @@ export async function listarExtratos(): Promise<Resultado<ListaDeExtratos>> {
         const ligados = [...(conciliacaoDe.get(item.extrato_id) ?? [])].filter((id) => id !== item.extrato_id);
         return {
           ...(saldo !== undefined && { saldo }),
+          ...(item.banco_codigo && { bancoCodigo: item.banco_codigo }),
           ...(ultimaRodada && { ultimaRodada }),
           ...(ligados.length > 0 && { ligados }),
           ...(bancos && bancos.size > 1 && { porBanco: rodadasPorBanco(doBackend, item.extrato_id, bancos) }),

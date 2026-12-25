@@ -10,7 +10,7 @@ import { formatarDataHora, formatarInteiro, plural } from "../dashboard/resumo";
 import { competencia, tituloDaCompetencia } from "../fechamentos/fechamento";
 import { planilha, serialDoExcel, TIPO_XLSX, type Coluna, type Valor } from "@/lib/planilha";
 import { FaixaFiltros } from "../faixa-filtros";
-import { IconeOrigem } from "../icone-origem";
+import { IconeOrigem, ParParaLeitor } from "../icone-origem";
 import { NomeDoArquivo } from "../nome-do-arquivo";
 import { chegarNaRolagem } from "@/lib/chegada-na-rolagem";
 import { useTrocaSuave } from "@/lib/troca-suave";
@@ -220,7 +220,7 @@ const Folha = memo(function Folha({
       <span className="conc-folha-par" aria-hidden="true">
         <span className="conc-folha-banco">
           <span className="hist-arquivo">
-            <IconeOrigem origem="banco" tamanho={14} />
+            <IconeOrigem origem="banco" bancoCodigo={execucao.bancoCodigo} tamanho={14} />
             <NomeDoArquivo nome={arquivoBanco} />
           </span>
           <span className="conc-folha-linhas">
@@ -236,7 +236,7 @@ const Folha = memo(function Folha({
           </span>
         </span>
       </span>
-      <span className="sr-only">{`${arquivoBanco} × ${execucao.arquivoSistema}`}</span>
+      <ParParaLeitor banco={arquivoBanco} bancoCodigo={execucao.bancoCodigo} sistema={execucao.arquivoSistema} />
       <span className="conc-progresso">
         {execucao.lancamentos > 0 && <BarraDoResultado execucao={execucao} />}
         <span className="conc-folha-pe">
@@ -277,7 +277,7 @@ function Previa({
       <h2 className="conc-previa-titulo">{textoDaRodada(conciliacao, parcial)}</h2>
       <div className="conc-previa-arquivos">
         <span className="hist-arquivo">
-          <IconeOrigem origem="banco" tamanho={14} />
+          <IconeOrigem origem="banco" bancoCodigo={execucao.bancoCodigo} tamanho={14} />
           <NomeDoArquivo nome={arquivoBanco} />
         </span>
         <span className="hist-arquivo hist-arquivo-sistema">

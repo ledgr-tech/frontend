@@ -506,6 +506,28 @@ describe("listarExtratos", () => {
     });
   });
 
+  it("leva o código do banco de cada extrato, e o da rodada no do sistema; null fica fora (backend #321)", async () => {
+    chamarBackend.mockImplementation(async (caminho: string) =>
+      caminho.startsWith("/extratos?")
+        ? {
+            total: 3, limit: 100, offset: 0,
+            itens: [
+              extrato(BANCO_RECENTE, { origem: "banco", banco_codigo: "033" }),
+              extrato(SISTEMA, { banco_codigo: null }),
+              extrato(NAO_CONCILIADO, { origem: "banco", conciliado: false, banco_codigo: null }),
+            ],
+          }
+        : { total: 1, limit: 50, offset: 0, itens: [{ ...execucao("e-2", BANCO_RECENTE), banco_codigo: "033" }] },
+    );
+    const resultado = await listarExtratos();
+    if (!resultado.ok) throw new Error(resultado.erro);
+    const [banco, sistema, csv] = resultado.dados.arquivos;
+    expect(banco.bancoCodigo).toBe("033");
+    expect(sistema).not.toHaveProperty("bancoCodigo");
+    expect(sistema.ultimaRodada?.bancoCodigo).toBe("033");
+    expect(csv).not.toHaveProperty("bancoCodigo");
+  });
+
   it("diz quando o original do extrato está guardado (backend #139)", async () => {
     backendComExtratos([extrato(NAO_CONCILIADO, { conciliado: false, arquivo_original: true })]);
     const resultado = await listarExtratos();
@@ -2232,6 +2254,15 @@ describe("carregarConciliacaoEmRodadas", () => {
       .filter((caminho) => caminho.startsWith("/execucoes"));
     expect(pedidas).toEqual([`/execucoes?extrato_banco_id=${BANCO_RECENTE}&limit=100&offset=0`]);
     expect(resultado.dados.rodadas.map((rodada) => rodada.extratoSistemaId)).toEqual([SISTEMA_V1, SISTEMA_V2]);
+  });
+
+  it("leva o código do banco às rodadas, sem outra chamada (backend #321)", async () => {
+    backendComRodadas(duasRodadas().map((item) => ({ ...item, banco_codigo: "341" })));
+
+    const resultado = await carregarConciliacaoEmRodadas(BANCO_RECENTE);
+    if (!resultado.ok) throw new Error(resultado.erro);
+    expect(resultado.dados.rodada?.bancoCodigo).toBe("341");
+    expect(chamarBackend.mock.calls.some(([caminho]) => String(caminho).startsWith("/extratos"))).toBe(false);
   });
 
   it("vira a página quando o extrato tem mais rodadas que cabem numa", async () => {

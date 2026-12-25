@@ -5,7 +5,8 @@ import { createContext, useContext, useMemo, type ReactNode } from "react";
 /**
  * Uma empresa da conta, como o seletor a mostra: o `razao_social` e o `cnpj` vêm do `GET /me`; `nome` é o
  * mostrado, o `nome_exibicao` (backend #236) ou, sem ele, a razão social. `integracaoSistemaConfigurada`
- * vem de `integracao_sistema_configurada` (backend #253); ausente ou diferente de `true` é falso.
+ * vem de `integracao_sistema_configurada` (backend #253); ausente ou diferente de `true` é falso. `sistemaGestao`
+ * é o texto livre de `sistema_gestao` (backend #321): null sem resposta, ausente num backend anterior.
  */
 export type EmpresaDaConta = {
   id: string;
@@ -14,6 +15,7 @@ export type EmpresaDaConta = {
   cnpj: string;
   integracaoSistemaConfigurada?: boolean;
   acessoExpiraEm?: string;
+  sistemaGestao?: string | null;
 };
 
 type Valor = { acessoPorEmpresa: boolean; restrito: boolean; ativa: EmpresaDaConta; empresas: EmpresaDaConta[] };

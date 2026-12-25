@@ -478,6 +478,13 @@ describe("adaptarExecucao", () => {
     });
   });
 
+  it("traz o código do banco como veio (backend #321), também no arquivo do banco; null e ausente ficam fora", () => {
+    const comBanco = adaptarExecucao(execucao({ banco_codigo: "001" }));
+    expect(comBanco.bancoCodigo).toBe("001");
+    expect(extratosDasExecucoes([comBanco]).map((arquivo) => arquivo.bancoCodigo)).toEqual(["001", undefined]);
+    expect(adaptarExecucao(execucao({ banco_codigo: null }))).not.toHaveProperty("bancoCodigo");
+  });
+
   it("lê as linhas com o valor do banco aceito e os pares que formam (backend #217)", () => {
     const comAceitos = execucao();
     comAceitos.contagens = { ...comAceitos.contagens, valores_aceitos: 2, valores_aceitos_pares: 1 };

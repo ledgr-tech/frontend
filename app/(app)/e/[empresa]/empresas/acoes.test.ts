@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErroBackend } from "@/lib/backend";
 import { PAPEL_INDISPONIVEL } from "@/lib/papel";
-import { cadastrarEmpresa, carregarEmpresas, editarNomeDeExibicao, editarRazaoSocial, marcarFavorita } from "./acoes";
+import { cadastrarEmpresa, carregarEmpresas, editarNomeDeExibicao, editarRazaoSocial, editarSistemaDeGestao, marcarFavorita } from "./acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 // a rede é a fronteira; ErroBackend e a tradução dos erros rodam de verdade
@@ -129,6 +129,19 @@ describe("cadastrarEmpresa", () => {
       corpo: { cnpj: CNPJ, razao_social: "Cliente Dois Ltda" },
     });
     expect(resposta).toEqual({ ok: true, dados: empresa });
+  });
+
+  it("manda o sistema de gestão só quando preenchido, e recusa mais de 100 caracteres", async () => {
+    chamarBackend.mockResolvedValue({ ...empresaApi, sistema_gestao: "Omie" });
+
+    expect(await cadastrarEmpresa(CNPJ, "Cliente", " Omie ")).toEqual({ ok: true, dados: { ...empresa, sistemaGestao: "Omie" } });
+    await cadastrarEmpresa(CNPJ, "Cliente", "   ");
+
+    expect(chamarBackend.mock.calls[0][1].corpo).toEqual({ cnpj: CNPJ, razao_social: "Cliente", sistema_gestao: "Omie" });
+    expect(chamarBackend.mock.calls[1][1].corpo).toEqual({ cnpj: CNPJ, razao_social: "Cliente" });
+    expect(await cadastrarEmpresa(CNPJ, "Cliente", "x".repeat(101))).toMatchObject({ ok: false, status: 422 });
+    expect(await cadastrarEmpresa(CNPJ, "Cliente", {} as unknown as string)).toMatchObject({ ok: false, status: 422 });
+    expect(chamarBackend).toHaveBeenCalledTimes(2);
   });
 
   it("CNPJ alfanumérico digitado em minúsculas vai em maiúsculas, sem pontuação", async () => {
@@ -341,6 +354,42 @@ describe("editarNomeDeExibicao", () => {
       status: 0,
       erro: SEM_SERVIDOR,
     });
+  });
+});
+
+describe("editarSistemaDeGestao (backend #321)", () => {
+  it("a recusa do campo não mostra o texto em inglês do backend", async () => {
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(422, "O servidor respondeu 422.", ["sistema_gestao"], { sistema_gestao: "Extra inputs are not permitted" }));
+    expect(await editarSistemaDeGestao(empresaApi.id, "Bling")).toEqual({
+      ok: false,
+      status: 422,
+      erro: "Não foi possível salvar o sistema de gestão. Recarregue a página e tente de novo.",
+    });
+  });
+
+  it("manda só o sistema_gestao aparado; vazio manda null, que apaga", async () => {
+    contaDaSessao.mockResolvedValue({ papel: "gestor" });
+    chamarBackend.mockResolvedValueOnce({ ...empresaApi, sistema_gestao: "Bling" });
+    chamarBackend.mockResolvedValueOnce({ ...empresaApi, sistema_gestao: null });
+
+    expect(await editarSistemaDeGestao(empresaApi.id, "  Bling ")).toEqual({ ok: true, dados: { ...empresa, sistemaGestao: "Bling" } });
+    expect(await editarSistemaDeGestao(empresaApi.id, "  ")).toEqual({ ok: true, dados: { ...empresa, sistemaGestao: null } });
+
+    expect(chamarBackend).toHaveBeenNthCalledWith(1, `/empresas/${empresaApi.id}`, { method: "PATCH", corpo: { sistema_gestao: "Bling" } });
+    expect(chamarBackend).toHaveBeenNthCalledWith(2, `/empresas/${empresaApi.id}`, { method: "PATCH", corpo: { sistema_gestao: null } });
+  });
+
+  it("id inválido, texto longo ou que não é texto, analista e demonstração não chegam ao backend", async () => {
+    expect(await editarSistemaDeGestao("..", "Omie")).toMatchObject({ ok: false, status: 422 });
+    expect(await editarSistemaDeGestao(empresaApi.id, "x".repeat(101))).toMatchObject({ ok: false, status: 422 });
+    expect(await editarSistemaDeGestao(empresaApi.id, null as unknown as string)).toMatchObject({ ok: false, status: 422 });
+    contaDaSessao.mockResolvedValue({ papel: "analista" });
+    expect(await editarSistemaDeGestao(empresaApi.id, "Omie")).toMatchObject({ ok: false, status: 403 });
+    contaDaSessao.mockResolvedValue({ papel: "admin" });
+    vi.stubEnv("LEDGR_CONTA_TESTE_EMAIL", "demo@ledgr.com.br");
+    emailDaSessao.mockResolvedValue("demo@ledgr.com.br");
+    expect(await editarSistemaDeGestao(empresaApi.id, "Omie")).toMatchObject({ ok: false, status: 403 });
+    expect(chamarBackend).not.toHaveBeenCalled();
   });
 });
 

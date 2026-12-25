@@ -382,7 +382,7 @@ function Atalhos({
           <span className="vg-atalho-arquivos">
             {arquivos.slice(0, 2).map((arquivo) => (
               <span key={arquivo.id} className="vg-atalho-arquivo">
-                <IconeOrigem origem={arquivo.origem} tamanho={14} />
+                <IconeOrigem origem={arquivo.origem} bancoCodigo={arquivo.bancoCodigo} tamanho={14} />
                 <NomeDoArquivo nome={arquivo.nome} />
               </span>
             ))}

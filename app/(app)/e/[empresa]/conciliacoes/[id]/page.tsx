@@ -43,7 +43,8 @@ import { parDoOutroLado } from "./par";
 import { aceitarValorNoBackend, podeAceitarValor, pontasDoAceite, ResumoDoAceite } from "./aceite-do-valor";
 import { decidir, type ResultadoDaDecisao } from "./decidir";
 import { aplicarDensidade, densidadeAtual, type Densidade } from "../../densidade";
-import { IconeOrigem, type Origem } from "../../icone-origem";
+import { IconeOrigem, useMarca, type Origem } from "../../icone-origem";
+import { entreParenteses, marcaDoBanco } from "@/lib/marcas";
 import { CartaoLancamento, juntoComOutras, ladosDaLinha, quemDecidiu, type CartaoAberto } from "./cartao-lancamento";
 import { Relatorio } from "./relatorio";
 import { NovaVersao } from "./nova-versao";
@@ -201,6 +202,7 @@ export default function ConciliacaoPage() {
   useTopoQueSome();
   // aprovar ou rejeitar a justificativa é do admin e do gestor, como fechar o mês (backend #132)
   const podeAprovar = usePodeFechar();
+  const marcaDoErp = useMarca("sistema", null);
   // a conta inativa (backend #156/#214) recusa toda decisão: a tela nem oferece, como no mês fechado
   const contaInativa = useContaInativa();
   const params = useParams<{ id: string; empresa?: string }>();
@@ -1147,16 +1149,17 @@ export default function ConciliacaoPage() {
                     e o olho passa por ele no caminho de um lado ao outro. */}
                 <tr role="row" className="folhas-titulos">
                   <td className="folha-fora" aria-hidden="true" />
-                  <th colSpan={3} scope="colgroup" className="folha-banco folha-titulo" aria-label="Extrato do banco" aria-describedby={conciliacao.saldo ? "saldo-inicial-do-banco" : undefined}>
+                  {/* o aria-label esconde o texto do ícone: a marca vai nele */}
+                  <th colSpan={3} scope="colgroup" className="folha-banco folha-titulo" aria-label={`Extrato do banco${entreParenteses(marcaDoBanco(estado.rodada?.bancoCodigo))}`} aria-describedby={conciliacao.saldo ? "saldo-inicial-do-banco" : undefined}>
                     <span className="folha-titulo-conteudo">
-                      <IconeOrigem origem="banco" />
+                      <IconeOrigem origem="banco" bancoCodigo={estado.rodada?.bancoCodigo} />
                       <span className="folha-nome">Extrato do banco</span>
                       {/* o nome é só "Extrato do banco"; o saldo inicial chega ao leitor de tela como descrição */}
                       <SaldoDaFolha saldo={conciliacao.saldo} momento="inicial" id="saldo-inicial-do-banco" />
                     </span>
                   </th>
                   <td className="folha-fora" aria-hidden="true" />
-                  <th colSpan={3} scope="colgroup" className="folha-sistema folha-titulo" aria-label="Sistema de gestão" aria-describedby={conciliacao.saldoSistema ? "saldo-inicial-do-sistema" : undefined}>
+                  <th colSpan={3} scope="colgroup" className="folha-sistema folha-titulo" aria-label={`Sistema de gestão${entreParenteses(marcaDoErp)}`} aria-describedby={conciliacao.saldoSistema ? "saldo-inicial-do-sistema" : undefined}>
                     <span className="folha-titulo-conteudo">
                       <IconeOrigem origem="sistema" />
                       <span className="folha-nome">Sistema de gestão</span>
@@ -1325,6 +1328,7 @@ export default function ConciliacaoPage() {
             key={linhaAberta.id}
             linha={linhaAberta}
             rodada={rodadaDasLinhas}
+            bancoCodigo={estado.rodada?.bancoCodigo}
             linhas={conciliacao.linhas}
             real={real}
             podeDecidir={podeDecidir}
@@ -1451,10 +1455,13 @@ function EspiaDaLinha({
   onFechar,
   onAbrirDetalhe,
   linhas,
+  bancoCodigo,
 }: {
   linha: LinhaComparacao;
   /** A rodada das linhas na tela: diz se uma conferência ainda vale. */
   rodada: number;
+  /** O código do banco do extrato, para o ícone de origem. */
+  bancoCodigo?: string;
   /** Dado do backend: só nele o aceite do valor do banco aparece na janela da linha (#607). */
   real: boolean;
   /** Há onde gravar a decisão, e a rodada é a que vale: qualquer papel confere, justifica e desfaz. */
@@ -1590,7 +1597,7 @@ function EspiaDaLinha({
         <div style={{ display: "flex", gap: 16 }}>
           <div>
             <div className="rotulo-origem">
-              <IconeOrigem origem="banco" tamanho={14} />
+              <IconeOrigem origem="banco" bancoCodigo={bancoCodigo} tamanho={14} />
               Extrato do banco
             </div>
             <div className="font-titulo" style={{ fontSize: 24, fontWeight: 600 }}>

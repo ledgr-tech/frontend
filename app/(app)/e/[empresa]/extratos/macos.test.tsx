@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { conciliar, type ArquivoExtrato } from "../conciliacoes/acoes";
+import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import { Galeria } from "./macos";
 
 vi.mock("../conciliacoes/acoes", () => ({
@@ -55,6 +56,28 @@ const ARQUIVOS: ArquivoExtrato[] = [
   arquivo({ id: "s-ago", nome: "erp-ago.csv", origem: "sistema", competencia: "2026-08", conciliado: false }),
   arquivo({ id: "b-ago-x", nome: "banco-ago.ofx", competencia: "2026-08", conciliado: false }),
 ];
+
+it("a folha e os painéis mostram o banco do OFX; sem o código, o prédio (#629)", async () => {
+  const user = userEvent.setup();
+  const { container } = render(
+    <Galeria
+      arquivos={[
+        arquivo({ id: "b-out", nome: "banco-out.ofx", bancoCodigo: "237", ligados: ["s-out"], ultimaRodada: { ...rodada(0), bancoCodigo: "237" } }),
+        arquivo({ id: "s-out", nome: "erp-out.csv", origem: "sistema", ligados: ["b-out"], ultimaRodada: { ...rodada(0), bancoCodigo: "237" } }),
+        arquivo({ id: "b-set", nome: "banco-set.csv", competencia: "2026-09" }),
+      ]}
+    />,
+  );
+  // as duas capas: a de outubro com a sigla, a de setembro (CSV) com o prédio
+  expect([...container.querySelectorAll(".maco-capa .marca-origem")].map((selo) => selo.textContent)).toEqual(["Brad"]);
+  expect(container.querySelectorAll(".maco-capa .lucide-landmark")).toHaveLength(1);
+  expect(conciliacao().getByText("Banco").nextElementSibling).toHaveTextContent("Bradesco: banco-out.ofx");
+
+  await user.click(maco(/Outubro de 2026/));
+  await user.click(screen.getByRole("button", { name: /^erp-out\.csv/ }));
+  const arquivoAberto = within(screen.getByRole("region", { name: "Arquivo selecionado" }));
+  expect(arquivoAberto.getByText("Conciliado com").nextElementSibling).toHaveTextContent("Bradesco:");
+});
 
 const maco = (mes: RegExp) => screen.getByRole("button", { name: mes });
 const conciliacao = () => within(screen.getByRole("region", { name: "Conciliação selecionada" }));
@@ -358,8 +381,8 @@ describe("o aviso de reabrir segue o banco que vai para a conciliação (#701)",
 describe("o mesmo extrato do sistema com dois bancos (#681)", () => {
   const nada = { conciliadoEm: "2026-10-02T10:00:00Z", rodada: { numero: 1, total: 1 } };
   const arquivos = [
-    arquivo({ id: "bb", nome: "bb.ofx", resultado: "/conciliacoes/bb", ligados: ["erp"], ultimaRodada: rodada(0) }),
-    arquivo({ id: "itau", nome: "itau.ofx", resultado: "/conciliacoes/itau", ligados: ["erp"], ultimaRodada: rodada(7) }),
+    arquivo({ id: "bb", nome: "bb.ofx", resultado: "/conciliacoes/bb", ligados: ["erp"], bancoCodigo: "001", ultimaRodada: rodada(0) }),
+    arquivo({ id: "itau", nome: "itau.ofx", resultado: "/conciliacoes/itau", ligados: ["erp"], bancoCodigo: "341", ultimaRodada: rodada(7) }),
     arquivo({
       id: "erp",
       nome: "erp.csv",
@@ -367,8 +390,8 @@ describe("o mesmo extrato do sistema com dois bancos (#681)", () => {
       situacao: "concluido",
       ultimaRodada: rodada(0),
       porBanco: {
-        bb: { ...nada, resultado: "/conciliacoes/bb?sistema=erp", ultimaRodada: { ...rodada(0), com: "bb.ofx" } },
-        itau: { ...nada, resultado: "/conciliacoes/itau?sistema=erp", ultimaRodada: { ...rodada(7), com: "itau.ofx" } },
+        bb: { ...nada, resultado: "/conciliacoes/bb?sistema=erp", ultimaRodada: { ...rodada(0), com: "bb.ofx", bancoCodigo: "001" } },
+        itau: { ...nada, resultado: "/conciliacoes/itau?sistema=erp", ultimaRodada: { ...rodada(7), com: "itau.ofx", bancoCodigo: "341" } },
       },
     }),
   ];
@@ -388,6 +411,22 @@ describe("o mesmo extrato do sistema com dois bancos (#681)", () => {
 
     await user.click(arquivoNoPainel().getByRole("button", { name: /Conciliação de outubro/ }));
     expect(conciliacao().getByText("itau.ofx")).toBeInTheDocument();
+  });
+
+  it("o maço diz também o sistema de gestão ao leitor de tela", () => {
+    const ativa = { id: "e", razaoSocial: "Padaria", nome: "Padaria", cnpj: "", sistemaGestao: "Omie" };
+    render(<ProvedorDaEmpresa ativa={ativa} empresas={[ativa]}><Galeria arquivos={arquivos} mesesFechados={[]} /></ProvedorDaEmpresa>);
+    expect(maco(/^Outubro de 2026, itau: banco \(Itaú\) e sistema \(Omie\), 2 arquivos/)).toBeInTheDocument();
+  });
+
+  it("cada maço diz o seu banco, também para o leitor de tela e no arquivo do sistema", async () => {
+    const user = userEvent.setup();
+    render(<Galeria arquivos={arquivos} mesesFechados={[]} />);
+    expect(maco(/^Outubro de 2026, itau: banco \(Itaú\) e sistema, 2 arquivos/)).toBeInTheDocument();
+    await user.click(maco(/^Outubro de 2026, bb: banco \(Banco do Brasil\) e sistema, 2 arquivos/));
+    await user.click(faixa("Outubro de 2026").getByRole("button", { name: /erp\.csv/ }));
+    expect(arquivoNoPainel().getByText("BB")).toBeInTheDocument();
+    expect(arquivoNoPainel().queryByText("Itaú")).not.toBeInTheDocument();
   });
 
   it("a folha clicada é a do maço da faixa, mesmo depois de um filtro levar o painel a outro maço", async () => {
