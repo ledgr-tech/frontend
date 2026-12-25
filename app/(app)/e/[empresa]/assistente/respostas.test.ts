@@ -18,6 +18,9 @@ describe("perguntaSoDoMes", () => {
   it("vira pergunta sobre os números só quando há um mês para conferir", () => {
     expect(assuntoDoMes("e agosto?", "setembro")).toBe("resumo");
     expect(assuntoDoMes("e agosto?")).toBeNull();
+    // o cedilha: a pergunta é comparada sem acento, e o mês também
+    expect(assuntoDoMes("Quanto bateu em março?", "março")).toBe("resumo");
+    expect(assuntoDoMes("Quanto bateu com o Marco?", "março")).toBeNull();
   });
 });
 

@@ -132,7 +132,7 @@ export function assuntoDoMes(pergunta: string, mes?: string) {
   if (/\b(falta|fech)/.test(texto)) return "fechamento";
   // No começo da palavra: "previsão" não é pergunta sobre revisão.
   if (/\b(sobr|abert|diverg|pendenc|revis)/.test(texto)) return "pendencias";
-  if (/\b(resum|como esta|mes\b)/.test(texto) || (mes && texto.includes(mes))) return "resumo";
+  if (/\b(resum|como esta|mes\b)/.test(texto) || (mes && mesCitado(pergunta) === normalizar(mes))) return "resumo";
   // "e agosto?": só o nome de um mês também é pergunta sobre os números, quando há um mês para conferir
   if (mes && perguntaSoDoMes(pergunta)) return "resumo";
   return null;
