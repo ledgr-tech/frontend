@@ -658,6 +658,10 @@ describe("o valor importado é o do arquivo (#683)", () => {
     expect(ler("DATA;HISTORICO;DESCRICAO;VALOR\n01/09/2026;TED;Obs;1.500,75\n02/09/2026;PIX;;20,00").descricoes).toEqual(["TED", "PIX"]);
   });
 
+  it("o número do lançamento antes não toma o lugar da descrição, como no arquivo que já vem pronto", () => {
+    expect(ler("lancamento;data;valor;descricao\n101;01/09/2026;1.500,75;TED\n102;02/09/2026;20,00;PIX").descricoes).toEqual(["TED", "PIX"]);
+  });
+
   describe("linha com mais colunas que o cabeçalho", () => {
     it("fica de fora com o motivo, em vez de entrar com o valor de outra coluna", () => {
       expect(ler("data;historico;valor\n01/09/2026;PIX;1,00;500,00\n02/09/2026;TED;20,00")).toEqual({

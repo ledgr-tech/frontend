@@ -132,7 +132,7 @@ export function assuntoDoMes(pergunta: string, mes?: string) {
   if (/\b(falta|fech)/.test(texto)) return "fechamento";
   // No começo da palavra: "previsão" não é pergunta sobre revisão.
   if (/\b(sobr|abert|diverg|pendenc|revis)/.test(texto)) return "pendencias";
-  if (/\b(resum|como esta|mes\b)/.test(texto) || (mes && mesCitado(pergunta) === normalizar(mes))) return "resumo";
+  if (/\b(resum|como esta|mes\b)/.test(texto) || (mes && semMarcoPessoa(pergunta).includes(normalizar(mes)))) return "resumo";
   // "e agosto?": só o nome de um mês também é pergunta sobre os números, quando há um mês para conferir
   if (mes && perguntaSoDoMes(pergunta)) return "resumo";
   return null;
@@ -140,10 +140,14 @@ export function assuntoDoMes(pergunta: string, mes?: string) {
 
 const MESES = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
+// "o Marco", "do Marco": com artigo é gente, não o mês, que vem sem ("em março", "e março?").
+// ponytail: sem artigo ("Marco pode fechar?") ainda vira março; conferir os nomes da equipe resolveria
+function semMarcoPessoa(pergunta: string): string {
+  return normalizar(pergunta).replace(/\b(?:o|do|ao|pelo|pro)\s+marco\b/g, " ");
+}
+
 function mesCitado(pergunta: string): string | undefined {
-  // "o Marco", "do Marco": com artigo é gente, não o mês, que vem sem ("em março", "e março?").
-  // ponytail: sem artigo ("Marco pode fechar?") ainda vira março; conferir os nomes da equipe resolveria
-  const texto = normalizar(pergunta).replace(/\b(?:o|do|ao|pelo|pro)\s+marco\b/g, " ");
+  const texto = semMarcoPessoa(pergunta);
   return MESES.find((mes) => new RegExp(`\\b${mes}\\b`).test(texto));
 }
 

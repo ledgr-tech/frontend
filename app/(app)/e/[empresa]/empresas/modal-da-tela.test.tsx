@@ -14,6 +14,16 @@ describe("ModalDaTela", () => {
     expect(aoFechar).not.toHaveBeenCalled();
   });
 
+  it("o segundo Esc, que o navegador não deixa barrar, não some com a janela no meio do envio", () => {
+    const aoFechar = vi.fn();
+    render(<ModalDaTela titulo="Dar cupom" aoFechar={aoFechar} ocupado>texto</ModalDaTela>);
+    const janela = screen.getByRole("dialog");
+    janela.removeAttribute("open");
+    fireEvent(janela, createEvent("close", janela));
+    expect(janela).toHaveAttribute("open");
+    expect(aoFechar).not.toHaveBeenCalled();
+  });
+
   it("sem envio em curso, o mesmo Esc fecha", async () => {
     const aoFechar = vi.fn();
     render(<ModalDaTela titulo="Remover" aoFechar={aoFechar}>texto</ModalDaTela>);

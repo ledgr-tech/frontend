@@ -584,8 +584,9 @@ export function sugerirMapa(tabela: Tabela): Mapa {
     if (papel === "ambigua") return null;
     if (papel === "ignorar") return "ignorar";
     if (usados.has(papel)) return "ignorar";
-    // o histórico fica com a primeira: "descricao" pode ser só o complemento de "historico"
-    if (colunasCertas && papel !== "historico" && nomes[indice] !== papel) return "ignorar";
+    // no histórico, só uma coluna "historico" antes passa na frente de "descricao", que aí é o complemento dela;
+    // "lancamento" ou "obs" antes, não
+    if (colunasCertas && nomes[indice] !== (papel === "historico" ? "descricao" : papel) && !nomes[indice].startsWith("hist")) return "ignorar";
     usados.add(papel);
     return papel;
   });

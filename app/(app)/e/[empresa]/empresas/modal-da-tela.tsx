@@ -94,7 +94,14 @@ export function ModalDaTela({
         evento.preventDefault();
         fechar();
       }}
-      onClose={() => { if (!ocupado) aoFechar(); }}
+      onClose={() => {
+        if (!ocupado) return aoFechar();
+        // o navegador só deixa barrar um Esc por clique: o segundo fecha o <dialog> à força, e a resposta do envio
+        // ficaria numa janela invisível
+        const elemento = dialogo.current;
+        if (elemento && typeof elemento.showModal === "function") elemento.showModal();
+        else elemento?.setAttribute("open", "");
+      }}
       // o fundo escurecido é o próprio <dialog> (a caixa de dentro cobre a largura toda): clicar nele é clicar fora
       onClick={(evento) => {
         if (evento.target === evento.currentTarget) fechar();
