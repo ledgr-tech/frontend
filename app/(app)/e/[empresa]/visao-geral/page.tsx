@@ -22,11 +22,13 @@ import { matchNaTela, porConciliacao } from "../historico/execucoes";
 import { GraficoDeMatch } from "../historico/grafico";
 import { IconeOrigem } from "../icone-origem";
 import { pendenciasDoMes } from "./pendencias";
+import { TelaCarregada } from "../../../../transicao-de-tela";
 import { Cabecalho } from "../cabecalho";
 import { FalhaAoCarregar } from "../falha-ao-carregar";
 import type { SaldoDoExtrato } from "@/lib/adaptadores";
 import { carregarConexoesMcp, type ConexaoMcp } from "../conexoes-mcp/acoes";
-import { SEM_SALDO, data } from "../saldo";
+import { NomeDoArquivo } from "../nome-do-arquivo";
+import { data } from "../saldo";
 import { CartaoDeConexao } from "./cartao-de-conexao";
 import { BoasVindas } from "./boas-vindas";
 import { emailDaSessao } from "@/lib/backend";
@@ -60,7 +62,7 @@ export default async function VisaoGeralPage() {
   const passos = roteiroAtivo && passosDoRoteiro(roteiroAtivo);
 
   return (
-    <div>
+    <TelaCarregada>
       <BoasVindas demonstracao={ehContaDeDemonstracao(email)} />
       <Cabecalho
         titulo="Visão geral"
@@ -82,7 +84,7 @@ export default async function VisaoGeralPage() {
           passos={passos}
         />
       )}
-    </div>
+    </TelaCarregada>
   );
 }
 
@@ -252,9 +254,16 @@ function BlocoDoSaldo({ saldo, arquivo }: { saldo: SaldoDoExtrato | null; arquiv
         Saldo do banco
       </h2>
       {saldo === null ? (
-        <p className="vg-nota" style={{ margin: 0 }}>
-          {SEM_SALDO}
-        </p>
+        <div className="vg-saldo-vazio">
+          <Image src="/mascotes/mascote-lupa.png" alt="" width={977} height={1122} sizes="96px" />
+          <p className="vg-saldo-vazio-titulo">Este extrato veio sem o saldo.</p>
+          <p className="vg-nota">
+            {/\.ofx$/i.test(arquivo)
+              ? `O banco não informou o saldo em ${arquivo}. Ele aparece aqui quando o arquivo trouxer.`
+              : `Não há saldo em ${arquivo}. Para ver aqui, envie o próximo em OFX ou em CSV com a coluna “saldo”.`}
+          </p>
+          <p className="vg-nota">A conciliação funciona igual sem ele.</p>
+        </div>
       ) : (
         <>
           <span className="vg-bloco-numero vg-saldo-numero">{formatarMoeda(saldo.final)}</span>
@@ -374,7 +383,7 @@ function Atalhos({
             {arquivos.slice(0, 2).map((arquivo) => (
               <span key={arquivo.id} className="vg-atalho-arquivo">
                 <IconeOrigem origem={arquivo.origem} tamanho={14} />
-                {arquivo.nome}
+                <NomeDoArquivo nome={arquivo.nome} />
               </span>
             ))}
           </span>
@@ -493,7 +502,10 @@ function PedeAtencao({
             sizes="72px"
             style={{ width: 72, height: "auto", flex: "none" }}
           />
-          <p style={{ margin: 0 }}>Nenhuma pendência agora.</p>
+          <p style={{ margin: 0 }}>
+            Nenhuma pendência agora.
+            <span className="vg-nota">As conciliações do mês bateram ou já têm decisão.</span>
+          </p>
         </div>
       ) : (
         <ul className="vg-lista" aria-labelledby="vg-atencao-titulo">

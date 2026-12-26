@@ -115,6 +115,8 @@ export async function cadastrarEmpresa(cnpj: string, razaoSocial: string): Promi
   if (!razao) return { ok: false, status: 422, erro: "Informe a razão social." };
   const recusaDoCnpj = validarCnpj(cnpj);
   if (recusaDoCnpj) return { ok: false, status: 422, erro: recusaDoCnpj };
+  const porPapel = recusaPorPapel(await contaDaSessao(), podeFecharMes, PAPEL_NEGADO);
+  if (porPapel) return porPapel;
   const recusa = await recusaNaDemonstracao();
   if (recusa) return recusa;
   try {

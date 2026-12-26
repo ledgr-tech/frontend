@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
-import { DOCUMENTACAO_DA_IA, NOME_DA_IA, PLANO_SEM_MCP, VOLTA_COM_O_PLANO, type IaDaConexao } from "@/lib/conexao-ia";
+import { DOCUMENTACAO_DA_IA, NOME_DA_IA, PLANO_SEM_MCP, RESUMO_DA_CONEXAO, VOLTA_COM_O_PLANO, type IaDaConexao } from "@/lib/conexao-ia";
 import LinkDoApp from "@/lib/link-do-app";
 import { enderecoExterno } from "@/lib/rotas";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
@@ -11,6 +11,7 @@ import { revogarConexaoMcp, type ConexaoMcp } from "./acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { PERGUNTAS } from "@/lib/perguntas-para-a-ia";
 import { PerguntasSugeridas } from "./perguntas-sugeridas";
+import { Alvo, GuiaDePassos, Janela, Traco, type Passo } from "../guia-de-passos";
 
 type Assistente = IaDaConexao;
 
@@ -32,6 +33,43 @@ const PASSOS: Record<Assistente, ReactNode[]> = {
     <>Numa conversa, clique em <strong>+</strong>, abra <strong>Conectores</strong>, ligue o Ledgr e pergunte.</>,
   ],
 };
+
+// o nome curto de cada passo no guia (o texto inteiro está em PASSOS)
+const TITULOS: Record<Assistente, string[]> = {
+  chatgpt: ["Abra os Plugins", "Cole o endereço", "Autorize no Ledgr", "Pergunte"],
+  claude: ["Abra os Conectores", "Cole o endereço", "Autorize no Ledgr", "Pergunte"],
+};
+
+/** Os desenhos dos quatro passos: o lugar no assistente, o formulário, a tela de autorizar do Ledgr e a conversa. */
+function figuras(assistente: Assistente): ReactNode[] {
+  const lugar = assistente === "chatgpt" ? "ChatGPT · Plugins" : "Claude · Conectores";
+  return [
+    <Janela key="1" lugar={lugar}>
+      <Traco largura="55%" forte />
+      <Traco largura="80%" />
+      <Traco largura="68%" />
+      <Alvo>{assistente === "chatgpt" ? "+ Adicionar" : "+ Personalizado"}</Alvo>
+    </Janela>,
+    <Janela key="2" lugar={`${NOME_DA_IA[assistente]} · Novo conector`}>
+      <span className="guia-mono">Nome</span>
+      <Alvo campo>Ledgr</Alvo>
+      <span className="guia-mono">Endereço</span>
+      <Alvo campo>https://…/mcp</Alvo>
+    </Janela>,
+    <Janela key="3" lugar="Ledgr · Autorizar">
+      <span className="guia-linha"><i className="guia-caixa" /><Traco largura="70%" forte /></span>
+      <span className="guia-linha"><i className="guia-caixa" /><Traco largura="55%" forte /></span>
+      <span className="guia-linha"><i className="guia-caixa" data-vazia="" /><Traco largura="62%" /></span>
+      <Alvo>Autorizar a leitura</Alvo>
+    </Janela>,
+    <Janela key="4" lugar={`${NOME_DA_IA[assistente]} · Conversa`}>
+      <span className="guia-balao">Como foi outubro?</span>
+      <Traco largura="88%" />
+      <Traco largura="74%" />
+      <Traco largura="50%" />
+    </Janela>,
+  ];
+}
 
 const NOME = NOME_DA_IA;
 const DOCUMENTACAO = DOCUMENTACAO_DA_IA;
@@ -62,6 +100,15 @@ export function PainelDeConexoes({
   // o último texto copiado: o endereço ou o comando do Claude Code
   const [copiado, setCopiado] = useState<string | null>(null);
   const comando = endereco ? `claude mcp add --transport http ledgr ${endereco}` : null;
+  // com uma conexão ativa, os quatro passos já foram feitos
+  const conectada = itens.some((conexao) => !conexao.revogadaEm && !conexao.bloqueadaPorPlano);
+  const desenhos = figuras(assistente);
+  const passos: Passo[] = PASSOS[assistente].map((texto, i) => ({
+    titulo: TITULOS[assistente][i],
+    texto,
+    figura: desenhos[i],
+    feito: conectada,
+  }));
 
   async function copiar(texto: string | null) {
     if (!texto) return;
@@ -85,35 +132,18 @@ export function PainelDeConexoes({
         </section>
       )}
 
-      <section className="conexao-parte" aria-labelledby="conexao-como-funciona">
-        <h4 id="conexao-como-funciona" className="conexao-parte-titulo">Como funciona</h4>
-        <p className="conexao-texto">
-          Você liga o Ledgr ao ChatGPT ou ao Claude uma vez. Depois, pergunta sobre os meses em português, e ele
-          responde com os números da empresa que você escolheu. Por exemplo:
-        </p>
-        <ul className="conexao-exemplos">
-          {EXEMPLOS.map((exemplo) => (
-            <li key={exemplo}>{`“${exemplo}”`}</li>
-          ))}
-        </ul>
-        <p className="conexao-texto conexao-texto-fraco">
-          Ele lê o resumo de cada mês, as divergências (categoria, data, valor e situação) e os fechamentos. Nunca vê
-          a descrição dos lançamentos, o texto das justificativas nem nomes de pessoas ou de arquivos. Só lê: não
-          concilia, não justifica e não fecha mês. Cada conexão lê as empresas liberadas ao autorizar, o escritório tem até 10 ativas, e você
-          revoga quando quiser.
-        </p>
-        <p className="conexao-texto conexao-texto-fraco">
-          {"O que ele lê passa para a sua conta do ChatGPT ou do Claude e fica sob as regras dela, como as de guardar as conversas. Veja a "}
-          <a href="/privacidade#conexao-ia" target="_blank" rel="noopener" className="link-animado">
-            Política de privacidade
-          </a>
-          .
-        </p>
-      </section>
-
       {!foraDoPlano && (
         <section className="conexao-parte" aria-labelledby="conexao-como-conectar">
           <h4 id="conexao-como-conectar" className="conexao-parte-titulo">Como conectar</h4>
+          <div className="pills segmentado" role="group" aria-label="Assistente">
+            <button type="button" className="pill" aria-pressed={assistente === "chatgpt"} onClick={() => setAssistente("chatgpt")}>
+              ChatGPT
+            </button>
+            <button type="button" className="pill" aria-pressed={assistente === "claude"} onClick={() => setAssistente("claude")}>
+              Claude
+            </button>
+          </div>
+          <GuiaDePassos rotulo={`Passos no ${NOME[assistente]}`} passos={passos} />
           {endereco && (
             <div className="conexao-endereco">
               <span className="conexao-endereco-rotulo">Endereço do conector</span>
@@ -128,19 +158,6 @@ export function PainelDeConexoes({
               </button>
             </div>
           )}
-          <div className="pills segmentado" role="group" aria-label="Assistente">
-            <button type="button" className="pill" aria-pressed={assistente === "chatgpt"} onClick={() => setAssistente("chatgpt")}>
-              ChatGPT
-            </button>
-            <button type="button" className="pill" aria-pressed={assistente === "claude"} onClick={() => setAssistente("claude")}>
-              Claude
-            </button>
-          </div>
-          <ol className="conexao-passos" aria-label={`Passos no ${NOME[assistente]}`}>
-            {PASSOS[assistente].map((passo, i) => (
-              <li key={i}>{passo}</li>
-            ))}
-          </ol>
           {assistente === "claude" && comando && (
             <details className="recolhivel">
               <summary className="recolhivel-titulo">
@@ -211,6 +228,32 @@ export function PainelDeConexoes({
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="conexao-parte" aria-labelledby="conexao-como-funciona">
+        <h4 id="conexao-como-funciona" className="conexao-parte-titulo">Como funciona</h4>
+        <p className="conexao-texto">
+          Você liga o Ledgr ao ChatGPT ou ao Claude uma vez. Depois, pergunta sobre os meses em português, e ele
+          responde com os números da empresa que você escolheu. Por exemplo:
+        </p>
+        <ul className="conexao-exemplos">
+          {EXEMPLOS.map((exemplo) => (
+            <li key={exemplo}>{`“${exemplo}”`}</li>
+          ))}
+        </ul>
+        <p className="conexao-texto conexao-texto-fraco">
+          <strong>O que a IA lê</strong> · {RESUMO_DA_CONEXAO} Nunca vê
+          a descrição dos lançamentos, o texto das justificativas e das ressalvas, o nome de quem usa o Ledgr ou os nomes dos arquivos. Só lê: não
+          concilia, não justifica e não fecha mês. Cada conexão lê as empresas liberadas ao autorizar, o escritório tem até 10 ativas, e você
+          revoga quando quiser.
+        </p>
+        <p className="conexao-texto conexao-texto-fraco">
+          {"O que ele lê passa para a sua conta do ChatGPT ou do Claude e fica sob as regras dela, como as de guardar as conversas. Veja a "}
+          <a href="/privacidade#conexao-ia" target="_blank" rel="noopener" className="link-animado">
+            Política de privacidade
+          </a>
+          .
+        </p>
       </section>
     </div>
   );

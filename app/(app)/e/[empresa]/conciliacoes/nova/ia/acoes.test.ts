@@ -55,12 +55,21 @@ describe("importarViaIa: limite do envio", () => {
     expect(chamarBackend).not.toHaveBeenCalled();
   });
 
+  it("avisa da possível criação do rascunho após timeout sem repetir o envio", async () => {
+    chamarBackend.mockRejectedValueOnce(new DOMException("demorou", "TimeoutError"));
+    expect(await importarViaIa(dadosDoArquivo(120))).toMatchObject({
+      ok: false, status: 504, erro: expect.stringContaining("rascunho pode ter sido criado"),
+    });
+    expect(chamarBackend).toHaveBeenCalledTimes(1);
+  });
+
   it("aceita exatamente 4 MB e envia o arquivo para o backend", async () => {
     const dados = dadosDoArquivo(4 * 1024 * 1024);
 
     expect(await importarViaIa(dados)).toEqual({ ok: true, dados: { importacaoId: "rascunho", quantidade: 2 } });
     expect(chamarBackend).toHaveBeenCalledWith("/importacoes-ia", {
       method: "POST",
+      signal: expect.any(AbortSignal),
       corpo: expect.any(FormData),
     });
     expect((chamarBackend.mock.calls[0][1].corpo as FormData).get("arquivo")).toBe(dados.get("arquivo"));

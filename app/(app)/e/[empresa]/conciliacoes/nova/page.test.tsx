@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import postcss, { type AtRule } from "postcss";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { avisarToleranciaSalva } from "@/lib/eventos";
+import { avisarToleranciaSalva, MASCOTE_NOTA } from "@/lib/eventos";
 import userEvent from "@testing-library/user-event";
 import NovaConciliacaoPage from "./page";
 import { lerBytes } from "./ler-arquivo";
@@ -280,6 +280,87 @@ describe("NovaConciliacaoPage", () => {
     );
   });
 
+  it.each([
+    ["conta ao mascote que os dois extratos foram lidos", [], ["extrato-lido"]],
+    ["não conta nada se um deles foi lido em parte", [{ identificador: "L12", motivo: "valor inválido" }], []],
+  ])("%s", async (_, erros, notas) => {
+    const nota = vi.fn();
+    const anotar = (evento: Event) => nota((evento as CustomEvent).detail);
+    window.addEventListener(MASCOTE_NOTA, anotar);
+    try {
+      situacaoDoExtrato.mockImplementation((id: string) =>
+        Promise.resolve(id === "extrato-banco" ? concluido("banco", erros) : concluido("sistema")),
+      );
+      await enviarOsDois();
+      if (erros.length) await screen.findByRole("alert");
+      else await waitFor(() => expect(conciliar).toHaveBeenCalledOnce());
+      expect(nota.mock.calls.flat()).toEqual(notas);
+    } finally {
+      window.removeEventListener(MASCOTE_NOTA, anotar);
+    }
+  });
+
+  it("retoma só o segundo arquivo se o primeiro já foi recebido", async () => {
+    enviarExtrato.mockReset()
+      .mockResolvedValueOnce({ ok: true, dados: { extratoId: "extrato-banco" } })
+      .mockResolvedValueOnce({ ok: false, status: 503, erro: "Sistema indisponível" })
+      .mockResolvedValueOnce({ ok: true, dados: { extratoId: "extrato-sistema" } });
+    const user = await enviarOsDois();
+    await screen.findByText("Sistema indisponível");
+    await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(enviarExtrato.mock.calls.map(([dados]) => dados.get("origem"))).toEqual(["banco", "sistema", "sistema"]);
+    expect(conciliar).toHaveBeenCalledWith("extrato-banco", "extrato-sistema");
+  });
+
+  it("reaproveita ambos após recusa ao conciliar e dispensa nova leitura do CSV", async () => {
+    const leitura = vi.spyOn(FileReader.prototype, "readAsArrayBuffer");
+    try {
+      conciliar.mockResolvedValueOnce({ ok: false, status: 409, erro: "Tente novamente" });
+      const user = await enviarOsDois();
+      await screen.findByText("Tente novamente");
+      await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
+      await waitFor(() => expect(push).toHaveBeenCalled());
+      expect(enviarExtrato).toHaveBeenCalledTimes(2);
+      expect(leitura).toHaveBeenCalledTimes(1);
+    } finally {
+      leitura.mockRestore();
+    }
+  });
+
+  it("ao retomar, só recria o extrato cuja consulta devolveu 404", async () => {
+    conciliar.mockResolvedValueOnce({ ok: false, status: 409, erro: "Rever par" });
+    const user = await enviarOsDois();
+    await screen.findByText("Rever par");
+    situacaoDoExtrato.mockResolvedValueOnce({ ok: false, status: 404, erro: "Ausente" });
+    enviarExtrato.mockResolvedValueOnce({ ok: true, dados: { extratoId: "novo-banco" } });
+    await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
+    await waitFor(() => expect(conciliar).toHaveBeenCalledWith("novo-banco", "extrato-sistema"));
+    expect(enviarExtrato).toHaveBeenCalledTimes(3);
+  });
+
+  it("trocar o arquivo mesmo com o mesmo nome invalida apenas esse envio", async () => {
+    conciliar.mockResolvedValueOnce({ ok: false, status: 409, erro: "Rever par" });
+    const user = await enviarOsDois();
+    await screen.findByText("Rever par");
+    enviarExtrato.mockResolvedValueOnce({ ok: true, dados: { extratoId: "novo-sistema" } });
+    await user.upload(screen.getByLabelText("Extrato do sistema"), arquivo("sistema.csv"));
+    await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
+    await waitFor(() => expect(conciliar).toHaveBeenCalledWith("extrato-banco", "novo-sistema"));
+    expect(enviarExtrato).toHaveBeenCalledTimes(3);
+  });
+
+  it("sair enquanto o banco sobe impede o envio do sistema", async () => {
+    const banco = Promise.withResolvers<unknown>();
+    enviarExtrato.mockReset().mockReturnValueOnce(banco.promise);
+    await enviarOsDois();
+    await waitFor(() => expect(enviarExtrato).toHaveBeenCalledTimes(1));
+    cleanup();
+    await act(async () => banco.resolve({ ok: true, dados: { extratoId: "extrato-banco" } }));
+    expect(enviarExtrato).toHaveBeenCalledTimes(1);
+    expect(conciliar).not.toHaveBeenCalled();
+  });
+
   it("não concilia quando o upload falha, e mostra o motivo", async () => {
     enviarExtrato.mockReset();
     enviarExtrato.mockResolvedValue({
@@ -321,7 +402,7 @@ describe("NovaConciliacaoPage", () => {
 
       expect(await screen.findByRole("alert")).toHaveTextContent("1 linha do extrato do banco não foi lida.");
       expect(screen.getByText("Linha L12: valor inválido")).toBeInTheDocument();
-      expect(screen.getByText(/os dois arquivos enviados ficam em Extratos, sem conciliação\./)).toBeInTheDocument();
+      expect(screen.getByText(/os dois arquivos ficam em Extratos, sem conciliação\./)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Voltar para corrigir" })).toHaveFocus();
       expect(conciliar).not.toHaveBeenCalled();
     });
@@ -394,6 +475,74 @@ describe("NovaConciliacaoPage", () => {
     });
   });
 
+  describe("extratos sem nenhum dia em comum (#676)", () => {
+    const SETEMBRO = { periodo_inicio: "2026-09-01", periodo_fim: "2026-09-30" };
+    const OUTUBRO = { periodo_inicio: "2026-10-01", periodo_fim: "2026-10-31" };
+
+    function lidos(doBanco: object, doSistema: object, errosDoBanco: { identificador: string; motivo: string }[] = []) {
+      situacaoDoExtrato.mockImplementation((id: string) => {
+        const lido = id === "extrato-banco" ? concluido("banco", errosDoBanco) : concluido("sistema");
+        return Promise.resolve({ ...lido, dados: { ...lido.dados, ...(id === "extrato-banco" ? doBanco : doSistema) } });
+      });
+    }
+
+    it("para antes de conciliar, mostra os dois períodos e põe o foco em voltar", async () => {
+      lidos(SETEMBRO, OUTUBRO);
+      await enviarOsDois();
+
+      expect(await screen.findByRole("heading", { name: "Os extratos são de períodos diferentes" })).toBeInTheDocument();
+      expect(screen.getByText(/Os períodos não têm nenhum dia em comum\./)).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Banco: 01/09/2026 a 30/09/2026. Sistema: 01/10/2026 a 31/10/2026.",
+      );
+      expect(screen.getByRole("button", { name: "Voltar para corrigir" })).toHaveFocus();
+      expect(conciliar).not.toHaveBeenCalled();
+    });
+
+    it("concilia mesmo assim, sem enviar os arquivos de novo", async () => {
+      lidos(SETEMBRO, OUTUBRO);
+      const user = await enviarOsDois();
+      await user.click(await screen.findByRole("button", { name: "Conciliar mesmo assim" }));
+
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/conciliacoes/extrato-banco?sistema=extrato-sistema"));
+      expect(conciliar).toHaveBeenCalledTimes(1);
+      expect(enviarExtrato).toHaveBeenCalledTimes(2);
+      expect(descartarExtrato).not.toHaveBeenCalled();
+    });
+
+    it("volta para corrigir: descarta os dois envios e mantém as folhas, para a pessoa trocar o errado", async () => {
+      lidos(SETEMBRO, OUTUBRO);
+      const user = await enviarOsDois();
+      await user.click(await screen.findByRole("button", { name: "Voltar para corrigir" }));
+
+      expect(conciliar).not.toHaveBeenCalled();
+      expect(descartarExtrato.mock.calls.map(([id]) => id)).toEqual(["extrato-banco", "extrato-sistema"]);
+      expect(screen.getByLabelText("Extrato do banco").closest("label")).toHaveAttribute("data-pronto");
+      expect(screen.getByLabelText("Extrato do sistema").closest("label")).toHaveAttribute("data-pronto");
+    });
+
+    it("com linhas não lidas também, mostra os dois avisos na mesma parada", async () => {
+      lidos(SETEMBRO, OUTUBRO, [{ identificador: "L12", motivo: "valor inválido" }]);
+      const user = await enviarOsDois();
+
+      expect(await screen.findByRole("heading", { name: "Os extratos são de períodos diferentes" })).toBeInTheDocument();
+      expect(screen.getByText("1 linha do extrato do banco não foi lida.")).toBeInTheDocument();
+      expect(screen.getByText(/somente as linhas válidas/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Conciliar mesmo assim" })).toBeInTheDocument();
+      // o errado pode ser o outro: nem a folha lida em parte sai
+      await user.click(screen.getByRole("button", { name: "Voltar para corrigir" }));
+      expect(screen.getByLabelText("Extrato do banco").closest("label")).toHaveAttribute("data-pronto");
+      expect(screen.getByLabelText("Extrato do sistema").closest("label")).toHaveAttribute("data-pronto");
+    });
+
+    it("com um dia em comum, concilia direto", async () => {
+      lidos({ ...SETEMBRO, periodo_fim: "2026-10-01" }, OUTUBRO);
+      await enviarOsDois();
+
+      await waitFor(() => expect(conciliar).toHaveBeenCalledWith("extrato-banco", "extrato-sistema"));
+    });
+  });
+
   // 4MB e não os 5MB do backend: o arquivo passa por uma Server Action, e a
   // Vercel corta o corpo da requisição em 4,5MB antes de o backend ver qualquer coisa
   it("barra arquivo acima de 4MB antes de gastar uma requisição", async () => {
@@ -403,6 +552,7 @@ describe("NovaConciliacaoPage", () => {
       screen.getByLabelText("Extrato do banco"),
       arquivo("gigante.ofx", 4 * 1024 * 1024 + 1),
     );
+    expect(screen.getByRole("alert")).toHaveTextContent("passa de 4 MB");
     await user.upload(screen.getByLabelText("Extrato do sistema"), arquivo("sistema.csv"));
     await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
 
@@ -429,10 +579,11 @@ describe("NovaConciliacaoPage", () => {
     await enviarOsDois();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Não foi possível enviar agora. Recarregue a página e tente de novo.",
+      "Confira em Extratos se ele já chegou antes de reenviar.",
     );
     expect(screen.getByRole("button", { name: "Conciliar extratos" })).toBeEnabled();
     expect(push).not.toHaveBeenCalled();
+    expect(enviarExtrato).toHaveBeenCalledTimes(1);
   });
 
   it("também se recupera quando a conciliação lança no meio do caminho", async () => {
@@ -786,7 +937,7 @@ describe("NovaConciliacaoPage", () => {
       );
     });
 
-    it("mostra a primeira linha recusada quando nenhuma foi lida", async () => {
+    it("mostra a linha e o motivo da recusa", async () => {
       situacaoDoExtrato.mockImplementation((id: string) =>
         Promise.resolve(
           id === "extrato-sistema"
@@ -805,7 +956,7 @@ describe("NovaConciliacaoPage", () => {
       await enviarOsDois();
 
       expect(await screen.findByRole("alert")).toHaveTextContent(
-        "Nenhuma linha do extrato do sistema pôde ser lida (linha 2: Valor inválido no CSV: 'doze').",
+        "O extrato do sistema não foi importado (linha 2: Valor inválido no CSV: 'doze').",
       );
     });
   });
@@ -918,6 +1069,18 @@ describe("a empresa para a qual se concilia (#169)", () => {
     expect(screen.getByText(/Conciliando para/)).toHaveTextContent("Conciliando para Mercadinho");
   });
 
+  it("mudar de empresa limpa os arquivos escolhidos", async () => {
+    const tela = (ativa: typeof A) => (
+      <ProvedorDaEmpresa ativa={ativa} empresas={[A, B]}><NovaConciliacaoPage /></ProvedorDaEmpresa>
+    );
+    const user = userEvent.setup();
+    const { rerender } = render(tela(A));
+    await user.upload(screen.getByLabelText("Extrato do banco"), arquivo("banco.ofx"));
+    expect(screen.getByText("banco.ofx")).toBeInTheDocument();
+    rerender(tela(B));
+    expect(screen.queryByText("banco.ofx")).not.toBeInTheDocument();
+  });
+
   it("com uma empresa só, não diz nada", () => {
     montarComEmpresas([A]);
 
@@ -986,8 +1149,8 @@ describe("depois da importação via IA, só falta o banco", () => {
     await waitFor(() => expect(conciliar).toHaveBeenCalledWith("extrato-banco", SISTEMA_DA_IA));
     expect(enviarExtrato).toHaveBeenCalledTimes(1);
     expect((enviarExtrato.mock.calls[0] as [FormData])[0].get("origem")).toBe("banco");
-    // o extrato do sistema já está lido: não há o que esperar por ele
-    expect(situacaoDoExtrato).toHaveBeenCalledTimes(1);
+    // o do sistema já está lido, mas o período dele é comparado com o do banco (#676)
+    expect(situacaoDoExtrato.mock.calls.map(([id]) => id)).toEqual(["extrato-banco", SISTEMA_DA_IA]);
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/conciliacoes/extrato-banco?sistema=${SISTEMA_DA_IA}`));
   });
 
@@ -1002,6 +1165,25 @@ describe("depois da importação via IA, só falta o banco", () => {
 
     expect(descartarExtrato.mock.calls.map(([id]) => id)).toEqual(["extrato-banco"]);
     expect(conciliar).not.toHaveBeenCalled();
+  });
+
+  it("banco de outro mês: para, diz como trocar cada lado e, ao voltar, descarta só o banco (#676)", async () => {
+    situacaoDoExtrato.mockImplementation((id: string) => {
+      const lido = concluido(id === "extrato-banco" ? "banco" : "sistema");
+      const mes = id === "extrato-banco" ? "2026-09" : "2026-10";
+      return Promise.resolve({ ...lido, dados: { ...lido.dados, periodo_inicio: `${mes}-01`, periodo_fim: `${mes}-30` } });
+    });
+    const user = userEvent.setup();
+    render(<NovaConciliacaoPage />);
+    await user.upload(screen.getByLabelText("Extrato do banco"), arquivo("banco.ofx"));
+    await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
+    expect(await screen.findByText(/Volte para trocar o extrato do banco\. Para trocar o do sistema, faça uma nova importação\./)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Voltar para corrigir" }));
+
+    expect(conciliar).not.toHaveBeenCalled();
+    expect(descartarExtrato.mock.calls.map(([id]) => id)).toEqual(["extrato-banco"]);
+    expect(screen.getByLabelText("Extrato do banco").closest("label")).toHaveAttribute("data-pronto");
+    expect(screen.getByText("Importado e confirmado")).toBeInTheDocument();
   });
 
   it("ignora um ?sistema= que não é um id", () => {

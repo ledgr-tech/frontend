@@ -106,11 +106,12 @@ describe("DashboardPage", () => {
     push.mockClear();
   });
 
-  it("is titled like the menu, and counts the conciliações and what still asks for a decision", async () => {
+  it("conta as conciliações com pendência no cabeçalho e as linhas pendentes na prévia", async () => {
     com();
     await renderizar();
     expect(screen.getByRole("heading", { level: 1, name: "Conciliações" })).toBeInTheDocument();
-    expect(screen.getByText("2 conciliações · 1 pendência")).toBeInTheDocument();
+    expect(screen.getByText("2 conciliações · 1 com pendência")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "9 pendências" })).toBeInTheDocument();
   });
 
   it("leaves a closed month out of what asks for a decision, like the filter below", async () => {
@@ -232,6 +233,28 @@ describe("DashboardPage", () => {
     expect(meses.map((titulo) => titulo.textContent)).toEqual(["Setembro de 2026", "Agosto de 2026"]);
     expect(meses[0].parentElement).toHaveTextContent("Aberto · 1 conciliação · 9 pendências");
     expect(within(folhas()[1]).getByText("Sem pendência")).toHaveClass("selo", "selo-ok");
+  });
+
+  // 22/12: como em Extratos, a lista também agrupa por ano ou por nada, e a escolha fica salva
+  it("groups the sheets by year or by nothing when asked, and remembers the choice", async () => {
+    window.localStorage.removeItem("ledgr_conciliacoes_agrupamento");
+    const user = userEvent.setup();
+    com();
+    await renderizar();
+    await user.click(screen.getByRole("button", { name: "Todas (2)" }));
+    const titulos = () => screen.queryAllByRole("heading", { level: 2 }).filter((titulo) => titulo.classList.contains("conc-mes-titulo"));
+    const agrupar = within(screen.getByRole("group", { name: "Agrupar por" }));
+
+    await user.click(agrupar.getByRole("button", { name: "Ano" }));
+    expect(titulos().map((titulo) => titulo.textContent)).toEqual(["2026"]);
+    expect(titulos()[0].parentElement).toHaveTextContent("2 conciliações · 9 pendências");
+    expect(folhas()).toHaveLength(2);
+
+    await user.click(agrupar.getByRole("button", { name: "Nenhum" }));
+    expect(titulos()).toHaveLength(0);
+    expect(folhas()).toHaveLength(2);
+    expect(window.localStorage.getItem("ledgr_conciliacoes_agrupamento")).toBe("nenhum");
+    window.localStorage.removeItem("ledgr_conciliacoes_agrupamento");
   });
 
   it("swaps the preview when another sheet is chosen, and opens the comparison on a double click", async () => {

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { DiferencaDoSaldo, SaldoDoExtrato } from "@/lib/adaptadores";
 import { formatarMoeda } from "@/lib/mock-data";
 import { data, SEM_SALDO, temTextoDaDiferenca } from "../saldo";
-import { formatarDataHora, formatarInteiro } from "../dashboard/resumo";
+import { formatarDataBrasilia, formatarDataHora, formatarInteiro, plural } from "../dashboard/resumo";
 import { textoDosLotes } from "../conciliacoes/[id]/grupos";
 import type { LinhaDoRelatorio, ParDoRelatorio, RelatorioDoFechamento } from "./relatorio";
 
@@ -34,6 +34,12 @@ export function Folha({ relatorio }: { relatorio: RelatorioDoFechamento }) {
           <Numero rotulo="Valor em aberto" valor={formatarMoeda(relatorio.valorEmAberto)} />
         </dl>
         {textoDosLotes(relatorio.agrupamentos) && <p className="rel-nota">{textoDosLotes(relatorio.agrupamentos)}.</p>}
+        {/* sem isto a soma não fecha: 11 lançamentos, e 5 conciliados + 3 justificados + 2 pendentes são 10 */}
+        {relatorio.valoresAceitos > 0 && (
+          <p className="rel-nota">
+            {`${plural(relatorio.valoresAceitos, "linha", "linhas")} com o valor do banco aceito: a do banco e a do sistema do mesmo lançamento contam como 1 conciliado.`}
+          </p>
+        )}
         <table className="table rel-tabela rel-categorias" aria-label="Divergências por categoria">
           <thead>
             <tr>
@@ -197,7 +203,7 @@ function TabelaDeLinhas({
                   <span>{linha.justificativa}</span>
                   {linha.decididoPor && (
                     <span className="rel-quem">
-                      {`${linha.decididoPor}${linha.decididoEm ? ` · ${formatarDataHora(linha.decididoEm).slice(0, 10)}` : ""}`}
+                      {`${linha.decididoPor}${linha.decididoEm ? ` · ${formatarDataBrasilia(linha.decididoEm)}` : ""}`}
                     </span>
                   )}
                 </>

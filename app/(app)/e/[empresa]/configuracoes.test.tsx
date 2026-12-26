@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Configuracoes } from "./configuracoes";
 import { ProvedorDaConta } from "./conta";
@@ -121,6 +121,35 @@ describe("Configuracoes", () => {
     expect(within(janela).getByRole("button", { name: "Aparência" })).toHaveAttribute("aria-current", "page");
   });
 
+  it("o navegador fecha no meio da saída (dois Esc seguidos): ao reabrir, a janela aparece e volta a fechar", async () => {
+    const user = userEvent.setup();
+    const cancelar = vi.fn();
+    const janela = (aberta: boolean, onFechar: () => void) => (
+      <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO}>
+        <Configuracoes aberta={aberta} email={EMAIL} temSenha onFechar={onFechar} onSair={vi.fn()} onTema={vi.fn()} />
+      </ProvedorDaConta>
+    );
+    const onFechar = vi.fn();
+    const { rerender } = render(janela(true, onFechar));
+    const dialogo = screen.getByRole<HTMLDialogElement>("dialog", { name: "Configurações" });
+    // a saída não chega ao fim: o segundo Esc fecha antes
+    dialogo.animate = vi.fn(() => ({ finished: new Promise(() => {}) })) as unknown as typeof dialogo.animate;
+    dialogo.getAnimations = () => [{ cancel: cancelar } as unknown as Animation];
+    fireEvent(dialogo, new Event("cancel", { cancelable: true }));
+    expect(dialogo.animate).toHaveBeenCalledTimes(2);
+    dialogo.removeAttribute("open");
+    fireEvent(dialogo, new Event("close"));
+    expect(onFechar).toHaveBeenCalledTimes(1);
+
+    cancelar.mockClear();
+    rerender(janela(false, onFechar));
+    expect(cancelar).toHaveBeenCalled();
+    rerender(janela(true, onFechar));
+    expect(dialogo).toHaveAttribute("open");
+    await user.click(within(dialogo).getByRole("button", { name: "Fechar configurações" }));
+    expect(dialogo.animate).toHaveBeenCalledTimes(4);
+  });
+
   it("has nothing inside while closed", () => {
     abrir({ aberta: false });
     expect(screen.queryByRole("button", { name: "Sair" })).not.toBeInTheDocument();
@@ -139,6 +168,20 @@ describe("Configuracoes", () => {
     expect(document.documentElement.dataset.tema).toBeUndefined();
     expect(window.localStorage.getItem("ledgr_tema")).toBeNull();
     expect(screen.getByRole("button", { name: "Sistema" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("permite deixar o mascote parado neste navegador e voltar a animá-lo", async () => {
+    const user = userEvent.setup();
+    abrir();
+    const opcoes = within(screen.getByRole("group", { name: "Mascote no app" }));
+    const parado = opcoes.getByRole("button", { name: "Parado" });
+    const animado = opcoes.getByRole("button", { name: "Animado" });
+    expect(animado).toHaveAttribute("aria-pressed", "true");
+    await user.click(parado);
+    expect(parado).toHaveAttribute("aria-pressed", "true");
+    expect(localStorage.getItem("ledgr_mascote_estatico")).toBe("1");
+    await user.click(animado);
+    expect(localStorage.getItem("ledgr_mascote_estatico")).toBeNull();
   });
 
   it("changes the table density and the side menu on the spot", async () => {
@@ -237,9 +280,7 @@ describe("Configuracoes", () => {
       await user.click(within(linha).getByRole("button", { name: "Salvar" }));
 
       expect(salvarToleranciaDias).toHaveBeenCalledWith(4);
-      expect(await within(linha).findByRole("status")).toHaveTextContent(
-        "Tolerância salva: até 4 dias para mais ou para menos. Vale a partir da próxima conciliação; as que já rodaram continuam com a de quando rodaram.",
-      );
+      expect(await within(linha).findByRole("status")).toHaveTextContent("Tolerância salva: ±4 dias");
       expect(linha).toHaveTextContent("Alterada por Ana");
       expect(within(linha).queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument();
     });
@@ -747,5 +788,57 @@ describe("Configuracoes", () => {
 
     expect(screen.queryByRole("button", { name: "Integração" })).not.toBeInTheDocument();
     expect(montagensDaIntegracao).toBe(0);
+  });
+});
+
+describe("Configurações: tutoriais, novidades, equipe e assinatura (22/12)", () => {
+  it("mostra os tutoriais de novo: zera os vistos desta pessoa, e o da tela volta a abrir", async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    render(
+      <ProvedorDaConta preferencias={{ tutoriaisDispensados: ["configuracoes", "extratos"], roteiroDispensado: false }} email={EMAIL}>
+        <Configuracoes aberta email={EMAIL} temSenha onFechar={vi.fn()} onSair={vi.fn()} onTema={vi.fn()} />
+      </ProvedorDaConta>,
+    );
+    await user.click(secao("Aparência"));
+    await user.click(within(linhaDe("Tutoriais")).getByRole("button", { name: "Mostrar de novo" }));
+
+    expect(within(linhaDe("Tutoriais")).getByRole("status")).toHaveTextContent("Feito");
+    const guardadas = JSON.parse(window.localStorage.getItem(`ledgr:preferencias:${EMAIL}`)!);
+    expect(guardadas.tutoriaisDispensados).toEqual([]);
+    // quem está nas Configurações já passou pela Visão geral: as boas-vindas não abrem por cima
+    expect(guardadas.boasVindasVista).toBe(true);
+  });
+
+  it("Sobre leva às Novidades com a data da última edição", async () => {
+    const user = userEvent.setup();
+    const { onFechar } = abrir();
+    await user.click(secao("Sobre"));
+    expect(linhaDe("Novidades")).toHaveTextContent(/Última atualização em \d{2}\/\d{2}\/\d{4}/);
+    const link = within(linhaDe("Novidades")).getByRole("link", { name: "Ver as novidades" });
+    expect(link).toHaveAttribute("href", "/novidades");
+    await user.click(link);
+    expect(onFechar).toHaveBeenCalled();
+  });
+
+  it("Conta leva à Equipe, e à Assinatura só com a cobrança ligada", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO}>
+        <Configuracoes aberta email={EMAIL} temSenha onFechar={vi.fn()} onSair={vi.fn()} onTema={vi.fn()} />
+      </ProvedorDaConta>,
+    );
+    await user.click(secao("Conta"));
+    expect(within(linhaDe("Equipe e papéis")).getByRole("link", { name: "Abrir a Equipe" })).toHaveAttribute("href", "/empresas?aba=equipe");
+    expect(screen.queryByText("Assinatura", { selector: ".cfg-linha-titulo" })).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO} cobrancaHabilitada>
+        <Configuracoes aberta email={EMAIL} temSenha onFechar={vi.fn()} onSair={vi.fn()} onTema={vi.fn()} />
+      </ProvedorDaConta>,
+    );
+    await user.click(secao("Conta"));
+    expect(within(linhaDe("Assinatura")).getByRole("link", { name: "Ver a assinatura" })).toHaveAttribute("href", "/assinatura");
   });
 });

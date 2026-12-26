@@ -8,6 +8,7 @@ import {
   rotuloCurto,
   origemDaLinha,
   formatarPercentual,
+  formatarDataBrasilia,
   formatarDataHora,
   formatarDiaMes,
   periodoDasLinhas,
@@ -72,6 +73,16 @@ describe("resumir", () => {
 
   it("linha batida não entra no valor em divergência", () => {
     expect(resumir([conciliacao([linha("match_exato", 7300, 7300)])]).valorDivergente).toBe(0);
+  });
+});
+
+describe("formatarPercentual", () => {
+  it("não escreve 100,0% enquanto falta alguma linha (F7: 4.998 de 5.000, com 2 pendências)", () => {
+    expect(formatarPercentual((4998 / 5000) * 100)).toBe("99,9%");
+    expect(formatarPercentual(99.95)).toBe("99,9%");
+    expect(formatarPercentual(99.94)).toBe("99,9%");
+    expect(formatarPercentual(99.84)).toBe("99,8%");
+    expect(formatarPercentual(100)).toBe("100,0%");
   });
 });
 
@@ -220,6 +231,11 @@ describe("origemDaLinha", () => {
     expect(origemDaLinha(linha("sem_correspondencia", null, 2150))).toBe("Sistema");
     expect(origemDaLinha(linha("match_exato", 100, 100))).toBe("Banco");
   });
+});
+
+it("mantém a data de Brasília nas duas pontas da virada de ano", () => {
+  expect(formatarDataBrasilia("2027-01-01T02:59:59Z")).toBe("31/12/2026");
+  expect(formatarDataBrasilia("2027-01-01T03:00:00Z")).toBe("01/01/2027");
 });
 
 describe("formatarDataHora", () => {

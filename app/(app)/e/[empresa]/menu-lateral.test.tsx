@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MenuLateral } from "./menu-lateral";
@@ -17,10 +17,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("./conciliacoes/acoes", () => ({
   toleranciaDaUltimaConciliacao: async () => 1,
   carregarRegras: async () => ({ ok: false, status: 404, erro: "Not Found" }),
-  carregarVisaoGeral: async () => ({
-    ok: true,
-    dados: { execucoes: [], total: 0, recente: null, arquivosComLinhasNaoLidas: [] },
-  }),
+  carregarContextoDoAssistente: async () => ({ ok: true, dados: null }),
   explicarDivergencia: vi.fn(),
 }));
 
@@ -41,6 +38,12 @@ function montar(props: Partial<Parameters<typeof MenuLateral>[0]> = {}) {
 }
 
 describe("MenuLateral", () => {
+  // as configurações são baixadas na primeira abertura; com a suíte inteira rodando, compilá-las passava de
+  // 1 s e o findByRole desistia antes (como o "Esqueceu a senha?" em login/page.test.tsx)
+  beforeAll(async () => {
+    await import("./configuracoes");
+  }, 15_000);
+
   beforeEach(() => {
     caminho.mockReturnValue("/dashboard");
     window.localStorage.clear();
@@ -299,15 +302,18 @@ describe("MenuLateral", () => {
     await user.click(screen.getByRole("button", { name: /Financeiro/ }));
     await user.click(screen.getByRole("button", { name: /Configurações/ }));
 
-    expect(screen.getByRole("dialog", { name: "Configurações" })).toHaveAttribute("open");
+    expect(await screen.findByRole("dialog", { name: "Configurações" })).toHaveAttribute("open");
     expect(screen.getByRole("button", { name: /Financeiro/ })).toHaveAttribute("aria-expanded", "false");
   });
 
   it("abre as configurações na seção pedida pelo roteiro da Visão geral", async () => {
     montar();
     act(() => abrirConfiguracoes("conciliacao"));
-    expect(screen.getByRole("dialog", { name: "Configurações" })).toHaveAttribute("open");
-    expect(screen.getByRole("button", { name: "Conciliação" })).toHaveAttribute("aria-current", "page");
+    const janela = await screen.findByRole("dialog", { name: "Configurações" });
+    expect(janela).toHaveAttribute("open");
+    // O efeito que abre o diálogo também agenda a atualização da seção selecionada.
+    const atual = await within(janela).findByRole("button", { name: "Conciliação", current: "page" });
+    expect(atual).toHaveAttribute("aria-current", "page");
   });
 
   it("opens the settings window with Ctrl+comma, and gives the focus back to the account when it closes", async () => {
@@ -315,7 +321,7 @@ describe("MenuLateral", () => {
     montar();
 
     await user.keyboard("{Control>},{/Control}");
-    expect(screen.getByRole("dialog", { name: "Configurações" })).toHaveAttribute("open");
+    expect(await screen.findByRole("dialog", { name: "Configurações" })).toHaveAttribute("open");
 
     await user.click(screen.getByRole("button", { name: "Fechar configurações" }));
     expect(screen.getByRole("button", { name: /Financeiro/ })).toHaveFocus();
@@ -326,7 +332,7 @@ describe("MenuLateral", () => {
     montar({ temSenha: false });
 
     await user.keyboard("{Control>},{/Control}");
-    await user.click(screen.getByRole("button", { name: "Conta" }));
+    await user.click(await screen.findByRole("button", { name: "Conta" }));
     expect(screen.queryByRole("button", { name: "Trocar senha" })).not.toBeInTheDocument();
   });
 });

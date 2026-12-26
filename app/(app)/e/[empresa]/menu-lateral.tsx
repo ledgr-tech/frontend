@@ -8,7 +8,6 @@ import {
   type MouseEvent as EventoMouse,
   type PointerEvent as EventoPonteiro,
 } from "react";
-import Image from "next/image";
 import Link from "@/lib/link-do-app";
 import { usePathname } from "next/navigation";
 import { caminhoSemEmpresa } from "@/lib/rotas";
@@ -35,7 +34,8 @@ import {
 } from "lucide-react";
 import { PainelAssistente } from "./assistente/painel";
 import { SeletorDeEmpresa } from "./seletor-de-empresa";
-import { Configuracoes } from "./configuracoes";
+import { MascoteNoArco, type MascoteNoApp } from "./mascote-no-arco";
+import { RostoDoLedgr } from "./rosto-do-ledgr";
 import { useCobranca } from "./conta";
 import { LogoBarras } from "./logo-barras";
 import { alternarMenu, menuRecolhido } from "./menu";
@@ -43,6 +43,55 @@ import { aplicarTema, temaAtual, type Tema } from "./tema";
 import { ABRIR_CONFIGURACOES } from "@/lib/eventos";
 import type { Papel } from "@/lib/papel";
 import { CURVA_DE_SAIDA, usePresenca } from "@/lib/troca-suave";
+
+const importarConfiguracoes = () => import("./configuracoes");
+
+function prepararConfiguracoes() {
+  // Se a rede falhar, a abertura ainda pode tentar de novo.
+  void importarConfiguracoes().catch(() => undefined);
+}
+
+/** A primeira abertura carrega o módulo. Depois a janela guarda a seção e as regras da empresa. */
+function ConfiguracoesSobDemanda(props: React.ComponentProps<typeof import("./configuracoes").Configuracoes>) {
+  const [Janela, setJanela] = useState<typeof import("./configuracoes").Configuracoes>();
+  const [falhou, setFalhou] = useState(false);
+  const aviso = useRef<HTMLDialogElement>(null);
+  const { aberta, onFechar } = props;
+
+  useEffect(() => {
+    if (!aberta || Janela) return;
+    let vigente = true;
+    const dialogo = aviso.current;
+    // Na abertura rápida, evita piscar um segundo diálogo antes da janela.
+    const espera = setTimeout(() => dialogo?.showModal?.(), 150);
+    importarConfiguracoes().then(
+      ({ Configuracoes }) => { if (vigente) setJanela(() => Configuracoes); },
+      () => { if (vigente) setFalhou(true); },
+    );
+    return () => {
+      vigente = false;
+      clearTimeout(espera);
+    };
+  }, [aberta, Janela]);
+
+  if (Janela) return <Janela {...props} />;
+  if (!aberta) return null;
+  function fechar() {
+    setFalhou(false);
+    onFechar();
+  }
+
+  return (
+    <dialog className="espia" ref={aviso} aria-label="Abrindo configurações" onCancel={fechar}>
+      <div className="dialog">
+        <p role="status" className="dialog-body">
+          {falhou ? "Não foi possível carregar as configurações. Feche e tente de novo." : "Carregando configurações…"}
+        </p>
+        <button type="button" className="btn btn-secondary" onClick={fechar}>Fechar</button>
+      </div>
+    </dialog>
+  );
+}
 
 type ItemMenu = {
   nome: string;
@@ -141,6 +190,8 @@ export function MenuLateral({
   const [secaoPedida, setSecaoPedida] = useState<string | undefined>();
   const [assistente, setAssistente] = useState<"novo" | "aberto" | "fechado">("novo");
   const assistenteAberto = assistente === "aberto";
+  const alternarAssistente = () => setAssistente((atual) => atual === "aberto" ? "fechado" : "aberto");
+  const mascote = useRef<MascoteNoApp>(null);
   // no celular (até 900px) as seções ficam atrás do botão Menu, senão ocupam meia tela antes do conteúdo
   const [secoesAbertas, setSecoesAbertas] = useState(false);
   // no celular, ir para outra tela fecha o menu: vale também para a busca, os avisos e a ajuda, que
@@ -426,19 +477,19 @@ export function MenuLateral({
           aria-haspopup="dialog"
           aria-expanded={assistenteAberto}
           aria-controls={assistenteAberto ? "painel-assistente" : undefined}
-          onClick={() => setAssistente((atual) => atual === "aberto" ? "fechado" : "aberto")}
+          onClick={alternarAssistente}
+          onPointerEnter={() => mascote.current?.passarOMouse(true)}
+          onPointerLeave={() => mascote.current?.passarOMouse(false)}
         >
-          {/* o corpo e a luva são duas imagens: só a luva acena (ver .app-assistente-mao) */}
-          <span className="app-assistente-figura" aria-hidden="true">
-            <Image src="/mascotes/mascote-chatbot-corpo.png" alt="" width={400} height={400} sizes="64px" className="app-assistente-corpo" />
-            <Image src="/mascotes/mascote-chatbot-mao.png" alt="" width={114} height={127} sizes="20px" className="app-assistente-mao" />
-          </span>
+          {/* no menu recolhido, no celular e em janela baixa, no lugar do arco; com o chat aberto, ele só espia */}
+          <RostoDoLedgr rosto={assistenteAberto ? "espiando" : "sereno"} />
           <span className="app-rotulo app-assistente-texto">
             <span className="app-assistente-chamada">Assistente</span>
             <span className="app-assistente-titulo">Fale com o Ledgr</span>
             <span className="app-assistente-detalhe">O mês e como usar o app</span>
           </span>
         </button>
+        <MascoteNoArco lugar="barra" mascote={mascote} recolhido={assistenteAberto} aoClicar={alternarAssistente} />
         {assistente !== "novo" && (
           <PainelAssistente
             id="painel-assistente"
@@ -489,6 +540,8 @@ export function MenuLateral({
               <button
                 type="button"
                 className="app-conta-sair"
+                onPointerEnter={prepararConfiguracoes}
+                onFocus={prepararConfiguracoes}
                 onClick={() => {
                   setContaAberta(false);
                   setConfigAberta(true);
@@ -521,7 +574,7 @@ export function MenuLateral({
         )}
       </div>
 
-      <Configuracoes
+      <ConfiguracoesSobDemanda
         aberta={configAberta}
         secao={secaoPedida}
         onFechar={() => {

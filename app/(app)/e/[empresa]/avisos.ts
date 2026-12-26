@@ -1,6 +1,6 @@
 import { caminhoDaConciliacao } from "@/lib/caminhos";
 import type { Tom } from "@/lib/mock-data";
-import type { VisaoGeral } from "./conciliacoes/acoes";
+import type { ConciliacaoRecente } from "./conciliacoes/acoes";
 import { formatarDataHora, formatarMoedaCurta, pedeDecisao, plural, valorEmAberto } from "./dashboard/resumo";
 import { pendencias } from "./visao-geral/pendencias";
 
@@ -15,22 +15,32 @@ export type Aviso = {
 };
 
 /**
- * Os avisos saem da conciliação mais recente, como a visão geral: o que ainda
- * pede decisão e os arquivos com linhas que o parser não leu. Nada de aviso
- * inventado; sem conciliação, não há aviso.
+ * A conciliação mais recente tem detalhe. As demais compartilham um aviso com a contagem
+ * da tela Conciliações. Sem a leitura completa, o sino sinaliza a limitação.
  *
  * ponytail: o backend não tem notificações. Quando tiver (extrato novo no banco,
  * prazo do contador), elas entram aqui ao lado destas.
  */
-export function avisosDoMes(visao: VisaoGeral): Aviso[] {
+export function avisosDoMes(visao: ConciliacaoRecente): Aviso[] {
   if (!visao.recente) return [];
   const { execucao, conciliacao } = visao.recente;
   const quando = `Conciliação de ${formatarDataHora(execucao.executadaEm)}`;
   const avisos: Aviso[] = [];
 
+  if (visao.limitacao) {
+    avisos.push({
+      id: `leitura-incompleta-${execucao.id}`,
+      titulo: "Leitura do mês incompleta",
+      texto: visao.limitacao,
+      quando,
+      tom: "atencao",
+      href: "/visao-geral",
+    });
+  }
+
   // a mesma regra das pendências: a justificada já tem o motivo no registro e não pede decisão
   const emAberto = conciliacao.linhas.filter(pedeDecisao);
-  if (emAberto.length > 0) {
+  if (!visao.limitacao && emAberto.length > 0) {
     const maisComum = [...pendencias(conciliacao)].sort((a, b) => b.quantidade - a.quantidade)[0];
     const valor = valorEmAberto(emAberto);
     avisos.push({
@@ -43,6 +53,17 @@ export function avisosDoMes(visao: VisaoGeral): Aviso[] {
       quando,
       tom: "risco",
       href: caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId),
+    });
+  }
+
+  if (!visao.limitacao && visao.pendenciasEmOutras) {
+    avisos.push({
+      id: `outras-${execucao.id}-${visao.pendenciasEmOutras}`,
+      titulo: plural(visao.pendenciasEmOutras, "pendência nas demais conciliações", "pendências nas demais conciliações"),
+      texto: "Confira as outras conciliações do mês antes de fechar.",
+      quando,
+      tom: "atencao",
+      href: "/dashboard",
     });
   }
 

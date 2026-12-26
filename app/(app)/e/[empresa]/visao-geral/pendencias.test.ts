@@ -116,4 +116,9 @@ describe("pendenciasDoMes", () => {
     ]);
     expect(grupos[0].href).toBe("/conciliacoes/banco-b?sistema=sistema-b&status=divergente_valor");
   });
+
+  it("soma em centavos: 1,15 + 0,20 + 0,15 dá 1,50", () => {
+    const partes = [1.15, 0.2, 0.15].map((valor, i) => ({ ...conciliacao([linha(`t${i}`, "tarifa_bancaria", -valor, null)]), id: `b${i}` }));
+    expect(pendenciasDoMes(partes)[0].valor).toBe(1.5);
+  });
 });

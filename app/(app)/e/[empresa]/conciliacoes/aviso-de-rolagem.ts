@@ -24,8 +24,8 @@ export function useAvisoDeRolagem() {
     setBorda((atual) => (atual.acima === acima && atual.abaixo === abaixo ? atual : { acima, abaixo }));
   }, []);
   useEffect(() => {
-    medir();
-    if (typeof ResizeObserver === "undefined") return;
+    if (typeof ResizeObserver === "undefined") return medir();
+    // o observador avisa ao começar a observar, com o layout pronto: medir aqui forçaria um layout na hidratação
     const observador = new ResizeObserver(medir);
     if (caixa.current) observador.observe(caixa.current);
     if (conteudo.current) observador.observe(conteudo.current);

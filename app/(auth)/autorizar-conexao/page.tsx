@@ -33,6 +33,8 @@ export default async function AutorizarConexaoPage({
   const recente = (await cookies()).get(COOKIE_DA_EMPRESA_RECENTE)?.value;
   return (
     <Consentimento
+      // outro pedido, outra tela: autorizar nunca vale para um pedido que não é o que está à vista
+      key={id}
       pedido={id}
       email={sessao.user.email}
       podeAutorizar={podeFecharMes(papel)}

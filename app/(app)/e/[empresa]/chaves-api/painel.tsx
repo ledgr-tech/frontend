@@ -8,6 +8,7 @@ import { formatarDataHora } from "../dashboard/resumo";
 import { carregarChavesApi, criarChaveApi, revogarChaveApi, type ChaveApi, type ChavesDaApi } from "./acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { AvisoDeContaInativa, useContaInativa } from "../conta";
+import { Alvo, GuiaDePassos, Janela, Traco } from "../guia-de-passos";
 
 type Estado =
   | { situacao: "carregando" }
@@ -59,8 +60,55 @@ export function PainelDeChavesApi() {
     );
   }
 
+  const usada = itens.some((chave) => !chave.revogadaEm && chave.ultimoUsoEm);
+
   return (
     <div className="api-chaves">
+      <GuiaDePassos
+        rotulo="Como usar a API"
+        passos={[
+          {
+            titulo: "Crie a chave",
+            texto: "Dê o nome do sistema que vai usá-la e escolha as empresas que ela lê.",
+            feito: ativas > 0,
+            figura: (
+              <Janela lugar="Ledgr · API">
+                <span className="guia-mono">Nome</span>
+                <Alvo campo>Planilha do BI</Alvo>
+                <Traco largura="60%" />
+                <Alvo>Criar chave</Alvo>
+              </Janela>
+            ),
+          },
+          {
+            titulo: "Guarde a chave",
+            texto: "Ela aparece uma vez só: copie e guarde num lugar seguro.",
+            // com a chave recém-criada ainda na tela, guardar é o passo de agora, não um feito
+            feito: ativas > 0 && !tokenNovo,
+            figura: (
+              <Janela lugar="Ledgr · Chave criada">
+                <Traco largura="72%" forte />
+                <Alvo campo>ledgr_••••••••••</Alvo>
+                <Alvo>Copiar chave</Alvo>
+              </Janela>
+            ),
+          },
+          {
+            titulo: "Use no seu sistema",
+            texto: "Configure a chave e o endereço abaixo no sistema que vai ler. A documentação mostra cada rota.",
+            feito: usada,
+            figura: (
+              <Janela lugar="Seu sistema">
+                <span className="guia-mono">GET /v1/conciliacoes</span>
+                <Alvo campo>ledgr_••••••</Alvo>
+                <Traco largura="80%" />
+                <Traco largura="58%" />
+              </Janela>
+            ),
+          },
+        ]}
+      />
+
       {endereco && (
         <p className="api-endereco">
           {"Endereço: "}
@@ -88,7 +136,7 @@ export function PainelDeChavesApi() {
       />
 
       {itens.length === 0 ? (
-        <p className="cfg-valor">Nenhuma chave criada ainda.</p>
+        <p className="cfg-valor">Nenhuma chave ainda. Crie uma para outro sistema consultar as suas conciliações.</p>
       ) : (
         <ul className="api-lista" aria-label="Chaves da API">
           {itens.map((chave) => (

@@ -231,7 +231,8 @@ describe("Nova conciliação em modo reenvio", () => {
     const [dados] = enviarExtrato.mock.calls[0] as [FormData];
     expect(dados.get("origem")).toBe("sistema");
     expect(conciliar).toHaveBeenCalledWith(BANCO, "extrato-novo");
-    expect(situacaoDoExtrato).toHaveBeenCalledTimes(1);
+    // o banco mantido também é lido, para comparar os períodos (#676)
+    expect(situacaoDoExtrato.mock.calls.map(([id]) => id)).toEqual([BANCO, "extrato-novo"]);
   });
 
   it("mostra o palco com o banco mantido e o arquivo novo enquanto concilia", async () => {
@@ -270,7 +271,9 @@ describe("Nova conciliação em modo reenvio", () => {
   });
 
   it("deixa voltar para corrigir sem conciliar o que veio em parte", async () => {
-    situacaoDoExtrato.mockResolvedValueOnce(situacao("concluido_com_erros", [{ identificador: "4", motivo: "Data inválida" }]));
+    situacaoDoExtrato
+      .mockResolvedValueOnce(situacao("concluido")) // o banco mantido
+      .mockResolvedValueOnce(situacao("concluido_com_erros", [{ identificador: "4", motivo: "Data inválida" }]));
     const user = await enviar();
     await user.click(await screen.findByRole("button", { name: "Voltar para corrigir" }));
 
@@ -285,6 +288,43 @@ describe("Nova conciliação em modo reenvio", () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/conciliacoes/${BANCO}?sistema=extrato-novo`));
     expect(enviarExtrato).toHaveBeenCalledTimes(2);
     expect(conciliar).toHaveBeenCalledTimes(1);
+  });
+
+  it("versão nova de outro mês: compara com o banco mantido e, ao voltar, só ela sai (#676)", async () => {
+    situacaoDoExtrato.mockImplementation((id: string) => {
+      const lido = situacao("concluido");
+      const mes = id === BANCO ? "2026-09" : "2026-10";
+      return Promise.resolve({ ...lido, dados: { ...lido.dados, periodo_inicio: `${mes}-01`, periodo_fim: `${mes}-30` } });
+    });
+    const user = await enviar();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Banco: 01/09/2026 a 30/09/2026. Sistema: 01/10/2026 a 30/10/2026.",
+    );
+    await user.click(screen.getByRole("button", { name: "Voltar para corrigir" }));
+
+    expect(conciliar).not.toHaveBeenCalled();
+    expect(descartarExtrato.mock.calls.map(([id]) => id)).toEqual(["extrato-novo"]);
+    expect(screen.getByRole("button", { name: "Conciliar de novo" })).toBeDisabled();
+  });
+
+  it("se o banco mantido não pode ser lido, para com o erro em vez de conciliar sem conferir o período (#676)", async () => {
+    situacaoDoExtrato.mockImplementation((id: string) =>
+      Promise.resolve(id === BANCO ? { ok: false, status: 429, erro: "Muitas consultas seguidas." } : situacao("concluido")),
+    );
+    await enviar();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Muitas consultas seguidas.");
+    expect(conciliar).not.toHaveBeenCalled();
+  });
+
+  it("as linhas não lidas do banco mantido não param a rodada nova: já foram aceitas na primeira", async () => {
+    situacaoDoExtrato.mockImplementation((id: string) =>
+      Promise.resolve(id === BANCO ? situacao("concluido_com_erros", [{ identificador: "4", motivo: "Data inválida" }]) : situacao("concluido")),
+    );
+    await enviar();
+
+    await waitFor(() => expect(conciliar).toHaveBeenCalledWith(BANCO, "extrato-novo"));
   });
 
   it("continua uma vez num clique duplo", async () => {

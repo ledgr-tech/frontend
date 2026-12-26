@@ -1,8 +1,7 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FocusEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   cadastrar,
@@ -13,7 +12,9 @@ import {
   type ResultadoCadastro,
   type ResultadoVerificacao,
 } from "../acoes";
+import { MENSAGEM_GOOGLE, ehIdaAoGoogle } from "@/lib/google";
 import { CampoLista, CampoTexto } from "../_compartilhado/campo-texto";
+import { MascoteNoCartao } from "../_compartilhado/mascote-no-cartao";
 import { MensagemErro } from "../_compartilhado/mensagem-erro";
 import { MolduraAuth } from "../_compartilhado/moldura-auth";
 import { TituloDigitado } from "../_compartilhado/titulo-digitado";
@@ -23,6 +24,8 @@ import { CriandoConta, type FaseCriacao } from "./criando-conta";
 
 // mesma pausa do login: dá tempo de ler "Criando sua conta…" antes de trocar de tela
 const ATRASO_CONCLUSAO_MS = 700;
+// quanto dura o joinha do mascote ao passar de etapa; não segura a troca
+const JOINHA_MS = 1400;
 
 type Valores = Record<string, string>;
 type Erros = Record<string, string | undefined>;
@@ -125,11 +128,18 @@ export function FormularioCadastro({ google }: PropsCadastro) {
   // a cidade e o estado que a Receita preencheu: o passo para uma vez com este aviso
   const [avisoReceita, setAvisoReceita] = useState<string | null>(null);
 
+  // o que o mascote precisa saber: onde a pessoa está, se a senha está à mostra e se acabou de passar de etapa
+  const [campoEmUso, setCampoEmUso] = useState<string | null>(null);
+  const [senhaAMostra, setSenhaAMostra] = useState(false);
+  const [passou, setPassou] = useState(false);
+  const timerJoinha = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const passo = passos[indicePasso];
   const ultimoPasso = indicePasso === passos.length - 1;
 
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
+    if (timerJoinha.current) clearTimeout(timerJoinha.current);
   }, []);
 
   // ao trocar de passo o foco vai para o título novo, para o leitor de tela anunciar onde a pessoa está
@@ -180,6 +190,14 @@ export function FormularioCadastro({ google }: PropsCadastro) {
     });
   }
 
+  // o campo de senha renasce escondido, e o navegador não avisa a saída de um campo que sumiu da tela
+  function irPara(indice: number) {
+    setCampoEmUso(null);
+    setSenhaAMostra(false);
+    setPassou(false);
+    setIndicePasso(indice);
+  }
+
   // recusa do backend: volta ao primeiro passo com campo recusado e mostra o erro nele
   function voltarAoCampo(novos: Erros) {
     const ids = Object.keys(novos);
@@ -198,7 +216,7 @@ export function FormularioCadastro({ google }: PropsCadastro) {
       return;
     }
     campoAFocar.current = primeiro.id;
-    setIndicePasso(destino);
+    irPara(destino);
   }
 
   /**
@@ -277,6 +295,12 @@ export function FormularioCadastro({ google }: PropsCadastro) {
    * vindo da Receita, o passo para uma vez para a pessoa conferir.
    */
   function cobrarAposVerificar(preenchidos: Valores, chave: string): boolean {
+    // os campos seguem editáveis durante a espera: um apagado nela não passa
+    const mudados = errosDoPasso();
+    if (Object.keys(mudados).length > 0) {
+      voltarAoCampo(mudados);
+      return false;
+    }
     const atuais = { ...valoresAtuais.current, ...preenchidos };
     const novos: Erros = {};
     for (const campo of passo.campos) {
@@ -393,7 +417,10 @@ export function FormularioCadastro({ google }: PropsCadastro) {
         return atualizados;
       });
     }
-    setIndicePasso(indicePasso + 1);
+    irPara(indicePasso + 1);
+    setPassou(true);
+    if (timerJoinha.current) clearTimeout(timerJoinha.current);
+    timerJoinha.current = setTimeout(() => setPassou(false), JOINHA_MS);
   }
 
   function voltar() {
@@ -401,7 +428,7 @@ export function FormularioCadastro({ google }: PropsCadastro) {
     setAvisoReceita(null);
     setErros(errosForaDoPasso);
     setErroGeral(undefined);
-    setIndicePasso((atual) => Math.max(0, atual - 1));
+    irPara(Math.max(0, indicePasso - 1));
   }
 
   function enviar(evento: FormEvent<HTMLFormElement>) {
@@ -409,18 +436,46 @@ export function FormularioCadastro({ google }: PropsCadastro) {
     void avancar();
   }
 
+  function campoDe(alvo: EventTarget | null): string | null {
+    if (!(alvo instanceof Element)) return null;
+    if (alvo.closest(".login-senha-campo")) return "senha";
+    return passo.campos.find((campo) => alvo.id === `cadastro-${campo.id}`)?.id ?? null;
+  }
+
+  function reacaoDoMascote() {
+    if (concluindo) return fase === "criando" ? "esperar" : "entrou";
+    if (verificando) return "esperar";
+    // o erro geral fica na tela depois de lido, mas quem já voltou aos campos não tem de quê ser consolado
+    if (passo.campos.some((campo) => erros[campo.id]) || (erroGeral && !campoEmUso)) return "consolar";
+    // no Safari o clique no olho não dá foco a ele: com a senha à mostra, ele continua espiando
+    if (campoEmUso === "senha" || (!campoEmUso && senhaAMostra && valores.senha)) return senhaAMostra ? "espiar" : "tapar";
+    return passou && !campoEmUso ? "entrou" : "apoiar";
+  }
+
   return (
-    <MolduraAuth rotulo="Cadastro" larguraConteudo={884} linhaDireitaNaBorda>
-      <div className="cadastro-grid">
+    <MolduraAuth rotulo="Cadastro" larguraConteudo={488} linhaDireitaNaBorda>
+      <div className="login-coluna cadastro-coluna" data-google={google ? "" : undefined}>
+      {/* fora do formulário: é o mesmo mascote da primeira etapa até a conta criada */}
+      <MascoteNoCartao
+        surpresa
+        reacao={reacaoDoMascote()}
+        letras={campoEmUso && campoEmUso !== "senha" ? (valores[campoEmUso] ?? "").length : null}
+      />
       {concluindo ? (
-        <CriandoConta fase={fase} empresa={(valores.razaoSocial ?? "").trim()} />
+        <div className="login-cartao">
+          <CriandoConta fase={fase} empresa={(valores.razaoSocial ?? "").trim()} />
+        </div>
       ) : (
-      <form className="login-form" onSubmit={enviar} noValidate style={{ width: "100%", maxWidth: 424 }}>
-        <div className="login-eyebrow" style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: "clamp(10px, 2vh, 20px)" }}>
-          <span className="eyebrow" style={{ fontSize: 12, letterSpacing: "0.14em", textTransform: "uppercase", color: "var(--color-accent-700)" }}>
-            {passo.eyebrow}
-          </span>
-          <span style={{ flex: 1, maxWidth: 110, height: 1, background: "var(--color-divider)" }} />
+      <form
+        className="login-form login-cartao"
+        onSubmit={enviar}
+        onFocus={(evento: FocusEvent) => setCampoEmUso(campoDe(evento.target))}
+        onBlur={(evento: FocusEvent) => setCampoEmUso(campoDe(evento.relatedTarget))}
+        noValidate
+      >
+        <div className="login-eyebrow">
+          <span className="eyebrow login-eyebrow-texto">{passo.eyebrow}</span>
+          <span className="login-eyebrow-fio" />
         </div>
 
         {/* sempre o mesmo título do passo, digitado de novo a cada troca (key) com o traço acompanhando, como no login */}
@@ -430,7 +485,7 @@ export function FormularioCadastro({ google }: PropsCadastro) {
           texto={passo.titulo}
           style={{
             margin: "0 0 clamp(8px, 1.5vh, 14px)",
-            fontSize: "clamp(28px, 3.4vw, 38px)",
+            fontSize: "clamp(24px, 3.4vw, 30px)",
             fontWeight: 400,
             lineHeight: 1.12,
             letterSpacing: "-0.016em",
@@ -443,7 +498,7 @@ export function FormularioCadastro({ google }: PropsCadastro) {
           {passo.texto}
         </p>
 
-        <div className="cadastro-campos" style={{ display: "flex", flexDirection: "column", gap: "clamp(10px, 1.8vh, 16px)" }}>
+        <div className="cadastro-campos">
           {passo.campos.map((campo) => {
             const id = `cadastro-${campo.id}`;
             const valor = valores[campo.id] ?? "";
@@ -479,6 +534,7 @@ export function FormularioCadastro({ google }: PropsCadastro) {
                 tipo={campo.tipo}
                 exemplo={campo.exemplo}
                 alternarSenha={ehSenha}
+                aoAlternarSenha={setSenhaAMostra}
                 autoComplete={campo.autoComplete}
                 inputMode={campo.inputMode}
                 autoCapitalize={campo.autoCapitalize}
@@ -534,7 +590,14 @@ export function FormularioCadastro({ google }: PropsCadastro) {
                 type="button"
                 className="link-animado"
                 style={{ marginTop: 8, fontSize: 14.5 }}
-                onClick={() => void entrarComGoogle()}
+                onClick={() =>
+                  void entrarComGoogle().then(
+                    () => setErroGeral(ERRO_GERAL.google_indisponivel),
+                    (erro: unknown) => {
+                      if (!ehIdaAoGoogle(erro)) setErroGeral(MENSAGEM_GOOGLE.falha);
+                    },
+                  )
+                }
               >
                 Entrar com o Google de novo
               </button>
@@ -585,11 +648,12 @@ export function FormularioCadastro({ google }: PropsCadastro) {
           </p>
         )}
 
+        <div className="cadastro-rodape">
         {/* trilha de progresso: um traço por etapa, dourado até a etapa atual */}
         <ol
           className="cadastro-etapas"
           aria-label="Etapas do cadastro"
-          style={{ listStyle: "none", display: "flex", gap: 8, margin: "clamp(16px, 2.6vh, 24px) 0 0", padding: 0 }}
+          style={{ listStyle: "none", display: "flex", flex: 1, gap: 8, margin: 0, padding: 0 }}
         >
           {passos.map((etapa, indice) => (
             <li
@@ -611,41 +675,26 @@ export function FormularioCadastro({ google }: PropsCadastro) {
           ))}
         </ol>
 
-        <p className="cadastro-entrar" style={{ margin: "clamp(14px, 2.4vh, 22px) 0 0", fontSize: 14.5, lineHeight: 1.6, color: "color-mix(in srgb, var(--color-text) 66%, transparent)" }}>
+        <p className="cadastro-entrar" style={{ margin: 0, fontSize: 14, lineHeight: 1.6, color: "color-mix(in srgb, var(--color-text) 66%, transparent)" }}>
           Já tem conta?{" "}
           <Link href="/login" className="link-animado">
             Entrar
           </Link>
         </p>
+        </div>
       </form>
       )}
 
-      {/* o mascote acompanha o cadastro pela lateral direita, grande e apagado ao fundo (como no "Como funciona"
-          da landing), com a dica por cima; a key troca a imagem a cada passo e repete a entrada */}
-      <aside className="cadastro-lado">
-        <div key={passo.id} className="cadastro-mascote-fundo" aria-hidden="true">
-          <Image
-            data-testid="mascote-cadastro"
-            className="cadastro-mascote"
-            src={passo.mascote.src}
-            alt=""
-            width={passo.mascote.largura}
-            height={passo.mascote.altura}
-            sizes="460px"
-            {...(indicePasso === 0 ? { preload: true } : { loading: "eager" as const })}
-          />
-        </div>
-        {passo.dicaTitulo && (
-          <div key={`dica-${passo.id}`} className="cadastro-dica">
-            <div style={{ fontFamily: "var(--font-heading)", fontSize: 18, fontWeight: 600, lineHeight: 1.25, marginBottom: 6 }}>
-              {passo.dicaTitulo}
-            </div>
-            <div style={{ fontSize: 14, lineHeight: 1.65, color: "color-mix(in srgb, var(--color-text) 70%, transparent)" }}>
-              {passo.dicaTexto}
-            </div>
+      {passo.dicaTitulo && !concluindo && (
+        <aside key={passo.id} className="cadastro-dica">
+          <div style={{ fontFamily: "var(--font-heading)", fontSize: 18, fontWeight: 600, lineHeight: 1.25, marginBottom: 6 }}>
+            {passo.dicaTitulo}
           </div>
-        )}
-      </aside>
+          <div style={{ fontSize: 14, lineHeight: 1.65, color: "color-mix(in srgb, var(--color-text) 70%, transparent)" }}>
+            {passo.dicaTexto}
+          </div>
+        </aside>
+      )}
       </div>
     </MolduraAuth>
   );

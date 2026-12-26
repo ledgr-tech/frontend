@@ -32,6 +32,7 @@ const PIOR_CASO = process.env.PIOR_CASO === "1";
 const CORTAR_DESFAZER = process.env.CORTAR_DESFAZER === "1";
 const lotesCortados = new Set();
 const releiturasCortadas = new Set();
+let fechamentosFora = false;
 const PASTA_EXEMPLOS = join(import.meta.dirname, "..", "exemplos-extratos");
 const TOLERANCIA_MAXIMA = 5;
 
@@ -884,6 +885,12 @@ const servidor = createServer(async (req, res) => {
     return json(res, 200, { ok: true });
   }
 
+  // atalho so do fake: GET /fechamentos fora do ar, para o aviso "Situação do mês indisponível" (#457)
+  if (rota("POST", "/dev/fechamentos-fora")) {
+    fechamentosFora = q.get("ligado") === "1";
+    return json(res, 200, { fechamentosFora });
+  }
+
   // atalho so do fake: um pedido de conexao MCP novo, para testar /autorizar-conexao
   if (rota("GET", "/dev/pedido-mcp")) {
     const id = novoPedidoMcp(q.get("cliente") ?? "Claude", q.get("redirect") ?? undefined);
@@ -959,14 +966,17 @@ const servidor = createServer(async (req, res) => {
     /^POST \/assinatura\/(checkout|portal)$/,
     /^POST \/logout$/,
     /^DELETE \/empresa\/integracao-sistema$/,
+    /^PATCH \/empresa\/usuarios\/[^/]+\/acesso$/, // só para ligar a restrição, conferido na rota
+    /^POST \/empresa\/usuarios\/[^/]+\/acessos\/[^/]+\/revogar$/,
     /^DELETE \/(chaves-api|conexoes-mcp|empresa\/usuarios)\/[^/]+$/,
     /^DELETE \/fechamentos\/[^/]+\/links\/[^/]+$/,
   ];
+  const recusarContaInativa = () => json(res, 403, {
+    detail: "Esta conta está inativa. Você pode consultar e exportar os dados, mas não pode fazer alterações. Fale com o Ledgr para reativar.",
+    codigo: "conta_inativa",
+  });
   if (process.env.CONTA_INATIVA === "1" && metodo !== "GET" && !liberadas.some((r) => r.test(`${metodo} ${caminho}`))) {
-    return json(res, 403, {
-      detail: "Esta conta está inativa. Você pode consultar e exportar os dados, mas não pode fazer alterações. Fale com o Ledgr para reativar.",
-      codigo: "conta_inativa",
-    });
+    return recusarContaInativa();
   }
   const b = empresas.get(pedida && conta.empresas.includes(pedida) ? pedida : conta.empresas[0]);
   const semCorpo = () => (res.writeHead(204), res.end());
@@ -1164,8 +1174,11 @@ const servidor = createServer(async (req, res) => {
     if (!habilitado || !u) return json(res, 404, { detail: "Indisponível." });
     if (metodo === "GET") return json(res, 200, { restrito: u.restrito,
       itens: u.acessos.map(a => ({ ...a, situacao: situacaoAcesso(a) })) });
-    if (metodo === "PATCH") u.restrito = (await corpoJson(req)).restrito;
-    else if (!acesso[3]) {
+    if (metodo === "PATCH") {
+      const { restrito } = await corpoJson(req);
+      if (process.env.CONTA_INATIVA === "1" && restrito !== true) return recusarContaInativa();
+      u.restrito = restrito;
+    } else if (!acesso[3]) {
       const selecao = await corpoJson(req);
       if (selecao.empresa_ids.some(id => !conta.empresas.includes(id))) return json(res, 404, { detail: "Empresa não encontrada." });
       conceder(u, selecao, eu.nome);
@@ -1831,6 +1844,7 @@ const servidor = createServer(async (req, res) => {
   }
 
   if (rota("GET", "/fechamentos")) {
+    if (fechamentosFora) return json(res, 503, { detail: "Fora do ar." });
     const competencia = q.get("competencia");
     const lista = [...b.fechamentos.entries()]
       .filter(([c]) => !competencia || c === competencia)

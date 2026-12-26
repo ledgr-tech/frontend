@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { adaptarPrecos, type Assinatura, type PrecoDoPlano } from "@/lib/assinatura";
+import { adaptarPrecos, formatarDiaCurto, type Assinatura, type PrecoDoPlano } from "@/lib/assinatura";
 import type { LimitesDaConta } from "@/lib/limites";
 import { lembrarPlano } from "@/lib/medidor-de-planos";
 import type { Papel } from "@/lib/papel";
@@ -16,20 +16,23 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
-const precos = vi.hoisted(() => ({ atuais: null as PrecoDoPlano[] | null }));
+const precos = vi.hoisted(() => ({ atuais: null as PrecoDoPlano[] | null | "falhou" }));
+const mudouAssinatura = vi.fn();
 const iniciarCheckout = vi.fn();
 const abrirPortal = vi.fn();
 const resgatarCodigo = vi.fn();
 vi.mock("./acoes", () => ({
-  carregarPrecos: async () => precos.atuais,
+  precosDaAssinatura: async () => precos.atuais,
+  mudouAssinatura: (situacao: string) => mudouAssinatura(situacao),
   iniciarCheckout: (...args: unknown[]) => iniciarCheckout(...args),
   abrirPortal: () => abrirPortal(),
   resgatarCodigo: (codigo: string) => resgatarCodigo(codigo),
 }));
 
 // a tela só existe com a cobrança ligada (`cobranca_habilitada` do /me); os testes de baixo a ligam
-const cobranca = vi.hoisted(() => ({ ligada: true }));
-vi.mock("../../../../(auth)/acoes", () => ({ contaDaSessao: async () => ({ cobrancaHabilitada: cobranca.ligada }) }));
+const cobranca = vi.hoisted(() => ({ ligada: true, indisponivel: false }));
+vi.mock("../../../../(auth)/acoes", () => ({ contaDaSessao: async () => ({ cobrancaHabilitada: cobranca.ligada, ...(cobranca.indisponivel && { indisponivel: true }) }),
+}));
 const redirecionarNoApp = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/rotas-servidor", () => ({ redirecionarNoApp: (caminho: string) => redirecionarNoApp(caminho) }));
 
@@ -40,7 +43,7 @@ describe("com a cobrança desligada (backend #202)", () => {
 
   it("vai para a Visão geral sem pedir os preços, que responderiam 503", async () => {
     cobranca.ligada = false;
-    const carregar = vi.spyOn(await import("./acoes"), "carregarPrecos");
+    const carregar = vi.spyOn(await import("./acoes"), "precosDaAssinatura");
 
     await AssinaturaPage();
 
@@ -97,6 +100,7 @@ function naUrl(busca = "") {
 beforeEach(() => {
   precos.atuais = CATALOGO;
   iniciarCheckout.mockReset();
+  mudouAssinatura.mockReset().mockResolvedValue(false);
   abrirPortal.mockReset();
   resgatarCodigo.mockReset();
   assign.mockReset();
@@ -110,6 +114,43 @@ afterEach(() => {
   Object.defineProperty(window, "location", { configurable: true, value: localOriginal });
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+describe("com o GET /me fora do ar", () => {
+  // o que contaDaSessao devolve de verdade: cobrança desligada por palpite, e indisponivel
+  beforeEach(() => Object.assign(cobranca, { ligada: false, indisponivel: true }));
+  afterEach(() => Object.assign(cobranca, { ligada: true, indisponivel: false }));
+
+  it("diz que não carregou, sem afirmar que a cobrança está desligada", async () => {
+    render(
+      <ProvedorDaConta preferencias={null} papel="analista" indisponivel>
+        {await AssinaturaPage()}
+      </ProvedorDaConta>,
+    );
+    expect(screen.getByRole("heading", { name: "Não foi possível carregar a assinatura." })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+    expect(screen.queryByText(/não está no ar/)).not.toBeInTheDocument();
+    expect(redirecionarNoApp).not.toHaveBeenCalled();
+  });
+
+  it("o plano liberado pelo código continua na tela se a releitura do /me falha", async () => {
+    const user = userEvent.setup();
+    resgatarCodigo.mockResolvedValue({ ok: true, dados: { plano: "padrao", ate: "2030-03-01" } });
+    const pagina = await AssinaturaPage();
+    const arvore = (indisponivel: boolean) => (
+      <ProvedorDaConta cobrancaHabilitada preferencias={null} papel="admin" assinatura={indisponivel ? null : conta({ situacao: "sem_plano" })} indisponivel={indisponivel}>
+        {pagina}
+      </ProvedorDaConta>
+    );
+    const { rerender } = render(arvore(false));
+    await user.type(screen.getByLabelText("Código de ativação"), "PILOTO-1");
+    await user.click(screen.getByRole("button", { name: /Ativar/ }));
+    const aviso = await screen.findByText(/Plano Padrão liberado/);
+
+    rerender(arvore(true));
+    expect(aviso).toBeInTheDocument();
+    expect(screen.queryByText(/Nenhum dado foi alterado/)).not.toBeInTheDocument();
+  });
 });
 
 const AVISO = "A cobrança ainda não está no ar. Nada da assinatura é alterado por aqui.";
@@ -265,10 +306,11 @@ describe("AssinaturaPage", () => {
       const user = userEvent.setup();
       const fim = emDias(9.5);
       await montar(conta({ situacao: "teste", testeTerminaEm: fim.slice(0, 10), fimDoTeste: fim }));
-      const [, mes, dia] = fim.slice(0, 10).split("-");
-      expect(within(cartao("Padrão")).getByText(`Grátis até ${dia}/${mes}`)).toBeInTheDocument();
+      // a mesma regra da tela: sem o ano quando o fim cai neste ano (em 22/12 o fim já caía em janeiro, com o ano)
+      const dia = formatarDiaCurto(fim.slice(0, 10), new Date());
+      expect(within(cartao("Padrão")).getByText(`Grátis até ${dia}`)).toBeInTheDocument();
       await abrir(user, "Essencial");
-      expect(within(cartao("Essencial")).getByText(`Grátis até ${dia}/${mes}`)).toBeInTheDocument();
+      expect(within(cartao("Essencial")).getByText(`Grátis até ${dia}`)).toBeInTheDocument();
       expect(within(cartao("Padrão")).queryByText(/^Grátis até/)).not.toBeInTheDocument();
       expect(within(painel()).getByRole("heading", { name: "Essencial" })).toBeInTheDocument();
     });
@@ -431,6 +473,30 @@ describe("AssinaturaPage", () => {
       );
     });
 
+    it("quando os preços não carregam, diz que falhou e deixa tentar de novo, sem falar em cartão fora do ar", async () => {
+      precos.atuais = "falhou";
+      const user = userEvent.setup();
+      await montar(conta({ situacao: "teste" }));
+      expect(screen.getByRole("heading", { name: "Não foi possível carregar os preços dos planos." })).toBeInTheDocument();
+      expect(screen.queryByText(/não está no ar/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Assinar/ })).not.toBeInTheDocument();
+      expect(screen.queryByText(/Nenhum dado foi alterado/)).not.toBeInTheDocument();
+      // o código de ativação não passa pelos preços: segue valendo
+      expect(screen.getByRole("button", { name: /Ativar/ })).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+      expect(router.refresh).toHaveBeenCalled();
+    });
+
+    it("quem já assina segue com a própria assinatura na tela, e uma linha diz que os preços falharam", async () => {
+      precos.atuais = "falhou";
+      const user = userEvent.setup();
+      await montar(conta({ situacao: "ativo", plano: "padrao", cobranca: { status: "active", plano: "padrao", periodo: "mensal", periodoAtualFim: "2026-12-14", cancelaNoFim: false } }));
+      expect(screen.getByRole("button", { name: /Gerenciar assinatura/ })).toBeInTheDocument();
+      expect(screen.getByText(/Não foi possível carregar os preços dos planos/)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+      expect(router.refresh).toHaveBeenCalled();
+    });
+
     it("um período que falta para um plano só desliga o Assinar desse plano", async () => {
       precos.atuais = CATALOGO.filter((p) => !(p.plano === "avancado" && p.periodo === "anual"));
       const user = userEvent.setup();
@@ -489,8 +555,8 @@ describe("AssinaturaPage", () => {
       iniciarCheckout.mockReturnValue(new Promise((r) => (abrir = r)));
       const fim = fimEm(9 * 24);
       await montar(conta({ situacao: "teste", ...fim }));
-      const [, mes, dia] = fim.testeTerminaEm.split("-");
-      expect(painel()).toHaveTextContent(`Em ${dia}/${mes}, quando o teste acaba.`);
+      // a partir de 23/12 o fim (9 dias) cai em janeiro, e a data vem com o ano
+      expect(painel()).toHaveTextContent(`Em ${formatarDiaCurto(fim.testeTerminaEm, new Date())}, quando o teste acaba.`);
 
       await user.click(within(painel()).getByRole("button", { name: "Assinar o Padrão" }));
       expect(iniciarCheckout).toHaveBeenCalledWith("padrao", "mensal");
@@ -601,34 +667,70 @@ describe("AssinaturaPage", () => {
       return { trocar: (assinatura: Assinatura) => tela.rerender(arvore(assinatura)) };
     }
 
-    it("confirmando: relê a cada 3 s até o webhook virar a conta", async () => {
+    const avancar = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+    it("confere a cada 3 s e só relê a página quando a conta muda", async () => {
       vi.useFakeTimers();
       const { trocar } = await voltar("?checkout=sucesso", conta({ situacao: "teste" }));
       expect(screen.getByRole("status")).toHaveTextContent("Confirmando seu pagamento…");
-      act(() => vi.advanceTimersByTime(3000));
-      expect(replaceState).toHaveBeenCalledWith(window.history.state, "", "/e/x/assinatura");
+      await avancar(3000);
+      expect(replaceState).toHaveBeenCalledWith(null, "", "/e/x/assinatura");
+      expect(mudouAssinatura).toHaveBeenCalledWith("teste");
+      expect(router.refresh).not.toHaveBeenCalled();
+      mudouAssinatura.mockResolvedValueOnce(true);
+      await avancar(3000);
       expect(router.refresh).toHaveBeenCalledTimes(1);
-      act(() => vi.advanceTimersByTime(3000));
-      expect(router.refresh).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("status")).toHaveTextContent("Confirmando seu pagamento…");
 
       act(() => trocar(ATIVO));
       expect(screen.getByRole("status")).toHaveTextContent("Assinatura confirmada: plano Padrão, mensal.");
-      act(() => vi.advanceTimersByTime(9000));
-      expect(router.refresh).toHaveBeenCalledTimes(2);
+      await avancar(9000);
+      expect(mudouAssinatura).toHaveBeenCalledTimes(2);
     });
 
-    it("sem confirmação em 30 s, diz que pode demorar e segue relendo mais devagar", async () => {
+    it("com a aba oculta pausa e, ao voltar, confere uma vez e retoma o ritmo lento após 30 s", async () => {
       vi.useFakeTimers();
+      const oculto = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
       await voltar("?checkout=sucesso", conta({ situacao: "teste" }));
-      act(() => vi.advanceTimersByTime(30_000));
+      await avancar(31_000);
+      expect(mudouAssinatura).not.toHaveBeenCalled();
+      expect(screen.getByRole("status")).toHaveTextContent("A Stripe ainda não confirmou o pagamento.");
+      oculto.mockReturnValue(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+      await avancar(14999);
+      expect(mudouAssinatura).toHaveBeenCalledTimes(1);
+      await avancar(1);
+      expect(mudouAssinatura).toHaveBeenCalledTimes(2);
+    });
+
+    it("não sobrepõe consultas e ignora a resposta se a confirmação já chegou", async () => {
+      vi.useFakeTimers();
+      let resolver!: (mudou: boolean) => void;
+      mudouAssinatura.mockReturnValueOnce(new Promise<boolean>((res) => { resolver = res; }));
+      const { trocar } = await voltar("?checkout=sucesso", conta({ situacao: "teste" }));
+      await avancar(12000);
+      expect(mudouAssinatura).toHaveBeenCalledTimes(1);
+      act(() => trocar(ATIVO));
+      resolver(true);
+      await avancar(6000);
+      expect(router.refresh).not.toHaveBeenCalled();
+      expect(mudouAssinatura).toHaveBeenCalledTimes(1);
+    });
+
+    it("retoma depois de falha passageira e reduz o ritmo após 30 s", async () => {
+      vi.useFakeTimers();
+      mudouAssinatura.mockRejectedValueOnce(new Error("rede"));
+      await voltar("?checkout=sucesso", conta({ situacao: "teste" }));
+      await avancar(30_000);
       expect(screen.getByRole("status")).toHaveTextContent(
         "A Stripe ainda não confirmou o pagamento. Isso pode levar alguns minutos; esta tela mostra quando confirmar.",
       );
-      const vezes = router.refresh.mock.calls.length;
-      act(() => vi.advanceTimersByTime(9000));
-      expect(router.refresh).toHaveBeenCalledTimes(vezes);
-      act(() => vi.advanceTimersByTime(6000));
-      expect(router.refresh).toHaveBeenCalledTimes(vezes + 1);
+      const vezes = mudouAssinatura.mock.calls.length;
+      expect(vezes).toBe(10);
+      await avancar(9000);
+      expect(mudouAssinatura).toHaveBeenCalledTimes(vezes);
+      await avancar(6000);
+      expect(mudouAssinatura).toHaveBeenCalledTimes(vezes + 1);
     });
 
     it("com o pagamento pendente e a cobrança criada, também confirma", async () => {
@@ -654,6 +756,7 @@ describe("AssinaturaPage", () => {
 
       it("assinando no teste: o plano, a primeira cobrança no fim dele e o que o plano libera", async () => {
         await voltar("?checkout=sucesso", conta({ ...ATIVO, cobranca: { ...ATIVO.cobranca!, status: "trialing", periodoAtualFim: "2026-11-17" } }));
+        expect(janela().querySelector("picture source")).toHaveAttribute("srcset", "/mascotes/app-comemorar.webp");
         expect(within(janela()).getByRole("heading", { name: "O plano Padrão é seu." })).toBeInTheDocument();
         expect(within(janela()).getByText("Você só paga em 17/11, quando o teste acaba. Até lá, nada muda: siga conciliando como antes.")).toBeInTheDocument();
         expect(within(janela()).getByText("Primeira cobrança")).toBeInTheDocument();
@@ -676,7 +779,7 @@ describe("AssinaturaPage", () => {
         await user.click(within(janela()).getByRole("button", { name: "Ver a assinatura" }));
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
         expect(screen.getByRole("status")).toHaveTextContent("Assinatura confirmada: plano Padrão, mensal.");
-        await waitFor(() => expect(replaceState).toHaveBeenCalledWith(window.history.state, "", "/e/x/assinatura"));
+        await waitFor(() => expect(replaceState).toHaveBeenCalledWith(null, "", "/e/x/assinatura"));
       });
 
       it("o X fecha também", async () => {
@@ -700,7 +803,7 @@ describe("AssinaturaPage", () => {
     it("cancelado: diz que nada foi cobrado", async () => {
       await voltar("?checkout=cancelado", conta({ situacao: "teste" }));
       expect(screen.getByRole("status")).toHaveTextContent("Você voltou sem assinar. Nada foi cobrado.");
-      await waitFor(() => expect(replaceState).toHaveBeenCalledWith(window.history.state, "", "/e/x/assinatura"));
+      await waitFor(() => expect(replaceState).toHaveBeenCalledWith(null, "", "/e/x/assinatura"));
     });
   });
 

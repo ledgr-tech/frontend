@@ -3,6 +3,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { JustificarEmLote, textoDoLote } from "./justificar-em-lote";
 
+const DICA = "Diga o que aconteceu, por exemplo: tarifa cobrada pelo banco e não lançada.";
+
 describe("JustificarEmLote", () => {
   it("abre o formulário com o foco no campo e manda o texto aparado", async () => {
     const onJustificar = vi.fn().mockResolvedValue(null);
@@ -19,6 +21,20 @@ describe("JustificarEmLote", () => {
 
     expect(onJustificar).toHaveBeenCalledWith("Juros do mês.");
     expect(screen.getByRole("button", { name: "Justificar as 3 linhas selecionadas" })).toBeInTheDocument();
+  });
+
+  it("com a dica do motivo vago à vista, Justificar grava do mesmo jeito", async () => {
+    const onJustificar = vi.fn().mockResolvedValue(null);
+    const user = userEvent.setup();
+    render(<JustificarEmLote quantidade={2} jaJustificadas={0} onJustificar={onJustificar} />);
+
+    await user.click(screen.getByRole("button", { name: "Justificar as 2 linhas selecionadas" }));
+    const campo = screen.getByRole("textbox", { name: "Motivo da justificativa" });
+    await user.type(campo, "ok");
+    await screen.findByText(DICA);
+    expect(campo).toHaveAccessibleDescription(expect.stringContaining(DICA));
+    await user.click(screen.getByRole("button", { name: "Justificar" }));
+    expect(onJustificar).toHaveBeenCalledWith("ok");
   });
 
   it("uma linha tem o rótulo no singular", () => {

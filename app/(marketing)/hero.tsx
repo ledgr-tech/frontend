@@ -3,27 +3,24 @@
 import Link from "next/link";
 import { Check } from "lucide-react";
 import {
-  m,
   useMotionValue,
-  useScroll,
   useSpring,
   useTransform,
   type MotionValue,
 } from "motion/react";
+import * as m from "motion/react-m";
 import { Fragment, useRef, type CSSProperties, type ReactNode } from "react";
 import { useMovimentoReduzido } from "@/app/reveal";
 import { Cena } from "./cena";
-import type { LinhaExtrato } from "./comparacao";
+import { useProgressoDaRolagem } from "./progresso-da-rolagem";
 import { DicaDeArrastar, LARGURA_DO_CELULAR, usePasseioNoCelular } from "./rolagem-lateral";
-import { Vitrine } from "./vitrine";
 
 const LINHA_1 = "Pare de conciliar";
 const LINHA_2 = "extrato";
 const DESTAQUE = "à mão.";
 const TITULO = `${LINHA_1} ${LINHA_2} ${DESTAQUE}`;
 
-// O título entra letra por letra; o resto espera ele terminar, para não chegar tudo junto
-// (o colega achou o primeiro corte "carregando muita coisa ao mesmo tempo").
+// A descrição e o cadastro já aparecem no primeiro quadro. Só o título e os adesivos esperam.
 // As entradas são CSS (kin-entra-* no globals.css), não motion: com motion, o texto saía do servidor
 // com opacity:0 e só aparecia depois do JavaScript (no celular, ~4 s medidos em 04/11).
 const PASSO_DA_LETRA = 0.024;
@@ -116,32 +113,24 @@ function Adesivo({
   );
 }
 
-/** Um bloco da faixa de baixo (o texto, o botão), subindo depois do título. */
-function Sobe({ espera, children }: { espera: number; children: ReactNode }) {
-  return (
-    <div className="kin-sobe-bloco" data-reveal style={atraso(espera)}>
-      {children}
-    </div>
-  );
-}
-
 /**
  * O hero da landing (artefato "Landing Ledgr animada", 03/11): o título grande letra por letra, o
  * "à mão." sublinhado em dourado com o adesivo "O Ledgr confere por você." e dois adesivos de status.
- * Embaixo, a "Comparação direta" numa janela, que se endireita conforme entra na tela.
+ * Embaixo, a `vitrine` (a "Comparação direta" numa janela), que se endireita conforme entra na tela. Ela vem
+ * pronta do servidor: aqui dentro, o código dela iria inteiro para o navegador.
  */
-export function Hero({ banco, sistema }: { banco: LinhaExtrato[]; sistema: LinhaExtrato[] }) {
+export function Hero({ vitrine }: { vitrine: ReactNode }) {
   const reduzido = useMovimentoReduzido();
   const topo = useRef<HTMLDivElement>(null);
   const palco = useRef<HTMLDivElement>(null);
   const mouse = useMotionValue(0);
   usePasseioNoCelular(palco, ".vitrine", { reduzido, largura: LARGURA_DO_CELULAR });
 
-  const { scrollYProgress: rolagem } = useScroll({ target: topo, offset: ["start start", "end start"] });
+  const rolagem = useProgressoDaRolagem(topo, "start start", "end start");
   const abreLinha1 = useTransform(rolagem, [0, 0.45], ["0%", "-6%"]);
   const abreLinha2 = useTransform(rolagem, [0, 0.45], ["0%", "5%"]);
 
-  const { scrollYProgress: chegada } = useScroll({ target: palco, offset: ["start end", "start 0.22"] });
+  const chegada = useProgressoDaRolagem(palco, "start end", "start 0.22");
   // endireitada, a janela fica sem transformação nenhuma: um rotateX(0) com perspective continuaria
   // uma camada 3D e faria o navegador reorganizar as camadas da página inteira a cada quadro
   const janela = useTransform(chegada, (v) =>
@@ -210,17 +199,21 @@ export function Hero({ banco, sistema }: { banco: LinhaExtrato[]; sistema: Linha
           Valor diverge
         </Adesivo>
         <div className="kin-base">
-          <Sobe espera={FIM_DO_TITULO + 1.45}>
+          <div>
             <p className="kin-texto">
               Continue no sistema de gestão que você já usa. Suba o extrato do banco e o do sistema: em minutos o Ledgr
               confere linha por linha e aponta só o que não bate, com o motivo de cada diferença.
             </p>
-          </Sobe>
-          <Sobe espera={FIM_DO_TITULO + 1.55}>
+          </div>
+          <div>
             <Link href="/cadastro" className="btn btn-primary" style={{ fontSize: 15.5, padding: "14px 26px" }}>
               Começar agora
             </Link>
-          </Sobe>
+            {/* só onde o topo guarda o "Entrar" no menu (CSS) */}
+            <Link href="/login" className="btn btn-ghost hero-entrar">
+              Entrar
+            </Link>
+          </div>
         </div>
       </div>
       <div ref={palco}>
@@ -229,7 +222,7 @@ export function Hero({ banco, sistema }: { banco: LinhaExtrato[]; sistema: Linha
             data-reveal
             style={reduzido ? undefined : { transform: janela, opacity: surgeJanela }}
           >
-            <Vitrine banco={banco} sistema={sistema} destaque="Pagamento fornecedor #1082" compacta />
+            {vitrine}
             {/* só no celular (CSS), onde a janela rola para o lado */}
             <DicaDeArrastar />
           </m.div>

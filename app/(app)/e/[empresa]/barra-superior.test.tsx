@@ -3,24 +3,40 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import type { Execucao } from "@/lib/adaptadores";
 import type { Resultado, VisaoGeral } from "./conciliacoes/acoes";
-import { BarraSuperior } from "./barra-superior";
+import { useState } from "react";
+import { avisosDoMes, type Aviso } from "./avisos";
+import { BarraSuperior, type LeituraDosAvisos } from "./barra-superior";
 import { ProvedorDaConta } from "./conta";
 import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import type { Assinatura } from "@/lib/assinatura";
 import type { AchadoDaBusca, PaginaDaBusca, ResultadoDaBusca } from "./busca/acoes";
+import { avisarConciliacaoMudou } from "@/lib/eventos";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
   usePathname: () => "/conciliacoes/nova",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
-// os avisos leem a conciliação mais recente; a busca tem sua própria action
+// os avisos saem da conciliação mais recente, no servidor (aqui, da mesma visão); a busca tem sua própria action
 const carregarVisaoGeral = vi.fn<() => Promise<Resultado<VisaoGeral>>>();
+const carregarAvisos = vi.fn<() => Promise<Resultado<Aviso[]>>>();
 vi.mock("./conciliacoes/acoes", () => ({
   carregarVisaoGeral: () => carregarVisaoGeral(),
+  carregarAvisos: () => carregarAvisos(),
 }));
+async function avisosDaVisao(): Promise<Resultado<Aviso[]>> {
+  const resposta = await carregarVisaoGeral();
+  return resposta.ok ? { ok: true, dados: avisosDoMes(resposta.dados) } : resposta;
+}
+
+/** A barra como o layout a monta: com os avisos já sendo lidos. */
+function Barra(props: { contaInativa?: boolean }) {
+  const [avisos] = useState(avisosDaVisao);
+  return <BarraSuperior avisosDaCarga={avisos} {...props} />;
+}
 const buscarLancamentos = vi.fn<(termo: string, offset?: number) => Promise<ResultadoDaBusca>>();
 vi.mock("./busca/acoes", () => ({ buscarLancamentos: (termo: string, offset: number) => buscarLancamentos(termo, offset) }));
 
@@ -71,7 +87,7 @@ const VISAO: VisaoGeral = {
 
 /** Espera a leitura dos avisos; a busca não depende dela. */
 async function montar() {
-  const tela = render(<BarraSuperior />);
+  const tela = render(<Barra />);
   await screen.findByRole("button", { name: /Avisos \d/ });
   return tela;
 }
@@ -80,6 +96,7 @@ describe("BarraSuperior", () => {
   beforeEach(() => {
     carregarVisaoGeral.mockReset();
     carregarVisaoGeral.mockResolvedValue({ ok: true, dados: VISAO });
+    carregarAvisos.mockReset().mockImplementation(avisosDaVisao);
     buscarLancamentos.mockReset().mockResolvedValue(paginaDaBusca());
     push.mockReset();
     window.localStorage.clear();
@@ -106,7 +123,7 @@ describe("BarraSuperior", () => {
   }
 
   it("com a conta inativa (backend #156), avisa em tom de risco, com e-mail para o Ledgr", async () => {
-    render(<BarraSuperior contaInativa />);
+    render(<Barra contaInativa />);
     await screen.findByRole("button", { name: /Avisos \d/ });
     const aviso = screen.getByRole("link", { name: "Conta inativa · falar com o Ledgr" });
     expect(aviso).toHaveClass("selo-risco");
@@ -328,7 +345,7 @@ describe("BarraSuperior", () => {
 
     it("lembra o modo local ao digitar, limpar e procurar outro termo", async () => {
       vi.useFakeTimers();
-      render(<BarraSuperior />);
+      render(<Barra />);
       const campo = screen.getByRole("combobox");
       fireEvent.change(campo, { target: { value: "aço" } });
       await act(async () => vi.advanceTimersByTimeAsync(250));
@@ -348,7 +365,7 @@ describe("BarraSuperior", () => {
       vi.useFakeTimers();
       let concluir!: (resposta: ResultadoDaBusca) => void;
       buscarLancamentos.mockReturnValueOnce(new Promise((resolve) => { concluir = resolve; }));
-      render(<BarraSuperior />);
+      render(<Barra />);
       const campo = screen.getByRole("combobox");
       fireEvent.change(campo, { target: { value: "aço" } });
       await act(async () => vi.advanceTimersByTimeAsync(250));
@@ -399,7 +416,7 @@ describe("BarraSuperior", () => {
       let concluir!: (resposta: Resultado<VisaoGeral>) => void;
       carregarVisaoGeral.mockReturnValue(new Promise((resolve) => { concluir = resolve; }));
       const user = userEvent.setup();
-      render(<BarraSuperior />);
+      render(<Barra />);
       await user.type(screen.getByRole("combobox"), "aço");
       await waitFor(() => expect(buscarLancamentos).toHaveBeenCalledTimes(1));
       expect(screen.getByRole("status")).toHaveTextContent("Buscando…");
@@ -414,7 +431,7 @@ describe("BarraSuperior", () => {
     it("falha ao ler a conciliação local não vira um resultado vazio", async () => {
       carregarVisaoGeral.mockResolvedValue({ ok: false, status: 0, erro: SEM_SERVIDOR });
       const user = userEvent.setup();
-      render(<BarraSuperior />);
+      render(<Barra />);
       await user.type(screen.getByRole("combobox"), "aço");
 
       await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(SEM_SERVIDOR));
@@ -555,7 +572,7 @@ describe("BarraSuperior", () => {
 
     it("espera 250 ms desde a última tecla e não chama a action com espaços", async () => {
       vi.useFakeTimers();
-      render(<BarraSuperior />);
+      render(<Barra />);
       const campo = screen.getByRole("combobox", { name: "Buscar lançamento" });
       fireEvent.change(campo, { target: { value: "aço" } });
       await act(async () => vi.advanceTimersByTimeAsync(249));
@@ -604,10 +621,10 @@ describe("BarraSuperior", () => {
         .mockReturnValueOnce(new Promise((resolve) => { antiga = resolve; }))
         .mockResolvedValueOnce(paginaDaBusca([ACHADOS[1]]));
       const user = userEvent.setup();
-      const tela = render(<ProvedorDaEmpresa ativa={A} empresas={[A, B]}><BarraSuperior /></ProvedorDaEmpresa>);
+      const tela = render(<ProvedorDaEmpresa ativa={A} empresas={[A, B]}><Barra /></ProvedorDaEmpresa>);
       await user.type(screen.getByRole("combobox"), "fornecedor");
       await waitFor(() => expect(buscarLancamentos).toHaveBeenCalledTimes(1));
-      tela.rerender(<ProvedorDaEmpresa ativa={B} empresas={[A, B]}><BarraSuperior /></ProvedorDaEmpresa>);
+      tela.rerender(<ProvedorDaEmpresa ativa={B} empresas={[A, B]}><Barra /></ProvedorDaEmpresa>);
       expect(await screen.findByRole("option", { name: /Folha de pagamento agosto/ })).toHaveAttribute("href", `/e/${B.id}${ACHADOS[1].href}`);
 
       await act(async () => antiga(paginaDaBusca([ACHADOS[0]])));
@@ -707,7 +724,7 @@ describe("BarraSuperior", () => {
       dados: { ...VISAO, arquivosComLinhasNaoLidas: [{ nome: "itau.ofx", linhas: 2 }] },
     });
     const user = userEvent.setup();
-    render(<BarraSuperior />);
+    render(<Barra />);
 
     await user.click(await screen.findByRole("button", { name: "Avisos 2" }));
 
@@ -722,7 +739,7 @@ describe("BarraSuperior", () => {
 
   it("marks the notices as read, and remembers it on the next visit", async () => {
     const user = userEvent.setup();
-    const { unmount } = render(<BarraSuperior />);
+    const { unmount } = render(<Barra />);
 
     await user.click(await screen.findByRole("button", { name: "Avisos 1" }));
     await user.click(screen.getByRole("button", { name: "Marcar como lidos" }));
@@ -731,7 +748,7 @@ describe("BarraSuperior", () => {
     expect(screen.queryByRole("button", { name: "Marcar como lidos" })).not.toBeInTheDocument();
     unmount();
 
-    render(<BarraSuperior />);
+    render(<Barra />);
     expect(await screen.findByRole("button", { name: "Avisos 0" })).toBeInTheDocument();
   });
 
@@ -748,7 +765,7 @@ describe("BarraSuperior", () => {
     carregarVisaoGeral.mockResolvedValueOnce({ ok: true, dados: visaoDe("e-alfa") });
     const primeira = render(
       <ProvedorDaEmpresa ativa={A} empresas={[A, B]}>
-        <BarraSuperior />
+        <Barra />
       </ProvedorDaEmpresa>,
     );
     await user.click(await screen.findByRole("button", { name: "Avisos 1" }));
@@ -759,7 +776,7 @@ describe("BarraSuperior", () => {
     carregarVisaoGeral.mockResolvedValueOnce({ ok: true, dados: visaoDe("e-beta") });
     const segunda = render(
       <ProvedorDaEmpresa ativa={B} empresas={[A, B]}>
-        <BarraSuperior />
+        <Barra />
       </ProvedorDaEmpresa>,
     );
     await user.click(await screen.findByRole("button", { name: "Avisos 1" }));
@@ -770,10 +787,97 @@ describe("BarraSuperior", () => {
     carregarVisaoGeral.mockResolvedValueOnce({ ok: true, dados: visaoDe("e-alfa") });
     render(
       <ProvedorDaEmpresa ativa={A} empresas={[A, B]}>
-        <BarraSuperior />
+        <Barra />
       </ProvedorDaEmpresa>,
     );
     expect(await screen.findByRole("button", { name: "Avisos 0" })).toBeInTheDocument();
+  });
+
+  describe("a releitura dos avisos", () => {
+    const aviso = (id: string): Aviso => ({ id, titulo: id, texto: "", quando: "", tom: "risco", href: "/extratos" });
+    const lidos = (...ids: string[]) => ({ ok: true as const, dados: ids.map(aviso) });
+
+    beforeEach(() => void vi.useFakeTimers());
+
+    it("a abertura usa a leitura da página, sem Server Action", async () => {
+      render(<BarraSuperior avisosDaCarga={Promise.resolve(lidos("a"))} />);
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(screen.getByRole("button", { name: "Avisos 1" })).toBeInTheDocument();
+      expect(carregarAvisos).not.toHaveBeenCalled();
+      expect(carregarVisaoGeral).not.toHaveBeenCalled();
+    });
+
+    it("aceita a promessa como o React a entrega no navegador: um thenable cujo then não devolve nada", async () => {
+      const doReact: LeituraDosAvisos = Object.assign(Object.create(Promise.prototype), {
+        then: (resolver: (resposta: Resultado<Aviso[]>) => void) => void resolver(lidos("a")),
+      });
+      render(<BarraSuperior avisosDaCarga={doReact} />);
+      await act(async () => {});
+      expect(screen.getByRole("button", { name: "Avisos 1" })).toBeInTheDocument();
+    });
+
+    it("uma sequência de decisões relê uma vez só, depois da última", async () => {
+      carregarAvisos.mockResolvedValue(lidos("b", "c"));
+      render(<BarraSuperior avisosDaCarga={Promise.resolve(lidos("a"))} />);
+      for (let i = 0; i < 3; i++) {
+        avisarConciliacaoMudou();
+        await act(async () => vi.advanceTimersByTimeAsync(1_000));
+      }
+      expect(carregarAvisos).not.toHaveBeenCalled();
+      await act(async () => vi.advanceTimersByTimeAsync(1_000));
+      expect(carregarAvisos).toHaveBeenCalledOnce();
+      expect(screen.getByRole("button", { name: "Avisos 2" })).toBeInTheDocument();
+    });
+
+    it("a releitura que falha diz que falhou, em vez de manter a conta antiga", async () => {
+      carregarAvisos.mockRejectedValue(new Error("rede"));
+      render(<BarraSuperior avisosDaCarga={Promise.resolve(lidos("a"))} />);
+      await act(async () => {});
+      avisarConciliacaoMudou();
+      await act(async () => vi.advanceTimersByTimeAsync(2_000));
+      expect(screen.getByRole("button", { name: "Avisos" })).toBeInTheDocument();
+    });
+
+    it("na troca de empresa, a conta da anterior some na hora e a resposta atrasada dela é descartada", async () => {
+      const empresa = (id: string) => ({ id, razaoSocial: id, nome: id, cnpj: "" });
+      const barra = (id: string, avisos: Promise<Resultado<Aviso[]>>) => (
+        <ProvedorDaEmpresa ativa={empresa(id)} empresas={[empresa("a"), empresa("b")]}>
+          <BarraSuperior avisosDaCarga={avisos} />
+        </ProvedorDaEmpresa>
+      );
+      let responderRelida!: (resposta: Resultado<Aviso[]>) => void;
+      carregarAvisos.mockReturnValue(new Promise((resolver) => { responderRelida = resolver; }));
+      const { rerender } = render(barra("a", Promise.resolve(lidos("a1"))));
+      await act(async () => {});
+      expect(screen.getByRole("button", { name: "Avisos 1" })).toBeInTheDocument();
+      avisarConciliacaoMudou();
+      await act(async () => vi.advanceTimersByTimeAsync(2_000));
+      expect(carregarAvisos).toHaveBeenCalledOnce();
+
+      let responderB!: (resposta: Resultado<Aviso[]>) => void;
+      rerender(barra("b", new Promise((resolver) => { responderB = resolver; })));
+      expect(screen.getByRole("button", { name: "Avisos" })).toBeInTheDocument();
+      await act(async () => responderRelida(lidos("a1", "a2", "a3")));
+      expect(screen.getByRole("button", { name: "Avisos" })).toBeInTheDocument();
+      await act(async () => responderB(lidos("b1", "b2")));
+      expect(screen.getByRole("button", { name: "Avisos 2" })).toBeInTheDocument();
+    });
+
+    it("remontada com a promessa de antes (voltar do navegador), lê de novo em vez de mostrar a conta velha", async () => {
+      const daPagina = Promise.resolve(lidos("a"));
+      render(<BarraSuperior avisosDaCarga={daPagina} />).unmount();
+      carregarAvisos.mockResolvedValue(lidos("a", "b"));
+      render(<BarraSuperior avisosDaCarga={daPagina} />);
+      await act(async () => {});
+      expect(screen.getByRole("button", { name: "Avisos 2" })).toBeInTheDocument();
+    });
+
+    it("desmontada, não relê nem deixa ouvinte", async () => {
+      render(<BarraSuperior avisosDaCarga={Promise.resolve(lidos("a"))} />).unmount();
+      avisarConciliacaoMudou();
+      await act(async () => vi.advanceTimersByTimeAsync(5_000));
+      expect(carregarAvisos).not.toHaveBeenCalled();
+    });
   });
 
   it("says when there is nothing to report, and when the notices could not be read", async () => {
@@ -782,13 +886,13 @@ describe("BarraSuperior", () => {
       dados: { ...VISAO, recente: { ...VISAO.recente!, conciliacao: { ...VISAO.recente!.conciliacao, linhas: [] } } },
     });
     const user = userEvent.setup();
-    const { unmount } = render(<BarraSuperior />);
+    const { unmount } = render(<Barra />);
     await user.click(await screen.findByRole("button", { name: "Avisos 0" }));
     expect(screen.getByText("Nenhum aviso agora.")).toBeInTheDocument();
     unmount();
 
     carregarVisaoGeral.mockResolvedValue({ ok: false, status: 0, erro: "x" });
-    render(<BarraSuperior />);
+    render(<Barra />);
     await user.click(screen.getByRole("button", { name: "Avisos" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível ler os avisos agora.");
   });
@@ -803,7 +907,7 @@ describe("BarraSuperior", () => {
     async function montarBarra(assinatura: Assinatura | null) {
       render(
         <ProvedorDaConta preferencias={null} assinatura={assinatura}>
-          <BarraSuperior />
+          <Barra />
         </ProvedorDaConta>,
       );
       await screen.findByRole("button", { name: /Avisos \d/ });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode, type CSSProperties } from "react";
+import { memo, useMemo, useRef, useState, type ReactNode, type CSSProperties } from "react";
 import Image from "next/image";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
@@ -14,13 +14,19 @@ import { ExportarCsv } from "../conciliacoes/[id]/exportar-csv";
 import { formatarDataHora, formatarInteiro, formatarPercentual } from "../dashboard/resumo";
 import { paraRevisar } from "../historico/execucoes";
 import { LinkPublico } from "./link-publico";
+import { chegarNaRolagem } from "@/lib/chegada-na-rolagem";
+import { useTrocaSuave } from "@/lib/troca-suave";
+import { avisarMascote } from "@/lib/eventos";
 import { FaixaFiltros } from "../faixa-filtros";
+import { AgruparPor, useAgrupamento } from "../agrupar-por";
 import { Grupo, alternarNoConjunto, mostrarPainelDoEscolhido } from "../grupo";
 import { fraseDoSaldoFinal } from "../saldo";
 import type { MesDeFechamento } from "./fechamento";
 import { AvisoDeContaInativa, useContaInativa, usePodeFechar } from "../conta";
 import { SO_O_GESTOR_APROVA, SO_O_GESTOR_FECHA } from "@/lib/gestor";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { usePaginaRolaPrimeiro } from "./pagina-rola-primeiro";
+import { ListaVazia } from "../lista-vazia";
 
 /**
  * A mesa de fechamento: cada mês é uma folha, e o selecionado abre ao lado o
@@ -31,11 +37,11 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 type Filtro = "todos" | "prontos" | "pendentes" | "fechados";
 
-const FILTROS: { id: Filtro; rotulo: string; vazio: string }[] = [
+const FILTROS: { id: Filtro; rotulo: string; vazio: string; dica?: string }[] = [
   { id: "todos", rotulo: "Todos", vazio: "Nenhum mês." },
-  { id: "prontos", rotulo: "Prontos para fechar", vazio: "Nenhum mês pronto para fechar ainda." },
-  { id: "pendentes", rotulo: "Com pendência", vazio: "Nenhum mês com pendência." },
-  { id: "fechados", rotulo: "Fechados", vazio: "Nenhum mês fechado ainda." },
+  { id: "prontos", rotulo: "Prontos para fechar", vazio: "Nenhum mês pronto para fechar ainda.", dica: "Um mês fica pronto quando toda divergência tem decisão e todas as linhas foram lidas." },
+  { id: "pendentes", rotulo: "Com pendência", vazio: "Nenhum mês com pendência.", dica: "Nenhum mês aberto espera decisão sua." },
+  { id: "fechados", rotulo: "Fechados", vazio: "Nenhum mês fechado ainda.", dica: "Quando você fechar um mês, ele fica aqui com o relatório para o contador." },
 ];
 
 /** Fechado agora: o registro mais recente do mês não foi reaberto. */
@@ -94,6 +100,9 @@ function seloDoMes(mes: MesDeFechamento, naoLidasIndisponivel: boolean, situacao
 
 type Ano = { ano: string; meses: MesDeFechamento[] };
 
+// cada folha já é um mês: agrupar por mês não juntaria nada
+const AGRUPAMENTOS = ["ano", "nenhum"] as const;
+
 /** Os meses já vêm do mais recente para o mais antigo: cada troca de ano abre um grupo. */
 function agruparPorAno(meses: MesDeFechamento[]): Ano[] {
   const anos: Ano[] = [];
@@ -105,11 +114,14 @@ function agruparPorAno(meses: MesDeFechamento[]): Ano[] {
   return anos;
 }
 
-function resumoDoAno(meses: MesDeFechamento[]): string {
+function resumoDoAno(meses: MesDeFechamento[], situacaoConhecida: boolean): string {
+  const quantos = plural(meses.length, "competência", "competências");
+  // sem a lista de fechamentos, nenhum mês é dito pronto (#457)
+  if (!situacaoConhecida) return quantos;
   const pendentes = meses.filter((mes) => !resolvido(mes)).length;
   const situacao =
     pendentes > 0 ? `${formatarInteiro(pendentes)} com pendência` : meses.length === 1 ? "pronta" : "todas prontas";
-  return `${plural(meses.length, "competência", "competências")} · ${situacao}`;
+  return `${quantos} · ${situacao}`;
 }
 
 export function MesaDeFechamento({
@@ -128,7 +140,10 @@ export function MesaDeFechamento({
   podeFechar: boolean;
 }) {
   const router = useRoteador();
-  const [filtro, setFiltro] = useState<Filtro>("todos");
+  const [filtroEscolhido, setFiltro] = useState<Filtro>("todos");
+  // sem a situação dos meses a faixa dos filtros sai, e o escolhido antes esconderia meses sem ninguém ver
+  const filtro = podeFechar ? filtroEscolhido : "todos";
+  const filtroAtual = FILTROS.find((item) => item.id === filtro);
   // o backend não diz se o link público está ligado: o 404 do primeiro "Gerar link" vale para todos os
   // meses até recarregar (fica aqui, e não no cartão, que monta de novo a cada mês)
   const [linkSemCriacao, setLinkSemCriacao] = useState(false);
@@ -148,17 +163,27 @@ export function MesaDeFechamento({
   const [prontosAbertos, setProntosAbertos] = useState<ReadonlySet<string>>(new Set());
   // os anos recolhidos inteiros pelo título, para chegar ao seguinte sem rolar por eles
   const [anosFechados, setAnosFechados] = useState<ReadonlySet<string>>(new Set());
+  const [agrupamento, escolherAgrupamento] = useAgrupamento("fechamentos", AGRUPAMENTOS, "ano");
 
-  const visiveis = meses.filter((mes) => passaNoFiltro(mes, filtro));
+  const filtros = useMemo(() => FILTROS.map((item) => ({
+    ...item,
+    total: meses.filter((mes) => passaNoFiltro(mes, item.id)).length,
+  })), [meses]);
+  const visiveis = useMemo(() => meses.filter((mes) => passaNoFiltro(mes, filtro)), [meses, filtro]);
   // se o filtro esconder o selecionado, o painel passa ao primeiro visível
   const aberto = visiveis.find((mes) => mes.chave === selecionado) ?? visiveis[0] ?? null;
 
-  // Com mais de um ano, cada ano vira um bloco com título, que recolhe o ano inteiro. Do ano corrente
-  // aparecem todos os meses; dos anteriores, só o que ainda pede decisão, e os prontos abrem no botão.
-  // Num ano só, a grade segue sem título, como sempre foi. No filtro de prontos nada recolhe: é o
-  // que se pediu para ver.
-  const anos = agruparPorAno(visiveis);
-  const comTitulo = anos.length > 1;
+  // Por ano (o padrão), cada ano vira um bloco com título, que recolhe o ano inteiro, como em Extratos (22/12:
+  // antes, num ano só, a grade ficava sem título). Do ano corrente aparecem todos os meses; dos anteriores, só o
+  // que ainda pede decisão, e os prontos abrem no botão. No filtro de prontos nada recolhe: é o que se pediu para
+  // ver. Sem agrupar, uma grade só, com todos os meses.
+  const anos = useMemo(
+    () => (agrupamento === "nenhum" ? [{ ano: "todos", meses: visiveis }] : agruparPorAno(visiveis)),
+    [agrupamento, visiveis],
+  );
+  const lista = useRef<HTMLDivElement>(null);
+  useTrocaSuave(lista, `${filtro}:${agrupamento}`);
+  const comTitulo = agrupamento === "ano";
   const anoCorrente = meses[0]?.ano;
 
   return (
@@ -182,7 +207,7 @@ export function MesaDeFechamento({
       {podeFechar && (
       <FaixaFiltros>
         <div className="pills segmentado" role="group" aria-label="Filtrar meses">
-          {FILTROS.map((item) => (
+          {filtros.map((item) => (
             <button
               key={item.id}
               type="button"
@@ -190,20 +215,27 @@ export function MesaDeFechamento({
               aria-pressed={filtro === item.id}
               onClick={() => setFiltro(item.id)}
             >
-              {item.rotulo} ({meses.filter((mes) => passaNoFiltro(mes, item.id)).length})
+              {item.rotulo} ({item.total})
             </button>
           ))}
         </div>
+        <AgruparPor id="fech" opcoes={AGRUPAMENTOS} valor={agrupamento} onEscolher={escolherAgrupamento} />
       </FaixaFiltros>
       )}
 
       {aberto === null ? (
-        <p className="extratos-vazio">{FILTROS.find((item) => item.id === filtro)?.vazio}</p>
+        <ListaVazia titulo={filtroAtual?.vazio ?? ""} texto={filtroAtual?.dica}>
+          {filtro !== "todos" && (
+            <button type="button" className="btn btn-secondary" onClick={() => setFiltro("todos")}>
+              Ver todos
+            </button>
+          )}
+        </ListaVazia>
       ) : (
         <div className="extratos-area fech-area">
-          <div className="grupos" data-tutorial="meses">
+          <div ref={lista} className="grupos" data-tutorial="meses">
             {anos.map(({ ano, meses: doAno }) => {
-              const recolhivel = comTitulo && filtro === "todos" && ano !== anoCorrente;
+              const recolhivel = podeFechar && comTitulo && filtro === "todos" && ano !== anoCorrente;
               const expandido = !recolhivel || prontosAbertos.has(ano);
               // o mês aberto no painel fica à vista mesmo resolvido, para a folha não sumir debaixo dele
               const mostrados = expandido ? doAno : doAno.filter((mes) => !resolvido(mes) || mes.chave === aberto.chave);
@@ -213,30 +245,16 @@ export function MesaDeFechamento({
               const conteudo = (
                 <>
                   <div id={`${id}-meses`} className="extratos-grade" hidden={mostrados.length === 0}>
-                    {mostrados.map((mes) => {
-                      const selo = seloDoMes(mes, naoLidasIndisponivel, podeFechar);
-                      return (
-                        <button
-                          key={mes.chave}
-                          type="button"
-                          className="extrato-cartao"
-                          // hover e seleção na cor do selo, como na galeria de extratos
-                          data-tom={selo.tom}
-                          aria-pressed={mes.chave === aberto.chave}
-                          onClick={(evento) => {
-                            setSelecionado(mes.chave);
-                            mostrarPainelDoEscolhido(evento.detail === 0);
-                          }}
-                        >
-                          <FolhaDoMes mes={mes} />
-                          <span className="extrato-nome">{mes.titulo}</span>
-                          <span className="extrato-meta">
-                            {`${formatarInteiro(mes.conciliados)} de ${plural(mes.lancamentos, "lançamento", "lançamentos")}`}
-                          </span>
-                          <span className={`selo selo-${selo.tom}`}>{selo.rotulo}</span>
-                        </button>
-                      );
-                    })}
+                    {mostrados.map((mes) => (
+                      <CartaoDoMes
+                        key={mes.chave}
+                        mes={mes}
+                        selecionado={mes.chave === aberto.chave}
+                        naoLidasIndisponivel={naoLidasIndisponivel}
+                        podeFechar={podeFechar}
+                        selecionar={setSelecionado}
+                      />
+                    ))}
                   </div>
                   {recolhivel && (expandido ? temProntos : ocultos > 0) && (
                     <button
@@ -262,7 +280,7 @@ export function MesaDeFechamento({
                   key={ano}
                   id={id}
                   titulo={ano}
-                  resumo={resumoDoAno(doAno)}
+                  resumo={resumoDoAno(doAno, podeFechar)}
                   fechado={anosFechados.has(ano)}
                   onAlternar={() => setAnosFechados(alternarNoConjunto(ano))}
                 >
@@ -290,10 +308,43 @@ export function MesaDeFechamento({
   );
 }
 
-/** A folha do mês, como uma página de calendário: o mês, o ano e quanto já bateu. */
-function FolhaDoMes({ mes }: { mes: MesDeFechamento }) {
+const CartaoDoMes = memo(function CartaoDoMes({
+  mes, selecionado, naoLidasIndisponivel, podeFechar, selecionar,
+}: {
+  mes: MesDeFechamento;
+  selecionado: boolean;
+  naoLidasIndisponivel: boolean;
+  podeFechar: boolean;
+  selecionar: (chave: string) => void;
+}) {
+  const selo = seloDoMes(mes, naoLidasIndisponivel, podeFechar);
   return (
-    <span className="extrato-folha mes-folha" data-pronto={resolvido(mes) || undefined} aria-hidden="true">
+    <button
+      ref={chegarNaRolagem}
+      type="button"
+      className="extrato-cartao"
+      // hover e seleção na cor do selo, como na galeria de extratos
+      data-tom={selo.tom}
+      aria-pressed={selecionado}
+      onClick={(evento) => {
+        selecionar(mes.chave);
+        mostrarPainelDoEscolhido(evento.detail === 0);
+      }}
+    >
+      <FolhaDoMes mes={mes} pronto={podeFechar && resolvido(mes)} />
+      <span className="extrato-nome">{mes.titulo}</span>
+      <span className="extrato-meta">
+        {`${formatarInteiro(mes.conciliados)} de ${plural(mes.lancamentos, "lançamento", "lançamentos")}`}
+      </span>
+      <span className={`selo selo-${selo.tom}`}>{selo.rotulo}</span>
+    </button>
+  );
+});
+
+/** A folha do mês, como uma página de calendário: o mês, o ano e quanto já bateu. */
+function FolhaDoMes({ mes, pronto }: { mes: MesDeFechamento; pronto: boolean }) {
+  return (
+    <span className="extrato-folha mes-folha" data-pronto={pronto || undefined} aria-hidden="true">
       <span className="extrato-folha-titulo">Competência</span>
       <span className="mes-folha-nome">{mes.nome}</span>
       <span className="mes-folha-ano">{mes.ano}</span>
@@ -343,6 +394,8 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
   const ultima = mes.pares[0].execucao.executadaEm;
   const fechado = estaFechado(mes) ? mes.fechamento : null;
   const { caixa, conteudo, medir, descer, acima, abaixo } = useAvisoDeRolagem();
+  // a roda sobre o painel desce a página primeiro; o painel só rola por dentro quando ela não vai mais
+  usePaginaRolaPrimeiro(caixa);
 
   return (
     <section className="extrato-painel fech-painel" aria-label="Mês selecionado" data-tutorial="painel">
@@ -452,7 +505,7 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
 
         <Passo feito={pendentes(mes) === 0} titulo="Divergências decididas">
           {pendentes(mes) === 0 ? (
-            <span className="fech-passo-texto">Nenhuma pendência.</span>
+            <span className="fech-passo-texto">Nenhuma divergência espera decisão.</span>
           ) : (
             <>
               <ul className="fech-passo-lista">
@@ -494,7 +547,7 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
             titulo={plural(mes.aguardandoAprovacao, "decisão aguardando aprovação", "decisões aguardando aprovação")}
           >
             <span className="fech-passo-texto">O mês só fecha depois que o admin ou o gestor aprovar ou rejeitar cada uma.</span>
-            <AprovarPendentes mes={mes} />
+            <AprovarPendentes key={mes.chave} mes={mes} />
           </Passo>
         )}
 
@@ -531,7 +584,11 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
           {/* o documento do mês (#117): só existe com o mês fechado, porque leva o resumo do fechamento */}
           <div className="fech-relatorio">
             <span className="fech-passo-texto">
-              {fechado ? "Resumo do mês, divergências e como cada uma foi resolvida." : "Disponível depois de fechar o mês."}
+              {fechado
+                ? "Resumo do mês, divergências e como cada uma foi resolvida."
+                : !podeFechar
+                  ? `Não deu para saber se o mês está fechado, e o PDF só sai com ele fechado.${conciliadas.length > 0 ? " O CSV já pode ser baixado." : ""}`
+                  : `O PDF sai depois de fechar o mês.${conciliadas.length > 0 ? " O CSV já pode ser baixado." : ""}`}
             </span>
             {fechado ? (
               <Link
@@ -677,6 +734,13 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
     }
   }
 
+  const fechar = (comRessalva?: string) =>
+    executar(async () => {
+      const resposta = await fecharMes(mes.chave, comRessalva);
+      if (resposta.ok) avisarMascote("mes-fechado");
+      return resposta;
+    });
+
   if (estaFechado(mes)) {
     return (
       <div className="fech-acoes">
@@ -706,7 +770,7 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
       {mes.pronto ? (
         gestor && (
           <>
-            <button type="button" className="btn btn-primary" disabled={enviando || inativa} onClick={() => executar(() => fecharMes(mes.chave))}>
+            <button type="button" className="btn btn-primary" disabled={enviando || inativa} onClick={() => fechar()}>
               {`Fechar ${mesSozinho}`}
             </button>
             <AvisoDeContaInativa />
@@ -720,7 +784,7 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
           {/* com justificativa esperando aprovação, a ressalva não libera o mês: o backend recusa (409) */}
           {gestor && !pedeRessalva && mes.aguardandoAprovacao === 0 && (
             <>
-              <button type="button" className="btn btn-secondary" disabled={enviando || inativa} onClick={() => executar(() => fecharMes(mes.chave))}>
+              <button type="button" className="btn btn-secondary" disabled={enviando || inativa} onClick={() => fechar()}>
                 Fechar mesmo assim
               </button>
               <AvisoDeContaInativa />
@@ -746,7 +810,7 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
           className="fech-ressalva-form"
           onSubmit={(evento) => {
             evento.preventDefault();
-            void executar(() => fecharMes(mes.chave, ressalva));
+            void fechar(ressalva);
           }}
         >
           <label className="fech-campo">

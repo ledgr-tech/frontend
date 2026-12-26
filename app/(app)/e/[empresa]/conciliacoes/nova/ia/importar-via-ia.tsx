@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Check, FileJson, ShieldCheck } from "lucide-react";
 import { useRoteador } from "@/lib/roteador";
 import { ARQUIVO_GRANDE_DEMAIS, TAMANHO_MAXIMO_UPLOAD_BYTES } from "@/lib/limite-de-upload";
@@ -41,6 +41,14 @@ export function ImportarViaIa({ prompt }: { prompt: PromptDaIa }) {
   // a lista para em 50: sem o total, quem corrige esses acha que acabou
   const [totalErros, setTotalErros] = useState(0);
   const trava = useRef(false);
+  // quem saiu da tela durante a espera não é puxado de volta
+  const vivo = useRef(true);
+  useEffect(() => {
+    vivo.current = true;
+    return () => {
+      vivo.current = false;
+    };
+  }, []);
   // o limite vale já na escolha: o arquivo aparece, mas o botão não liga e o motivo fica ao lado dele
   const grandeDemais = arquivo !== null && arquivo.size > TAMANHO_MAXIMO_UPLOAD_BYTES;
 
@@ -57,6 +65,7 @@ export function ImportarViaIa({ prompt }: { prompt: PromptDaIa }) {
     setEnviando(true);
     setErro(null);
     setErros([]);
+    let navegando = false;
     try {
       const dados = new FormData();
       dados.append("arquivo", arquivo);
@@ -67,12 +76,16 @@ export function ImportarViaIa({ prompt }: { prompt: PromptDaIa }) {
         setTotalErros(r.totalErros);
         return;
       }
-      roteador.push(`/conciliacoes/nova/ia/${r.dados.importacaoId}`);
+      // a trava segue fechada até a revisão abrir: outro clique criaria um segundo rascunho
+      navegando = true;
+      if (vivo.current) roteador.push(`/conciliacoes/nova/ia/${r.dados.importacaoId}`);
     } catch {
       setErro(SEM_SERVIDOR);
     } finally {
-      trava.current = false;
-      setEnviando(false);
+      if (!navegando) {
+        trava.current = false;
+        setEnviando(false);
+      }
     }
   }
 
@@ -106,7 +119,10 @@ export function ImportarViaIa({ prompt }: { prompt: PromptDaIa }) {
             if (inativa) return;
             const solto = event.dataTransfer.files[0];
             if (!solto) return;
-            if (!/\.(json|txt)$/i.test(solto.name)) return setErro("O arquivo da IA precisa ser JSON ou TXT.");
+            if (!/\.(json|txt)$/i.test(solto.name)) {
+              setErros([]);
+              return setErro("O arquivo da IA precisa ser JSON ou TXT.");
+            }
             escolher(solto);
           }}
         >

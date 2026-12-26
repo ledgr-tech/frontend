@@ -1,9 +1,16 @@
 "use client";
 
-import { LazyMotion, MotionConfig, domAnimation, m, useMotionValue, useTransform } from "motion/react";
-import { createContext, useContext, useRef, useSyncExternalStore } from "react";
+// o `m` vem de "motion/react-m": o módulo "motion/react" monta o `m` e o `motion` juntos, e quem importa um
+// leva o outro com arrastar e animação de layout (~70 KB a mais no pacote), o que anula o LazyMotion
+import { LazyMotion, MotionConfig, domAnimation, useMotionValue, useTransform } from "motion/react";
+import * as m from "motion/react-m";
+import { createContext, useContext, useRef } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { chegarNaRolagem } from "@/lib/chegada-na-rolagem";
 import { PONTOS_DA_CURVA } from "@/lib/troca-suave";
+import { useMovimentoReduzido } from "./movimento-reduzido";
+
+export { useMovimentoReduzido };
 
 // dentro do app a troca de tela já anima a chegada; os blocos entrando em cascata por cima dela faziam o
 // conteúdo levar quase um segundo para assentar (revisão de animações de 29/10)
@@ -11,7 +18,10 @@ const RevelarContexto = createContext(true);
 
 // ponytail: domAnimation (animação + gestos, ~15kb) em vez de domMax.
 // Trocar só se a landing precisar de drag ou layout animation.
-/** `revelar={false}` desliga a entrada dos `Reveal` de dentro: os blocos já chegam no lugar. */
+/**
+ * `revelar={false}` (o app): os `Reveal` à vista já chegam no lugar, com a troca de tela; os de baixo da dobra entram
+ * quando a rolagem chega neles (`chegarNaRolagem`).
+ */
 export function MotionRoot({ children, revelar = true }: { children: ReactNode; revelar?: boolean }) {
   return (
     <RevelarContexto.Provider value={revelar}>
@@ -60,7 +70,7 @@ export function Reveal({
   const revelar = useContext(RevelarContexto);
   if (!revelar) {
     return (
-      <div data-tutorial={tutorial} className={className} style={style}>
+      <div ref={chegarNaRolagem} data-tutorial={tutorial} className={className} style={style}>
         {children}
       </div>
     );
@@ -120,25 +130,6 @@ export function NumeralQueDesce({ children, className }: { children: ReactNode; 
 }
 
 const INK_STROKE_MIN_DISTANCE = 16;
-
-const CONSULTA_MOVIMENTO = "(prefers-reduced-motion: reduce)";
-
-function observarMovimento(atualizar: () => void) {
-  const consulta = window.matchMedia?.(CONSULTA_MOVIMENTO);
-  consulta?.addEventListener?.("change", atualizar);
-  return () => consulta?.removeEventListener?.("change", atualizar);
-}
-
-function lerMovimentoReduzido() {
-  return window.matchMedia?.(CONSULTA_MOVIMENTO).matches ?? false;
-}
-
-// O HTML do servidor já chega parado, inclusive na primeira pintura de quem pediu menos movimento.
-// Os players de cenas passam `noServidor = false`: nascem no primeiro quadro, como a maioria vai ver, e quem
-// pediu menos movimento troca para o quadro parado sem transição (o CSS deles não tem).
-export function useMovimentoReduzido(noServidor = true) {
-  return useSyncExternalStore(observarMovimento, lerMovimentoReduzido, () => noServidor);
-}
 
 // teto de traços ao mesmo tempo, caso o animationend não chegue (bloco escondido não anima)
 const INK_MAX_DROPS = 12;

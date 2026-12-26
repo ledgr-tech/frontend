@@ -23,6 +23,8 @@ type ValorDaConta = {
   dispensarTutorial: (tela: TelaDoTutorial) => void;
   /** "Não mostrar mais tutoriais": nenhum abre sozinho, em tela nenhuma. */
   dispensarTodosOsTutoriais: () => void;
+  /** Configurações › Aparência: zera a lista, e cada tutorial volta a abrir sozinho na próxima visita à tela. */
+  mostrarTutoriaisDeNovo: () => void;
   roteiroDispensado: boolean;
   dispensarRoteiro: () => void;
   boasVindasVista: boolean;
@@ -54,6 +56,8 @@ const ContextoIntegracaoConfigurada = createContext(false);
 const ContextoDaContaInativa = createContext(false);
 /** Se o plano inclui a conexão com o ChatGPT e o Claude (`mcp_liberado` do `GET /me`, backend #323); verdadeiro quando falta. */
 const ContextoDoMcp = createContext(true);
+/** Se o `GET /me` falhou: papel, plano e cobrança são o palpite menor, e a tela não os afirma. */
+const ContextoIndisponivel = createContext(false);
 
 /**
  * O texto curto de cada escrita desligada na conta inativa (backend #156): o resumo do `detail` do 403
@@ -80,6 +84,7 @@ export function ProvedorDaConta({
   integracaoSistemaConfigurada = false,
   contaInativa = false,
   mcpLiberado = true,
+  indisponivel = false,
   children,
 }: {
   preferencias: Preferencias | null;
@@ -105,20 +110,28 @@ export function ProvedorDaConta({
   contaInativa?: boolean;
   /** Do `GET /me`: o plano inclui a conexão com assistentes de IA (#323). */
   mcpLiberado?: boolean;
+  /** O `GET /me` falhou: o resto aqui é o palpite menor. */
+  indisponivel?: boolean;
   children: ReactNode;
 }) {
   const dono = email.toLowerCase();
   const [locais, setLocais] = useState<{ dono: string; preferencias: Preferencias } | null>(null);
   const carregado = locais?.dono === dono;
+  // depois de "Mostrar de novo", a lista da conta (do GET /me desta carga) está velha: somada, devolveria os
+  // tutoriais zerados. Vale só a desta sessão, que já foi gravada na conta
+  const [zerados, setZerados] = useState(false);
   const atuais = useMemo(() => {
     const daConta = preferencias ?? PREFERENCIAS_VAZIAS;
+    if (carregado && zerados) return locais.preferencias;
     return carregado ? juntar(daConta, locais.preferencias) : daConta;
-  }, [preferencias, carregado, locais]);
+  }, [preferencias, carregado, locais, zerados]);
 
   useEffect(() => {
     // Ao trocar de pessoa, espera a leitura do novo e-mail antes de liberar o primeiro uso.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLocais({ dono, preferencias: preferenciasLocais(dono) });
+    // outra pessoa na sessão: o "mostrar de novo" era da anterior, e a lista da conta volta a valer
+    setZerados(false);
   }, [dono]);
 
   // duas gravações antes do próximo render (as boas-vindas marcam o tutorial e a janela) somam,
@@ -140,6 +153,11 @@ export function ProvedorDaConta({
       dispensarTutorial: (tela) =>
         guardar((p) => ({ ...p, tutoriaisDispensados: [...new Set([...p.tutoriaisDispensados, tela])] })),
       dispensarTodosOsTutoriais: () => guardar((p) => ({ ...p, tutoriaisDispensados: [...TELAS_DO_TUTORIAL] })),
+      mostrarTutoriaisDeNovo: () => {
+        setZerados(true);
+        // quem chega aqui já passou pela Visão geral: sem a marca, as boas-vindas abriam por cima das Configurações
+        guardar((p) => ({ ...p, tutoriaisDispensados: [], boasVindasVista: true }));
+      },
       roteiroDispensado: atuais.roteiroDispensado,
       dispensarRoteiro: () => guardar((p) => ({ ...p, roteiroDispensado: true })),
       // quem já passou pela Visão geral não está na primeira entrada: não ganha a janela. Só ela conta:
@@ -164,7 +182,9 @@ export function ProvedorDaConta({
                       <ContextoIntegracaoHabilitada.Provider value={integracaoSistemaHabilitada}>
                         <ContextoIntegracaoConfigurada.Provider value={integracaoSistemaConfigurada}>
                           <ContextoDaContaInativa.Provider value={contaInativa}>
-                            <ContextoDoMcp.Provider value={mcpLiberado}>{children}</ContextoDoMcp.Provider>
+                            <ContextoDoMcp.Provider value={mcpLiberado}>
+                              <ContextoIndisponivel.Provider value={indisponivel}>{children}</ContextoIndisponivel.Provider>
+                            </ContextoDoMcp.Provider>
                           </ContextoDaContaInativa.Provider>
                         </ContextoIntegracaoConfigurada.Provider>
                       </ContextoIntegracaoHabilitada.Provider>
@@ -249,6 +269,11 @@ export function usePodeFechar(): boolean {
  */
 export function useContaInativa(): boolean {
   return useContext(ContextoDaContaInativa);
+}
+
+/** Se o `GET /me` falhou: a tela diz que não carregou, em vez de afirmar papel, plano ou cobrança. */
+export function useContaIndisponivel(): boolean {
+  return useContext(ContextoIndisponivel);
 }
 
 /** A conexão com assistentes de IA está fora do plano: só com a cobrança ligada e o `mcp_liberado` falso. */

@@ -1,5 +1,6 @@
 import type { Execucao, Fechamento } from "@/lib/adaptadores";
 import type { StatusLinha, Tom } from "@/lib/mock-data";
+import { normalizarTexto } from "../conciliacoes/[id]/ordenar";
 import { paraRevisar } from "../historico/execucoes";
 import { tituloDaCompetencia } from "../fechamentos/fechamento";
 import { formatarInteiro, seloDoStatus } from "./resumo";
@@ -117,4 +118,16 @@ export function passaNoFiltro(conciliacao: ConciliacaoNaLista, mesFechado: boole
   if (filtro === "fechadas") return mesFechado;
   if (mesFechado) return false;
   return filtro === "pendentes" ? pedemDecisao(conciliacao) > 0 : pedemDecisao(conciliacao) <= 0;
+}
+
+/** Busca em memória pelo arquivo do banco, pelo do sistema ou pelo mês, sem diferença de acento ou caixa. */
+export function buscarConciliacoes(lista: ConciliacaoNaLista[], termo: string): ConciliacaoNaLista[] {
+  const busca = normalizarTexto(termo.trim());
+  if (!busca) return lista;
+  return lista.filter(
+    ({ arquivoBanco, arquivoSistema, competencia }) =>
+      normalizarTexto(arquivoBanco).includes(busca) ||
+      normalizarTexto(arquivoSistema).includes(busca) ||
+      normalizarTexto(tituloDaCompetencia(competencia)).includes(busca),
+  );
 }

@@ -88,7 +88,7 @@ export function AcoesDaAssinatura({ id, nome, agendado, fimDoPeriodo }: { id: st
         {agendado ? "Manter assinatura…" : "Cancelar assinatura…"}
       </button>
       {aberta && (
-        <ModalDaTela titulo={agendado ? `Manter a assinatura de ${nome}?` : `Cancelar a assinatura de ${nome}?`} aoFechar={fechar}>
+        <ModalDaTela titulo={agendado ? `Manter a assinatura de ${nome}?` : `Cancelar a assinatura de ${nome}?`} aoFechar={fechar} ocupado={enviando}>
           <form onSubmit={confirmar}>
             {agendado ? (
               <p className="adm-folga-baixo">{`Desfaz o cancelamento agendado: a assinatura renova${fim ? ` em ${fim}` : ""} e a cobrança segue normal.`}</p>
@@ -197,7 +197,7 @@ export function DarCupom({ id, nome, assinaturaViva }: { id: string; nome: strin
         Dar cupom…
       </button>
       {aberta && (
-        <ModalDaTela titulo={`Dar um cupom a ${nome}`} aoFechar={fechar}>
+        <ModalDaTela titulo={`Dar um cupom a ${nome}`} aoFechar={fechar} ocupado={enviando}>
           {dado ? (
             <div className="adm-pilha">
               <p role="status" className="adm-sem-margem">

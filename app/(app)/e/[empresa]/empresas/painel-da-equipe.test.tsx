@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
+import * as avatar from "@/lib/iniciais";
 import type { Papel } from "@/lib/papel";
 import type { LimitesDaConta } from "@/lib/limites";
+import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import { CONTA_INATIVA_SO_LEITURA, ProvedorDaConta } from "../conta";
 import { PainelDaEquipe, useEquipe } from "./painel-da-equipe";
 import { TransferirAdmin } from "./transferir-admin";
@@ -16,7 +18,11 @@ const cancelarConvite = vi.fn();
 const removerPessoa = vi.fn();
 const trocarPapel = vi.fn();
 const transferirAdmin = vi.fn();
+const listarAcessos = vi.fn();
+const alterarAcesso = vi.fn();
 vi.mock("../equipe/acoes", () => ({
+  listarAcessos: (...args: unknown[]) => listarAcessos(...args),
+  alterarAcesso: (...args: unknown[]) => alterarAcesso(...args),
   trocarPapel: (...args: unknown[]) => trocarPapel(...args),
   transferirAdmin: (...args: unknown[]) => transferirAdmin(...args),
   carregarEquipe: (...args: unknown[]) => carregarEquipe(...args),
@@ -42,9 +48,9 @@ function Equipe({ aberto = true }: { aberto?: boolean }) {
   return <PainelDaEquipe {...equipe} conviteAberto={conviteAberto} aoFecharConvite={() => setConviteAberto(false)} />;
 }
 
-function montar(papel: Papel = "admin", email = ADMIN.email, limites: LimitesDaConta | null = null, aberto = true, temSenha = true, inativa = false) {
+function montar(papel: Papel = "admin", email = ADMIN.email, limites: LimitesDaConta | null = null, aberto = true, temSenha = true, inativa = false, indisponivel = false) {
   return render(
-    <ProvedorDaConta cobrancaHabilitada preferencias={null} limites={limites} papel={papel} email={email} temSenha={temSenha} contaInativa={inativa}>
+    <ProvedorDaConta cobrancaHabilitada preferencias={null} limites={limites} papel={papel} email={email} temSenha={temSenha} contaInativa={inativa} indisponivel={indisponivel}>
       <Equipe aberto={aberto} />
     </ProvedorDaConta>,
   );
@@ -66,7 +72,103 @@ beforeEach(() => {
   carregarEquipe.mockResolvedValue({ ok: true, dados: { pessoas: [ADMIN, BIA], convites: [CONVITE] } });
 });
 
+describe("acesso por empresa", () => {
+  const sol = { id: "e1", nome: "Sol", razaoSocial: "Sol Ltda", cnpj: "12345678000190" };
+  const lua = { id: "e2", nome: "Lua", razaoSocial: "Lua Ltda", cnpj: "11222333000181" };
+  const acesso = {
+    id: "a1",
+    empresa: { id: sol.id, razao_social: sol.razaoSocial, nome_exibicao: null, cnpj: sol.cnpj },
+    situacao: "ativo",
+    concedido_em: "2026-12-01T12:00:00Z",
+    concedido_por: { nome: "Ana" },
+    expira_em: "2026-12-15T12:00:00Z",
+    revogado_em: null,
+    revogado_por: null,
+  };
+
+  function montarComAcessos(papel: "admin" | "gestor", inativa: boolean, convite = false) {
+    render(
+      <ProvedorDaEmpresa ativa={sol} empresas={[sol, lua]} acessoPorEmpresa>
+        <ProvedorDaConta preferencias={null} papel={papel} email={papel === "admin" ? ADMIN.email : GESTOR.email} contaInativa={inativa}>
+          <Equipe aberto={convite} />
+        </ProvedorDaConta>
+      </ProvedorDaEmpresa>,
+    );
+  }
+
+  it.each(["admin", "gestor"] as const)("na conta inativa, %s pode restringir e revogar, sem ampliar acessos", async (papel) => {
+    listarAcessos.mockReset()
+      .mockResolvedValueOnce({ ok: true, dados: { restrito: false, itens: [acesso] } })
+      .mockResolvedValueOnce({ ok: true, dados: { restrito: true, itens: [acesso] } })
+      .mockResolvedValueOnce({ ok: true, dados: { restrito: true, itens: [] } });
+    alterarAcesso.mockResolvedValue({ ok: true, dados: null });
+    montarComAcessos(papel, true);
+    await screen.findByText("Bia", { selector: ".equipe-nome" });
+    fireEvent.click(within(painelDe("Bia")).getByRole("button", { name: "Gerenciar acesso" }));
+    const janela = within(screen.getByRole("dialog", { name: "Acesso de Bia" }));
+    const restricao = await janela.findByLabelText("Restringir às empresas liberadas");
+    expect(janela.getByText(/conta inativa/i)).toBeInTheDocument();
+    expect(janela.getByText("Sol Ltda")).toBeInTheDocument();
+    expect(janela.getByText("Estender")).toBeDisabled();
+    fireEvent.click(janela.getByText("Conceder acesso"));
+    expect(janela.getByLabelText(/Lua/)).toBeDisabled();
+    expect(janela.getByText("Conceder às selecionadas")).toBeDisabled();
+
+    fireEvent.click(restricao);
+    fireEvent.click(janela.getByText("Confirmar"));
+    expect(alterarAcesso).toHaveBeenCalledWith(BIA.id, { acao: "restringir", restrito: true });
+    const restrita = await janela.findByRole("checkbox", { name: "Restringir às empresas liberadas", checked: true });
+    expect(restrita).toBeDisabled();
+
+    fireEvent.click(janela.getByText("Revogar"));
+    fireEvent.click(janela.getByText("Confirmar"));
+    expect(alterarAcesso).toHaveBeenCalledWith(BIA.id, { acao: "revogar", id: acesso.id });
+    expect(await janela.findByText("Acessos ativos (0)")).toBeInTheDocument();
+  });
+
+  it("na conta ativa, permite ampliar acessos e exclui da busca as empresas já liberadas", async () => {
+    listarAcessos.mockResolvedValue({ ok: true, dados: { restrito: true, itens: [acesso] } });
+    montarComAcessos("admin", false);
+    await screen.findByText("Bia", { selector: ".equipe-nome" });
+    fireEvent.click(within(painelDe("Bia")).getByRole("button", { name: "Gerenciar acesso" }));
+    const janela = within(screen.getByRole("dialog", { name: "Acesso de Bia" }));
+    expect(await janela.findByLabelText("Restringir às empresas liberadas")).toBeEnabled();
+    expect(janela.getByText("Estender")).toBeEnabled();
+    fireEvent.click(janela.getByText("Conceder acesso"));
+    expect(janela.queryByLabelText(/Sol ·/)).not.toBeInTheDocument();
+    fireEvent.change(janela.getByLabelText("Buscar empresas"), { target: { value: "11.222.333/0001-81" } });
+    fireEvent.click(janela.getByLabelText("Lua · 11.222.333/0001-81"));
+    expect(janela.getByText("Conceder às selecionadas")).toBeEnabled();
+  });
+
+  it("no convite, busca o CNPJ com e sem máscara e mostra o número formatado", async () => {
+    montarComAcessos("admin", false, true);
+    fireEvent.click(await screen.findByLabelText("Só estas empresas"));
+    const busca = screen.getByLabelText("Buscar empresas");
+    for (const termo of ["12.345.678/0001-90", sol.cnpj]) {
+      fireEvent.change(busca, { target: { value: termo } });
+      expect(screen.getByLabelText("Sol · 12.345.678/0001-90")).toBeEnabled();
+      expect(screen.queryByLabelText(/Lua/)).not.toBeInTheDocument();
+    }
+  });
+});
+
 describe("a equipe", () => {
+  it("trocar de Ana para Bia não recalcula as iniciais de Gil", async () => {
+    carregarEquipe.mockResolvedValueOnce({ ok: true, dados: { pessoas: [ADMIN, BIA, GESTOR], convites: [] } });
+    const iniciais = vi.spyOn(avatar, "iniciais");
+    try {
+      montar("admin", ADMIN.email, null, false);
+      await screen.findByText("Gil", { selector: ".equipe-nome" });
+      expect(iniciais).toHaveBeenCalledWith("Gil");
+      iniciais.mockClear();
+      expect(painelDe("Bia")).toHaveTextContent("Bia");
+      expect(iniciais).not.toHaveBeenCalledWith("Gil");
+    } finally {
+      iniciais.mockRestore();
+    }
+  });
+
   it("conta inativa desliga convite, cancelamento e troca de papel; remoção de pessoa segue liberada", async () => {
     const tela = montar("admin", ADMIN.email, null, true, true, true);
 
@@ -122,6 +224,33 @@ describe("a equipe", () => {
     expect(screen.getByText("Convites pendentes")).toBeInTheDocument();
     expect(screen.getByText("Analista · Enviado em 16/10/2026 · vale até 23/10/2026")).toBeInTheDocument();
     expect(within(painelDe("caio@x.com")).getByRole("button", { name: "Cancelar convite" })).toBeInTheDocument();
+  });
+
+  it("com o GET /me fora do ar, não atribui a falta do convite ao papel", async () => {
+    carregarEquipe.mockResolvedValue({ ok: true, dados: { pessoas: [ADMIN, BIA], convites: null } });
+    montar("analista", BIA.email, null, true, true, false, true);
+
+    expect(await screen.findByText("Ana", { selector: ".equipe-nome" })).toBeInTheDocument();
+    expect(screen.queryByText(/Só o administrador e o gestor convidam/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Não deu para confirmar o seu papel agora/)).toBeInTheDocument();
+  });
+
+  it("quando o papel volta, relê a equipe: os convites que o analista não vê não ficam de fora", async () => {
+    carregarEquipe.mockImplementation(async (papel: Papel) => ({
+      ok: true,
+      dados: { pessoas: [ADMIN, BIA], convites: papel === "analista" ? null : [CONVITE] },
+    }));
+    const arvore = (papel: Papel, indisponivel: boolean) => (
+      <ProvedorDaConta preferencias={null} papel={papel} email={ADMIN.email} indisponivel={indisponivel}>
+        <Equipe aberto={false} />
+      </ProvedorDaConta>
+    );
+    const { rerender } = render(arvore("analista", true));
+    expect(await screen.findByText("Ana", { selector: ".equipe-nome" })).toBeInTheDocument();
+    expect(screen.queryByText(CONVITE.email)).not.toBeInTheDocument();
+
+    rerender(arvore("admin", false));
+    expect((await screen.findAllByText(CONVITE.email)).length).toBeGreaterThan(0);
   });
 
   it("o analista vê só a lista e a frase", async () => {
@@ -439,13 +568,6 @@ describe("a faixa do plano para pessoas", () => {
     expect(within(janela).getByRole("button", { name: "Enviar convite" })).toBeEnabled();
   });
 
-  it("sem máximo e com uma pessoa só, a contagem fala no singular", async () => {
-    montar("admin", ADMIN.email, COM(1, null));
-
-    await screen.findByText("Bia", { selector: ".equipe-nome" });
-    expect(screen.getByText("1 pessoa")).toBeInTheDocument();
-  });
-
   it("convidar, cancelar e remover relêem a página, para a faixa e a barra não ficarem velhas; o erro não", async () => {
     const user = userEvent.setup();
     convidar.mockResolvedValueOnce({ ok: true, dados: { id: "c9", email: "eva@x.com", papel: "analista", enviadoEm: "16/10/2026", valeAte: "23/10/2026" } });
@@ -472,11 +594,10 @@ describe("a faixa do plano para pessoas", () => {
     expect(refresh).toHaveBeenCalledTimes(3);
   });
 
-  it("sem máximo mostra só a contagem, sem barra; sem o campo do /me, não há faixa", async () => {
+  it("sem máximo não há faixa: a contagem já está no título da lista", async () => {
     montar("admin", ADMIN.email, COM(5, null));
     await screen.findByText("Bia", { selector: ".equipe-nome" });
-    expect(screen.getByText("5 pessoas")).toBeInTheDocument();
-    expect(document.querySelector(".faixa-plano-barra")).toBeNull();
+    expect(document.querySelector(".faixa-plano")).toBeNull();
   });
 
   it("sem os limites do /me, não há faixa", async () => {
@@ -504,13 +625,11 @@ describe("a faixa do plano para pessoas", () => {
     expect(await screen.findByText("O plano permite até 3 pessoas.")).toBeInTheDocument();
   });
 
-  it.each<[number, number | null, string]>([
+  it.each<[number, number, string]>([
     [1, 5, "1 de 5 pessoas"],
     [1, 1, "1 de 1 pessoa"],
     [2, 1, "2 de 1 pessoa"],
     [2, 5, "2 de 5 pessoas"],
-    [1, null, "1 pessoa"],
-    [2, null, "2 pessoas"],
   ])("%s usadas, máximo %s: a contagem concorda (#512)", async (usadas, maximo, texto) => {
     montar("admin", ADMIN.email, COM(usadas, maximo));
 

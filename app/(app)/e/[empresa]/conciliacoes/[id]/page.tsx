@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { memo, startTransition, useMemo, useLayoutEffect, useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { useParams, useSearchParams } from "next/navigation";
 import { useRoteador } from "@/lib/roteador";
@@ -22,6 +22,7 @@ import {
   seloDoStatus,
   statusDaLinha,
 } from "../../dashboard/resumo";
+import { LinhasParciais } from "../linhas-parciais";
 import { recarregarOhNavegador, useConciliacao } from "../usar-conciliacao";
 import { EsqueletoTela } from "../../esqueleto";
 import { FalhaAoCarregar } from "../../falha-ao-carregar";
@@ -58,14 +59,20 @@ import { MensagemErro } from "@/app/(auth)/_compartilhado/mensagem-erro";
 import { Cabecalho } from "../../cabecalho";
 import { DiferencaDosSaldos, FaixaDoSaldo, SaldoDaFolha, temTextoDaDiferenca } from "../../saldo";
 import { SeloIa } from "../../selo-ia";
+import { TelaCarregada } from "../../../../../transicao-de-tela";
 import { AvisoDeContaInativa, useContaInativa, useNome, usePodeFechar } from "../../conta";
 import { aprovadaDepois, podeDesfazerAprovacao } from "@/lib/aprovacao";
 import { aprovarLote, decidirLinhas, justificarLinhas, rejeitarLote } from "../acoes";
+import { AvisoDeTudoDecidido } from "./aviso-de-tudo-decidido";
+import { DicaDoMotivo } from "./dica-do-motivo";
+import { montarRevisao } from "./revisao";
+import { RevisaoDaConciliacao } from "./revisao-da-conciliacao";
 import { JustificarEmLote, textoDoLote } from "./justificar-em-lote";
 import { DecisaoEmLote } from "../decisao-em-lote";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { limparSelecao, podeSelecionar, somarLinhas } from "./selecao";
 import { anuncioDaSoma, SomaDasSelecionadas } from "./soma-das-selecionadas";
+import { marcarPainelComOTopo, useTopoQueSome } from "./topo-que-some";
 
 /**
  * "Desde a rodada 1: 4 passaram a bater · 2 continuam divergindo · 1 nova divergência".
@@ -96,6 +103,7 @@ function textoDoVazio(
   if (termo) return `Nenhuma linha bate com “${termo}” nesta conciliação.`;
   if (ehDivergencia(filtro)) return `Nenhuma linha em “${seloDoStatus(filtro).rotulo}” nesta conciliação.`;
   if (filtro === "justificadas") return "Nenhuma linha justificada nesta conciliação.";
+  if (filtro === "aceitas") return "Nenhuma linha com valor do banco aceito nesta conciliação.";
   if (filtro === "aguardando") return "Nenhuma justificativa aguardando aprovação nesta conciliação.";
   // nem tudo bateu: o que sobrou foi justificado
   if (justificadas > 0) return "Nada em revisão nesta competência: o que não bateu está justificado.";
@@ -185,7 +193,12 @@ function RotuloDaDescricao() {
   );
 }
 
+const SEM_LINHAS: LinhaComparacao[] = [];
+const SEM_SELECAO: ReadonlySet<string> = new Set();
+
 export default function ConciliacaoPage() {
+  // a barra do topo sai ao rolar para baixo: a tabela ganha a altura dela (topo-que-some.ts)
+  useTopoQueSome();
   // aprovar ou rejeitar a justificativa é do admin e do gestor, como fechar o mês (backend #132)
   const podeAprovar = usePodeFechar();
   // a conta inativa (backend #156/#214) recusa toda decisão: a tela nem oferece, como no mês fechado
@@ -194,7 +207,7 @@ export default function ConciliacaoPage() {
   const busca = useSearchParams();
   const sistema = busca.get("sistema") || undefined;
   const router = useRoteador();
-  const { estado, substituir, recarregar } = useConciliacao(params.id, sistema);
+  const { estado, substituir, recarregar, carregarMais } = useConciliacao(params.id, sistema, params.empresa);
   // a janela da linha guarda a chave, não a linha: depois de justificar, ela mostra a linha como voltou
   const [chaveAberta, setChaveAberta] = useState<string | null>(null);
   const [cartao, setCartao] = useState<CartaoAberto | null>(null);
@@ -255,6 +268,7 @@ export default function ConciliacaoPage() {
   const faixaDaSelecao = useRef<HTMLDivElement | null>(null);
   // o grupo dos filtros: o aberto fica na tela mesmo quando a lista dele zera
   const grupoDosFiltros = useRef<HTMLDivElement>(null);
+  const blocoDaRevisao = useRef<HTMLElement>(null);
   /**
    * A faixa presa no pé cobre o fim da tela: a altura dela vira a margem de rolagem (scroll-margin, no CSS) dos
    * focáveis da comparação, para o Tab que desce pelas linhas não deixar o foco escondido atrás (WCAG 2.4.11).
@@ -266,13 +280,21 @@ export default function ConciliacaoPage() {
     faixaDaSelecao.current = faixa;
     const corpo = faixa?.parentElement;
     if (!faixa || !corpo || typeof ResizeObserver === "undefined") return;
-    const observador = new ResizeObserver(() => {
+    let espera: ReturnType<typeof setTimeout>;
+    const medir = () => {
       // a folga da faixa até o pé (o bottom do sticky, maior que 12px com a barra do iPhone) e mais 12px de ar
       const folga = parseFloat(getComputedStyle(faixa).bottom) || 0;
-      corpo.style.setProperty("--reserva-da-faixa", `${faixa.offsetHeight + folga + 12}px`);
+      const reserva = `${faixa.offsetHeight + folga + 12}px`;
+      if (corpo.style.getPropertyValue("--reserva-da-faixa") !== reserva) corpo.style.setProperty("--reserva-da-faixa", reserva);
+    };
+    // depois da pintura: toda linha herda a variável, e gravá-la recalcula a tabela inteira antes de o clique aparecer
+    const observador = new ResizeObserver(() => {
+      clearTimeout(espera);
+      espera = setTimeout(medir);
     });
     observador.observe(faixa);
     return () => {
+      clearTimeout(espera);
       observador.disconnect();
       corpo.style.removeProperty("--reserva-da-faixa");
       faixaDaSelecao.current = null;
@@ -323,6 +345,60 @@ export default function ConciliacaoPage() {
     if (cartao) setCartao(null);
   }
 
+  // Os hooks também rodam na carga e no erro. A identidade muda com a empresa, o par ou a rodada.
+  const pronta = estado.situacao === "pronta" ? estado.conciliacao : null;
+  const linhas = pronta?.linhas ?? SEM_LINHAS;
+  const rodadaDasLinhas = pronta?.rodada ?? 1;
+  const revisao = useMemo(() => pronta && montarRevisao(pronta, rodadaDasLinhas), [pronta, rodadaDasLinhas]);
+  const rodadaAberta = pronta
+    ? `${params.empresa ?? ""}|${pronta.id}|${pronta.extratoSistemaId ?? ""}|${rodadaDasLinhas}`
+    : "";
+  const mesmaRodada = selecao.de === rodadaAberta;
+  const termoAtivo = mesmaRodada ? termo : "";
+  const direcaoAtiva = mesmaRodada ? direcao : "todas";
+  const selecionadas = mesmaRodada ? selecao.chaves : SEM_SELECAO;
+  const {
+    emRevisao, justificadas, aceitas, conferidas, aguardando, larguraValor, porChave, agrupamentos,
+    ocultarAtivo, ocultouTodas, vazioPorDirecao, ordenadas, lotes, indices, selecionaveisAVista,
+    chavesSelecionadas, soma, todasSelecionadas, paraAprovar, paraJustificar, quantidadeJustificadas,
+  } = useLinhas(linhas, rodadaDasLinhas, filtro, termoAtivo, direcaoAtiva, mesmaRodada && ocultarConferidas, ordem, selecionadas);
+  const termoLimpo = termoAtivo.trim();
+  const { montadas, quantas, corpo, proximoBloco, mostrarMais, revelar } = useBlocosDaTabela(
+    ordenadas, JSON.stringify([rodadaAberta, filtro, termoAtivo, direcaoAtiva, ocultarAtivo, ordem]),
+  );
+  // a linha que sai da tabela com o mouse em cima (justificada, ou outro filtro) não manda mouseleave: o cartão ficava preso
+  if (cartao && !montadas.some((linha) => linha.id === cartao.linha.id)) setCartao(null);
+  const parcial = quantas < ordenadas.length;
+
+  // Só os eventos consultam esta referência. Uma linha que não redesenhou também usa a decisão,
+  // a seleção e o destino da última tela confirmada pelo React.
+  const acoes = useAcoesDaTabela({
+    setCartao, setChaveAberta, setLotesFechados, ponteiroEm,
+    cancelarFechamento() {
+      clearTimeout(fechandoCartao.current);
+    },
+    agendarFechamento(fechar) {
+      clearTimeout(fechandoCartao.current);
+      fechandoCartao.current = setTimeout(fechar, ESPERA_PARA_FECHAR_MS);
+    },
+    conferir, alternarSelecao,
+    focar(alvo) {
+      if (!fixada && !ocupada) setFoco(chaveDaLinha(alvo));
+    },
+    fixar(alvo) {
+      if (ocupada) return;
+      const chave = chaveDaLinha(alvo);
+      if (fixada && foco === chave) setFixada(false);
+      else {
+        setFoco(chave);
+        setFixada(true);
+      }
+    },
+    detalhe(id) {
+      if (pronta) router.push(caminhoDaConciliacao(pronta.id, pronta.extratoSistemaId, id));
+    },
+  });
+
   if (estado.situacao === "carregando") {
     return <EsqueletoTela />;
   }
@@ -346,6 +422,7 @@ export default function ConciliacaoPage() {
       <FalhaAoCarregar
         oQue="a conciliação"
         status={estado.status}
+        releitura={estado.releitura ? { aviso: avisoDoLote } : undefined}
         tentar={recarregarOhNavegador}
         voltar={{ href: "/dashboard", rotulo: "Ver as conciliações" }}
         nivel="h1"
@@ -373,18 +450,12 @@ export default function ConciliacaoPage() {
     );
   }
 
-  // a rodada das linhas decide se uma conferência ainda vale (situacao.ts)
-  const rodadaDasLinhas = conciliacao.rodada ?? 1;
   const ligadas = decisoesLigadas(conciliacao, real);
-  const emRevisao = filtrarLinhas(conciliacao.linhas, "revisao", rodadaDasLinhas);
-  const justificadas = filtrarLinhas(conciliacao.linhas, "justificadas", rodadaDasLinhas);
-  const conferidas = emRevisao.filter((linha) => situacaoDaLinha(linha, rodadaDasLinhas) === "conferida").length;
-  // justificadas que esperam aprovação: continuam em revisão, porque o mês não fecha com elas
-  const aguardando = emRevisao.filter((linha) => situacaoDaLinha(linha, rodadaDasLinhas) === "aguardando").length;
-  const larguraValor = larguraDoValor(conciliacao.linhas);
+  const podeRevisar =
+    real && rodada && rodada.numero === rodada.total && !truncada && !fechamento && !fechamentoIndisponivel;
+  const revisaoAberta = podeRevisar ? revisao : null;
   const categoria = ehDivergencia(filtro) ? filtro : null;
-  const rodadaAberta = `${conciliacao.id}:${rodadaDasLinhas}`;
-  const deDoRascunho = `${params.empresa ?? ""}|${conciliacao.id}|${conciliacao.extratoSistemaId ?? ""}|${rodadaDasLinhas}`;
+  const deDoRascunho = rodadaAberta;
   // trocar de rodada ou de conciliação apaga a seleção, a busca e o ocultar (ajuste no render, o
   // padrão do React para estado que segue outro valor). Uma releitura mantém a rodada na tela até a
   // resposta chegar (useConciliacao não volta a "carregando"), então não apaga nada
@@ -398,22 +469,6 @@ export default function ConciliacaoPage() {
   } else if (ocultarConferidas && conferidas === 0) {
     setOcultarConferidas(false);
   }
-  const termoAtivo = selecao.de === rodadaAberta ? termo : "";
-  const direcaoAtiva = selecao.de === rodadaAberta ? direcao : "todas";
-  const ocultarAtivo = selecao.de === rodadaAberta && ocultarConferidas && conferidas > 0;
-  const porFiltro = filtrarLinhas(conciliacao.linhas, filtro, rodadaDasLinhas);
-  const porBusca = buscarLinhas(porFiltro, termoAtivo);
-  const porDirecao = filtrarDirecao(porBusca, direcaoAtiva);
-  const visiveis = ocultarAtivo
-    ? porDirecao.filter((linha) => situacaoDaLinha(linha, rodadaDasLinhas) !== "conferida")
-    : porDirecao;
-  const ocultouTodas = ocultarAtivo && porDirecao.length > 0 && visiveis.length === 0;
-  const vazioPorDirecao = direcaoAtiva !== "todas" && porBusca.length > 0 && porDirecao.length === 0;
-  const termoLimpo = termoAtivo.trim();
-  // os lançamentos de um lote conciliado por soma (backend #131) ficam juntos, sob o resumo dele
-  const ordenadas = juntarGrupos(ordenarLinhas(visiveis, ordem));
-  const lotes = montarLotes(ordenadas);
-
   function escolherDensidade(proxima: Densidade) {
     aplicarDensidade(proxima);
     setDensidade(proxima);
@@ -450,15 +505,6 @@ export default function ConciliacaoPage() {
     !fechamentoIndisponivel &&
     !contaInativa;
   const parDaTela = { extratoBancoId: conciliacao.id, extratoSistemaId: conciliacao.extratoSistemaId };
-  const selecionadas = selecao.de === rodadaAberta ? selecao.chaves : new Set<string>();
-  // de todas as linhas, não só as do filtro (F3); a que sumiu num recarregar ou foi conciliada sai
-  const chavesSelecionadas = limparSelecao(selecionadas, conciliacao.linhas);
-  const valendo = new Set(chavesSelecionadas);
-  const soma = somarLinhas(conciliacao.linhas.filter((linha) => valendo.has(chaveDaLinha(linha))));
-  // a caixa do cabeçalho pega as selecionáveis à vista, no filtro de agora
-  const selecionaveisAVista = ordenadas.filter(podeSelecionar).map(chaveDaLinha);
-  const todasSelecionadas = selecionaveisAVista.length > 0 && selecionaveisAVista.every((chave) => valendo.has(chave));
-
   function mudarSelecao(mudar: (chaves: Set<string>) => void) {
     setSelecao((atual) => {
       const chaves = new Set(atual.de === rodadaAberta ? atual.chaves : []);
@@ -508,15 +554,11 @@ export default function ConciliacaoPage() {
 
   // aprovar ou rejeitar de uma vez (#208): só quem aprova, só com o backend (o lote não tem mock) e, das
   // selecionadas, só as que aguardam aprovação; em qualquer filtro
-  const aguardandoSelecionadas =
-    podeDecidir && podeAprovar && real
-      ? conciliacao.linhas
-          .filter((linha) => valendo.has(chaveDaLinha(linha)) && situacaoDaLinha(linha, rodadaDasLinhas) === "aguardando")
-          .map(chaveDaLinha)
-      : [];
+  const aguardandoSelecionadas = podeDecidir && podeAprovar && real ? paraAprovar : [];
 
   /** O lote das selecionadas que aguardam; deu certo, a seleção some e a tela é lida de novo. */
   async function decidirSelecionadas(acao: "aprovar" | "rejeitar", motivo?: string): Promise<string | null> {
+    setAvisoDoLote(null);
     const resposta = await decidirLinhas(conciliacao.id, aguardandoSelecionadas, acao, motivo);
     if (resposta.ok) {
       esvaziarSelecao(true);
@@ -533,12 +575,7 @@ export default function ConciliacaoPage() {
   // banco aceito à espera de aprovação (backend #217): o backend gravaria a justificativa por cima do aceite. O que
   // mais não serve o backend conta em ignoradas
   const podeJustificarEmLote = podeDecidir && real && !loteIndisponivel;
-  const paraJustificar = conciliacao.linhas.filter(
-    (linha) => valendo.has(chaveDaLinha(linha)) && linha.decisao?.tipo !== "valor_do_banco_aceito",
-  );
-  const jaJustificadas = podeJustificarEmLote
-    ? paraJustificar.filter((linha) => linha.decisao?.tipo === "justificada").length
-    : 0;
+  const jaJustificadas = podeJustificarEmLote ? quantidadeJustificadas : 0;
 
   async function justificarSelecionadas(texto: string): Promise<string | null> {
     setAvisoDoLote(null);
@@ -625,15 +662,15 @@ export default function ConciliacaoPage() {
     return resposta.erro;
   }
 
-  const linhaEmFoco = foco === null ? null : (conciliacao.linhas.find((linha) => chaveDaLinha(linha) === foco) ?? null);
-  const linhaAberta = chaveAberta === null ? null : (conciliacao.linhas.find((linha) => chaveDaLinha(linha) === chaveAberta) ?? null);
-  const indiceEmFoco =
-    fixada && linhaEmFoco ? ordenadas.findIndex((linha) => chaveDaLinha(linha) === chaveDaLinha(linhaEmFoco)) : -1;
+  const linhaEmFoco = foco === null ? null : (porChave.get(foco) ?? null);
+  const linhaAberta = chaveAberta === null ? null : (porChave.get(chaveAberta) ?? null);
+  const indiceEmFoco = fixada && foco !== null ? (indices.get(foco) ?? -1) : -1;
 
   function navegarPara(indice: number) {
     if (!fixada || ocupada || indice < 0 || indice >= ordenadas.length) return;
     const linha = ordenadas[indice];
     const chave = chaveDaLinha(linha);
+    revelar(indice);
     chaveParaRolar.current = chave;
     const grupoId = linha.grupoId;
     if (grupoId && lotesFechados.has(grupoId)) {
@@ -666,6 +703,8 @@ export default function ConciliacaoPage() {
    * gravado, ou null. Sessão vencida vai ao login; linha que mudou ou mês fechado recarrega a tela.
    */
   async function gravarDecisao(linha: LinhaComparacao, tipo: TipoEvento, texto?: string): Promise<string | null> {
+    // o aviso do lote anterior não é a resposta desta decisão
+    setAvisoDoLote(null);
     const chave = chaveDaLinha(linha);
     const par = { extratoBancoId: conciliacao.id, extratoSistemaId: conciliacao.extratoSistemaId };
     let resposta: ResultadoDaDecisao;
@@ -726,7 +765,7 @@ export default function ConciliacaoPage() {
   }
 
   return (
-    <div className="comparacao-tela">
+    <TelaCarregada className="comparacao-tela">
       <Cabecalho
         titulo="Comparação direta"
         contexto={[
@@ -756,14 +795,7 @@ export default function ConciliacaoPage() {
       {/* com o painel (#338), a tabela usa o espaço que sobra à esquerda */}
       <div className="comparacao-grade" data-painel={painel ? "" : undefined}>
       <div className="comparacao-corpo">
-        {/* A tela ordena e filtra a lista inteira no cliente, então só faz sentido
-            com a lista inteira em mãos. Se o teto de páginas cortou, dizer isso é
-            melhor do que deixar alguém ordenar por valor sobre meia conciliação. */}
-        {truncada && (
-          <p role="status" className="selo selo-atencao" style={{ alignSelf: "flex-start" }}>
-            Mostrando as primeiras {conciliacao.linhas.length} linhas desta conciliação.
-          </p>
-        )}
+        {truncada && <LinhasParciais estado={estado} carregarMais={carregarMais} recarregar={recarregar} />}
         {/* o mês fechado trava conferir, justificar e conciliar de novo (backend #86): a tela não
             oferece o que o backend recusaria, e diz onde reabrir */}
         {fechamento && (
@@ -776,14 +808,25 @@ export default function ConciliacaoPage() {
         )}
         {/* a conta inativa: conferir, justificar e enviar nova versão saem da tela; ler e exportar seguem */}
         {real && <AvisoDeContaInativa className="mes-fechado-aviso" />}
-        {/* decidida a conciliação, o próximo passo é o fechamento do mês (#505). Só então: com pendência,
-            o trabalho é aqui. Fechar é do mês inteiro, que só Fechamentos enxerga, então vai um link. Com mais de
-            uma rodada, a bandeira da linha das rodadas já diz "pronto para fechar" e leva ao mesmo lugar */}
-        {real && rodada && rodada.numero === rodada.total && rodadas.length <= 1 && !truncada && emRevisao.length === 0 && !fechamento && !fechamentoIndisponivel && (
-          <p className="mes-aviso">
-            {`Tudo decidido nesta conciliação. ${tituloDaCompetencia(competencia(rodada.periodoInicio, rodada.executadaEm))} continua em aberto, e o fechamento vale para todas as conciliações do mês. `}
-            <Link href={`/fechamentos?mes=${competencia(rodada.periodoInicio, rodada.executadaEm)}`}>Ir para o fechamento</Link>
-          </p>
+        {/* decidida a conciliação, o próximo passo é o fechamento do mês (#505): antes dele, o que foi decidido, para
+            conferir. Só na rodada que vale, com o mês aberto e todas as linhas à mão: com menos, a conta mentiria */}
+        {revisaoAberta && rodada && (
+          <RevisaoDaConciliacao
+            ref={blocoDaRevisao}
+            revisao={revisaoAberta}
+            conciliacao={conciliacao}
+            mes={competencia(rodada.periodoInicio, rodada.executadaEm)}
+            onRever={(proximo) => {
+              // a pílula do filtro pode nascer agora ("Valor aceito"): só depois do render há onde pôr o foco
+              // o bloco conta a conciliação inteira: a busca e a direção de antes esconderiam parte do que ele promete
+              flushSync(() => {
+                escolherFiltro(proximo);
+                setTermo("");
+                setDirecao("todas");
+              });
+              grupoDosFiltros.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+            }}
+          />
         )}
         {fechamentoIndisponivel && (
           <p role="status" className="mes-fechado-aviso">
@@ -808,8 +851,13 @@ export default function ConciliacaoPage() {
                   aberta={rodada.numero}
                   // o mês do fechamento como Fechamentos o calcula: o do período do extrato do banco
                   mes={competencia(rodada.periodoInicio, rodada.executadaEm)}
-                  // o que falta é o da rodada que vale; numa passada, a conta não diria nada
-                  pendentes={rodada.numero === rodada.total ? emRevisao.length : null}
+                  // o que falta é o da rodada que vale; numa passada, a conta não diria nada. Com o mês fechado, ou
+                  // sem saber se está, o zero não vira "pronto para fechar" (#457)
+                  pendentes={
+                    !truncada && rodada.numero === rodada.total && (emRevisao.length > 0 || (!fechamento && !fechamentoIndisponivel))
+                      ? emRevisao.length
+                      : null
+                  }
                 />
               </div>
             )}
@@ -832,7 +880,7 @@ export default function ConciliacaoPage() {
           <Relatorio
             linhas={emRevisao}
             justificadas={justificadas.length}
-            agrupamentos={contarGrupos(conciliacao.linhas)}
+            agrupamentos={agrupamentos}
             ativa={categoria}
             onEscolher={(status) => escolherFiltro(status ?? "revisao")}
           />
@@ -867,6 +915,17 @@ export default function ConciliacaoPage() {
                   onClick={() => escolherFiltro("justificadas")}
                 >
                   Justificadas ({justificadas.length})
+                </button>
+              )}
+              {/* as de valor do banco aceito: resolvidas, e aqui para conferir ou achar um aceite a desfazer */}
+              {ligadas && (aceitas.length > 0 || filtro === "aceitas") && (
+                <button
+                  type="button"
+                  className="pill"
+                  aria-pressed={filtro === "aceitas"}
+                  onClick={() => escolherFiltro("aceitas")}
+                >
+                  Valor aceito ({aceitas.length})
                 </button>
               )}
               {/* as que esperam o admin ou o gestor, juntas: é aqui que se marcam para decidir de uma vez */}
@@ -960,6 +1019,15 @@ export default function ConciliacaoPage() {
           )}
         </Reveal>
 
+        {parcial && (
+          <p className="tabela-progresso">
+            Exibindo {formatarInteiro(quantas)} de {formatarInteiro(ordenadas.length)} lançamentos.
+            A busca e a seleção de todas as divergências incluem todo o filtro.{" "}
+            <button type="button" className="btn btn-secondary" onClick={() => revelar(ordenadas.length)}>
+              Mostrar todos os lançamentos
+            </button>
+          </p>
+        )}
         {ordenadas.length > 0 && (
           <div className="comparacao-controles-cartoes">
             <label className="field">
@@ -984,7 +1052,7 @@ export default function ConciliacaoPage() {
             {selecionaveisAVista.length > 0 && (
               <label className="selecionar-todas">
                 <input ref={caixaDosCartoes} type="checkbox" checked={todasSelecionadas} onChange={alternarTodasSelecao} />
-                Selecionar todas
+                {parcial ? "Selecionar todas as divergências do filtro" : "Selecionar todas"}
               </label>
             )}
           </div>
@@ -1029,6 +1097,16 @@ export default function ConciliacaoPage() {
             </button>
           </div>
         )}
+
+        {/* no mesmo lugar da faixa da seleção, e nunca junto com ela */}
+        <AvisoDeTudoDecidido
+          identidade={rodadaAberta}
+          decidida={podeRevisar ? revisao !== null : null}
+          escondida={chavesSelecionadas.length > 0}
+          calado={linhaAberta !== null}
+          alvo={blocoDaRevisao}
+          prender={prenderFaixa}
+        />
 
         {/* sempre montado, como o anúncio da soma: o resultado do lote é dito mesmo com a faixa já fechada */}
         <p role="status" className={avisoDoLote ? "espia-aviso" : "sr-only"}>
@@ -1097,7 +1175,7 @@ export default function ConciliacaoPage() {
                     <input
                       ref={caixaDoCabecalho}
                       type="checkbox"
-                      aria-label="Selecionar todas as divergências à vista"
+                      aria-label={parcial ? "Selecionar todas as divergências do filtro" : "Selecionar todas as divergências à vista"}
                       checked={todasSelecionadas}
                       disabled={selecionaveisAVista.length === 0}
                       onChange={alternarTodasSelecao}
@@ -1145,300 +1223,27 @@ export default function ConciliacaoPage() {
                 </tr>
               </thead>
               {/* contínua, sem páginas: num extrato grande, folhear de 25 em 25 escondia o resto do mês.
-                  ponytail: tudo no DOM; se arquivos de milhares de linhas pesarem, virtualizar aqui */}
-              <tbody role="rowgroup">
-                {ordenadas.map((linha) => {
-                  const idDoGrupo = linha.grupoId ? `${idCartao}-grupo-${linha.grupoId}` : undefined;
-                  const status = statusDaLinha(linha);
-                  const situacao = situacaoDaLinha(linha, rodadaDasLinhas);
-                  // conferida ou justificada, a linha sai da cor da categoria: alguém já cuidou dela
-                  const tom = tomDaLinha(linha, rodadaDasLinhas);
-                  const { banco, sistema } = ladosDaLinha(linha);
-                  // o cartão só nas linhas que pedem revisão, como na landing: nas batidas seria ruído
-                  const comCartao = !estaResolvida(linha.status);
-                  // o campo errado fica vermelho, para o olho achar de longe tudo o que falta
-                  // resolver: a data na "Data diverge", o valor no resto (o valor que diverge, o
-                  // que falta do outro lado, a duplicidade, a tarifa). A justificada e a conferida
-                  // já têm alguém cuidando delas e ficam sem.
-                  const campoErrado =
-                    situacao === "a_conferir" ? (linha.status === "divergente_data" ? "data" : "valor") : null;
-                  const diverge = (campo: "valor" | "data") => (campoErrado === campo ? "true" : undefined);
-                  // e o texto dele vai numa marca, com fundo, que acende mais com o ponteiro na linha
-                  const marcar = (campo: "valor" | "data", texto: string) =>
-                    diverge(campo) ? <span className="marca-diverge">{texto}</span> : texto;
-                  // a descrição fica numa linha só (globals.css); o texto inteiro vem na dica do
-                  // navegador, menos onde o cartão abre, que já traz as duas inteiras
-                  const dica = (descricao: string) => (painel || !comCartao ? descricao : undefined);
-                  // o cartão sai do selo do status, centrado nele: é o veredito que ele explica
-                  const abrirCartao = (tr: Element) => {
-                    clearTimeout(fechandoCartao.current);
-                    setCartao({
-                      linha,
-                      ancora: (tr.querySelector(".celula-status .selo") ?? tr.querySelector(".celula-status") ?? tr).getBoundingClientRect(),
-                    });
-                  };
-                  // o painel da direita: o ponteiro (ou o foco do teclado) leva a linha a ele, e o clique a fixa;
-                  // fixada, ou com a pessoa escrevendo ali, o ponteiro passando por outra não a troca
-                  const focar = (alvo: LinhaComparacao) => {
-                    if (!fixada && !ocupada) setFoco(chaveDaLinha(alvo));
-                  };
-                  const fixar = (alvo: LinhaComparacao) => {
-                    if (ocupada) return;
-                    const chave = chaveDaLinha(alvo);
-                    if (fixada && foco === chave) setFixada(false);
-                    else {
-                      setFoco(chave);
-                      setFixada(true);
-                    }
-                  };
-                  const fecharCartao = () =>
-                    setCartao((atual) => (atual?.linha.id === linha.id ? null : atual));
-                  const fecharCartaoDepois = () => {
-                    clearTimeout(fechandoCartao.current);
-                    fechandoCartao.current = setTimeout(fecharCartao, ESPERA_PARA_FECHAR_MS);
-                  };
-                  // botão de verdade: a linha inteira com onClick não era alcançável por
-                  // teclado. Fica na descrição do banco; sem lançamento no banco, na do sistema.
-                  const abrir = (descricao: string, alvo: LinhaComparacao = linha) => (
-                    <button
-                      type="button"
-                      className="celula-abrir"
-                      title={dica(descricao)}
-                      aria-describedby={cartao?.linha.id === linha.id ? idCartao : undefined}
-                      // com o painel, um clique na descrição só escolhe a linha (como na tabela: um clique
-                      // escolhe, dois abrem); a janela da linha fica para as telas sem margem
-                      onClick={() => {
-                        if (painel) {
-                          fixar(alvo);
-                          return;
-                        }
-                        setCartao(null);
-                        setChaveAberta(chaveDaLinha(alvo));
-                      }}
-                      onFocus={(evento) => {
-                        // o cartão no foco é do teclado. No toque, o foco chega antes do clique e o cartão abria
-                        // por cima da descrição (nos cartões do celular o selo fica logo abaixo dela): o dedo
-                        // soltava em cima do cartão, o clique não chegava ao botão e a janela só abria no segundo toque
-                        // ponytail: um segundo de janela cobre o toque demorado; :focus-visible faria o mesmo sem
-                        // relógio, mas o jsdom dos testes não separa teclado de ponteiro
-                        const porPonteiro = performance.now() - ponteiroEm.current < FOCO_DO_PONTEIRO_MS;
-                        if (painel) focar(alvo);
-                        else if (comCartao && !porPonteiro) abrirCartao(evento.currentTarget.closest("tr")!);
-                      }}
-                      onBlur={painel ? undefined : fecharCartao}
-                      onKeyDown={(evento) => evento.key === "Escape" && fecharCartao()}
-                    >
-                      {descricao}
-                    </button>
-                  );
-                  // um lote conciliado por soma é uma linha só: a ponta única de um lado e, do outro, o resumo dos
-                  // lançamentos que a somam; abrir o resumo mostra cada um deles logo abaixo
-                  const lote = linha.grupoId ? lotes.get(linha.grupoId) : undefined;
-                  const ehPonta = lote?.ponta === linha;
-                  const pontaNoBanco = lote ? lote.ponta.valorBanco !== null : false;
-                  const loteAberto = !!linha.grupoId && !lotesFechados.has(linha.grupoId);
-                  const celulasDe = (l: LinhaComparacao, lado: "banco" | "sistema") => {
-                    const dados = ladosDaLinha(l)[lado];
-                    if (!dados) return null;
-                    const folha = lado === "banco" ? "folha-banco" : "folha-sistema";
-                    const valor = lado === "banco" ? l.valorBanco : l.valorSistema;
-                    const rotulo = lado === "banco" ? ["Data", "Descrição", "Banco"] : ["Data no sistema", "Descrição no sistema", "Sistema"];
-                    return (
-                      <>
-                        <td role="cell" data-rotulo={rotulo[0]} className={`dash-celula-fraca ${folha}`}>{dados.data}</td>
-                        <td role="cell" data-rotulo={rotulo[1]} data-destaque="true" className={`${folha} celula-descricao`} title={dica(dados.descricao)}>
-                          {abrir(dados.descricao, l)}
-                        </td>
-                        <td role="cell" data-rotulo={rotulo[2]} className={`dash-valor-celula ${folha}`}>
-                          {valor !== null ? formatarMoeda(valor) : "—"}
-                        </td>
-                      </>
-                    );
-                  };
-                  // o outro lado da ponta: quantos lançamentos somam e o total, com o botão que abre a lista
-                  const resumoDoLote = (lado: "banco" | "sistema") => {
-                    if (!lote || !linha.grupoId) return null;
-                    const grupoId = linha.grupoId;
-                    const quantos = lote.membros.length;
-                    return (
-                      <td role="cell" colSpan={3} data-rotulo={lado === "banco" ? "Banco" : "Sistema"} className={lado === "banco" ? "folha-banco" : "folha-sistema"}>
-                        <button
-                          type="button"
-                          id={idDoGrupo}
-                          className="lote-resumo"
-                          title={`${quantos} lançamentos ${lado === "banco" ? "do banco" : "do sistema"} somam ${formatarMoeda(Math.abs(lote.ponta.valorBanco ?? lote.ponta.valorSistema ?? 0))}${lote.membros[0]?.grupo?.maiorDesvioDias ? ` · até ${lote.membros[0].grupo.maiorDesvioDias} dia(s) de diferença` : ""}`}
-                          aria-expanded={loteAberto}
-                          onClick={() =>
-                            setLotesFechados((atual) => {
-                              const proximo = new Set(atual);
-                              if (!proximo.delete(grupoId)) proximo.add(grupoId);
-                              return proximo;
-                            })
-                          }
-                        >
-                          <span className="lote-resumo-seta" aria-hidden="true">{loteAberto ? "▾" : "▸"}</span>
-                          <span className="lote-resumo-texto">{quantos} lançamentos somados</span>
-                          <span className="lote-resumo-acao">{loteAberto ? "Recolher" : "Ver lançamentos"}</span>
-                        </button>
-                      </td>
-                    );
-                  };
+                  Só as linhas de `montadas` vão para o DOM; as outras entram em blocos, ao rolar */}
+              <tbody ref={corpo} role="rowgroup">
+                {montadas.map((linha) => {
+                  const chave = chaveDaLinha(linha);
+                  const focada = painel && foco === chave;
                   return (
-                    <Fragment key={linha.id}>
-                    {lote && !ehPonta ? (
-                      loteAberto && (
-                        <tr role="row" data-tom={tom} data-situacao={situacao} data-lote-membro="" data-chave-linha={chaveDaLinha(linha)}>
-                          <td role="cell" className="celula-selecao" />
-                          {pontaNoBanco ? <td role="cell" colSpan={3} className="folha-banco" /> : celulasDe(linha, "banco")}
-                          <td role="cell" data-rotulo="Status" className="celula-status" />
-                          {pontaNoBanco ? celulasDe(linha, "sistema") : <td role="cell" colSpan={3} className="folha-sistema" />}
-                          {podeDecidir && <td role="cell" className="celula-conferir" />}
-                        </tr>
-                      )
-                    ) : (
-                    /* o tom do status pinta o hover: a linha acende na cor do veredito dela */
-                    <tr
-                      role="row"
-                      data-tom={tom}
-                      data-situacao={situacao}
-                      data-chave-linha={chaveDaLinha(linha)}
-                      data-foco={painel && foco === chaveDaLinha(linha) ? "" : undefined}
-                      data-fixo={painel && fixada && foco === chaveDaLinha(linha) ? "" : undefined}
-                      onMouseEnter={
-                        painel
-                          ? () => focar(linha)
-                          : comCartao
-                            ? (evento) => temHover() && !emCartao(evento.currentTarget) && abrirCartao(evento.currentTarget)
-                            : undefined
-                      }
-                      onMouseLeave={painel ? undefined : comCartao ? fecharCartaoDepois : undefined}
-                      onClick={
-                        painel
-                          ? (evento) => {
-                              if ((evento.target as Element).closest("button, a, input")) return;
-                              fixar(linha);
-                            }
-                          : undefined
-                      }
-                      // atalho para o detalhe inteiro; o círculo de conferir e a descrição (que abre o
-                      // espia, e trata o segundo clique lá) ficam com os cliques deles; com o painel a
-                      // descrição não abre a janela, então o duplo clique nela também leva ao detalhe
-                      onDoubleClick={(evento) => {
-                        if ((evento.target as Element).closest(painel ? "button:not(.celula-abrir), a, input" : "button, a, input")) return;
-                        // o duplo clique do navegador seleciona a palavra; ela ficaria azul atrás do painel
-                        window.getSelection()?.removeAllRanges();
-                        setCartao(null);
-                        router.push(caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linha.id));
-                      }}
-                    >
-                      <td role="cell" className="celula-selecao">
-                        {podeSelecionar(linha) && (
-                          <input
-                            type="checkbox"
-                            aria-label={`Selecionar: ${linha.data} ${linha.descricao}`}
-                            checked={selecionadas.has(chaveDaLinha(linha))}
-                            onChange={() => alternarSelecao(chaveDaLinha(linha))}
-                          />
-                        )}
-                      </td>
-                      {banco ? (
-                        <>
-                          <td
-                            role="cell"
-                            data-rotulo="Data"
-                            data-diverge={diverge("data")}
-                            className="dash-celula-fraca folha-banco"
-                          >
-                            {marcar("data", banco.data)}
-                          </td>
-                          <td
-                            role="cell"
-                            data-rotulo="Descrição"
-                            data-destaque="true"
-                            className="folha-banco celula-descricao"
-                            title={dica(banco.descricao)}
-                          >
-                            {abrir(banco.descricao)}
-                          </td>
-                          <td
-                            role="cell"
-                            data-rotulo="Banco"
-                            data-diverge={diverge("valor")}
-                            className="dash-valor-celula folha-banco"
-                          >
-                            {linha.valorBanco !== null ? marcar("valor", formatarMoeda(linha.valorBanco)) : "—"}
-                          </td>
-                        </>
-                      ) : ehPonta ? (
-                        resumoDoLote("banco")
-                      ) : (
-                        // uma célula só no lugar de três traços: a folha diz que falta, não que está em branco
-                        <td role="cell" colSpan={3} data-rotulo="Banco" className="folha-banco folha-vazia">
-                          <span className="folha-vazia-marca">sem lançamento no banco</span>
-                        </td>
-                      )}
-                      {/* o nome curto cabe no eixo; o inteiro fica para o leitor de tela. Todo status leva
-                          o selo na cor dele, o Conciliado em verde (a pedido de clientes: acham mais fácil) */}
-                      <td role="cell" data-rotulo="Status" className="celula-status">
-                        <span className={`selo selo-${tom}`} aria-hidden="true">
-                          {seloDaLinha(linha, rodadaDasLinhas).rotulo}
-                        </span>
-                        <span className="sr-only">
-                          {situacao === "aguardando"
-                            ? `${status.rotulo} · ${linha.decisao?.tipo === "valor_do_banco_aceito" ? "valor do banco aceito" : "justificada"}, aguardando aprovação`
-                            : rotuloComDecisao(status.rotulo, situacao)}
-                        </span>
-                      </td>
-                      {sistema ? (
-                        <>
-                          <td
-                            role="cell"
-                            data-rotulo="Data no sistema"
-                            data-diverge={diverge("data")}
-                            className="dash-celula-fraca folha-sistema"
-                          >
-                            {marcar("data", sistema.data)}
-                          </td>
-                          <td
-                            role="cell"
-                            data-rotulo="Descrição no sistema"
-                            data-destaque={banco ? undefined : "true"}
-                            className="folha-sistema celula-descricao"
-                            title={dica(sistema.descricao)}
-                          >
-                            {banco ? sistema.descricao : abrir(sistema.descricao)}
-                          </td>
-                          <td
-                            role="cell"
-                            data-rotulo="Sistema"
-                            data-diverge={diverge("valor")}
-                            className="dash-valor-celula folha-sistema"
-                          >
-                            {linha.valorSistema !== null ? marcar("valor", formatarMoeda(linha.valorSistema)) : "—"}
-                          </td>
-                        </>
-                      ) : ehPonta ? (
-                        resumoDoLote("sistema")
-                      ) : (
-                        <td role="cell" colSpan={3} data-rotulo="Sistema" className="folha-sistema folha-vazia">
-                          <span className="folha-vazia-marca">sem lançamento no sistema</span>
-                        </td>
-                      )}
-                      {podeDecidir && (
-                        <td role="cell" data-rotulo="Visto" className="celula-conferir">
-                          {(situacao === "a_conferir" || situacao === "conferida") && (
-                            <CirculoDeConferir
-                              linha={linha}
-                              conferida={situacao === "conferida"}
-                              voltou={continuaDivergindo(linha, rodadaDasLinhas)}
-                              onConferir={() => conferir(linha)}
-                            />
-                          )}
-                        </td>
-                      )}
-                    </tr>
-                    )}
-                    </Fragment>
+                    <LinhaDaTabela
+                      key={linha.id}
+                      linha={linha}
+                      lote={linha.grupoId ? lotes.get(linha.grupoId) : undefined}
+                      loteAberto={!!linha.grupoId && !lotesFechados.has(linha.grupoId)}
+                      marcada={selecionadas.has(chave)}
+                      focada={focada}
+                      fixa={focada && fixada}
+                      comDica={cartao?.linha.id === linha.id}
+                      idCartao={idCartao}
+                      painel={painel}
+                      podeDecidir={podeDecidir}
+                      rodadaDasLinhas={rodadaDasLinhas}
+                      acoes={acoes}
+                    />
                   );
                 })}
               </tbody>
@@ -1462,6 +1267,15 @@ export default function ConciliacaoPage() {
               )}
             </table>
           </div>
+
+          {parcial && (
+            <div className="tabela-progresso">
+              <button ref={proximoBloco} type="button" className="btn btn-secondary" onClick={mostrarMais}>
+                Mostrar mais lançamentos
+              </button>{" "}
+              {formatarInteiro(quantas)} de {formatarInteiro(ordenadas.length)} no filtro
+            </div>
+          )}
 
           {cartao && (
             <CartaoLancamento
@@ -1551,8 +1365,9 @@ export default function ConciliacaoPage() {
           />
         )}
       </div>
+      {/* o painel abre e fecha: nasce já sabendo se a barra do topo está escondida (topo-que-some.ts) */}
       {painel && (
-        <div className="comparacao-lateral">
+        <div className="comparacao-lateral" ref={marcarPainelComOTopo}>
           <PainelDoExtrato
             linha={linhaEmFoco}
             fixada={fixada}
@@ -1607,7 +1422,7 @@ export default function ConciliacaoPage() {
         </div>
       )}
       </div>
-    </div>
+    </TelaCarregada>
   );
 }
 
@@ -1685,6 +1500,7 @@ function EspiaDaLinha({
   const idTitulo = useId();
   const idCampo = useId();
   const idAviso = useId();
+  const idDica = useId();
   const idErro = useId();
   const situacao = situacaoDaLinha(linha, rodada);
   const [texto, setTexto] = useState("");
@@ -2063,13 +1879,14 @@ function EspiaDaLinha({
                 value={texto}
                 disabled={enviando}
                 aria-invalid={emBranco || undefined}
-                aria-describedby={mensagem ? `${idAviso} ${idErro}` : idAviso}
+                aria-describedby={`${idDica} ${idAviso}${mensagem ? ` ${idErro}` : ""}`}
                 onChange={(evento) => {
                   setTexto(evento.target.value);
                   if (evento.target.value.trim()) setEmBranco(false);
                 }}
               />
             </div>
+            <DicaDoMotivo id={idDica} texto={texto} />
             <p id={idAviso} className="espia-aviso">
               Fica no registro com o seu nome e o horário. Desfazer depois gera um novo registro.
             </p>
@@ -2173,3 +1990,448 @@ function Fechamento({
     </div>
   );
 }
+
+
+// A busca, a ordenação, a soma e a seleção continuam sobre a lista inteira.
+// Acrescentar blocos mantém as linhas anteriores no DOM, inclusive o foco de teclado.
+const TAMANHO_DO_BLOCO = 200;
+// O bloco entra em trechos: o clique num filtro só espera o primeiro, que já enche a tela, e os outros vêm em
+// transições, que o próximo clique interrompe. Com as 200 linhas de uma vez, um computador lento travava ~0,9 s.
+const TRECHO = 50;
+
+function useBlocosDaTabela(ordenadas: LinhaComparacao[], vista: string) {
+  // Uma decisão atualiza as linhas sem mudar a vista. Não desmontar o trecho em que o usuário trabalha.
+  const corpo = useRef<HTMLTableSectionElement>(null);
+  const [janela, setJanela] = useState({ vista, limite: TRECHO, alvo: TAMANHO_DO_BLOCO });
+  const proximoBloco = useRef<HTMLButtonElement>(null);
+  const focarNova = useRef<number | null>(null);
+  if (janela.vista !== vista) {
+    setJanela({ vista, limite: TRECHO, alvo: TAMANHO_DO_BLOCO });
+  }
+  const { limite, alvo } = janela;
+  const enchendo = limite < Math.min(alvo, ordenadas.length);
+  useEffect(() => {
+    if (!enchendo) return;
+    startTransition(() => setJanela((atual) =>
+      atual.vista === vista ? { ...atual, limite: Math.min(atual.alvo, atual.limite + TRECHO) } : atual));
+  }, [enchendo, limite, vista]);
+  const montadas = useMemo(() => {
+    let fim = limite;
+    if (fim >= ordenadas.length) return ordenadas;
+    // Não cortar um lote entre a ponta única e os seus membros.
+    const grupo = ordenadas[fim - 1].grupoId;
+    if (grupo) while (ordenadas[fim]?.grupoId === grupo) fim++;
+    return ordenadas.slice(0, fim);
+  }, [ordenadas, limite]);
+  const quantas = enchendo ? Math.min(alvo, ordenadas.length) : montadas.length;
+
+  const revelar = useCallback((indice: number) => {
+    if (indice < montadas.length) return;
+    // a linha pedida entra já (o painel rola até ela); o resto do bloco vem em trechos
+    setJanela({ vista, limite: Math.min(indice, ordenadas.length - 1) + 1, alvo: indice + TAMANHO_DO_BLOCO });
+  }, [montadas.length, ordenadas.length, vista]);
+
+  useEffect(() => {
+    const botao = proximoBloco.current;
+    if (enchendo || !botao || typeof IntersectionObserver === "undefined") return;
+    let ativo = true;
+    const observador = new IntersectionObserver(([entrada]) => {
+      if (ativo && entrada.isIntersecting && document.activeElement !== botao) revelar(montadas.length);
+    }, { rootMargin: "800px 0px" });
+    observador.observe(botao);
+    return () => {
+      ativo = false;
+      observador.disconnect();
+    };
+  }, [enchendo, revelar, montadas.length]);
+
+  useLayoutEffect(() => {
+    const indice = focarNova.current;
+    if (indice === null) return;
+    focarNova.current = null;
+    const novas = corpo.current?.rows;
+    if (!novas) return;
+    for (let i = indice; i < novas.length; i++) {
+      const controle = novas[i].querySelector<HTMLElement>("input:enabled, button:enabled, a[href]");
+      if (controle) {
+        controle.focus();
+        break;
+      }
+    }
+  }, [montadas]);
+
+  function mostrarMais() {
+    // com o bloco ainda enchendo, o botão já conta as 200: monta o que falta antes de medir onde começam as novas
+    if (enchendo) flushSync(() => setJanela({ vista, limite: alvo, alvo }));
+    // Um lote recolhido ocupa menos linhas no DOM que no resultado.
+    focarNova.current = corpo.current?.rows.length ?? null;
+    revelar(quantas);
+  }
+
+  return { montadas, quantas, corpo, proximoBloco, mostrarMais, revelar };
+}
+
+/** Mantém os cálculos independentes de foco, painel e abertura do cartão. */
+function useLinhas(
+  linhas: LinhaComparacao[], rodada: number, filtro: Filtro, termo: string, direcao: Direcao,
+  ocultar: boolean, ordem: Ordem, selecionadas: ReadonlySet<string>,
+) {
+  const dados = useMemo(() => {
+    const emRevisao = filtrarLinhas(linhas, "revisao", rodada);
+    const justificadas = filtrarLinhas(linhas, "justificadas", rodada);
+    const aceitas = filtrarLinhas(linhas, "aceitas", rodada);
+    const conferidas = emRevisao.filter((linha) => situacaoDaLinha(linha, rodada) === "conferida").length;
+    const aguardando = emRevisao.filter((linha) => situacaoDaLinha(linha, rodada) === "aguardando").length;
+    const porChave = new Map(linhas.map((linha) => [chaveDaLinha(linha), linha]));
+    return { emRevisao, justificadas, aceitas, conferidas, aguardando, larguraValor: larguraDoValor(linhas), agrupamentos: contarGrupos(linhas), porChave };
+  }, [linhas, rodada]);
+
+  const ocultarAtivo = ocultar && dados.conferidas > 0;
+  const porFiltro = useMemo(() => filtrarLinhas(linhas, filtro, rodada), [linhas, filtro, rodada]);
+  const porBusca = useMemo(() => buscarLinhas(porFiltro, termo), [porFiltro, termo]);
+  const porDirecao = useMemo(() => filtrarDirecao(porBusca, direcao), [porBusca, direcao]);
+  const visiveis = useMemo(() => ocultarAtivo
+    ? porDirecao.filter((linha) => situacaoDaLinha(linha, rodada) !== "conferida")
+    : porDirecao, [ocultarAtivo, porDirecao, rodada]);
+
+  const vista = useMemo(() => {
+    const ordenadas = juntarGrupos(ordenarLinhas(visiveis, ordem));
+    const indices = new Map(ordenadas.map((linha, i) => [chaveDaLinha(linha), i]));
+    const selecionaveisAVista = ordenadas.filter(podeSelecionar).map(chaveDaLinha);
+    return { ordenadas, indices, selecionaveisAVista, lotes: montarLotes(ordenadas) };
+  }, [visiveis, ordem]);
+
+  // A seleção inclui linhas fora do filtro. Mantém a ordem do extrato nas somas e nos lotes.
+  const marcacao = useMemo(() => {
+    const chavesSelecionadas = selecionadas.size ? limparSelecao(selecionadas, linhas) : [];
+    const valendo = new Set(chavesSelecionadas);
+    const marcadas = valendo.size ? linhas.filter((linha) => valendo.has(chaveDaLinha(linha))) : [];
+    const paraAprovar = marcadas.filter((linha) => situacaoDaLinha(linha, rodada) === "aguardando").map(chaveDaLinha);
+    const paraJustificar = marcadas.filter((linha) => linha.decisao?.tipo !== "valor_do_banco_aceito");
+    const quantidadeJustificadas = paraJustificar.filter((linha) => linha.decisao?.tipo === "justificada").length;
+    return { chavesSelecionadas, valendo, soma: somarLinhas(marcadas), paraAprovar, paraJustificar, quantidadeJustificadas };
+  }, [linhas, rodada, selecionadas]);
+
+  const todasSelecionadas = useMemo(() => vista.selecionaveisAVista.length > 0 &&
+    vista.selecionaveisAVista.every((chave) => marcacao.valendo.has(chave)), [vista, marcacao]);
+  return {
+    ...dados, ...vista, ...marcacao, todasSelecionadas, ocultarAtivo,
+    ocultouTodas: ocultarAtivo && porDirecao.length > 0 && visiveis.length === 0,
+    vazioPorDirecao: direcao !== "todas" && porBusca.length > 0 && porDirecao.length === 0,
+  };
+}
+
+type AcoesDaTabela = {
+  setCartao: React.Dispatch<React.SetStateAction<CartaoAberto | null>>;
+  setChaveAberta: (chave: string) => void;
+  setLotesFechados: React.Dispatch<React.SetStateAction<Set<string>>>;
+  cancelarFechamento: () => void;
+  agendarFechamento: (fechar: () => void) => void;
+  ponteiroEm: React.RefObject<number>;
+  conferir: (linha: LinhaComparacao) => Promise<void>;
+  alternarSelecao: (chave: string) => void;
+  focar: (linha: LinhaComparacao) => void;
+  fixar: (linha: LinhaComparacao) => void;
+  detalhe: (id: string) => void;
+};
+
+function useAcoesDaTabela(acoes: AcoesDaTabela) {
+  const atuais = useRef(acoes);
+  useLayoutEffect(() => {
+    atuais.current = acoes;
+  });
+  return atuais;
+}
+
+const LinhaDaTabela = memo(function LinhaDaTabela({
+  linha, lote, loteAberto, marcada, focada, fixa, comDica, idCartao, painel, podeDecidir, rodadaDasLinhas, acoes,
+}: {
+  linha: LinhaComparacao;
+  lote: { ponta: LinhaComparacao; membros: LinhaComparacao[] } | undefined;
+  loteAberto: boolean;
+  marcada: boolean;
+  focada: boolean;
+  fixa: boolean;
+  comDica: boolean;
+  idCartao: string;
+  painel: boolean;
+  podeDecidir: boolean;
+  rodadaDasLinhas: number;
+  acoes: React.RefObject<AcoesDaTabela>;
+}) {
+  const idDoGrupo = linha.grupoId ? `${idCartao}-grupo-${linha.grupoId}` : undefined;
+  const status = statusDaLinha(linha);
+  const situacao = situacaoDaLinha(linha, rodadaDasLinhas);
+  // conferida ou justificada, a linha sai da cor da categoria: alguém já cuidou dela
+  const tom = tomDaLinha(linha, rodadaDasLinhas);
+  const { banco, sistema } = ladosDaLinha(linha);
+  // o cartão só nas linhas que pedem revisão, como na landing: nas batidas seria ruído
+  const comCartao = !estaResolvida(linha.status);
+  // o campo errado fica vermelho, para o olho achar de longe tudo o que falta
+  // resolver: a data na "Data diverge", o valor no resto (o valor que diverge, o
+  // que falta do outro lado, a duplicidade, a tarifa). A justificada e a conferida
+  // já têm alguém cuidando delas e ficam sem.
+  const campoErrado =
+    situacao === "a_conferir" ? (linha.status === "divergente_data" ? "data" : "valor") : null;
+  const diverge = (campo: "valor" | "data") => (campoErrado === campo ? "true" : undefined);
+  // e o texto dele vai numa marca, com fundo, que acende mais com o ponteiro na linha
+  const marcar = (campo: "valor" | "data", texto: string) =>
+    diverge(campo) ? <span className="marca-diverge">{texto}</span> : texto;
+  // a descrição fica numa linha só (globals.css); o texto inteiro vem na dica do
+  // navegador, menos onde o cartão abre, que já traz as duas inteiras
+  const dica = (descricao: string) => (painel || !comCartao ? descricao : undefined);
+  // o cartão sai do selo do status, centrado nele: é o veredito que ele explica
+  const abrirCartao = (tr: Element) => {
+    acoes.current.cancelarFechamento();
+    acoes.current.setCartao({
+      linha,
+      ancora: (tr.querySelector(".celula-status .selo") ?? tr.querySelector(".celula-status") ?? tr).getBoundingClientRect(),
+    });
+  };
+  const focar = (alvo: LinhaComparacao) => acoes.current.focar(alvo);
+  const fixar = (alvo: LinhaComparacao) => acoes.current.fixar(alvo);
+  const fecharCartao = () =>
+    acoes.current.setCartao((atual) => (atual?.linha.id === linha.id ? null : atual));
+  const fecharCartaoDepois = () => acoes.current.agendarFechamento(fecharCartao);
+  // botão de verdade: a linha inteira com onClick não era alcançável por
+  // teclado. Fica na descrição do banco; sem lançamento no banco, na do sistema.
+  const abrir = (descricao: string, alvo: LinhaComparacao = linha) => (
+    <button
+      type="button"
+      className="celula-abrir"
+      title={dica(descricao)}
+      aria-describedby={comDica ? idCartao : undefined}
+      // com o painel, um clique na descrição só escolhe a linha (como na tabela: um clique
+      // escolhe, dois abrem); a janela da linha fica para as telas sem margem
+      onClick={() => {
+        if (painel) {
+          fixar(alvo);
+          return;
+        }
+        acoes.current.setCartao(null);
+        acoes.current.setChaveAberta(chaveDaLinha(alvo));
+      }}
+      onFocus={(evento) => {
+        // o cartão no foco é do teclado. No toque, o foco chega antes do clique e o cartão abria
+        // por cima da descrição (nos cartões do celular o selo fica logo abaixo dela): o dedo
+        // soltava em cima do cartão, o clique não chegava ao botão e a janela só abria no segundo toque
+        // ponytail: um segundo de janela cobre o toque demorado; :focus-visible faria o mesmo sem
+        // relógio, mas o jsdom dos testes não separa teclado de ponteiro
+        const porPonteiro = performance.now() - acoes.current.ponteiroEm.current < FOCO_DO_PONTEIRO_MS;
+        if (painel) focar(alvo);
+        else if (comCartao && !porPonteiro) abrirCartao(evento.currentTarget.closest("tr")!);
+      }}
+      onBlur={painel ? undefined : fecharCartao}
+      onKeyDown={(evento) => evento.key === "Escape" && fecharCartao()}
+    >
+      {descricao}
+    </button>
+  );
+  // um lote conciliado por soma é uma linha só: a ponta única de um lado e, do outro, o resumo dos
+  // lançamentos que a somam; abrir o resumo mostra cada um deles logo abaixo
+  const ehPonta = lote?.ponta === linha;
+  const pontaNoBanco = lote ? lote.ponta.valorBanco !== null : false;
+  const celulasDe = (l: LinhaComparacao, lado: "banco" | "sistema") => {
+    const dados = ladosDaLinha(l)[lado];
+    if (!dados) return null;
+    const folha = lado === "banco" ? "folha-banco" : "folha-sistema";
+    const valor = lado === "banco" ? l.valorBanco : l.valorSistema;
+    const rotulo = lado === "banco" ? ["Data", "Descrição", "Banco"] : ["Data no sistema", "Descrição no sistema", "Sistema"];
+    return (
+      <>
+        <td role="cell" data-rotulo={rotulo[0]} className={`dash-celula-fraca ${folha}`}>{dados.data}</td>
+        <td role="cell" data-rotulo={rotulo[1]} data-destaque="true" className={`${folha} celula-descricao`} title={dica(dados.descricao)}>
+          {abrir(dados.descricao, l)}
+        </td>
+        <td role="cell" data-rotulo={rotulo[2]} className={`dash-valor-celula ${folha}`}>
+          {valor !== null ? formatarMoeda(valor) : "—"}
+        </td>
+      </>
+    );
+  };
+  // o outro lado da ponta: quantos lançamentos somam e o total, com o botão que abre a lista
+  const resumoDoLote = (lado: "banco" | "sistema") => {
+    if (!lote || !linha.grupoId) return null;
+    const grupoId = linha.grupoId;
+    const quantos = lote.membros.length;
+    return (
+      <td role="cell" colSpan={3} data-rotulo={lado === "banco" ? "Banco" : "Sistema"} className={lado === "banco" ? "folha-banco" : "folha-sistema"}>
+        <button
+          type="button"
+          id={idDoGrupo}
+          className="lote-resumo"
+          title={`${quantos} lançamentos ${lado === "banco" ? "do banco" : "do sistema"} somam ${formatarMoeda(Math.abs(lote.ponta.valorBanco ?? lote.ponta.valorSistema ?? 0))}${lote.membros[0]?.grupo?.maiorDesvioDias ? ` · até ${lote.membros[0].grupo.maiorDesvioDias} dia(s) de diferença` : ""}`}
+          aria-expanded={loteAberto}
+          onClick={() =>
+            acoes.current.setLotesFechados((atual) => {
+              const proximo = new Set(atual);
+              if (!proximo.delete(grupoId)) proximo.add(grupoId);
+              return proximo;
+            })
+          }
+        >
+          <span className="lote-resumo-seta" aria-hidden="true">{loteAberto ? "▾" : "▸"}</span>
+          <span className="lote-resumo-texto">{quantos} lançamentos somados</span>
+          <span className="lote-resumo-acao">{loteAberto ? "Recolher" : "Ver lançamentos"}</span>
+        </button>
+      </td>
+    );
+  };
+  return (
+    <>
+    {lote && !ehPonta ? (
+      loteAberto && (
+        <tr role="row" data-tom={tom} data-situacao={situacao} data-lote-membro="" data-chave-linha={chaveDaLinha(linha)}>
+          <td role="cell" className="celula-selecao" />
+          {pontaNoBanco ? <td role="cell" colSpan={3} className="folha-banco" /> : celulasDe(linha, "banco")}
+          <td role="cell" data-rotulo="Status" className="celula-status" />
+          {pontaNoBanco ? celulasDe(linha, "sistema") : <td role="cell" colSpan={3} className="folha-sistema" />}
+          {podeDecidir && <td role="cell" className="celula-conferir" />}
+        </tr>
+      )
+    ) : (
+    /* o tom do status pinta o hover: a linha acende na cor do veredito dela */
+    <tr
+      role="row"
+      data-tom={tom}
+      data-situacao={situacao}
+      data-chave-linha={chaveDaLinha(linha)}
+      data-foco={focada ? "" : undefined}
+      data-fixo={fixa ? "" : undefined}
+      onMouseEnter={
+        painel
+          ? () => focar(linha)
+          : comCartao
+            ? (evento) => temHover() && !emCartao(evento.currentTarget) && abrirCartao(evento.currentTarget)
+            : undefined
+      }
+      onMouseLeave={painel ? undefined : comCartao ? fecharCartaoDepois : undefined}
+      onClick={
+        painel
+          ? (evento) => {
+              if ((evento.target as Element).closest("button, a, input")) return;
+              fixar(linha);
+            }
+          : undefined
+      }
+      // atalho para o detalhe inteiro; o círculo de conferir e a descrição (que abre o
+      // espia, e trata o segundo clique lá) ficam com os cliques deles; com o painel a
+      // descrição não abre a janela, então o duplo clique nela também leva ao detalhe
+      onDoubleClick={(evento) => {
+        if ((evento.target as Element).closest(painel ? "button:not(.celula-abrir), a, input" : "button, a, input")) return;
+        // o duplo clique do navegador seleciona a palavra; ela ficaria azul atrás do painel
+        window.getSelection()?.removeAllRanges();
+        acoes.current.setCartao(null);
+        acoes.current.detalhe(linha.id);
+      }}
+    >
+      <td role="cell" className="celula-selecao">
+        {podeSelecionar(linha) && (
+          <input
+            type="checkbox"
+            aria-label={`Selecionar: ${linha.data} ${linha.descricao}`}
+            checked={marcada}
+            onChange={() => acoes.current.alternarSelecao(chaveDaLinha(linha))}
+          />
+        )}
+      </td>
+      {banco ? (
+        <>
+          <td
+            role="cell"
+            data-rotulo="Data"
+            data-diverge={diverge("data")}
+            className="dash-celula-fraca folha-banco"
+          >
+            {marcar("data", banco.data)}
+          </td>
+          <td
+            role="cell"
+            data-rotulo="Descrição"
+            data-destaque="true"
+            className="folha-banco celula-descricao"
+            title={dica(banco.descricao)}
+          >
+            {abrir(banco.descricao)}
+          </td>
+          <td
+            role="cell"
+            data-rotulo="Banco"
+            data-diverge={diverge("valor")}
+            className="dash-valor-celula folha-banco"
+          >
+            {linha.valorBanco !== null ? marcar("valor", formatarMoeda(linha.valorBanco)) : "—"}
+          </td>
+        </>
+      ) : ehPonta ? (
+        resumoDoLote("banco")
+      ) : (
+        // uma célula só no lugar de três traços: a folha diz que falta, não que está em branco
+        <td role="cell" colSpan={3} data-rotulo="Banco" className="folha-banco folha-vazia">
+          <span className="folha-vazia-marca">sem lançamento no banco</span>
+        </td>
+      )}
+      {/* o nome curto cabe no eixo; o inteiro fica para o leitor de tela. Todo status leva
+          o selo na cor dele, o Conciliado em verde (a pedido de clientes: acham mais fácil) */}
+      <td role="cell" data-rotulo="Status" className="celula-status">
+        <span className={`selo selo-${tom}`} aria-hidden="true">
+          {seloDaLinha(linha, rodadaDasLinhas).rotulo}
+        </span>
+        <span className="sr-only">
+          {situacao === "aguardando"
+            ? `${status.rotulo} · ${linha.decisao?.tipo === "valor_do_banco_aceito" ? "valor do banco aceito" : "justificada"}, aguardando aprovação`
+            : rotuloComDecisao(status.rotulo, situacao)}
+        </span>
+      </td>
+      {sistema ? (
+        <>
+          <td
+            role="cell"
+            data-rotulo="Data no sistema"
+            data-diverge={diverge("data")}
+            className="dash-celula-fraca folha-sistema"
+          >
+            {marcar("data", sistema.data)}
+          </td>
+          <td
+            role="cell"
+            data-rotulo="Descrição no sistema"
+            data-destaque={banco ? undefined : "true"}
+            className="folha-sistema celula-descricao"
+            title={dica(sistema.descricao)}
+          >
+            {banco ? <span className="celula-texto">{sistema.descricao}</span> : abrir(sistema.descricao)}
+          </td>
+          <td
+            role="cell"
+            data-rotulo="Sistema"
+            data-diverge={diverge("valor")}
+            className="dash-valor-celula folha-sistema"
+          >
+            {linha.valorSistema !== null ? marcar("valor", formatarMoeda(linha.valorSistema)) : "—"}
+          </td>
+        </>
+      ) : ehPonta ? (
+        resumoDoLote("sistema")
+      ) : (
+        <td role="cell" colSpan={3} data-rotulo="Sistema" className="folha-sistema folha-vazia">
+          <span className="folha-vazia-marca">sem lançamento no sistema</span>
+        </td>
+      )}
+      {podeDecidir && (
+        <td role="cell" data-rotulo="Visto" className="celula-conferir">
+          {(situacao === "a_conferir" || situacao === "conferida") && (
+            <CirculoDeConferir
+              linha={linha}
+              conferida={situacao === "conferida"}
+              voltou={continuaDivergindo(linha, rodadaDasLinhas)}
+              onConferir={() => acoes.current.conferir(linha)}
+            />
+          )}
+        </td>
+      )}
+    </tr>
+    )}
+    </>
+  );
+});

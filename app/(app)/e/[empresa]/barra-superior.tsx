@@ -13,8 +13,9 @@ import { useTeclaDeAtalho } from "@/lib/plataforma";
 import { usePresenca } from "@/lib/troca-suave";
 import { formatarMoeda, type LinhaComparacao } from "@/lib/mock-data";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
-import { avisosDoMes, idsLidos, marcarLidos } from "./avisos";
-import { carregarVisaoGeral, type VisaoGeral } from "./conciliacoes/acoes";
+import { CONCILIACAO_MUDOU } from "@/lib/eventos";
+import { idsLidos, marcarLidos, type Aviso } from "./avisos";
+import { carregarAvisos, carregarVisaoGeral, type Resultado, type VisaoGeral } from "./conciliacoes/acoes";
 import { buscarLancamentos, type AchadoDaBusca, type PaginaDaBusca } from "./busca/acoes";
 import { mesDaLista } from "./dashboard/lista";
 import { data as formatarData } from "./saldo";
@@ -51,10 +52,30 @@ function combina(linha: LinhaComparacao, termo: string): boolean {
   return campos.some((campo) => campo.toLowerCase().includes(termo));
 }
 
-type Leitura = { situacao: "lendo" } | { situacao: "falhou" } | { situacao: "pronta"; visao: VisaoGeral };
+export type LeituraDosAvisos = Promise<Resultado<Aviso[]>>;
+
+/** `null` enquanto lê. Cada leitura leva a empresa dela: a de outra empresa não aparece nesta. */
+type Leitura<T> = { empresaId: string | undefined; resposta: Resultado<T> } | null;
+
+/**
+ * O roteador guarda o layout de uma empresa deixada: voltar a ela pelo navegador remonta a barra com a promessa
+ * de antes. Esses avisos já são velhos, e a barra lê de novo.
+ */
+const jaMostradas = new WeakSet<LeituraDosAvisos>();
+
+const semServidor = () => ({ ok: false as const, status: 0, erro: SEM_SERVIDOR });
+const SEM_AVISOS: Aviso[] = [];
+/** Uma sequência de decisões vira uma releitura só, depois da última: as Server Actions andam em fila. */
+const CALMA_ANTES_DE_RELER_MS = 2_000;
 
 // O tema e a conta (nome, empresa e Sair) moram no rodapé do menu lateral.
-export function BarraSuperior({ contaInativa = false }: { contaInativa?: boolean }) {
+export function BarraSuperior({
+  avisosDaCarga,
+  contaInativa = false,
+}: {
+  avisosDaCarga: LeituraDosAvisos;
+  contaInativa?: boolean;
+}) {
   const assinatura = useAssinatura();
   const empresaId = useEmpresaAtiva()?.id;
   const diasDeTeste =
@@ -68,7 +89,9 @@ export function BarraSuperior({ contaInativa = false }: { contaInativa?: boolean
   const [buscaAberta, setBuscaAberta] = useState(false);
   const [avisosAbertos, setAvisosAbertos] = useState(false);
   const presencaDosAvisos = usePresenca(avisosAbertos);
-  const [leitura, setLeitura] = useState<Leitura>({ situacao: "lendo" });
+  const [leituraDosAvisos, setLeituraDosAvisos] = useState<Leitura<Aviso[]>>(null);
+  // só na demonstração: as linhas que a busca filtra aqui mesmo
+  const [leituraDaDemonstracao, setLeituraDaDemonstracao] = useState<Leitura<VisaoGeral>>(null);
   const [lidos, setLidos] = useState<string[]>([]);
   const tecla = useTeclaDeAtalho();
   // qual resultado a seta está apontando; -1 = nenhum
@@ -79,26 +102,56 @@ export function BarraSuperior({ contaInativa = false }: { contaInativa?: boolean
   const caixaAvisos = useRef<HTMLDivElement>(null);
   const botaoAvisos = useRef<HTMLButtonElement>(null);
 
-  // Os avisos leem a conciliação mais recente, a mesma da visão geral.
-  // ponytail: uma leitura por carga da página — a barra vive no layout e não
-  // remonta ao trocar de tela, então uma conciliação nova só aparece aqui ao
-  // recarregar. A busca usa GET /busca, salvo na demonstração, que filtra esta mesma leitura.
+  // Os avisos chegam com a página (o layout os lê no servidor) e de novo a cada `router.refresh()`. A barra vive no
+  // layout e não remonta ao trocar de tela: uma decisão ou conciliação feita aqui avisa, e só os avisos são relidos.
   useEffect(() => {
+    let pedido = 0;
+    let calma: ReturnType<typeof setTimeout> | undefined;
+    async function receber(leitura: LeituraDosAvisos) {
+      const este = ++pedido;
+      let resposta: Resultado<Aviso[]>;
+      try {
+        // `await`, e não `.catch().then()`: a promessa que vem do servidor é um thenable do React, cujo `then` não
+        // devolve outra promessa
+        resposta = await leitura;
+      } catch {
+        resposta = semServidor();
+      }
+      // saiu da empresa, ou outra leitura começou depois: esta já não vale
+      if (este !== pedido) return;
+      setLidos(idsLidos(empresaId));
+      setLeituraDosAvisos({ empresaId, resposta });
+    }
+    function aoMudar() {
+      clearTimeout(calma);
+      calma = setTimeout(() => void receber(carregarAvisos()), CALMA_ANTES_DE_RELER_MS);
+    }
+    void receber(jaMostradas.has(avisosDaCarga) ? carregarAvisos() : avisosDaCarga);
+    jaMostradas.add(avisosDaCarga);
+    window.addEventListener(CONCILIACAO_MUDOU, aoMudar);
+    return () => {
+      pedido = -1;
+      clearTimeout(calma);
+      window.removeEventListener(CONCILIACAO_MUDOU, aoMudar);
+    };
+  }, [empresaId, avisosDaCarga]);
+
+  // A busca usa GET /busca, salvo na demonstração, que filtra a conciliação recente no navegador.
+  useEffect(() => {
+    if (!demonstracao) return;
     let vivo = true;
     carregarVisaoGeral()
-      .then((resposta) => {
-        if (!vivo) return;
-        setLidos(idsLidos(empresaId));
-        setLeitura(resposta.ok ? { situacao: "pronta", visao: resposta.dados } : { situacao: "falhou" });
-      })
-      .catch(() => vivo && setLeitura({ situacao: "falhou" }));
+      .catch(semServidor)
+      .then((resposta) => vivo && setLeituraDaDemonstracao({ empresaId, resposta }));
     return () => {
       vivo = false;
     };
-  }, [empresaId]);
+  }, [demonstracao, empresaId]);
 
-  const visao = leitura.situacao === "pronta" ? leitura.visao : null;
-  const avisos = useMemo(() => (visao ? avisosDoMes(visao) : []), [visao]);
+  const leitura = leituraDosAvisos && leituraDosAvisos.empresaId === empresaId ? leituraDosAvisos.resposta : null;
+  const avisos = leitura?.ok ? leitura.dados : SEM_AVISOS;
+  const daDemonstracao = leituraDaDemonstracao && leituraDaDemonstracao.empresaId === empresaId ? leituraDaDemonstracao.resposta : null;
+  const visao = daDemonstracao?.ok ? daDemonstracao.dados : null;
   useEffect(() => {
     const pedido = pedidoDaBusca.current + 1;
     pedidoDaBusca.current = pedido;
@@ -134,7 +187,9 @@ export function BarraSuperior({ contaInativa = false }: { contaInativa?: boolean
     function aoTeclar(evento: KeyboardEvent) {
       if (evento.key.toLowerCase() === "k" && (evento.metaKey || evento.ctrlKey)) {
         evento.preventDefault();
-        buscaRef.current?.focus();
+        // sem rolar: na comparação a barra pode estar escondida acima da tela (topo-que-some.ts), e o foco a traz
+        // de volta no lugar; o navegador rolaria a página até ela
+        buscaRef.current?.focus({ preventScroll: true });
       }
       if (evento.key === "Escape") {
         // O onFocus abre a busca: devolve primeiro e fecha depois, sem reabrir o painel.
@@ -211,8 +266,8 @@ export function BarraSuperior({ contaInativa = false }: { contaInativa?: boolean
   }
 
   const painelAberto = buscaAberta && termo.trim() !== "";
-  const lendoBusca = painelAberto && (demonstracao ? leitura.situacao === "lendo" : atual === null);
-  const erroDaBusca = demonstracao ? (leitura.situacao === "falhou" ? SEM_SERVIDOR : null) : atual?.erro;
+  const lendoBusca = painelAberto && (demonstracao ? daDemonstracao === null : atual === null);
+  const erroDaBusca = demonstracao ? (daDemonstracao?.ok === false ? SEM_SERVIDOR : null) : atual?.erro;
   const textoDeVazio = demonstracao
     ? visao && !visao.recente
       ? "Ainda não há conciliação para buscar."
@@ -352,7 +407,7 @@ export function BarraSuperior({ contaInativa = false }: { contaInativa?: boolean
           {/* o espaço separa "Avisos" da conta no nome que o leitor de tela lê */}
           {" "}
           {/* a conta só depois da leitura: um zero antes dela seria chute */}
-          {visao && (
+          {leitura?.ok && (
             <span className={naoLidos > 0 ? "app-avisos-conta app-avisos-conta-ativa" : "app-avisos-conta"}>
               {naoLidos}
             </span>
@@ -369,13 +424,18 @@ export function BarraSuperior({ contaInativa = false }: { contaInativa?: boolean
                 </button>
               )}
             </div>
-            {leitura.situacao === "lendo" && <p className="app-avisos-vazio">Lendo a última conciliação…</p>}
-            {leitura.situacao === "falhou" && (
+            {leitura === null && <p className="app-avisos-vazio">Lendo a última conciliação…</p>}
+            {leitura?.ok === false && (
               <p className="app-avisos-vazio" role="alert">
                 Não foi possível ler os avisos agora.
               </p>
             )}
-            {visao && avisos.length === 0 && <p className="app-avisos-vazio">Nenhum aviso agora.</p>}
+            {leitura?.ok && avisos.length === 0 && (
+              <p className="app-avisos-vazio">
+                Nenhum aviso agora.{" "}
+                <span>Divergências sem decisão e linhas não lidas da última conciliação aparecem aqui.</span>
+              </p>
+            )}
             {avisos.map((aviso) => (
               <Link
                 key={aviso.id}

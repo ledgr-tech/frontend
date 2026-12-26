@@ -80,7 +80,7 @@ describe("PainelDeIntegracao", () => {
 
     const campoUrl = await screen.findByLabelText("URL do sistema");
     const campoChave = screen.getByLabelText("Chave de acesso");
-    expect(screen.getByText("Nenhuma integração configurada para esta empresa.")).toBeInTheDocument();
+    expect(screen.getByText(/^Nenhuma integração configurada para esta empresa\./)).toBeInTheDocument();
     expect(campoUrl).toHaveAttribute("placeholder", "https://sistema.suaempresa.com.br");
     expect(campoUrl).toHaveAccessibleDescription(/Endereço base do sistema de gestão/i);
     expect(campoChave).toHaveAttribute("type", "password");

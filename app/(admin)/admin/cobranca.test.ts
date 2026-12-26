@@ -3,6 +3,8 @@ import { dataDoFiltro, enderecoDaLista, formatarValor, origemDoEvento } from "./
 
 describe("cobrança no painel", () => {
   it("formata centavos na moeda da Stripe", () => {
+    expect(formatarValor(-1, "BRL").replace(/\s/g, " ")).toBe("-R$ 0,01");
+    expect(formatarValor(145, "usd")).toBe((1.45).toLocaleString("pt-BR", { style: "currency", currency: "USD" }));
     expect(formatarValor(14900, "brl").replace(/\s/g, " ")).toBe("R$ 149,00");
   });
 

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { flushSync } from "react-dom";
 import userEvent from "@testing-library/user-event";
 import type { Conciliacao, Decisao } from "@/lib/mock-data";
 import ConciliacaoPage from "./page";
@@ -164,6 +165,12 @@ const conciliacaoDoRelatorio: Conciliacao = {
     },
   ],
 };
+
+// O React monta o bloco em quatro trechos de 50. Com a suíte em paralelo, o jsdom
+// pode levar mais de um segundo (o limite padrão do waitFor) para exibir as 200 linhas.
+function aguardarBlocoCompleto(raiz: ParentNode) {
+  return waitFor(() => expect(raiz.querySelectorAll("tr[data-chave-linha]").length).toBe(200), { timeout: 5000 });
+}
 
 describe("ConciliacaoPage", () => {
   beforeEach(() => {
@@ -500,6 +507,20 @@ describe("ConciliacaoPage", () => {
       render(<ConciliacaoPage />);
 
       await user.hover((await screen.findByRole("button", { name: "Pagamento batido" })).closest("tr")!);
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    });
+
+    it("fecha quando a linha dele sai da tabela, sem o mouse sair dela", async () => {
+      buscarConciliacao.mockReturnValue(conciliacaoMista);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+      await user.hover((await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" })).closest("tr")!);
+      expect(screen.getByRole("tooltip")).toBeInTheDocument();
+
+      // a linha some da tabela: o navegador não manda mouseleave para um elemento removido
+      fireEvent.click(screen.getByRole("button", { name: /^Justificadas/ }));
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /^Todos/ }));
       expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
     });
 
@@ -1324,36 +1345,168 @@ describe("ConciliacaoPage", () => {
       expect(screen.queryAllByRole("button", { name: /como conferida$/ })).toHaveLength(0);
     });
 
-    it("com o mês aberto e tudo decidido, leva ao fechamento do mês (#505)", async () => {
-      doBackend({ ...comCampo, linhas: comCampo.linhas.map((linha) => ({ ...linha, status: "match_exato" as const })) });
-      render(<ConciliacaoPage />);
+    describe("a revisão quando tudo foi decidido", () => {
+      const revisao = () => screen.queryByRole("region", { name: /^Tudo decidido|^Nenhuma divergência para decidir/ });
+      const todasJustificadas: Conciliacao = {
+        ...comCampo,
+        linhas: comCampo.linhas.map((linha) => ({ ...linha, decisao: decisao("justificada", 2) })),
+      };
 
-      const aviso = (await screen.findByText(/^Tudo decidido nesta conciliação/)).closest("p")!;
-      expect(aviso).toHaveTextContent(
-        "Tudo decidido nesta conciliação. Setembro de 2026 continua em aberto, e o fechamento vale para todas as conciliações do mês.",
-      );
-      expect(within(aviso).getByRole("link", { name: "Ir para o fechamento" })).toHaveAttribute("href", "/fechamentos?mes=2026-09");
-      expect(screen.queryByRole("button", { name: /^Fechar/ })).not.toBeInTheDocument();
-    });
+      it("sem divergência, leva ao fechamento do mês (#505)", async () => {
+        doBackend({ ...comCampo, linhas: comCampo.linhas.map((linha) => ({ ...linha, status: "match_exato" as const })) });
+        render(<ConciliacaoPage />);
 
-    it("com mais de uma rodada, a bandeira das rodadas já leva ao fechamento, sem o aviso repetido (#505)", async () => {
-      const RODADA_1 = { ...RODADA_2, numero: 1, extratoSistemaId: "00000000-0000-4000-8000-000000000001" };
-      doBackend(
-        { ...comCampo, linhas: comCampo.linhas.map((linha) => ({ ...linha, status: "match_exato" as const })) },
-        { rodadas: [RODADA_1, RODADA_2] },
-      );
-      render(<ConciliacaoPage />);
+        const bloco = await screen.findByRole("region", { name: "Nenhuma divergência para decidir." });
+        expect(within(bloco).getByRole("link", { name: "Ir para o fechamento" })).toHaveAttribute("href", "/fechamentos?mes=2026-09");
+        expect(screen.queryByRole("button", { name: /^Fechar/ })).not.toBeInTheDocument();
+      });
 
-      expect(await screen.findByRole("link", { name: /Fechamento: pronto para fechar/ })).toBeInTheDocument();
-      expect(screen.queryByText(/^Tudo decidido nesta conciliação/)).not.toBeInTheDocument();
-    });
+      it("decidir a última divergência mostra a revisão", async () => {
+        const [primeira] = comCampo.linhas.filter((linha) => !linha.status.startsWith("match_"));
+        doBackend({
+          ...todasJustificadas,
+          linhas: todasJustificadas.linhas.map((linha) => (linha.id === primeira.id ? { ...linha, decisao: null } : linha)),
+        });
+        registrarDecisao.mockResolvedValue({ ok: true, dados: decisao("justificada", 2) });
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
 
-    it("com pendência, o aviso do fechamento não aparece: o trabalho é na conciliação (#505)", async () => {
-      doBackend(comCampo);
-      render(<ConciliacaoPage />);
+        await user.click(await screen.findByRole("button", { name: primeira.descricao }));
+        expect(revisao()).not.toBeInTheDocument();
+        const janela = screen.getByRole("dialog", { name: primeira.descricao });
+        await user.type(within(janela).getByLabelText("Justificativa"), "Juros de dois dias de atraso.");
+        await user.click(within(janela).getByRole("button", { name: "Justificar" }));
+        await waitFor(() => expect(revisao()).toBeInTheDocument());
+        expect(revisao()).toHaveTextContent("3 justificadas");
 
-      expect(await screen.findByText("Comparação direta")).toBeInTheDocument();
-      expect(screen.queryByText(/^Tudo decidido nesta conciliação/)).not.toBeInTheDocument();
+        // com a janela aberta (showModal) a página é inerte: o anúncio só entra quando ela fecha
+        const anuncio = "Tudo decidido. A revisão está no topo da comparação.";
+        expect(screen.queryByText(anuncio)).not.toBeInTheDocument();
+        await user.click(within(janela).getByRole("button", { name: "Fechar" }));
+        expect(await screen.findByText(anuncio)).toBeInTheDocument();
+      });
+
+      it("rever as justificadas mostra todas, mesmo com busca e direção escolhidas antes", async () => {
+        doBackend(todasJustificadas);
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+        const busca = await screen.findByRole("searchbox", { name: "Buscar nesta conciliação" });
+        await user.type(busca, "não existe");
+        await user.click(screen.getByRole("button", { name: "Entradas" }));
+        await user.click(within(revisao()!).getByRole("button", { name: "Rever as justificadas" }));
+        expect(busca).toHaveValue("");
+        expect(screen.getByRole("button", { name: "Todas" })).toHaveAttribute("aria-pressed", "true");
+      });
+
+      it("com mais de uma rodada, aparece junto da bandeira das rodadas", async () => {
+        const RODADA_1 = { ...RODADA_2, numero: 1, extratoSistemaId: "00000000-0000-4000-8000-000000000001" };
+        doBackend(todasJustificadas, { rodadas: [RODADA_1, RODADA_2] });
+        render(<ConciliacaoPage />);
+
+        expect(await screen.findByRole("link", { name: /Fechamento: pronto para fechar/ })).toBeInTheDocument();
+        expect(revisao()).toBeInTheDocument();
+      });
+
+      it.each<[string, Record<string, unknown>]>([
+        ["mês fechado", {
+          fechamento: {
+            competencia: "2026-09", estado: "fechado", ressalva: null, fechadoPor: "Maria", fechadoEm: "2026-10-06T15:20:00Z",
+            reabertoPor: null, reabertoEm: null,
+          },
+        }],
+        ["/fechamentos falhou", { fechamentoIndisponivel: true }],
+        ["lista parcial", { truncada: true }],
+        ["rodada passada", { rodada: { ...RODADA_2, numero: 1 } }],
+      ])("sem revisão: %s", async (_caso, extra) => {
+        doBackend(todasJustificadas, extra);
+        render(<ConciliacaoPage />);
+        expect(await screen.findByText("Comparação direta")).toBeInTheDocument();
+        expect(revisao()).not.toBeInTheDocument();
+      });
+
+      it.each<[string, Record<string, unknown>]>([
+        ["mês fechado", {
+          fechamento: {
+            competencia: "2026-09", estado: "fechado", ressalva: null, fechadoPor: "Maria", fechadoEm: "2026-10-06T15:20:00Z",
+            reabertoPor: null, reabertoEm: null,
+          },
+        }],
+        ["/fechamentos falhou", { fechamentoIndisponivel: true }],
+      ])("a bandeira não diz pronto para fechar: %s", async (_caso, extra) => {
+        const RODADA_1 = { ...RODADA_2, numero: 1, extratoSistemaId: "00000000-0000-4000-8000-000000000001" };
+        doBackend(todasJustificadas, { rodadas: [RODADA_1, RODADA_2], ...extra });
+        render(<ConciliacaoPage />);
+        expect(await screen.findByRole("link", { name: "Fechamento" })).toBeInTheDocument();
+        expect(screen.queryByText(/pronto para fechar/)).not.toBeInTheDocument();
+      });
+
+      it("sem revisão na demonstração do navegador", async () => {
+        buscarConciliacao.mockReturnValue(todasJustificadas);
+        render(<ConciliacaoPage />);
+        expect(await screen.findByText("Comparação direta")).toBeInTheDocument();
+        expect(revisao()).not.toBeInTheDocument();
+      });
+
+      it("com pendência, ou só conferida, o trabalho ainda é na conciliação", async () => {
+        doBackend({
+          ...todasJustificadas,
+          linhas: todasJustificadas.linhas.map((linha) => (linha.id === "lc-4" ? { ...linha, decisao: decisao("conferida", 2) } : linha)),
+        });
+        render(<ConciliacaoPage />);
+        expect(await screen.findByText("Comparação direta")).toBeInTheDocument();
+        expect(revisao()).not.toBeInTheDocument();
+      });
+
+      it("o lote que decide as últimas mostra a faixa do pé uma vez, depois que a da seleção fecha", async ({ onTestFinished }) => {
+        // o bloco está sempre fora da vista
+        vi.stubGlobal(
+          "IntersectionObserver",
+          class {
+            constructor(private cb: (entradas: { isIntersecting: boolean }[]) => void) {}
+            observe() {
+              this.cb([{ isIntersecting: false }]);
+            }
+            unobserve() {}
+            disconnect() {}
+          },
+        );
+        onTestFinished(() => { vi.unstubAllGlobals(); });
+        const faixaDaRevisao = () => screen.queryAllByRole("region", { name: "Revisão da conciliação" });
+        doBackend(comCampo);
+        justificarLinhas.mockReset().mockResolvedValue({
+          ok: true,
+          dados: { processadas: 3, ignoradas: 0, porMotivo: { naoEncontrada: 0, naoDiverge: 0, repetida: 0, aprovada: 0 }, loteId: "l1" },
+        });
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+
+        for (const caixa of await screen.findAllByRole("checkbox", { name: /^Selecionar: / })) await user.click(caixa);
+        const selecao = screen.getByRole("region", { name: "Linhas selecionadas" });
+        await user.click(within(selecao).getByRole("button", { name: "Justificar as 3 linhas selecionadas" }));
+        await user.type(within(selecao).getByRole("textbox", { name: "Motivo da justificativa" }), "Juros do mês.");
+        doBackend(todasJustificadas);
+        await user.click(within(selecao).getByRole("button", { name: "Justificar" }));
+
+        await waitFor(() => expect(faixaDaRevisao()).toHaveLength(1));
+        expect(screen.queryByRole("region", { name: "Linhas selecionadas" })).not.toBeInTheDocument();
+        // marcar outra linha troca uma faixa pela outra: nunca as duas
+        await user.click(screen.getAllByRole("checkbox", { name: /^Selecionar: / })[0]);
+        expect(faixaDaRevisao()).toHaveLength(0);
+        await user.click(screen.getByRole("button", { name: "Limpar seleção" }));
+        await user.click(screen.getByRole("button", { name: "Ver a revisão" }));
+        expect(revisao()).toHaveFocus();
+        expect(faixaDaRevisao()).toHaveLength(0);
+      });
+
+      it("Rever as justificadas aplica o filtro e leva o foco à pílula dele", async () => {
+        doBackend(todasJustificadas);
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+        await user.click(await screen.findByRole("button", { name: "Rever as justificadas" }));
+        const pilula = screen.getByRole("button", { name: "Justificadas (3)" });
+        expect(pilula).toHaveAttribute("aria-pressed", "true");
+        expect(pilula).toHaveFocus();
+      });
     });
 
     it("locks checking, justifying and a new round in a closed month, and says how to open it again", async () => {
@@ -2055,7 +2208,11 @@ describe("ConciliacaoPage", () => {
         const faixa = () => screen.getByRole("region", { name: "Linhas selecionadas" });
         const todas = () => screen.getByRole("checkbox", { name: "Selecionar todas as divergências à vista" });
 
-        it("com 501 aguardando selecionadas, bloqueia o lote e informa o limite de 500", async () => {
+        it("com 501 aguardando selecionadas, bloqueia o lote e informa o limite de 500", async ({ onTestFinished }) => {
+          // A seleção precisa alcançar também as 301 que ainda não chegaram ao DOM: o observador nunca avisa. Tirá-lo
+          // de todo quebraria o link da revisão: o Next decide se o usa ao carregar o módulo, antes deste teste.
+          vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
+          onTestFinished(() => { vi.unstubAllGlobals(); });
           doBackend({
             ...comCampo,
             linhas: Array.from({ length: 501 }, (_, indice) => ({
@@ -2069,13 +2226,17 @@ describe("ConciliacaoPage", () => {
           const user = userEvent.setup();
           render(<ConciliacaoPage />);
 
-          await user.click(await screen.findByRole("checkbox", { name: "Selecionar todas as divergências à vista" }));
+          const todas = await screen.findByLabelText("Selecionar todas as divergências do filtro", {
+            selector: "thead input",
+          });
+          await aguardarBlocoCompleto(document);
+          await user.click(todas);
           const aprovar = within(faixa()).getByRole("button", { name: "Aprovar as 501 justificativas selecionadas" });
           const rejeitar = within(faixa()).getByRole("button", { name: "Rejeitar…" });
           expect(aprovar).toBeDisabled();
           expect(rejeitar).toBeDisabled();
           expect(faixa()).toHaveTextContent("Selecione no máximo 500 justificativas para aprovar ou rejeitar de uma vez.");
-          // ponytail: 501 linhas na página inteira pesam; os cliques e a volta a 500 ficam em decisao-em-lote.test.tsx
+          // Os cliques e a volta a 500 ficam em decisao-em-lote.test.tsx.
         }, 30000);
 
         it("no filtro Aguardando aprovação, selecionar todas e aprovar manda as chaves do backend e lê a tela de novo", async () => {
@@ -2250,6 +2411,27 @@ describe("ConciliacaoPage", () => {
         expect(screen.getByText("3 linhas justificadas.")).toHaveAttribute("role", "status");
       });
 
+      it("releitura que falha depois de gravar mostra o que foi gravado, e não que nada mudou", async () => {
+        doBackend(comCampo);
+        justificarLinhas.mockResolvedValue({
+          ok: true,
+          dados: { processadas: 1, ignoradas: 0, porMotivo: { naoEncontrada: 0, naoDiverge: 0, repetida: 0, aprovada: 0 }, loteId: "l1" },
+        });
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+        const [a] = await caixas();
+        await user.click(a);
+        await user.click(within(faixa()).getByRole("button", { name: /^Justificar/ }));
+        await user.type(within(faixa()).getByRole("textbox", { name: "Motivo da justificativa" }), "Juros do mês.");
+        carregarConciliacao.mockResolvedValue({ ok: false, status: 503, erro: "Fora do ar." });
+        await user.click(within(faixa()).getByRole("button", { name: "Justificar" }));
+
+        const alerta = await screen.findByRole("alert");
+        expect(alerta).toHaveTextContent("1 linha justificada.");
+        expect(alerta).toHaveTextContent("O Ledgr não conseguiu falar com o servidor agora.");
+        expect(alerta).not.toHaveTextContent("Nenhum dado foi alterado.");
+      });
+
       it("não manda a linha com o valor do banco aceito à espera de aprovação: a justificativa gravaria por cima (backend #217)", async () => {
         const aceitePendente = {
           tipo: "valor_do_banco_aceito" as const, texto: null, autor: "Ana", em: "2026-09-30T13:12:00Z", rodada: 2, situacao: "pendente" as const,
@@ -2381,6 +2563,24 @@ describe("ConciliacaoPage", () => {
         expect(janela).toHaveTextContent("Justificada por Você em");
         expect(janela).toHaveTextContent("Juros de dois dias de atraso, lançados como despesa financeira.");
         expect(within(janela).getByRole("button", { name: "Desfazer justificativa" })).toBeInTheDocument();
+      });
+
+      it("com a dica do motivo vago à vista, Justificar grava do mesmo jeito", async () => {
+        doBackend(comCampo);
+        registrarDecisao.mockResolvedValue({ ok: true, dados: decisao("justificada") });
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+
+        await user.click(await screen.findByRole("button", { name: "Tarifa TED" }));
+        const janela = screen.getByRole("dialog", { name: "Tarifa TED" });
+        const campo = within(janela).getByLabelText("Justificativa");
+        await user.type(campo, "ok");
+        const dica = "Diga o que aconteceu, por exemplo: tarifa cobrada pelo banco e não lançada.";
+        await within(janela).findByText(dica);
+        expect(campo).toHaveAccessibleDescription(expect.stringContaining(dica));
+        await user.click(within(janela).getByRole("button", { name: "Justificar" }));
+        expect(registrarDecisao).toHaveBeenCalled();
+        expect(registrarDecisao.mock.calls[0]).toContain("ok");
       });
 
       it("does not justify with a blank text", async () => {
@@ -2527,6 +2727,82 @@ describe("ConciliacaoPage", () => {
           expect(faixa).toHaveTextContent("Saldo final");
         }
       });
+
+      it("trocar o foco e selecionar preservam os cálculos da lista até a busca mudar", async () => {
+        const ordenar = vi.spyOn(await import("./ordenar"), "ordenarLinhas");
+        const buscar = vi.spyOn(await import("./ordenar"), "buscarLinhas");
+        const agrupar = vi.spyOn(await import("./grupos"), "juntarGrupos");
+        const largura = vi.spyOn(await import("./largura"), "larguraDoValor");
+        const somar = vi.spyOn(await import("./selecao"), "somarLinhas");
+        const calculos = [ordenar, buscar, agrupar, largura, somar];
+        onTestFinished(() => { for (const espiao of calculos) espiao.mockRestore(); });
+        doBackend(comSaldo);
+        render(<ConciliacaoPage />);
+        const linha = (await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" })).closest("tr")!;
+        for (const espiao of calculos) {
+          expect(espiao).toHaveBeenCalled();
+          espiao.mockClear();
+        }
+        fireEvent.mouseEnter(linha);
+        expect(linha).toHaveAttribute("data-foco");
+        for (const espiao of calculos) expect(espiao).not.toHaveBeenCalled();
+        fireEvent.click(within(linha).getByRole("checkbox", { name: /^Selecionar:/ }));
+        expect(somar).toHaveBeenCalled();
+        for (const espiao of [ordenar, buscar, agrupar, largura]) expect(espiao).not.toHaveBeenCalled();
+        fireEvent.change(screen.getByLabelText("Buscar nesta conciliação"), { target: { value: "bobinas" } });
+        expect(buscar).toHaveBeenCalled();
+        expect(ordenar).toHaveBeenCalled();
+        expect(largura).not.toHaveBeenCalled();
+      });
+
+      it("busca também no próximo bloco e mantém o foco ao mostrar mais", async () => {
+        // O observador de tests/setup.ts sinaliza todas as linhas como visíveis imediatamente.
+        vi.stubGlobal("IntersectionObserver", undefined);
+        const base = comSaldo.linhas.find((linha) => linha.descricao === "Boleto Aço Norte Bobinas")!;
+        const linhas = Array.from({ length: 201 }, (_, i) => ({
+          ...base, id: String(i), chave: "b:" + i,
+          descricao: "Bobinas " + String(i).padStart(4, "0"),
+        }));
+        doBackend({ ...comSaldo, linhas });
+        const { container } = render(<ConciliacaoPage />);
+        const mais = await screen.findByText("Mostrar mais lançamentos");
+        const exibidas = () => container.querySelectorAll("tr[data-chave-linha]");
+        // a contagem já fala do bloco inteiro, que entra em trechos de 50
+        expect(screen.getByText(/^Exibindo 200 de 201 lançamentos/)).toBeInTheDocument();
+        await aguardarBlocoCompleto(container);
+        const iniciais = new Set(Array.from(exibidas(), (tr) => tr.getAttribute("data-chave-linha")));
+        const ultima = linhas.find((l) => !iniciais.has(l.chave))!;
+        fireEvent.click(mais);
+        expect(exibidas()).toHaveLength(201);
+        expect(exibidas()[200]).toContainElement(document.activeElement as HTMLElement);
+        const busca = screen.getByLabelText("Buscar nesta conciliação");
+        fireEvent.change(busca, { target: { value: ultima.descricao } });
+        expect(exibidas().length).toBe(1);
+        expect(exibidas()[0]).toHaveAttribute("data-chave-linha", ultima.chave);
+        fireEvent.change(screen.getByLabelText("Buscar nesta conciliação"), { target: { value: "" } });
+        await aguardarBlocoCompleto(container);
+        fireEvent.change(busca, { target: { value: ultima.descricao } });
+        expect(exibidas()).toHaveLength(1);
+        expect(exibidas()[0]).toHaveAttribute("data-chave-linha", ultima.chave);
+      }, 15000);
+
+      it("mostrar mais com o bloco ainda enchendo continua da linha 201, e não da 51", async () => {
+        vi.stubGlobal("IntersectionObserver", undefined);
+        const base = comSaldo.linhas.find((linha) => linha.descricao === "Boleto Aço Norte Bobinas")!;
+        const linhas = Array.from({ length: 201 }, (_, i) => ({ ...base, id: String(i), chave: "b:" + i, descricao: "Bobinas " + i }));
+        doBackend({ ...comSaldo, linhas });
+        const { container } = render(<ConciliacaoPage />);
+        await screen.findByText("Mostrar mais lançamentos");
+        const exibidas = () => container.querySelectorAll("tr[data-chave-linha]");
+        // trocar a ordem recomeça do primeiro trecho; os dois cliques no mesmo act não deixam o resto entrar entre eles
+        act(() => {
+          flushSync(() => screen.getByRole("button", { name: /^Banco/ }).click());
+          expect(exibidas()).toHaveLength(50);
+          screen.getByText("Mostrar mais lançamentos").click();
+        });
+        expect(exibidas()).toHaveLength(201);
+        expect(exibidas()[200]).toContainElement(document.activeElement as HTMLElement);
+      }, 15000);
 
       it("o hover preenche o painel, no lugar do balão, e o último fica quando o ponteiro sai", async () => {
         doBackend(comSaldo);
@@ -3253,7 +3529,7 @@ describe("ConciliacaoPage", () => {
       await user.click(caixa("06/09 Tarifa TED"));
       expect(faixa().parentElement).toBe(corpo);
       // a altura e mais 12px de ar (a folga do sticky até o pé vem do CSS, que o jsdom não carrega)
-      expect(reserva()).toBe("144px");
+      await waitFor(() => expect(reserva()).toBe("144px"));
       expect(document.documentElement.style.getPropertyValue("scroll-padding-bottom")).toBe("");
       await user.click(within(faixa()).getByRole("button", { name: "Limpar seleção" }));
       expect(reserva()).toBe("");
@@ -3886,6 +4162,65 @@ describe("ConciliacaoPage", () => {
         "Este mês está fechado. Reabra o mês para mudar as decisões.",
       );
       await waitFor(() => expect(carregarConciliacao).toHaveBeenCalled());
+    });
+
+    it("filtra só as linhas com valor do banco aceito em Valor aceito (1), sem contar em Só revisão nem Justificadas (#646)", async () => {
+      carregar(comPar);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      const botao = await screen.findByRole("button", { name: "Valor aceito (1)" });
+      expect(botao).toHaveAttribute("aria-pressed", "false");
+      expect(screen.getByRole("button", { name: "Só revisão (2)" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Justificadas (0)" })).toBeInTheDocument();
+
+      await user.click(botao);
+      expect(botao).toHaveAttribute("aria-pressed", "true");
+      const corpo = screen.getAllByRole("rowgroup")[1];
+      expect(within(corpo).getAllByRole("row")).toHaveLength(1);
+      expect(within(corpo).getByRole("button", { name: "Fornecedor já aceito" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Boleto Aço Norte Bobinas" })).not.toBeInTheDocument();
+    });
+
+    it("não mostra Valor aceito sem linha aceita valendo, nem quando o aceite ainda aguarda aprovação (#646)", async () => {
+      carregar({ ...comPar, linhas: comPar.linhas.map((linha) => ({ ...linha, decisao: null })) });
+      const primeira = render(<ConciliacaoPage />);
+      expect(await screen.findByRole("button", { name: "Todos (4)" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Valor aceito/ })).not.toBeInTheDocument();
+      primeira.unmount();
+
+      carregar({
+        ...comPar,
+        linhas: comPar.linhas.map((linha) =>
+          linha.id === "lc-3" && linha.decisao ? { ...linha, decisao: { ...linha.decisao, situacao: "pendente" as const } } : linha,
+        ),
+      });
+      render(<ConciliacaoPage />);
+      expect(await screen.findByRole("button", { name: "Aguardando aprovação (1)" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Valor aceito/ })).not.toBeInTheDocument();
+    });
+
+    it("mantém o filtro Valor aceito aberto ao zerar numa releitura e some com ele ao trocar para Todos (#646)", async () => {
+      // CONCILIACAO_RELIDA não é exportada em ../usar-conciliacao.ts; Tentar de novo chama recarregar() pela tela
+      carregar(comPar, { fechamentoIndisponivel: true });
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Valor aceito (1)" }));
+      expect(screen.getByRole("button", { name: "Valor aceito (1)" })).toHaveAttribute("aria-pressed", "true");
+
+      carregar({
+        ...comPar,
+        linhas: comPar.linhas.map((linha) => (linha.id === "lc-3" ? { ...linha, decisao: null } : linha)),
+      });
+      await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+
+      const zerado = await screen.findByRole("button", { name: "Valor aceito (0)" });
+      expect(zerado).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByText("Nenhuma linha com valor do banco aceito nesta conciliação.")).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Todos (4)" }));
+      expect(screen.queryByRole("button", { name: /Valor aceito/ })).not.toBeInTheDocument();
     });
   });
 });

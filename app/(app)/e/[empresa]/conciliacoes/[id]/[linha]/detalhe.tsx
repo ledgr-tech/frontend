@@ -19,6 +19,7 @@ import { estaResolvida, pedeDecisao, statusDaLinha } from "../../../dashboard/re
 import { Barra, EsqueletoTela } from "../../../esqueleto";
 import { NumeroAnimado } from "../../../numero-animado";
 import { FalhaAoCarregar } from "../../../falha-ao-carregar";
+import { LinhasParciais } from "../../linhas-parciais";
 import { recarregarOhNavegador, useConciliacao } from "../../usar-conciliacao";
 import { IconeOrigem, type Origem } from "../../../icone-origem";
 import { ExplicacaoDaDivergencia } from "./explicacao";
@@ -38,6 +39,7 @@ import { cabecalhoDoGrupo } from "../grupos";
 import { Cabecalho } from "../../../cabecalho";
 import { InkHover, Reveal } from "@/app/reveal";
 import { SeloIa } from "../../../selo-ia";
+import { TelaCarregada } from "../../../../../../transicao-de-tela";
 
 function CartaoExtrato({
   titulo,
@@ -102,9 +104,9 @@ function CartaoExtrato({
  * "Abrir em página inteira" (revisão de estilo de 15/10).
  */
 export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
-  const params = useParams<{ id: string; linha: string }>();
+  const params = useParams<{ id: string; linha: string; empresa?: string }>();
   const sistema = useSearchParams().get("sistema") || undefined;
-  const { estado, substituir, recarregar } = useConciliacao(params.id, sistema);
+  const { estado, substituir, recarregar, carregarMais } = useConciliacao(params.id, sistema, params.empresa);
   // retrato da linha antes da decisão; existir significa "dá para desfazer"
   const [desfazivel, setDesfazivel] = useState<LinhaComparacao | null>(null);
   // com dado do backend (backend #217): o formulário de aceitar aberto, a observação, a gravação e o que ela disse
@@ -130,9 +132,12 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
       ? estado.conciliacao.linhas.find((item) => item.id === params.linha)
       : undefined;
 
+  // no painel, a transição do navegador desenharia o conteúdo por cima da borda dele: ali é só CSS
+  const Caixa = painel ? "div" : TelaCarregada;
+
   if (estado.situacao === "carregando") {
     return (
-      <EsqueletoTela>
+      <EsqueletoTela caixa={Caixa}>
         <div className="det-comparacao">
           {[0, 1].map((i) => (
             <div key={i} className="det-cartao" style={{ gap: 16 }}>
@@ -152,10 +157,26 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
       <FalhaAoCarregar
         oQue="a conciliação"
         status={estado.status}
+        releitura={estado.releitura ? { aviso: aviso ?? erro } : undefined}
         tentar={recarregarOhNavegador}
         voltar={{ href: "/dashboard", rotulo: "Voltar para Conciliações" }}
         nivel="h1"
       />
+    );
+  }
+
+  if (estado.situacao === "pronta" && estado.truncada && !linha) {
+    // a releitura de uma decisão volta ao bloco inicial: o que ela disse aparece aqui, não na linha que saiu
+    return (
+      <>
+        {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
+        {aviso && (
+          <p role="status" className="vg-nota">
+            {aviso}
+          </p>
+        )}
+        <LinhasParciais detalhe estado={estado} carregarMais={carregarMais} recarregar={recarregar} />
+      </>
     );
   }
 
@@ -245,6 +266,8 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
           (outra) => outra.decisao?.tipo === "valor_do_banco_aceito" && outra.decisao.loteId === loteDoAceite,
         )
       : [linha];
+  // com a lista cortada, a outra ponta pode não ter vindo: desfazer só esta deixaria a outra aceita
+  const faltaPonta = estado.truncada && pontasAceitas.length < (linha.decisao?.loteTamanho ?? 0);
 
   /** Uma gravação por vez; a Server Action que lança (rede caída) vira a mensagem de sempre. */
   async function gravar(acao: () => Promise<string | null>) {
@@ -283,7 +306,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
   async function relerLinhasDoAceite() {
     try {
       const resposta = await carregarConciliacaoEmRodadas(conciliacao.id, sistema);
-      return resposta.ok ? resposta.dados.conciliacao.linhas : null;
+      return resposta.ok && !resposta.dados.truncada ? resposta.dados.conciliacao.linhas : null;
     } catch {
       return null;
     }
@@ -322,7 +345,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
   }
 
   return (
-    <div>
+    <Caixa className={painel ? "painel-chegou" : undefined}>
       <Cabecalho
         titulo={linha.descricao}
         sobretitulo={
@@ -368,7 +391,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
             <button
               type="button"
               className="btn btn-secondary"
-              disabled={enviando}
+              disabled={enviando || faltaPonta}
               aria-busy={enviando || undefined}
               onClick={desfazerNoBackend}
             >
@@ -380,6 +403,9 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
       />
 
       <div className="det-corpo">
+        {podeMexerNoValor && temDecisaoDoValor && faltaPonta && (
+          <LinhasParciais detalhe="aceite" estado={estado} carregarMais={carregarMais} recarregar={recarregar} />
+        )}
         {real && aceitando && (
           <form className="espia-decisao" onSubmit={aceitarNoBackend} noValidate aria-label="Aceitar o valor do banco">
             <ResumoDoAceite pontas={pontasDoPar} />
@@ -608,7 +634,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
           </div>
         )}
       </div>
-    </div>
+    </Caixa>
   );
 }
 

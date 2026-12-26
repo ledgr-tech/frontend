@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   NOME_DO_DELIMITADOR,
+  debitoJaNegativo,
   gerarCsv,
   mapaCompleto,
   montarLancamentos,
+  montarEmBlocos,
   normalizarData,
   reconhecerColuna,
   valorDaLinha,
@@ -56,7 +58,7 @@ function explicacao(analise: Parada, origem: "banco" | "sistema"): string {
   const seguir =
     " Nada foi enviado. Aponte quais colunas têm a data, o histórico e o valor, e o Ledgr ajusta o arquivo antes de enviar.";
   if (analise.motivo === "formato") {
-    return `As colunas do arquivo do ${origem} estão lá, mas os valores ou as datas estão num formato que o Ledgr ainda não lê direto (como 1.500,75). Nada foi enviado. Confirme as colunas e o Ledgr ajusta o arquivo antes de enviar.`;
+    return `As colunas do arquivo do ${origem} estão lá, mas os valores, as datas ou os separadores estão num formato que o Ledgr ainda não lê direto (como 1.500,75). Nada foi enviado. Confirme as colunas e o Ledgr ajusta o arquivo antes de enviar.`;
   }
   const faltando = analise.faltando.map((papel) => NOME_DO_PAPEL[papel]);
   if (faltando.length === 0) {
@@ -92,7 +94,8 @@ export function ImportacaoInterrompida({
 }) {
   const [etapa, setEtapa] = useState<"diagnostico" | "mapa">("diagnostico");
   const [mapa, setMapa] = useState<Mapa>(analise.mapa);
-  const [inverterDebito, setInverterDebito] = useState(true);
+  // null até a pessoa mexer na opção: vale o que a coluna de débito sugere
+  const [escolhaDoSinal, setEscolhaDoSinal] = useState<boolean | null>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   const primeiraVez = useRef(true);
 
@@ -106,18 +109,39 @@ export function ImportacaoInterrompida({
   }, [etapa]);
 
   const { tabela } = analise;
+  const sugestaoDoSinal = useMemo(() => !debitoJaNegativo(tabela, mapa), [tabela, mapa]);
+  const inverterDebito = escolhaDoSinal ?? sugestaoDoSinal;
   const linhas = tabela.linhas.length;
   const subtitulo = `${nome} · ${formatarInteiro(linhas)} ${linhas === 1 ? "linha" : "linhas"} · ${
     NOME_DO_DELIMITADOR[analise.delimitador] ?? analise.delimitador
   }`;
 
   const completo = mapaCompleto(mapa);
-  const resultado = useMemo(
-    () => (completo ? montarLancamentos(tabela, mapa, { inverterDebito }) : null),
-    [completo, tabela, mapa, inverterDebito],
+  const emBlocos = linhas > 2000;
+  const calculo = useMemo(
+    () => (completo && etapa === "mapa" ? { tabela, mapa, inverterDebito } : null),
+    [completo, etapa, tabela, mapa, inverterDebito],
   );
+  const [ultimo, setUltimo] = useState<{
+    calculo: typeof calculo;
+    resultado: NonNullable<Awaited<ReturnType<typeof montarEmBlocos>>>;
+  } | null>(null);
+  useEffect(() => {
+    if (!calculo || !emBlocos) return;
+    const controle = new AbortController();
+    void montarEmBlocos(calculo.tabela, calculo.mapa, calculo, controle.signal).then((resultado) => {
+      if (resultado && !controle.signal.aborted) setUltimo({ calculo, resultado });
+    });
+    return () => controle.abort();
+  }, [calculo, emBlocos]);
+  const imediato = useMemo(() => {
+    if (!calculo || emBlocos) return null;
+    const { lancamentos, problemas } = montarLancamentos(calculo.tabela, calculo.mapa, calculo);
+    return { quantidade: lancamentos.length, problemas, partes: [gerarCsv(lancamentos)] };
+  }, [calculo, emBlocos]);
+  const resultado = ultimo?.calculo === calculo ? ultimo.resultado : imediato;
   const colunasDeValor = mapa.filter((papel) => papel === "valor").length;
-  const pronto = resultado !== null && resultado.lancamentos.length > 0;
+  const pronto = resultado !== null && resultado.quantidade > 0;
 
   function definirPapel(indice: number, papel: Papel) {
     setMapa((atual) => {
@@ -132,7 +156,7 @@ export function ImportacaoInterrompida({
 
   function confirmar() {
     if (!resultado || !pronto) return;
-    onPronto(new File([gerarCsv(resultado.lancamentos)], nome, { type: "text/csv" }));
+    onPronto(new File(resultado.partes, nome, { type: "text/csv" }));
   }
 
   const cabecalho = (
@@ -281,7 +305,7 @@ export function ImportacaoInterrompida({
               <input
                 type="checkbox"
                 checked={inverterDebito}
-                onChange={(evento) => setInverterDebito(evento.target.checked)}
+                onChange={(evento) => setEscolhaDoSinal(evento.target.checked)}
               />
               <span>
                 <strong>Débito negativo, crédito positivo</strong>
@@ -299,7 +323,7 @@ export function ImportacaoInterrompida({
               Como o Ledgr vai ler
             </h3>
             <span className={pronto ? "selo selo-ok" : "selo selo-atencao"}>
-              {pronto ? "Pronto" : "Incompleto"}
+              {pronto ? "Pronto" : calculo && !resultado ? "Conferindo…" : "Incompleto"}
             </span>
           </div>
           <table className="table" aria-labelledby="como-o-ledgr-vai-ler">
@@ -323,15 +347,16 @@ export function ImportacaoInterrompida({
 
           <div aria-live="polite" style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14 }}>
             {aviso && <p style={{ margin: 0, color: falta ? "var(--color-accent-700)" : undefined }}>{aviso}</p>}
+            {calculo && !resultado && <p>Conferindo os lançamentos…</p>}
             {resultado &&
-              (resultado.lancamentos.length === 0 ? (
+              (resultado.quantidade === 0 ? (
                 <p style={{ margin: 0, color: "var(--color-accent-700)" }}>
                   Nenhuma linha dá para ler com esse mapeamento.
                 </p>
               ) : (
                 <p style={{ margin: 0 }}>
-                  {formatarInteiro(resultado.lancamentos.length)}{" "}
-                  {resultado.lancamentos.length === 1 ? "linha pronta" : "linhas prontas"} para conciliar.
+                  {formatarInteiro(resultado.quantidade)}{" "}
+                  {resultado.quantidade === 1 ? "linha pronta" : "linhas prontas"} para conciliar.
                   {resultado.problemas.length > 0 &&
                     ` ${formatarInteiro(resultado.problemas.length)} ${
                       resultado.problemas.length === 1 ? "fica" : "ficam"

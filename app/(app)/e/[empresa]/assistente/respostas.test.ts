@@ -18,6 +18,11 @@ describe("perguntaSoDoMes", () => {
   it("vira pergunta sobre os números só quando há um mês para conferir", () => {
     expect(assuntoDoMes("e agosto?", "setembro")).toBe("resumo");
     expect(assuntoDoMes("e agosto?")).toBeNull();
+    // o cedilha: a pergunta é comparada sem acento, e o mês também
+    expect(assuntoDoMes("Quanto bateu em março?", "março")).toBe("resumo");
+    expect(assuntoDoMes("Quanto bateu com o Marco?", "março")).toBeNull();
+    // com dois meses na pergunta continua sendo sobre os números, e a trava de dados do assistente vale
+    expect(assuntoDoMes("Paguei 12.604,00 em setembro, e em agosto?", "setembro")).toBe("resumo");
   });
 });
 
@@ -69,7 +74,7 @@ function contexto(linhas = LINHAS, naoLidas: VisaoGeral["arquivosComLinhasNaoLid
 
 describe("montarContexto", () => {
   it("não tem contexto sem conciliação", () => {
-    expect(montarContexto({ execucoes: [], total: 0, recente: null, arquivosComLinhasNaoLidas: [] })).toBeNull();
+    expect(montarContexto({ recente: null, arquivosComLinhasNaoLidas: [] })).toBeNull();
   });
 
   it("lê o mês e os números da conciliação mais recente", () => {
@@ -168,6 +173,38 @@ describe("responder", () => {
     expect(responder("O que falta para fechar?", { ...contexto(), fechado: true })?.texto).toBe("Mês fechado.");
   });
 
+  it("não declara o mês pronto quando há aprovações ou outras conciliações sem linhas detalhadas", () => {
+    const resolvida = contexto([linha("l1", "match_exato", 100, 100)]);
+    const pendente = { ...resolvida, aguardandoAprovacao: 1 };
+    expect(saudacao(pendente)).toContain("1 decisão aguarda aprovação");
+    expect(responder("O que falta para fechar?", pendente)?.texto).toContain("1 decisão aguarda aprovação");
+
+    // com decisão por tomar, a aprovação pendente não a esconde
+    const asDuas = { ...contexto(), aguardandoAprovacao: 1 };
+    for (const dita of [saudacao(asDuas), texto("O que falta para fechar?", asDuas)]) {
+      expect(dita).toContain("1 decisão aguarda aprovação");
+    }
+    expect(saudacao(asDuas)).toContain(saudacao(contexto()));
+    expect(texto("O que falta para fechar?", asDuas)).toContain(texto("O que falta para fechar?", contexto()));
+
+    const varias = { ...resolvida, pendenciasEmOutras: 0 };
+    expect(responder("O que falta para fechar?", varias)).toMatchObject({
+      texto: expect.stringContaining("Confira o mês em Fechamentos"),
+      link: { href: "/fechamentos" },
+    });
+    for (const pergunta of ["Tarifas", "Duplicidades", "Explique a maior divergência"]) {
+      expect(texto(pergunta, varias)).toContain("na conciliação mais recente de setembro");
+    }
+  });
+
+  it("preserva valores e categorias do par identificado mesmo com pendências em outras conciliações", () => {
+    const varias = { ...contexto(), pendenciasEmOutras: 2 };
+    const resposta = texto("Por que sobrou R$ 4.261?", varias);
+    expect(resposta).toContain("2 pendências nas demais");
+    expect(resposta).toContain("R$ 4.261 em aberto");
+    expect(resposta).toContain("Tarifa bancária");
+  });
+
   it("lembra das linhas não lidas, que ficam fora da conta", () => {
     const resposta = responder("falta algo?", contexto(LINHAS, [{ nome: "erp.csv", linhas: 2 }]))!;
     expect(resposta.texto).toContain("Atenção: 2 linhas de erp.csv não foram lidas e ficaram fora da conta.");
@@ -220,6 +257,7 @@ describe("responder", () => {
     expect(responder("e agosto?", contexto())).toEqual({
       texto: "Por enquanto eu leio só a conciliação mais recente, a de setembro. Se agosto foi conciliado, ele está no Histórico.",
       link: { href: "/historico", rotulo: "Abrir o Histórico" },
+      naoSabe: true,
     });
     expect(responder("E março?", contexto())!.texto).toContain("Se março foi conciliado");
     expect(responder("Como envio o extrato de agosto?", contexto())).toBeNull();

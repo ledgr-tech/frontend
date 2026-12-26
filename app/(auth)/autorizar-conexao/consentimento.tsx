@@ -13,7 +13,7 @@ import {
   recusarConexao,
   type PedidoDeConexao,
 } from "../../(app)/e/[empresa]/conexoes-mcp/acoes";
-import { PLANO_SEM_MCP } from "@/lib/conexao-ia";
+import { DADOS_DA_CONEXAO, PLANO_SEM_MCP } from "@/lib/conexao-ia";
 import { escolherEmpresa } from "@/lib/rotas";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { CONTA_INATIVA_SO_LEITURA } from "../../(app)/e/[empresa]/conta";
@@ -163,6 +163,7 @@ export function Consentimento({
   // o nome do cliente é livre ("Ferramenta local"): sem artigo na frente dele (A-06, #386)
   const sujeito = dados.origem.loopback ? "O programa" : dados.cliente;
   const varias = dados.empresas.length > 1;
+  const selecionadas = new Set(marcadas);
   const semEmpresa = podeAutorizar && marcadas.length === 0;
   function alternar(id: string) {
     setMarcadas((atuais) => (atuais.includes(id) ? atuais.filter((outra) => outra !== id) : [...atuais, id]));
@@ -196,7 +197,7 @@ export function Consentimento({
           {/* resumo fiel da Política (/privacidade#conexao-ia, #361): mudou lá, muda aqui. No loopback, o nome
               do cliente é o que o programa disse ser, então as listas falam do programa */}
           <div className="consent-listas">
-            <Lista id={idLe} titulo={`${sujeito} lê`} itens={LE} />
+            <Lista id={idLe} titulo={`${sujeito} lê`} itens={DADOS_DA_CONEXAO} />
             <Lista id={idFica} titulo={`${sujeito} nunca recebe`} itens={NUNCA_RECEBE} />
           </div>
 
@@ -230,12 +231,12 @@ export function Consentimento({
             >
               <legend className="consent-pergunta">Quais empresas?</legend>
               {dados.empresas.map((opcao) => (
-                <label key={opcao.id} className="consent-empresa" data-marcada={marcadas.includes(opcao.id) || undefined}>
+                <label key={opcao.id} className="consent-empresa" data-marcada={selecionadas.has(opcao.id) || undefined}>
                   <input
                     type="checkbox"
                     name="empresa"
                     value={opcao.id}
-                    checked={marcadas.includes(opcao.id)}
+                    checked={selecionadas.has(opcao.id)}
                     disabled={enviando !== null}
                     onChange={() => alternar(opcao.id)}
                   />
@@ -330,12 +331,6 @@ export function Consentimento({
   );
 }
 
-const LE = [
-  "A razão social e o CNPJ das empresas escolhidas (numa empresa individual, costuma ser o nome do dono)",
-  "Os meses, os números de cada conciliação, o período de cada extrato e a data de cada conciliação",
-  "As divergências: categoria, data, valor, situação e o lado, banco ou sistema",
-  "Os fechamentos, e se houve ressalva",
-];
 const NUNCA_RECEBE = [
   "A descrição dos lançamentos",
   "O texto das justificativas e das ressalvas",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
 import type { Fechamento } from "@/lib/adaptadores";
@@ -9,15 +9,18 @@ import type { ListaDeConciliacoes } from "../conciliacoes/acoes";
 import { NovaVersao } from "../conciliacoes/[id]/nova-versao";
 import { tituloDaCompetencia } from "../fechamentos/fechamento";
 import { FaixaFiltros } from "../faixa-filtros";
+import { AgruparPor, useAgrupamento } from "../agrupar-por";
 import { mostrarPreviaDoEscolhido } from "../grupo";
 import { IconeOrigem } from "../icone-origem";
 import { NomeDoArquivo } from "../nome-do-arquivo";
 import { conciliados, segmentos } from "../historico/execucoes";
 import { BarraDoResultado } from "../historico/por-conciliacao";
 import { formatarDataHora, formatarInteiro, plural } from "./resumo";
+import { chegarNaRolagem } from "@/lib/chegada-na-rolagem";
 import { useTrocaSuave } from "@/lib/troca-suave";
 import {
   agruparPorMes,
+  buscarConciliacoes,
   passaNoFiltro,
   pedemDecisao,
   seloDaConciliacao,
@@ -25,6 +28,7 @@ import {
   type FiltroDaLista,
   type MesNaLista,
 } from "./lista";
+import { ListaVazia } from "../lista-vazia";
 
 /**
  * A lista de trabalho como folhas (revisão de 27/10, ideia 13 do artefato da tela): cada conciliação
@@ -35,12 +39,37 @@ import {
  * página, que roda no servidor.
  */
 
-const FILTROS: { id: FiltroDaLista; rotulo: string; vazio: string }[] = [
-  { id: "pendentes", rotulo: "Com pendência", vazio: "Nenhuma conciliação com pendência." },
-  { id: "prontas", rotulo: "Sem pendência", vazio: "Toda conciliação de mês aberto ainda tem alguma pendência." },
-  { id: "fechadas", rotulo: "Mês fechado", vazio: "Nenhum mês fechado ainda." },
+const FILTROS: { id: FiltroDaLista; rotulo: string; vazio: string; dica?: string }[] = [
+  { id: "pendentes", rotulo: "Com pendência", vazio: "Nenhuma conciliação com pendência.", dica: "Nos meses abertos, tudo o que você conciliou bateu ou já tem decisão." },
+  { id: "prontas", rotulo: "Sem pendência", vazio: "Toda conciliação de mês aberto ainda tem alguma pendência.", dica: "Quando você decidir as divergências de uma delas, ela aparece aqui." },
+  { id: "fechadas", rotulo: "Mês fechado", vazio: "Nenhum mês fechado ainda.", dica: "Quando você fechar um mês em Fechamentos, as conciliações dele ficam aqui." },
   { id: "todas", rotulo: "Todas", vazio: "Nenhuma conciliação." },
 ];
+
+const AGRUPAMENTOS = ["mes", "ano", "nenhum"] as const;
+
+type Bloco = { chave: string; cabecalho: ReactNode; itens: { conciliacao: ConciliacaoNaLista; mes: MesNaLista }[] };
+
+/** Os meses visíveis como blocos da lista: um por mês (o de sempre), um por ano, ou um só, sem título. */
+function blocosDaLista(visiveis: { mes: MesNaLista; linhas: ConciliacaoNaLista[] }[], como: "mes" | "ano" | "nenhum", indisponivel: boolean): Bloco[] {
+  const itens = (mes: MesNaLista, linhas: ConciliacaoNaLista[]) => linhas.map((conciliacao) => ({ conciliacao, mes }));
+  if (como === "mes")
+    return visiveis.map(({ mes, linhas }) => ({ chave: mes.chave, cabecalho: <CabecalhoDoMes mes={mes} indisponivel={indisponivel} />, itens: itens(mes, linhas) }));
+  if (como === "nenhum") return [{ chave: "todas", cabecalho: null, itens: visiveis.flatMap(({ mes, linhas }) => itens(mes, linhas)) }];
+  // os meses já vêm do mais recente para o mais antigo: cada troca de ano abre um bloco
+  const anos: { ano: string; meses: typeof visiveis }[] = [];
+  for (const visivel of visiveis) {
+    const ano = visivel.mes.chave.slice(0, 4);
+    const ultimo = anos.at(-1);
+    if (ultimo?.ano === ano) ultimo.meses.push(visivel);
+    else anos.push({ ano, meses: [visivel] });
+  }
+  return anos.map(({ ano, meses }) => ({
+    chave: ano,
+    cabecalho: <CabecalhoDoAno ano={ano} meses={meses.map(({ mes }) => mes)} />,
+    itens: meses.flatMap(({ mes, linhas }) => itens(mes, linhas)),
+  }));
+}
 
 // abaixo disso a prévia sobe para antes das folhas (o mesmo corte do .conc-mesa em globals.css)
 const PREVIA_AO_LADO = "(min-width: 1100px)";
@@ -74,15 +103,30 @@ export function ListaDeTrabalho({
   // abre no que pede trabalho; sem nada pendente, em todas
   const [filtroEscolhido, setFiltro] = useState<FiltroDaLista>(() => (contar("pendentes") > 0 ? "pendentes" : "todas"));
   const filtro = situacaoConhecida ? filtroEscolhido : "todas";
+  const [termo, setTermo] = useState("");
+  const termoLimpo = termo.trim();
+  const campoBusca = useRef<HTMLInputElement>(null);
   const [escolhida, setEscolhida] = useState<string | null>(emAndamento?.extratoBancoId ?? null);
+  const [agrupamento, escolherAgrupamento] = useAgrupamento("conciliacoes", AGRUPAMENTOS, "mes");
   const previa = useRef<HTMLElement>(null);
   const visiveis = meses
-    .map((mes) => ({ mes, linhas: mes.conciliacoes.filter((item) => passaNoFiltro(item, situacaoConhecida ? mes.fechamento !== null : null, filtro)) }))
+    .map((mes) => ({
+      mes,
+      linhas: buscarConciliacoes(
+        mes.conciliacoes.filter((item) => passaNoFiltro(item, situacaoConhecida ? mes.fechamento !== null : null, filtro)),
+        termo,
+      ),
+    }))
     .filter(({ linhas }) => linhas.length > 0);
-  // a escolhida que o filtro escondeu dá lugar à primeira à vista
+  // a escolhida que o filtro ou a busca escondeu dá lugar à primeira à vista
   const emVista = visiveis.flatMap(({ mes, linhas }) => linhas.map((conciliacao) => ({ conciliacao, mes })));
   const atual = emVista.find((item) => item.conciliacao.extratoBancoId === escolhida) ?? emVista[0] ?? null;
+  const filtroAtual = FILTROS.find((item) => item.id === filtro);
+  const soMesesFechados = (filtro === "prontas" || filtro === "pendentes") &&
+    meses.length > 0 && meses.every((mes) => mes.fechamento !== null);
   useTrocaSuave(previa, atual?.conciliacao.extratoBancoId);
+  const lista = useRef<HTMLDivElement>(null);
+  useTrocaSuave(lista, `${filtro}:${agrupamento}`);
 
   function escolher(id: string, peloTeclado: boolean) {
     setEscolhida(id);
@@ -108,10 +152,23 @@ export function ListaDeTrabalho({
           ))}
         </div>
         )}
-        {/* as rodadas anteriores e o que já aconteceu ficam no histórico */}
-        <Link href="/historico" className="btn btn-ghost conc-historico">
-          Ver o histórico
-        </Link>
+        <div className="empresas-filtros">
+          <input
+            ref={campoBusca}
+            type="search"
+            className="input empresas-busca"
+            aria-label="Buscar por arquivo ou mês"
+            placeholder="Buscar por arquivo ou mês"
+            autoComplete="off"
+            value={termo}
+            onChange={(evento) => setTermo(evento.target.value)}
+          />
+          <AgruparPor id="conc" opcoes={AGRUPAMENTOS} valor={agrupamento} onEscolher={escolherAgrupamento} />
+          {/* as rodadas anteriores e o que já aconteceu ficam no histórico */}
+          <Link href="/historico" className="btn btn-ghost conc-historico">
+            Ver o histórico
+          </Link>
+        </div>
       </FaixaFiltros>
 
       {fechamentos === null && (
@@ -124,16 +181,47 @@ export function ListaDeTrabalho({
       )}
 
       {!atual ? (
-        <p className="extratos-vazio">{FILTROS.find((item) => item.id === filtro)?.vazio}</p>
+        termoLimpo === "" ? (
+          <ListaVazia
+            titulo={soMesesFechados ? "Todos os meses desta lista estão fechados." : filtroAtual?.vazio ?? ""}
+            texto={soMesesFechados
+              ? "Para ver as conciliações, escolha “Mês fechado”."
+              : parcial && filtro === "pendentes" ? undefined : filtroAtual?.dica}
+          >
+            {filtro !== "todas" && (
+              <button type="button" className="btn btn-secondary" onClick={() => setFiltro("todas")}>
+                Ver todas
+              </button>
+            )}
+          </ListaVazia>
+        ) : (
+          <div className="tabela-vazia">
+            <p>
+              {filtro === "todas"
+                ? `Nenhuma conciliação bate com “${termoLimpo}”.`
+                : `Nenhuma conciliação em “${filtroAtual?.rotulo}” bate com “${termoLimpo}”.`}
+            </p>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                setTermo("");
+                campoBusca.current?.focus();
+              }}
+            >
+              Limpar busca
+            </button>
+          </div>
+        )
       ) : (
         <div className="conc-mesa">
-          <div className="conc-meses" data-tutorial="lista">
-            {visiveis.map(({ mes, linhas }) => (
-              <section key={mes.chave} aria-labelledby={`conc-mes-${mes.chave}`}>
-                <CabecalhoDoMes mes={mes} indisponivel={fechamentos === null} />
+          <div ref={lista} className="conc-meses" data-tutorial="lista">
+            {blocosDaLista(visiveis, agrupamento, fechamentos === null).map(({ chave, cabecalho, itens }) => (
+              <section key={chave} aria-labelledby={cabecalho ? `conc-mes-${chave}` : undefined} aria-label={cabecalho ? undefined : "Conciliações"}>
+                {cabecalho}
                 <ul className="conc-folhas">
-                  {linhas.map((conciliacao) => (
-                    <li key={conciliacao.extratoBancoId}>
+                  {itens.map(({ conciliacao, mes }) => (
+                    <li key={conciliacao.extratoBancoId} ref={chegarNaRolagem}>
                       <Folha
                         conciliacao={conciliacao}
                         mesFechado={mes.fechamento !== null}
@@ -183,6 +271,26 @@ function CabecalhoDoMes({ mes, indisponivel }: { mes: MesNaLista; indisponivel: 
     <div className="conc-mes">
       <h2 id={`conc-mes-${mes.chave}`} className="conc-mes-titulo">
         {mes.titulo}
+      </h2>
+      <span className="conc-mes-meta">{meta}</span>
+    </div>
+  );
+}
+
+/**
+ * O título de um ano: quantas conciliações e quantas pendências somam os meses dele. Só as dos meses abertos, como
+ * o título de cada mês: no fechado a pendência foi ressalvada, e o ano não pode mostrar o que nenhum mês mostra.
+ */
+function CabecalhoDoAno({ ano, meses }: { ano: string; meses: MesNaLista[] }) {
+  const conciliacoes = meses.reduce((soma, mes) => soma + mes.conciliacoes.length, 0);
+  const pendencias = meses.reduce((soma, mes) => soma + (mes.fechamento ? 0 : mes.pedemDecisao), 0);
+  const meta = [plural(conciliacoes, "conciliação", "conciliações"), pendencias > 0 && plural(pendencias, "pendência", "pendências")]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <div className="conc-mes">
+      <h2 id={`conc-mes-${ano}`} className="conc-mes-titulo">
+        {ano}
       </h2>
       <span className="conc-mes-meta">{meta}</span>
     </div>

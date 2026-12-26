@@ -68,6 +68,37 @@ async function removerLinha1(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("Revisao da importação via IA", () => {
+  it("digitar mantém o foco e não recalcula as outras linhas nem o resumo", async ({ onTestFinished }) => {
+    const moeda = vi.spyOn(await import("@/lib/mock-data"), "formatarMoeda");
+    onTestFinished(() => { moeda.mockRestore(); });
+    const user = userEvent.setup();
+    render(<Revisao inicial={INICIAL} />);
+    expect(moeda).toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Corrigir linha 1" }));
+    const descricao = screen.getByLabelText("Descrição (linha 1)");
+    moeda.mockClear();
+    await user.type(descricao, " revisado");
+    expect(descricao).toHaveFocus();
+    expect(descricao).toHaveValue("Recebimento inicial revisado");
+    expect(moeda).not.toHaveBeenCalled();
+    expect(acoes.corrigir).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    await user.click(screen.getByRole("button", { name: "Corrigir linha 1" }));
+    expect(screen.getByLabelText("Descrição (linha 1)")).toHaveValue(LINHA.descricao);
+  });
+
+  it("não mistura a edição de duas linhas nem a de um lançamento novo", async () => {
+    const user = userEvent.setup();
+    render(<Revisao inicial={INICIAL} />);
+    await user.click(screen.getByRole("button", { name: "Acrescentar linha" }));
+    await user.type(screen.getByLabelText("Valor (nova linha)"), "999");
+    await user.click(screen.getByRole("button", { name: "Corrigir linha 2" }));
+    expect(screen.getByLabelText("Valor (linha 2)")).toHaveValue("100");
+    await user.click(screen.getByRole("button", { name: "Corrigir linha 1" }));
+    expect(screen.getByLabelText("Valor (linha 1)")).toHaveValue("200");
+    expect(confirmar()).toBeDisabled();
+  });
+
   beforeEach(() => {
     vi.resetAllMocks();
     acoes.carregar.mockResolvedValue({ ok: true, dados: ATUALIZADO });

@@ -13,7 +13,10 @@ import {
   type Selecao,
 } from "@/lib/acesso-empresa";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { formatarCnpj } from "../../../../(auth)/cadastro/passos";
+import { useContaInativa } from "../conta";
 import { listarAcessos, alterarAcesso } from "../equipe/acoes";
+import { combina } from "../seletor-de-empresa";
 import { ModalDaTela, BotaoFecharJanela } from "./modal-da-tela";
 
 export function PrazoDoAcesso({ valor, mudar }: { valor: Prazo; mudar: (p: Prazo) => void }) {
@@ -68,12 +71,10 @@ export function EscolherEmpresas({
 }) {
   const empresas = useEmpresasDaConta();
   const [busca, buscar] = useState("");
-  const opcoes = empresas.filter(
-    (c) =>
-      !ativas.includes(c.id) &&
-      (c.nome + " " + c.razaoSocial + " " + c.cnpj).toLowerCase().includes(busca.trim().toLowerCase()),
-  );
+  const jaAtivas = new Set(ativas);
+  const opcoes = empresas.filter((c) => !jaAtivas.has(c.id) && combina(c, busca));
   const ids = valor.empresa_ids;
+  const selecionadas = new Set(ids);
   return (
     <div className="acesso-pilha">
       <input
@@ -90,8 +91,8 @@ export function EscolherEmpresas({
           <label key={c.id} className="acesso-linha">
             <input
               type="checkbox"
-              checked={ids.includes(c.id)}
-              disabled={!ids.includes(c.id) && ids.length >= 100}
+              checked={selecionadas.has(c.id)}
+              disabled={!selecionadas.has(c.id) && ids.length >= 100}
               onChange={(e) =>
                 mudar({
                   ...valor,
@@ -99,7 +100,7 @@ export function EscolherEmpresas({
                 })
               }
             />
-            {c.nome} · {c.cnpj}
+            {c.nome} · {formatarCnpj(c.cnpj)}
           </label>
         ))}
       </div>
@@ -119,6 +120,7 @@ export function GerenciarAcessos({
   usuario: { id: string; nome: string };
   aoFechar: (alterado: boolean) => void;
 }) {
+  const inativa = useContaInativa();
   const [dados, mostrar] = useState<Acessos>();
   const [versao, atualizar] = useState(0);
   const [erro, falha] = useState("");
@@ -190,6 +192,7 @@ export function GerenciarAcessos({
             <button
               type="button"
               className="btn btn-secondary"
+              disabled={inativa}
               onClick={() => {
                 editar(a.id === estender ? undefined : a.id);
                 alterarPrazo({ prazo_dias: 7 });
@@ -213,7 +216,7 @@ export function GerenciarAcessos({
             </button>
           )}
         </div>
-        {a.id === estender && (
+        {!inativa && a.id === estender && (
           <>
             <PrazoDoAcesso valor={prazo} mudar={alterarPrazo} />
             <button
@@ -234,6 +237,7 @@ export function GerenciarAcessos({
   return (
     <ModalDaTela titulo={`Acesso de ${usuario.nome}`} aoFechar={fechar} ocupado={ocupado} classe="acesso-modal">
       <div className="acesso-pilha">
+        {inativa && <p className="vg-nota">Com a conta inativa, você só pode restringir ou revogar acessos.</p>}
         {aviso && <p role="status">{aviso}</p>}
         {erro && <p role="alert">{erro}</p>}
         {!dados &&
@@ -269,6 +273,7 @@ export function GerenciarAcessos({
                 <input
                   type="checkbox"
                   checked={dados.restrito}
+                  disabled={inativa && dados.restrito}
                   onChange={(e) =>
                     confirmar({
                       texto: e.target.checked
@@ -283,23 +288,28 @@ export function GerenciarAcessos({
                 Restringir às empresas liberadas
               </label>
               {!dados.restrito && (
-                <p>Hoje esta pessoa vê todas as empresas. Conceda os acessos antes de ligar a restrição.</p>
+                <p>
+                  Hoje esta pessoa vê todas as empresas.
+                  {!inativa && " Conceda os acessos antes de ligar a restrição."}
+                </p>
               )}
-              <details open={!ativos.length}>
+              <details open={!inativa && !ativos.length}>
                 <summary>Conceder acesso</summary>
-                <EscolherEmpresas valor={selecao} mudar={selecionar} ativas={ativos.map((a) => a.empresa.id)} />
-                <button
-                  className="btn btn-primary"
-                  disabled={!selecao.empresa_ids.length || !prazoValido(selecao)}
-                  onClick={() =>
-                    salvar({
-                      acao: "conceder",
-                      selecao: { empresa_ids: selecao.empresa_ids, ...soPrazo(selecao) },
-                    })
-                  }
-                >
-                  Conceder às selecionadas
-                </button>
+                <fieldset className="acesso-pilha" disabled={inativa}>
+                  <EscolherEmpresas valor={selecao} mudar={selecionar} ativas={ativos.map((a) => a.empresa.id)} />
+                  <button
+                    className="btn btn-primary"
+                    disabled={!selecao.empresa_ids.length || !prazoValido(selecao)}
+                    onClick={() =>
+                      salvar({
+                        acao: "conceder",
+                        selecao: { empresa_ids: selecao.empresa_ids, ...soPrazo(selecao) },
+                      })
+                    }
+                  >
+                    Conceder às selecionadas
+                  </button>
+                </fieldset>
               </details>
               <h3>Acessos ativos ({ativos.length})</h3>
               {ativos.length ? ativos.map(linha) : <p>Nenhuma concessão ativa.</p>}

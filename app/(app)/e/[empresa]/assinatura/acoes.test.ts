@@ -3,7 +3,7 @@ import { ErroBackend } from "@/lib/backend";
 import { RECUSA_DEMONSTRACAO } from "@/lib/demo";
 import type { Papel } from "@/lib/papel";
 import { urlDeCheckoutValida, urlDoPortalValida } from "@/lib/assinatura";
-import { abrirPortal, carregarPrecos, iniciarCheckout, resgatarCodigo } from "./acoes";
+import { abrirPortal, carregarPrecos, precosDaAssinatura, iniciarCheckout, mudouAssinatura, resgatarCodigo } from "./acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 // a rede é a fronteira; ErroBackend e a tradução dos erros rodam de verdade
@@ -15,7 +15,8 @@ vi.mock("@/lib/backend", async (original) => ({
   emailDaSessao: () => emailDaSessao(),
 }));
 const conta = vi.hoisted(() => ({ papel: "admin" as Papel }));
-vi.mock("../../../../(auth)/acoes", () => ({ contaDaSessao: async () => ({ papel: conta.papel }) }));
+const sessao = vi.hoisted(() => vi.fn());
+vi.mock("../../../../(auth)/acoes", () => ({ contaDaSessao: sessao }));
 // fora do Next não há cache: a função roda direto, e as opções ficam guardadas para o teste
 const emCache = vi.hoisted(() => ({ opcoes: [] as unknown[] }));
 vi.mock("next/cache", () => ({
@@ -31,10 +32,29 @@ beforeEach(() => {
   chamarBackend.mockReset();
   emailDaSessao.mockResolvedValue("ana@x.com");
   conta.papel = "admin";
+  sessao.mockReset().mockImplementation(async () => ({ papel: conta.papel }));
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
+});
+
+describe("mudouAssinatura", () => {
+  it("não pede o catálogo nem atualiza a tela enquanto a conta continua igual ou indisponível", async () => {
+    sessao.mockResolvedValueOnce({ cobrancaHabilitada: true, assinatura: { situacao: "teste", cobranca: null } });
+    expect(await mudouAssinatura("teste")).toBe(false);
+    sessao.mockResolvedValueOnce({ indisponivel: true, cobrancaHabilitada: false });
+    expect(await mudouAssinatura("teste")).toBe(false);
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
+  it("pede a releitura quando muda a situação, surge uma cobrança ou a função é desligada", async () => {
+    sessao.mockResolvedValue({ cobrancaHabilitada: true, assinatura: { situacao: "pagamento_pendente", cobranca: {} } });
+    expect(await mudouAssinatura("teste")).toBe(true);
+    expect(await mudouAssinatura("pagamento_pendente")).toBe(true);
+    sessao.mockResolvedValueOnce({ cobrancaHabilitada: false });
+    expect(await mudouAssinatura("teste")).toBe(true);
+  });
 });
 
 describe("carregarPrecos", () => {
@@ -59,6 +79,32 @@ describe("carregarPrecos", () => {
     expect(await carregarPrecos()).toBeNull();
     chamarBackend.mockRejectedValueOnce(new TypeError("fetch failed"));
     expect(await carregarPrecos()).toBeNull();
+  });
+});
+
+describe("precosDaAssinatura (#F8 da verificação de 23/12)", () => {
+  it("lê os preços na hora, como o carregarPrecos", async () => {
+    chamarBackend.mockResolvedValueOnce([{ plano: "essencial", periodo: "mensal", valor_centavos: 14900, moeda: "brl" }]);
+    expect(await precosDaAssinatura()).toMatchObject([{ plano: "essencial", valor: "R$ 149,00" }]);
+    expect(chamarBackend).toHaveBeenCalledWith("/assinatura/precos", { publica: true });
+  });
+
+  it("a cobrança desligada (503 com o texto do backend) e a rota que não existe (404) são null", async () => {
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(503, "Cobrança indisponível."));
+    expect(await precosDaAssinatura()).toBeNull();
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(404, "Not Found"));
+    expect(await precosDaAssinatura()).toBeNull();
+  });
+
+  it.each([
+    ["o servidor fora", new TypeError("fetch failed")],
+    ["a Stripe fora (502)", new ErroBackend(502, "A Stripe não respondeu.")],
+    ["o limite de pedidos (429)", new ErroBackend(429, "Muitas tentativas.", [], {}, 30)],
+    ["a primeira carga em andamento (503 com Retry-After)", new ErroBackend(503, "Carregando os preços.", [], {}, 2)],
+    ["o proxy no lugar do backend (503 sem corpo)", new ErroBackend(503, "O servidor respondeu 503.")],
+  ])("%s é falha, não cobrança desligada", async (_, erro) => {
+    chamarBackend.mockRejectedValueOnce(erro);
+    expect(await precosDaAssinatura()).toBe("falhou");
   });
 });
 

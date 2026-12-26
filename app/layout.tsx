@@ -140,11 +140,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         {/* Roda antes da primeira pintura: sem isso o app abriria claro e piscaria
             para o escuro depois da hidratação, e o menu recolhido abriria largo e
             encolheria. Só escreve o atributo quando há escolha salva — sem escolha,
-            o CSS segue o prefers-color-scheme e o menu abre largo. */}
+            o CSS segue o prefers-color-scheme e o menu abre largo. O data-abrindo é só da landing
+            aberta do começo (sem âncora, recarga nem voltar): ver app/(marketing)/abrir-aos-poucos.tsx. */}
         <script
           nonce={nonce}
           dangerouslySetInnerHTML={{
-            __html: `try{var d=document.documentElement.dataset,t=localStorage.getItem("ledgr_tema");if(t)d.tema=t;var n=localStorage.getItem("ledgr_densidade");if(n)d.densidade=n;var m=localStorage.getItem("ledgr_menu");if(m)d.menu=m}catch(e){}`,
+            __html: `try{var d=document.documentElement.dataset,t=localStorage.getItem("ledgr_tema");if(t)d.tema=t;var n=localStorage.getItem("ledgr_densidade");if(n)d.densidade=n;var m=localStorage.getItem("ledgr_menu");if(m)d.menu=m}catch(e){}if(location.pathname==="/"&&!location.hash&&(performance.getEntriesByType("navigation")[0]||{}).type==="navigate"){let h=document.documentElement;h.dataset.abrindo="topo";requestAnimationFrame(()=>requestAnimationFrame(()=>{if(h.dataset.abrindo)h.dataset.abrindo="perto"}))}`,
           }}
         />
       </head>

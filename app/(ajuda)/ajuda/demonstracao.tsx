@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import Image from "next/image";
+import { useAbaVisivel } from "@/lib/use-aba-visivel";
 import { useInView, useReducedMotion } from "motion/react";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
-import { MenuDaVitrine } from "@/app/(marketing)/vitrine";
+import { MenuDaVitrine } from "./menu-da-vitrine";
 import { Texto } from "./blocos";
 import type { ImagemDaAjuda } from "./paginas";
 
@@ -54,9 +55,10 @@ const entre = (v: number, min: number, max: number) => Math.min(Math.max(v, min)
 
 // cada arquivo é buscado uma vez: as figuras de uma página dividem o mesmo (uma falha tenta de novo na próxima vez)
 const arquivos = new Map<string, Promise<unknown>>();
-function useArquivo<T>(src: string): T | null {
+function useArquivo<T>(src: string | null): T | null {
   const [lido, setLido] = useState<{ src: string; dados: T | null } | null>(null);
   useEffect(() => {
+    if (!src) return;
     let vivo = true;
     if (!arquivos.has(src))
       arquivos.set(
@@ -94,7 +96,8 @@ export function Demonstracao({ src, titulo, capa }: { src: string; titulo: strin
   const dados = useArquivo<DadosDaDemonstracao>(src);
   const [i, setI] = useState(0);
   const [tocar, setTocar] = useState<boolean | null>(null);
-  const tocando = Boolean(dados) && (tocar ?? !reduzido) && naTela;
+  const abaVisivel = useAbaVisivel();
+  const tocando = Boolean(dados) && (tocar ?? !reduzido) && naTela && abaVisivel;
 
   // cada passo dura até o próximo começar, como no gravador; o último segura um pouco antes de recomeçar
   useEffect(() => {
@@ -306,6 +309,7 @@ function Replica({
   camada,
   chaveDaCamada,
   menu,
+  largura,
   altura = ALTURA,
   appRef,
   visorRef,
@@ -318,6 +322,7 @@ function Replica({
   camada?: string;
   chaveDaCamada: number;
   menu?: string;
+  largura?: number;
   altura?: number;
   appRef: RefDeDiv;
   visorRef: RefDeDiv;
@@ -326,7 +331,7 @@ function Replica({
   children?: ReactNode;
 }) {
   return (
-    <div className="vitrine-app mockup-app" ref={appRef} inert style={{ height: altura }}>
+    <div className="vitrine-app mockup-app" ref={appRef} inert style={{ width: largura, height: altura }}>
       <MenuDaVitrine ativo={menu ?? ""} empresa={dados.conta.empresa} conta={dados.conta.nome} iniciais={dados.conta.iniciais} />
       <div className="vitrine-principal mockup-principal">
         <div dangerouslySetInnerHTML={{ __html: dados.barra }} />
@@ -350,6 +355,12 @@ export type FiguraCapturada = {
   pad: number;
   largura: number;
   altura: number;
+  /** a largura da janela na captura, quando não é 1280: numa tela larga o texto do recorte encolhe */
+  larguraDaTela?: number;
+  /** gravada com o menu recolhido: a réplica dá à tela a mesma largura, senão os textos quebram em outro lugar */
+  menuRecolhido?: boolean;
+  /** a barra do topo desta figura, quando não é a do arquivo (a busca aberta) */
+  barra?: string;
 };
 
 export type DadosDasFiguras = Telas & { figuras: Record<string, FiguraCapturada> };
@@ -360,9 +371,11 @@ export type DadosDasFiguras = Telas & { figuras: Record<string, FiguraCapturada>
  * data-figura. O espaço vem de largura e altura (da página), reservado antes do arquivo chegar.
  */
 export function FiguraDaTela({ src, id, largura, altura, rotulo }: { src: string; id: string; largura: number; altura: number; rotulo: string }) {
-  const dados = useArquivo<DadosDasFiguras>(src);
-  const figura = dados?.figuras[id];
   const quadro = useRef<HTMLDivElement>(null);
+  // Reserva a proporção desde o início, mas monta o HTML só perto da janela.
+  const perto = useInView(quadro, { once: true, margin: "400px 0px" });
+  const dados = useArquivo<DadosDasFiguras>(perto ? src : null);
+  const figura = dados?.figuras[id];
   const app = useRef<HTMLDivElement>(null);
   const visor = useRef<HTMLDivElement>(null);
   const cena = useRef<HTMLDivElement>(null);
@@ -389,7 +402,7 @@ export function FiguraDaTela({ src, id, largura, altura, rotulo }: { src: string
     const h = (Math.max(...rs.map((r) => r.bottom)) - ra.top) / e0 - y;
     // na cena, ela rola até a figura ficar no alto do visor; numa janela por cima, só ela aparece
     const naCena = c.contains(marcados[0]);
-    q.toggleAttribute("data-na-camada", !naCena);
+    q.toggleAttribute("data-na-camada", Boolean(camada.current?.contains(marcados[0])));
     if (naCena) {
       const rv = v.getBoundingClientRect();
       const rolagem = entre(y - figura.pad - (rv.top - ra.top) / e0, 0, (c.getBoundingClientRect().height - rv.height) / e0);
@@ -407,6 +420,59 @@ export function FiguraDaTela({ src, id, largura, altura, rotulo }: { src: string
   useLayoutEffect(() => aplicar(), [aplicar]);
   useLayoutEffect(() => {
     const q = quadro.current;
+    if (!q || !figura || typeof ResizeObserver === "undefined") return;
+    const observador = new ResizeObserver(() => aplicar());
+    observador.observe(q);
+    return () => observador.disconnect();
+  }, [aplicar, figura]);
+
+  return (
+    <div className="ajd-fig" ref={quadro} role="img" aria-label={rotulo} data-menu-recolhido={figura?.menuRecolhido || undefined} style={{ aspectRatio: `${largura} / ${altura}` }}>
+      {dados && figura ? (
+        <Replica
+          dados={figura.barra ? { ...dados, barra: figura.barra } : dados}
+          cena={figura.cena}
+          camada={figura.camada == null ? undefined : dados.camadas?.[figura.camada]}
+          chaveDaCamada={figura.camada ?? -1}
+          menu={figura.menu}
+          largura={figura.larguraDaTela}
+          altura={figura.alturaDaTela}
+          appRef={app}
+          visorRef={visor}
+          cenaRef={cena}
+          camadaRef={camada}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * A primeira cena da tela de uma demonstração, inteira e parada: o HTML no lugar da captura .webp da capa (que
+ * pesava e borrava), na capa das Novidades. A cena é a do primeiro passo já na tela de que a página fala (a do último
+ * passo): a de Nova conciliação começa na Visão geral, com o clique no menu. Ocupa a largura do quadro em 16:10.
+ */
+export function TelaDaDemonstracao({ src, rotulo }: { src: string; rotulo: string }) {
+  const dados = useArquivo<DadosDaDemonstracao>(src);
+  const quadro = useRef<HTMLDivElement>(null);
+  const app = useRef<HTMLDivElement>(null);
+  const visor = useRef<HTMLDivElement>(null);
+  const cena = useRef<HTMLDivElement>(null);
+  const camada = useRef<HTMLDivElement>(null);
+  const tela = dados?.passos.at(-1)?.menu;
+  const passo = dados?.passos.find((p) => p.menu === tela) ?? dados?.passos[0];
+
+  const aplicar = useCallback(() => {
+    const [q, a] = [quadro.current, app.current];
+    if (!q || !a || !q.clientWidth) return;
+    for (const raiz of [cena.current, camada.current])
+      for (const e of raiz?.querySelectorAll<HTMLElement>("[data-rolagem]") ?? []) e.scrollTop = Number(e.dataset.rolagem);
+    a.style.transform = `scale(${q.clientWidth / LARGURA})`;
+  }, []);
+
+  useLayoutEffect(() => aplicar(), [aplicar, passo]);
+  useLayoutEffect(() => {
+    const q = quadro.current;
     if (!q || typeof ResizeObserver === "undefined") return;
     const observador = new ResizeObserver(() => aplicar());
     observador.observe(q);
@@ -414,15 +480,14 @@ export function FiguraDaTela({ src, id, largura, altura, rotulo }: { src: string
   }, [aplicar]);
 
   return (
-    <div className="ajd-fig" ref={quadro} role="img" aria-label={rotulo} style={{ aspectRatio: `${largura} / ${altura}` }}>
-      {dados && figura ? (
+    <div className="ajd-fig ajd-tela" ref={quadro} role="img" aria-label={rotulo} style={{ aspectRatio: `${LARGURA} / ${ALTURA}` }}>
+      {dados && passo ? (
         <Replica
           dados={dados}
-          cena={figura.cena}
-          camada={figura.camada == null ? undefined : dados.camadas?.[figura.camada]}
-          chaveDaCamada={figura.camada ?? -1}
-          menu={figura.menu}
-          altura={figura.alturaDaTela}
+          cena={passo.cena}
+          camada={dados.camadas?.[passo.cena]}
+          chaveDaCamada={passo.cena}
+          menu={passo.menu}
           appRef={app}
           visorRef={visor}
           cenaRef={cena}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "@/lib/link-do-app";
 import { usePathname } from "next/navigation";
@@ -9,7 +9,8 @@ import { ArrowRight, X } from "lucide-react";
 import { ABRIR_AJUDA } from "@/lib/eventos";
 import { telaDoCaminho } from "../tutorial/roteiros";
 import { Texto } from "../../../../(ajuda)/ajuda/blocos";
-import { ajudaDaTela, type PaginaDeAjuda } from "../../../../(ajuda)/ajuda/paginas";
+import type { PaginaDeAjuda } from "../../../../(ajuda)/ajuda/paginas";
+import { idDaAjuda } from "../../../../(ajuda)/ajuda/ajuda-contextual";
 import { lembrarDeOndeVeio } from "../../../../(ajuda)/ajuda/voltar";
 
 /**
@@ -19,8 +20,8 @@ import { lembrarDeOndeVeio } from "../../../../(ajuda)/ajuda/voltar";
  */
 export function PainelDaRota() {
   const tela = telaDoCaminho(caminhoSemEmpresa(usePathname()));
-  const pagina = ajudaDaTela(tela);
-  return pagina ? <PainelDeAjuda key={tela} pagina={pagina} /> : null;
+  const id = idDaAjuda(tela);
+  return id ? <PainelDeAjuda key={id} id={id} /> : null;
 }
 
 /** O painel some: o foco volta ao botão que abriu o menu. */
@@ -28,18 +29,50 @@ function focarBotaoDeAjuda() {
   document.querySelector<HTMLButtonElement>(".ajd-botao")?.focus();
 }
 
-function PainelDeAjuda({ pagina }: { pagina: PaginaDeAjuda }) {
+function PainelDeAjuda({ id }: { id: string }) {
+  const [pagina, setPagina] = useState<PaginaDeAjuda | null>(null);
+  const [falhou, setFalhou] = useState(false);
+  const painel = useRef<HTMLElement>(null);
   const [aberto, setAberto] = useState(false);
   const titulo = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    const abrir = () => setAberto(true);
+    const abrir = () => {
+      setFalhou(false);
+      setAberto(true);
+    };
     window.addEventListener(ABRIR_AJUDA, abrir);
     return () => window.removeEventListener(ABRIR_AJUDA, abrir);
   }, []);
 
   useEffect(() => {
-    if (aberto) titulo.current?.focus();
+    // a falha fica até a pessoa pedir a ajuda de novo, e o pedido (`falhou` volta a falso) tenta outra vez
+    if (!aberto || pagina || falhou) return;
+    let vigente = true;
+    import("../../../../(ajuda)/ajuda/paginas").then(
+      ({ paginaDeAjuda }) => {
+        if (!vigente) return;
+        const artigo = paginaDeAjuda(id);
+        if (artigo) setPagina(artigo);
+        else setFalhou(true);
+      },
+      () => { if (vigente) setFalhou(true); },
+    );
+    return () => { vigente = false; };
+  }, [aberto, falhou, id, pagina]);
+
+  useLayoutEffect(() => {
+    if (!aberto) return;
+    titulo.current?.focus();
+    // A barra pode ocupar duas linhas. A altura fixa deixava o X atrás dela.
+    const barra = painel.current?.closest(".app-principal")?.querySelector<HTMLElement>(".app-topo");
+    if (!barra) return;
+    const ajustar = () => painel.current?.style.setProperty("--ajd-topo", `${barra.offsetHeight}px`);
+    ajustar();
+    if (typeof ResizeObserver === "undefined") return;
+    const observador = new ResizeObserver(ajustar);
+    observador.observe(barra);
+    return () => observador.disconnect();
   }, [aberto]);
 
   // a Central abre em tela cheia; o "Voltar ao Ledgr" de lá traz de volta a esta tela
@@ -54,11 +87,13 @@ function PainelDeAjuda({ pagina }: { pagina: PaginaDeAjuda }) {
   }
 
   if (!aberto) return null;
+  const nome = pagina?.titulo ?? "Ajuda desta tela";
   return (
     <section
+      ref={painel}
       className="ajd-painel"
       role="dialog"
-      aria-label={`Ajuda: ${pagina.titulo}`}
+      aria-label={pagina ? `Ajuda: ${nome}` : nome}
       onKeyDown={(evento) => {
         if (evento.key !== "Escape") return;
         evento.preventDefault();
@@ -74,7 +109,7 @@ function PainelDeAjuda({ pagina }: { pagina: PaginaDeAjuda }) {
           height={52}
           className="tutorial-mascote"
         />
-        <span className="tutorial-contagem">Ajuda · {pagina.titulo}</span>
+        <span className="tutorial-contagem">Ajuda · {nome}</span>
         <button
           type="button"
           className="app-icone-botao"
@@ -87,12 +122,18 @@ function PainelDeAjuda({ pagina }: { pagina: PaginaDeAjuda }) {
       <div className="ajd-painel-corpo">
         <div>
           <h2 className="tutorial-titulo" ref={titulo} tabIndex={-1}>
-            {pagina.titulo}
+            {nome}
           </h2>
-          <p className="ajd-painel-texto">{pagina.serve}</p>
+          {pagina ? (
+            <p className="ajd-painel-texto">{pagina.serve}</p>
+          ) : (
+            <p role="status" className="ajd-painel-texto">
+              {falhou ? "Não foi possível carregar a ajuda. Abra a página completa ou tente de novo." : "Carregando ajuda…"}
+            </p>
+          )}
         </div>
         <ol className="ajd-painel-funcoes">
-          {pagina.funcoes.map((funcao) => (
+          {pagina?.funcoes.map((funcao) => (
             <li key={funcao.id}>
               <Link
                 href={`/ajuda/${pagina.id}#${funcao.id}`}
@@ -109,7 +150,7 @@ function PainelDeAjuda({ pagina }: { pagina: PaginaDeAjuda }) {
       </div>
       <div className="ajd-painel-rodape">
         <Link
-          href={`/ajuda/${pagina.id}`}
+          href={`/ajuda/${id}`}
           className="btn btn-primary"
           onClick={irParaACentral}
         >

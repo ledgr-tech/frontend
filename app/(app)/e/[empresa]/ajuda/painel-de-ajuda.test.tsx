@@ -2,22 +2,27 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { abrirAjuda } from "@/lib/eventos";
+import { paginaDeAjuda } from "../../../../(ajuda)/ajuda/paginas";
 import { PainelDaRota } from "./painel-de-ajuda";
 
 let caminho = "/conciliacoes/nova";
 vi.mock("next/navigation", () => ({ usePathname: () => caminho }));
+vi.mock("../../../../(ajuda)/ajuda/paginas", async (original) => {
+  const real = await original<typeof import("../../../../(ajuda)/ajuda/paginas")>();
+  return { ...real, paginaDeAjuda: vi.fn(real.paginaDeAjuda) };
+});
 
 describe("PainelDaRota", () => {
   afterEach(() => {
     caminho = "/conciliacoes/nova";
   });
 
-  it('fica fechado até o "Ajuda desta tela", e abre com a ajuda da tela do endereço', () => {
+  it('fica fechado até o "Ajuda desta tela", e abre com a ajuda da tela do endereço', async () => {
     render(<PainelDaRota />);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     act(() => abrirAjuda());
-    const painel = screen.getByRole("dialog", {
+    const painel = await screen.findByRole("dialog", {
       name: "Ajuda: Nova conciliação",
     });
     expect(
@@ -35,13 +40,23 @@ describe("PainelDaRota", () => {
     expect(painel.querySelector("video")).toBeNull();
   });
 
-  it("na linha da comparação, é a ajuda do detalhe da linha", () => {
+  it("na linha da comparação, é a ajuda do detalhe da linha", async () => {
     caminho = "/conciliacoes/b/lc-1";
     render(<PainelDaRota />);
     act(() => abrirAjuda());
     expect(
-      screen.getByRole("dialog", { name: "Ajuda: Detalhe da linha" }),
+      await screen.findByRole("dialog", { name: "Ajuda: Detalhe da linha" }),
     ).toBeInTheDocument();
+  });
+
+  it("depois de uma falha, pedir a ajuda de novo com o painel aberto tenta outra vez", async () => {
+    vi.mocked(paginaDeAjuda).mockReturnValueOnce(undefined);
+    render(<PainelDaRota />);
+    act(() => abrirAjuda());
+    expect(await screen.findByText(/^Não foi possível carregar a ajuda/)).toBeInTheDocument();
+
+    act(() => abrirAjuda());
+    expect(await screen.findByRole("dialog", { name: "Ajuda: Nova conciliação" })).toBeInTheDocument();
   });
 
   it("onde não há página, não abre nada", () => {

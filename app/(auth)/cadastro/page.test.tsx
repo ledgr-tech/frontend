@@ -257,22 +257,6 @@ describe("CadastroPage", () => {
     expect(titulo()).toHaveTextContent("E o sistema de gestão?");
   });
 
-  it("shows the step's mascot on the right side, changing as the person moves through the steps", async () => {
-    const user = userEvent.setup();
-    render(<CadastroPage />);
-    const mascote = () => screen.getByTestId("mascote-cadastro").getAttribute("src") ?? "";
-
-    expect(mascote()).toContain("mascote-apresenta");
-
-    await preencher(user, ACESSO);
-    await continuar(user);
-    expect(mascote()).toContain("mascote-neutro");
-
-    await preencher(user, EMPRESA);
-    await continuar(user);
-    expect(mascote()).toContain("mascote-comemorando");
-  });
-
   it("goes back to the previous step keeping what was typed", async () => {
     const user = userEvent.setup();
     render(<CadastroPage />);
@@ -925,6 +909,7 @@ describe("CadastroPage", () => {
 
     it("offers Google again when its confirmation expired", async () => {
       cadastrarComGoogle.mockResolvedValue({ ok: false, erro: "google_expirado" });
+      entrarComGoogle.mockRejectedValueOnce(new Error("rede"));
       const user = userEvent.setup();
       render(<FormularioCadastro google={GOOGLE} />);
 
@@ -933,6 +918,7 @@ describe("CadastroPage", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent("A confirmação do Google venceu.");
       await user.click(screen.getByRole("button", { name: "Entrar com o Google de novo" }));
       expect(entrarComGoogle).toHaveBeenCalledTimes(1);
+      expect(await screen.findByText("Não foi possível entrar com o Google. Tente de novo em instantes.")).toBeInTheDocument();
     });
   });
 });

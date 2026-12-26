@@ -67,6 +67,8 @@ export type RelatorioDoFechamento = {
   conciliadas: number;
   /** Lotes conciliados por soma (backend #131); 0 nos fechamentos de antes. */
   agrupamentos: number;
+  /** Linhas com o valor do banco aceito (backend #217); 0 nos fechamentos de antes. Em `conciliadas` entram os pares. */
+  valoresAceitos: number;
   justificadas: number;
   pendentes: number;
   linhasNaoLidas: number;
@@ -135,6 +137,7 @@ export function montarRelatorio({
       (contagens.match_agrupado ?? 0) +
       (resumo.valoresAceitosPares ?? 0),
     agrupamentos: resumo.agrupamentos ?? 0,
+    valoresAceitos: resumo.valoresAceitos ?? 0,
     justificadas: resumo.justificadas,
     pendentes: resumo.pendentes,
     linhasNaoLidas: resumo.linhasNaoLidas,

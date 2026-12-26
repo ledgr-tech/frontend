@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import Link from "@/lib/link-do-app";
 import { ArrowRight } from "lucide-react";
 import type { RegrasDaEmpresa } from "../conciliacoes/acoes";
-import { ToleranciaEditavel } from "../configuracoes";
+import { ToleranciaEditavel } from "../tolerancia-editavel";
 import { useAssinatura, usePreferencias } from "../conta";
 import type { PassoDoRoteiro } from "./roteiro";
 

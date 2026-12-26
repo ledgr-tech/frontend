@@ -35,6 +35,9 @@ vi.mock("next/navigation", () => ({
 const contaDaSessao = vi.fn();
 vi.mock("../../../(auth)/acoes", () => ({ contaDaSessao: () => contaDaSessao() }));
 
+const carregarAvisos = vi.fn();
+vi.mock("./conciliacoes/acoes", () => ({ carregarAvisos: () => carregarAvisos() }));
+
 vi.mock("./shell", () => ({
   Shell: ({ email, children }: { email: string; children: React.ReactNode }) => (
     <div data-email={email}>{children}</div>
@@ -46,6 +49,7 @@ describe("AppLayout", () => {
     auth.mockReset();
     redirect.mockClear();
     notFound.mockClear();
+    carregarAvisos.mockReset().mockResolvedValue({ ok: true, dados: [] });
     contaDaSessao.mockReset();
     contaDaSessao.mockResolvedValue({ empresa: "", temSenha: true, empresas: [], preferencias: null, assinatura: null });
   });
@@ -68,6 +72,34 @@ describe("AppLayout", () => {
     expect(shell(await AppLayout({ children: "conteúdo", params })).contaInativa).toBe(true);
   });
 
+  it("começa a ler os avisos sem esperar o GET /me e entrega a promessa ao shell, sem esperar por ela", async () => {
+    auth.mockResolvedValue({ user: { email: "financeiro@telhacerta.com.br" } });
+    let responder!: (conta: unknown) => void;
+    contaDaSessao.mockReturnValue(new Promise((resolver) => { responder = resolver; }));
+    const pendente = new Promise(() => {});
+    carregarAvisos.mockReturnValue({ catch: () => pendente });
+
+    const tela = AppLayout({ children: "conteúdo", params });
+    await vi.waitFor(() => expect(contaDaSessao).toHaveBeenCalled());
+    expect(carregarAvisos).toHaveBeenCalledOnce();
+    responder({ empresa: "", temSenha: true, empresas: [], preferencias: null, assinatura: null });
+    expect(shell(await tela).avisos).toBe(pendente);
+  });
+
+  it("avisos que lançam viram falha de leitura, não uma promessa rejeitada", async () => {
+    auth.mockResolvedValue({ user: { email: "financeiro@telhacerta.com.br" } });
+    carregarAvisos.mockRejectedValue(new Error("caiu"));
+    await expect(shell(await AppLayout({ children: "conteúdo", params })).avisos).resolves.toMatchObject({ ok: false });
+  });
+
+  it("sem sessão ou com a empresa inválida, não lê aviso nenhum", async () => {
+    auth.mockResolvedValue(null);
+    await expect(AppLayout({ children: "conteúdo", params })).rejects.toThrow("NEXT_REDIRECT");
+    auth.mockResolvedValue({ user: { email: "a@b.com" } });
+    await expect(AppLayout({ children: "conteúdo", params: Promise.resolve({ empresa: "xyz" }) })).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(carregarAvisos).not.toHaveBeenCalled();
+  });
+
   it("o mcp_liberado do GET /me chega ao shell (#393); sem o campo, liberado", async () => {
     auth.mockResolvedValue({ user: { email: "financeiro@telhacerta.com.br" } });
     expect(shell(await AppLayout({ children: "conteúdo", params })).mcpLiberado).toBe(true);
@@ -77,6 +109,14 @@ describe("AppLayout", () => {
 
     contaDaSessao.mockResolvedValue({ empresa: "", temSenha: true, empresas: [], preferencias: null, assinatura: null, mcpLiberado: true });
     expect(shell(await AppLayout({ children: "conteúdo", params })).mcpLiberado).toBe(true);
+  });
+
+  it("o GET /me que falhou chega ao shell como indisponível", async () => {
+    auth.mockResolvedValue({ user: { email: "financeiro@telhacerta.com.br" } });
+    expect(shell(await AppLayout({ children: "conteúdo", params })).indisponivel).toBe(false);
+
+    contaDaSessao.mockResolvedValue({ empresa: "", temSenha: true, papel: "analista", empresas: [], preferencias: null, assinatura: null, indisponivel: true });
+    expect(shell(await AppLayout({ children: "conteúdo", params })).indisponivel).toBe(true);
   });
 
   it("manda para o login quando não há sessão", async () => {

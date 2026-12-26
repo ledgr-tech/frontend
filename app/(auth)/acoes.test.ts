@@ -1024,11 +1024,11 @@ describe("salvarPreferencias", () => {
     expect(JSON.parse(init.body)).toEqual({ tutoriais_dispensados: ["historico"], roteiro_dispensado: false });
   });
 
-  it("não manda ao backend a tela que ele ainda não aceita (ledgr-tech/backend#273): o PATCH inteiro voltaria 422", async () => {
+  it("manda também a tela Empresas, que o backend aceita desde a ledgr-tech/backend#273", async () => {
     fetch.mockResolvedValue(Response.json({}));
 
     await expect(salvarPreferencias({ tutoriaisDispensados: ["historico", "empresas", "configuracoes"], roteiroDispensado: true })).resolves.toBe(true);
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ tutoriais_dispensados: ["historico", "configuracoes"], roteiro_dispensado: true });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ tutoriais_dispensados: ["historico", "empresas", "configuracoes"], roteiro_dispensado: true });
   });
 
   it("na conta de demonstração, não grava na conta: um visitante não esconde o tutorial dos outros", async () => {
@@ -1224,6 +1224,7 @@ describe("aceitarConvite", () => {
     [400, { detail: "Convite inválido ou expirado. Peça um novo convite." }, "convite_invalido"],
     [409, { detail: "E-mail já cadastrado." }, "email_cadastrado"],
     [422, { detail: [{ loc: ["body", "senha"], msg: "curta" }] }, "senha_invalida"],
+    [422, { detail: [{ loc: ["body", "nome"], msg: "longo" }] }, "nome_invalido"],
     [429, { error: "Rate limit exceeded" }, "muitas_tentativas"],
     [500, { detail: "x" }, "falha"],
   ])("com %i responde %s, sem tentar entrar", async (status, corpo, erro) => {

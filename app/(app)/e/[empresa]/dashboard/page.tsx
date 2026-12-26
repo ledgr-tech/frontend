@@ -1,6 +1,7 @@
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { carregarConciliacoes } from "../conciliacoes/acoes";
 import { Reveal } from "@/app/reveal";
+import { TelaCarregada } from "../../../../transicao-de-tela";
 import { Cabecalho } from "../cabecalho";
 import { FalhaAoCarregar } from "../falha-ao-carregar";
 import { SemNada } from "../sem-nada";
@@ -28,13 +29,13 @@ export default async function DashboardPage() {
   const emAndamento = resposta.ok ? resposta.dados.emAndamento : null;
 
   return (
-    <div>
+    <TelaCarregada>
       {/* o menu chama esta tela de Conciliações: o título é o mesmo */}
       <Cabecalho
         titulo="Conciliações"
         contexto={[
           conciliacoes.length > 0 && plural(conciliacoes.length, "conciliação", "conciliações"),
-          pendentes > 0 && `${formatarInteiro(pendentes)} ${pendentes === 1 ? "pendência" : "pendências"}`,
+          pendentes > 0 && `${formatarInteiro(pendentes)} com pendência`,
         ]}
       />
 
@@ -54,10 +55,10 @@ export default async function DashboardPage() {
           </Reveal>
         </div>
       )}
-    </div>
+    </TelaCarregada>
   );
 }
 
 function SemConciliacoes() {
-  return <SemNada titulo="Nenhuma conciliação ainda." texto="Envie o extrato do banco e o extrato do sistema. A primeira conciliação fica pronta em poucos minutos." />;
+  return <SemNada titulo="Nenhuma conciliação ainda." texto="Envie o extrato do banco e o do sistema de gestão. O Ledgr compara os dois e mostra aqui o que bateu e o que falta decidir." />;
 }

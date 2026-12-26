@@ -199,15 +199,33 @@ export function formatarMoedaCurta(valor: number): string {
   });
 }
 
+/** "100,0%" só quando é tudo: 4.998 de 5.000 arredondaria para 100,0 ao lado de "2 pendências". */
 export function formatarPercentual(valor: number): string {
-  return `${valor.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+  const naTela = valor < 100 ? Math.min(valor, 99.9) : valor;
+  return `${naTela.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 }
 
 // O servidor da Vercel roda em UTC; data sem fuso explícito sairia 3h adiantada.
 const FUSO = "America/Sao_Paulo";
 
+// Criados no primeiro uso: a landing importa este arquivo sem formatar data nenhuma, e montar os dois ao carregar
+// custava ~50 ms da hidratação dela com a CPU 4× mais lenta (rodada 14)
+let formatoData: Intl.DateTimeFormat | undefined;
+let formatoDataHora: Intl.DateTimeFormat | undefined;
+
+/** Só a data do instante em Brasília, sem separar as partes da hora a cada linha do relatório. */
+export function formatarDataBrasilia(iso: string): string {
+  formatoData ??= new Intl.DateTimeFormat("pt-BR", {
+    timeZone: FUSO,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+  return formatoData.format(new Date(iso));
+}
+
 function partes(iso: string): Record<string, string> {
-  const formato = new Intl.DateTimeFormat("pt-BR", {
+  formatoDataHora ??= new Intl.DateTimeFormat("pt-BR", {
     timeZone: FUSO,
     day: "2-digit",
     month: "2-digit",
@@ -216,7 +234,7 @@ function partes(iso: string): Record<string, string> {
     minute: "2-digit",
     hourCycle: "h23",
   });
-  return Object.fromEntries(formato.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
+  return Object.fromEntries(formatoDataHora.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
 }
 
 /** "2026-09-24T17:02:11Z" → "24/09/2026 14:02", no horário de Brasília. */

@@ -230,6 +230,20 @@ describe("VisaoGeralPage", () => {
     expect(aprovacao).toHaveTextContent("5 justificativas");
   });
 
+  it.each([
+    ["banco.csv", "envie o próximo em OFX ou em CSV"],
+    ["banco.ofx", "O banco não informou o saldo em banco.ofx."],
+  ])("without a balance in %s, says what can be done about it", async (arquivoBanco, frase) => {
+    com({
+      recente: {
+        execucao: { ...RECENTE, arquivoBanco },
+        conciliacao: { id: "banco-e7", mes: "Setembro/2026", status: "em_andamento", linhas: LINHAS, saldo: null },
+      },
+    });
+    await renderizar();
+    expect(screen.getByRole("region", { name: "Saldo do banco" })).toHaveTextContent(frase);
+  });
+
   it("says the file has no balance instead of showing zero, and hides both blocks without the fields", async () => {
     com({
       recente: {
@@ -238,7 +252,7 @@ describe("VisaoGeralPage", () => {
       },
     });
     await renderizar();
-    expect(screen.getByRole("region", { name: "Saldo do banco" })).toHaveTextContent("Saldo não informado no arquivo");
+    expect(screen.getByRole("region", { name: "Saldo do banco" })).toHaveTextContent("Este extrato veio sem o saldo.");
     expect(screen.queryByText("Aguardam aprovação")).not.toBeInTheDocument();
 
     document.body.innerHTML = "";

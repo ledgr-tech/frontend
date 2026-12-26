@@ -6,6 +6,8 @@ import type { DadosDoFechamento, ParDoFechamento, Resultado } from "../conciliac
 import { SO_O_GESTOR_APROVA } from "@/lib/gestor";
 import { ProvedorDaConta } from "../conta";
 import FechamentosPage from "./page";
+import * as resumo from "../dashboard/resumo";
+import { MASCOTE_NOTA } from "@/lib/eventos";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import type { LinkDoRelatorio } from "./links";
 
@@ -204,6 +206,12 @@ describe("FechamentosPage", () => {
   });
 
   it("leva o foco ao título da competência escolhida pelo teclado no layout empilhado", async () => {
+    // o layout empilhado é o de até 1000px: dito aqui, e não pela falta de matchMedia (o jsdom 31.3 passou a
+    // responder como uma tela de 1024px, e o teste caía no layout lado a lado)
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      matches: false, media, onchange: null,
+      addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false,
+    }));
     const user = userEvent.setup();
     await renderizar();
 
@@ -211,6 +219,7 @@ describe("FechamentosPage", () => {
     await user.keyboard("{Enter}");
 
     await waitFor(() => expect(within(painel()).getByRole("heading", { name: "Agosto de 2026" })).toHaveFocus());
+    vi.unstubAllGlobals();
   });
 
   it("opens on the month named in the URL, where the line of rounds of a conciliação leads", async () => {
@@ -262,6 +271,21 @@ describe("FechamentosPage", () => {
     );
   });
 
+  it("trocar de setembro para agosto não reformata o cartão de julho", async () => {
+    const julho = par("jul", { periodoInicio: "2026-07-01", lancamentos: 987 });
+    const formatar = vi.spyOn(resumo, "formatarInteiro");
+    try {
+      await renderizar([SETEMBRO_EM_ABERTO, AGOSTO_PRONTO, julho]);
+      expect(formatar).toHaveBeenCalledWith(987);
+      formatar.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: /Agosto de 2026/ }));
+      expect(painel()).toHaveTextContent("Fechar agosto");
+      expect(formatar).not.toHaveBeenCalledWith(987);
+    } finally {
+      formatar.mockRestore();
+    }
+  });
+
   it("opens another month when its sheet is picked, and offers to close it when it is ready", async () => {
     const user = userEvent.setup();
     await renderizar();
@@ -270,7 +294,7 @@ describe("FechamentosPage", () => {
 
     const pronto = painel();
     expect(within(pronto).getByText("Fechamento · pronto para fechar")).toBeInTheDocument();
-    expect(within(pronto).getByText("Nenhuma pendência.")).toBeInTheDocument();
+    expect(within(pronto).getByText("Nenhuma divergência espera decisão.")).toBeInTheDocument();
     expect(within(pronto).getByRole("button", { name: "Fechar agosto" })).toBeInTheDocument();
     // pronto para fechar é um joinha; o cadeado fica para depois de fechado
     expect(pronto.querySelector("img")?.getAttribute("src")).toContain("mao-joinha");
@@ -387,6 +411,28 @@ describe("FechamentosPage", () => {
       expect(refresh).toHaveBeenCalled();
     });
 
+    it("o mascote comemora só quando o mês fecha: nem na recusa, nem ao reabrir", async () => {
+      const nota = vi.fn();
+      const anotar = (evento: Event) => nota((evento as CustomEvent).detail);
+      window.addEventListener(MASCOTE_NOTA, anotar);
+      try {
+        const user = userEvent.setup();
+        reabrirMes.mockResolvedValue({ ok: true, dados: fechamento("2026-08", { estado: "reaberto" }) });
+        await renderizar(undefined, { mes: "2026-08" }, [fechamento("2026-08")]);
+        await user.click(within(painel()).getByRole("button", { name: "Reabrir agosto" }));
+        cleanup();
+        fecharMes.mockResolvedValueOnce({ ok: false, status: 503, erro: "Fora do ar." });
+        fecharMes.mockResolvedValueOnce({ ok: true, dados: fechamento("2026-08") });
+        await renderizar(undefined, { mes: "2026-08" });
+        await user.click(within(painel()).getByRole("button", { name: "Fechar agosto" }));
+        expect(nota).not.toHaveBeenCalled();
+        await user.click(within(painel()).getByRole("button", { name: "Fechar agosto" }));
+        expect(nota.mock.calls).toEqual([["mes-fechado"]]);
+      } finally {
+        window.removeEventListener(MASCOTE_NOTA, anotar);
+      }
+    });
+
     it("404 do Reabrir relê a tela", async () => {
       const user = userEvent.setup();
       reabrirMes.mockResolvedValue({ ok: false, status: 404, erro: "Não há fechamento ativo nesta competência." });
@@ -498,6 +544,19 @@ describe("FechamentosPage", () => {
       const pronto = painel();
       expect(within(pronto).queryByRole("button", { name: /Fechar/ })).not.toBeInTheDocument();
       expect(within(pronto).getByRole("link", { name: "Começar setembro" })).toBeInTheDocument();
+    });
+
+    it("drops the filter picked before when the closures stop loading", async () => {
+      const user = userEvent.setup();
+      const { rerender } = await renderizar(undefined, {}, [fechamento("2026-08")]);
+      await user.click(screen.getByRole("button", { name: "Fechados (1)" }));
+
+      carregarFechamentos.mockResolvedValue({ ok: true, dados: { pares: [SETEMBRO_EM_ABERTO, AGOSTO_PRONTO], fechamentos: null } });
+      rerender(await FechamentosPage({ searchParams: Promise.resolve({}) }));
+
+      expect(screen.queryByText("Nenhum mês fechado ainda.")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Setembro de 2026/ })).toBeInTheDocument();
+      expect(within(painel()).getByText(/Não deu para saber se o mês está fechado/)).toBeInTheDocument();
     });
 
     it("never calls a month ready or open when the closures could not be read", async () => {
@@ -729,7 +788,7 @@ describe("FechamentosPage", () => {
     await renderizar(undefined, { mes: "2026-08" }, [fechamento("2026-08", { estado: "reaberto" })]);
 
     expect(within(painel()).getByRole("button", { name: "Baixar PDF" })).toBeDisabled();
-    expect(within(painel()).getByText("Disponível depois de fechar o mês.")).toBeInTheDocument();
+    expect(within(painel()).getByText(/^O PDF sai depois de fechar o mês\./)).toBeInTheDocument();
   });
 
   it("guides the first upload when nothing was conciliated yet", async () => {
@@ -787,6 +846,15 @@ describe("FechamentosPage", () => {
       expect(screen.queryByRole("button", { name: /Dezembro de 2024/ })).not.toBeInTheDocument();
     });
 
+    it("never calls a past year ready, nor folds it, when the closures could not be read", async () => {
+      await renderizar(VARIOS_ANOS, {}, null);
+
+      expect(within(ano("2024")).getByText("2 competências")).toBeInTheDocument();
+      expect(within(ano("2024")).getByRole("button", { name: /Dezembro de 2024/ })).toBeInTheDocument();
+      expect(screen.queryByText(/pronta|meses prontos|mês pronto/)).not.toBeInTheDocument();
+      expect(document.querySelector(".mes-folha[data-pronto]")).toBeNull();
+    });
+
     it("folds a past year that is all ready into one line, and opens it on click", async () => {
       const user = userEvent.setup();
       await renderizar(VARIOS_ANOS);
@@ -836,9 +904,18 @@ describe("FechamentosPage", () => {
       expect(screen.queryByRole("button", { name: /Mostrar/ })).not.toBeInTheDocument();
     });
 
-    it("keeps a single year without a year heading", async () => {
+    // 22/12: o ano tem título mesmo sozinho, como em Extratos; "Agrupar por Nenhum" tira, e a escolha fica salva
+    it("titles a single year too, and drops the title when grouping by nothing", async () => {
+      window.localStorage.removeItem("ledgr_fechamentos_agrupamento");
+      const user = userEvent.setup();
       await renderizar();
+      expect(screen.getByRole("heading", { level: 2, name: "2026" })).toBeInTheDocument();
+
+      const agrupar = within(screen.getByRole("group", { name: "Agrupar por" }));
+      await user.click(agrupar.getByRole("button", { name: "Nenhum" }));
       expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+      expect(window.localStorage.getItem("ledgr_fechamentos_agrupamento")).toBe("nenhum");
+      window.localStorage.removeItem("ledgr_fechamentos_agrupamento");
     });
   });
 });

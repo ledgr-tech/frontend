@@ -112,6 +112,9 @@ test("reenviar JSON na comparação mantém o banco e abre a nova rodada", async
     buffer: Buffer.from(extratoDoBanco(2025)),
   });
   await page.getByRole("button", { name: "Conciliar extratos" }).click();
+  // o fake importa sempre lançamentos de outubro de 2026, longe do banco de 2025: a tela para e pergunta (#676)
+  await expect(page.getByRole("heading", { name: "Os extratos são de períodos diferentes" })).toBeVisible();
+  await page.getByRole("button", { name: "Conciliar mesmo assim" }).click();
   await page.waitForURL(/\/conciliacoes\/[0-9a-f-]{36}/);
   await pularTutorial(page);
 
@@ -154,7 +157,7 @@ test("reenviar JSON na comparação mantém o banco e abre a nova rodada", async
   await page.waitForURL((url) => url.pathname === primeiraRodada.pathname && url.searchParams.get("sistema") === sistemaAnterior);
 });
 
-test("o mapeamento de CSV mostra a tarifa como saída e o PIX como entrada", async ({ page }) => {
+test("o mapeamento de CSV usa Valor em vez de Valor bruto e preserva o sinal do débito e do crédito", async ({ page }) => {
   const empresa = await entrar(page);
   await page.goto(`/e/${empresa}/conciliacoes/nova`);
   await pularTutorial(page);
@@ -164,7 +167,7 @@ test("o mapeamento de CSV mostra a tarifa como saída e o PIX como entrada", asy
   await page.getByLabel("Extrato do sistema").setInputFiles({
     name: "movimentos.csv",
     mimeType: "text/csv",
-    buffer: Buffer.from(`Data;Histórico;Valor;D/C\n02/${mes}/2025;TARIFA;12,50;D\n03/${mes}/2025;PIX RECEBIDO;100,00;C`),
+    buffer: Buffer.from(`Data;Descrição;Valor bruto;Valor;D/C\n02/${mes}/2025;TARIFA;15,00;12,50;D\n03/${mes}/2025;PIX RECEBIDO;120,00;100,00;C`),
   });
   await page.getByRole("button", { name: "Conciliar extratos" }).click();
   await page.getByRole("button", { name: "Apontar as colunas" }).click();

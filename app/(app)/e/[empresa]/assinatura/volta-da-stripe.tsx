@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { NOME_DO_PLANO } from "@/lib/assinatura";
 import { useRoteador } from "@/lib/roteador";
 import { useAssinatura } from "../conta";
+import { mudouAssinatura } from "./acoes";
 import { ComemoracaoDaAssinatura } from "./comemoracao";
 
 const INTERVALO_MS = 3000;
@@ -14,7 +15,7 @@ const ESPERA_MS = 30_000;
 
 /**
  * A volta do checkout (`?checkout=sucesso` ou `cancelado`). Quem libera é o webhook, não a volta: com
- * `sucesso`, a tela relê o `GET /me` a cada 3 s até a conta ter a cobrança (`ativo` ou
+ * `sucesso`, a aba visível confere o `GET /me` a cada 3 s até a conta ter a cobrança (`ativo` ou
  * `pagamento_pendente`); depois de 30 s diz que pode demorar e segue relendo a cada 15 s. A query sai
  * da URL logo, para o recarregar não repetir a mensagem. Confirmada com a conta `ativo`, abre a
  * comemoração (#300) uma vez: ela só existe nesta volta, e recarregar já não traz o `sucesso`.
@@ -33,19 +34,55 @@ export function VoltaDaStripe() {
   useEffect(() => {
     if (!volta) return;
     // depois do mount: o efeito do roteador do Next roda depois deste e regravaria a URL com a query
-    const limpar = setTimeout(() => window.history.replaceState(window.history.state, "", window.location.pathname));
+    // Passar o estado interno do Next ignora o roteador e o primeiro refresh repõe a query.
+    const limpar = setTimeout(() => window.history.replaceState(null, "", window.location.pathname));
     return () => clearTimeout(limpar);
   }, [volta]);
 
+  const situacao = assinatura?.situacao;
   useEffect(() => {
-    if (volta !== "sucesso" || confirmada) return;
-    const releitura = setInterval(refresh, demorou ? INTERVALO_LENTO_MS : INTERVALO_MS);
-    const desistir = demorou ? undefined : setTimeout(() => setDemorou(true), ESPERA_MS);
+    if (volta !== "sucesso" || confirmada || !situacao) return;
+    const anterior = situacao;
+    let vigente = true;
+    let consultando = false;
+    let intervalo = INTERVALO_MS;
+    let timer: ReturnType<typeof setTimeout>;
+
+    function agendar() {
+      clearTimeout(timer);
+      if (!document.hidden && vigente) timer = setTimeout(conferir, intervalo);
+    }
+
+    async function conferir() {
+      if (!vigente || consultando || document.hidden) return;
+      consultando = true;
+      // Só uma mudança no /me pede uma nova árvore da página e um catálogo de preços atualizado.
+      const mudou = await mudouAssinatura(anterior).catch(() => false);
+      consultando = false;
+      if (!vigente || document.hidden) return;
+      if (mudou) refresh();
+      agendar();
+    }
+
+    function aoMudarVisibilidade() {
+      clearTimeout(timer);
+      if (!document.hidden) void conferir();
+    }
+
+    agendar();
+    document.addEventListener("visibilitychange", aoMudarVisibilidade);
+    const demora = setTimeout(() => {
+      setDemorou(true);
+      // A consulta perto dos 30 s já está marcada. A próxima usa o intervalo longo.
+      intervalo = INTERVALO_LENTO_MS;
+    }, ESPERA_MS);
     return () => {
-      clearInterval(releitura);
-      clearTimeout(desistir);
+      vigente = false;
+      clearTimeout(timer);
+      clearTimeout(demora);
+      document.removeEventListener("visibilitychange", aoMudarVisibilidade);
     };
-  }, [volta, confirmada, demorou, refresh]);
+  }, [volta, confirmada, situacao, refresh]);
 
   if (volta === "cancelado") return <Aviso>Você voltou sem assinar. Nada foi cobrado.</Aviso>;
   if (volta !== "sucesso") return null;

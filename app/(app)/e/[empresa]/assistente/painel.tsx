@@ -1,21 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRoteador } from "@/lib/roteador";
-import { carregarVisaoGeral, type Resultado } from "../conciliacoes/acoes";
+import { carregarContextoDoAssistente } from "../conciliacoes/acoes";
+import { MascoteNoArco, type MascoteNoApp } from "../mascote-no-arco";
 import { Conversa, TopoDoLedgr } from "./conversa";
-import { montarContexto, type Contexto } from "./respostas";
+import type { Contexto } from "./respostas";
 
 type Estado =
   | { situacao: "carregando" }
   | { situacao: "falhou" }
   | { situacao: "vazio" }
   | { situacao: "pronto"; contexto: Contexto };
-
-async function lerContexto(): Promise<Resultado<Contexto | null>> {
-  const resposta = await carregarVisaoGeral();
-  return resposta.ok ? { ok: true, dados: montarContexto(resposta.dados) } : resposta;
-}
 
 /**
  * "Fale com o Ledgr" como no design: um painel que abre ao lado do cartão do
@@ -26,10 +22,11 @@ async function lerContexto(): Promise<Resultado<Contexto | null>> {
 export function PainelAssistente({ id, aberto = true, onFechar }: { id: string; aberto?: boolean; onFechar: () => void }) {
   const router = useRoteador();
   const [estado, setEstado] = useState<Estado>({ situacao: "carregando" });
+  const mascote = useRef<MascoteNoApp>(null);
 
   useEffect(() => {
     let vivo = true;
-    lerContexto()
+    carregarContextoDoAssistente()
       .then((resposta) => {
         if (!vivo) return;
         if (!resposta.ok && resposta.status === 401) {
@@ -51,7 +48,7 @@ export function PainelAssistente({ id, aberto = true, onFechar }: { id: string; 
   }, [router]);
 
   async function atualizarContexto() {
-    const resposta = await lerContexto();
+    const resposta = await carregarContextoDoAssistente();
     if (resposta.ok) {
       const contexto = resposta.dados;
       setEstado(contexto ? { situacao: "pronto", contexto } : { situacao: "vazio" });
@@ -90,8 +87,11 @@ export function PainelAssistente({ id, aberto = true, onFechar }: { id: string; 
           aberta={aberto}
           atualizarContexto={atualizarContexto}
           onFechar={onFechar}
+          mascote={mascote}
         />
       )}
+      {/* fora do topo, que é trocado quando a leitura termina: ele chegaria duas vezes */}
+      {aberto && <MascoteNoArco lugar="chat" mascote={mascote} />}
     </section>
   );
 }

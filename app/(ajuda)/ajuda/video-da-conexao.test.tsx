@@ -141,6 +141,28 @@ describe("VideoDaConexao", () => {
     expect(botao).toHaveAttribute("data-feito", "true");
   });
 
+  it("pausa ao ocultar a aba e retoma no mesmo passo ao voltar", () => {
+    movimentoReduzido(false);
+    vi.useFakeTimers();
+    const oculta = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    try {
+      const { container } = render(<VideoDaConexao ia="chatgpt" endereco="u" />);
+      fireEvent.click(screen.getByRole("button", { name: NOMES_DAS_CENAS[2] }));
+      const botao = container.querySelector(".vdc-cena-2 .vdc-botao")!;
+      act(() => { vi.advanceTimersByTime(1200); });
+      oculta.mockReturnValue(true);
+      fireEvent(document, new Event("visibilitychange"));
+      act(() => { vi.advanceTimersByTime(2400); });
+      expect(botao).toHaveAttribute("data-feito", "false");
+      oculta.mockReturnValue(false);
+      fireEvent(document, new Event("visibilitychange"));
+      act(() => { vi.advanceTimersByTime(1120); });
+      expect(botao).toHaveAttribute("data-feito", "true");
+    } finally {
+      oculta.mockRestore();
+    }
+  });
+
   it("com movimento reduzido mostra a conversa inteira, parada", () => {
     movimentoReduzido(true);
     vi.useFakeTimers();

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { memo, useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { Convite, Pessoa } from "@/lib/adaptadores";
 import { useAcessoPorEmpresa } from "@/lib/empresa-ativa";
 import { dataDeAcesso, prazoValido, type Selecao } from "@/lib/acesso-empresa";
@@ -17,6 +17,7 @@ import { AvisoDeContaInativa, useContaInativa, useCobranca, useEmail, useLimites
 import { cancelarConvite, carregarEquipe, convidar, removerPessoa, trocarPapel, type Equipe } from "../equipe/acoes";
 import { FaixaDoPlano } from "./faixa-do-plano";
 import { DESCRICAO_DO_PAPEL, MenuDePapel } from "./menu-de-papel";
+import { NotaDePapel } from "./nota-de-papel";
 import { BotaoFecharJanela, ModalDaTela } from "./modal-da-tela";
 import { TransferirAdmin } from "./transferir-admin";
 import { useTrocaSuave } from "@/lib/troca-suave";
@@ -45,14 +46,20 @@ export function useEquipe(): {
   // undefined até a primeira busca (e de novo no "Tentar de novo")
   const [estado, setEstado] = useState<EstadoDaEquipe | undefined>(undefined);
 
+  // só a última busca vale: a de antes, que responde depois, traria a lista velha
+  const busca = useRef(0);
   const carregar = useCallback(() => {
+    const esta = ++busca.current;
     carregarEquipe(papel).then(
       (resposta) => {
+        if (esta !== busca.current) return;
         if (resposta.ok) setEstado(resposta.dados);
         else if (resposta.status === 401) router.push("/login");
         else setEstado(resposta.status === 404 ? "sem-rota" : "falhou");
       },
-      () => setEstado("falhou"),
+      () => {
+        if (esta === busca.current) setEstado("falhou");
+      },
     );
   }, [papel, router]);
 
@@ -63,14 +70,23 @@ export function useEquipe(): {
     carregar();
   }, [estado, carregar]);
 
-  return {
-    estado: estado ?? "carregando",
-    recarregar: () => setEstado(undefined),
-    aplicar: (depois) => setEstado((atual) => (typeof atual === "object" ? depois(atual) : atual)),
-  };
+  // o papel que voltou depois de uma falha do /me, ou mudou por fora: a lista lida como analista não traz os convites
+  const papelLido = useRef(papel);
+  useEffect(() => {
+    if (papelLido.current === papel) return;
+    papelLido.current = papel;
+    carregar();
+  }, [papel, carregar]);
+
+  const recarregar = useCallback(() => setEstado(undefined), []);
+  const aplicar = useCallback((depois: (equipe: Equipe) => Equipe) => {
+    setEstado((atual) => (typeof atual === "object" ? depois(atual) : atual));
+  }, []);
+
+  return { estado: estado ?? "carregando", recarregar, aplicar };
 }
 
-export function PainelDaEquipe({
+export const PainelDaEquipe = memo(function PainelDaEquipe({
   estado,
   recarregar,
   aplicar,
@@ -168,6 +184,16 @@ export function PainelDaEquipe({
     setErroDaPessoa({ id: pessoa.id, texto: resposta.erro });
   }
 
+  const escolher = useCallback((id: string, novaEscolha: boolean) => {
+    if (novaEscolha) {
+      setConfirmando(null);
+      setMenuAberto(null);
+    }
+    setEscolhida(id);
+    // com o painel acima da lista, escolher sem ver o que mudou não diria nada
+    if (!window.matchMedia?.(PAINEL_AO_LADO).matches) painel.current?.scrollIntoView?.({ block: "start" });
+  }, []);
+
   if (typeof estado !== "object") {
     return (
       <div className="equipe-estado">
@@ -195,16 +221,6 @@ export function PainelDaEquipe({
   // a escolhida que saiu da lista (removida, convite cancelado) dá lugar à primeira pessoa
   const atual =
     estado.pessoas.find((pessoa) => pessoa.id === escolhida) ?? visiveis.find((convite) => convite.id === escolhida) ?? estado.pessoas[0] ?? null;
-
-  function escolher(id: string) {
-    if (id !== escolhida) {
-      setConfirmando(null);
-      setMenuAberto(null);
-    }
-    setEscolhida(id);
-    // com o painel acima da lista, escolher sem ver o que mudou não diria nada
-    if (!window.matchMedia?.(PAINEL_AO_LADO).matches) painel.current?.scrollIntoView?.({ block: "start" });
-  }
 
   return (
     <div>
@@ -291,48 +307,18 @@ export function PainelDaEquipe({
                   </tr>
                 </thead>
                 <tbody>
-                  {estado.pessoas.map((pessoa) => {
-                    const eu = pessoa.email.toLowerCase() === email.toLowerCase();
-                    return (
-                      <tr key={pessoa.id} aria-selected={pessoa.id === atual?.id} onClick={() => escolher(pessoa.id)}>
-                        <td>
-                          <span className="equipe-quem-linha">
-                            <span className="equipe-avatar" aria-hidden="true">
-                              {iniciais(pessoa.nome)}
-                            </span>
-                            <span className="equipe-quem">
-                              <span className="equipe-nome-linha">
-                                <button
-                                  type="button"
-                                  className="tabela-escolha-botao equipe-nome"
-                                  aria-pressed={pessoa.id === atual?.id}
-                                  onClick={(evento) => {
-                                    evento.stopPropagation();
-                                    escolher(pessoa.id);
-                                  }}
-                                >
-                                  {pessoa.nome}
-                                </button>
-                                {eu && <span className="tag tag-outline">você</span>}
-                              </span>
-                              <span>
-                                <EmailQuebravel email={pessoa.email} />
-                              </span>
-                            </span>
-                          </span>
-                        </td>
-                        <td>
-                          {emCurso === pessoa.id ? "Salvando…" : ROTULO_DO_PAPEL[pessoa.papel]}
-                          {gerencia && habilitado && pessoa.papel === "analista" && (
-                            <div className="acesso-resumo">
-                              {pessoa.acessoRestrito ? `${pessoa.acessosAtivos} ${pessoa.acessosAtivos === 1 ? "empresa" : "empresas"}` : "Todas as empresas"}
-                              {pessoa.acessoRestrito && pessoa.acessoVenceEm && ` · Próximo vencimento em ${dataDeAcesso(pessoa.acessoVenceEm)}`}
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {estado.pessoas.map((pessoa) => (
+                    <LinhaDaPessoa
+                      key={pessoa.id}
+                      pessoa={pessoa}
+                      eu={pessoa.email.toLowerCase() === email.toLowerCase()}
+                      selecionada={pessoa.id === atual?.id}
+                      novaEscolha={pessoa.id !== escolhida}
+                      salvando={emCurso === pessoa.id}
+                      mostrarAcessos={gerencia && habilitado}
+                      escolher={escolher}
+                    />
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -355,7 +341,7 @@ export function PainelDaEquipe({
                   </thead>
                   <tbody>
                     {visiveis.map((convite) => (
-                      <tr key={convite.id} className="equipe-pendente" aria-selected={convite.id === atual?.id} onClick={() => escolher(convite.id)}>
+                      <tr key={convite.id} className="equipe-pendente" aria-selected={convite.id === atual?.id} onClick={() => escolher(convite.id, convite.id !== escolhida)}>
                         <td>
                           <span className="equipe-quem-linha">
                             <span className="equipe-avatar" aria-hidden="true">
@@ -369,7 +355,7 @@ export function PainelDaEquipe({
                                   aria-pressed={convite.id === atual?.id}
                                   onClick={(evento) => {
                                     evento.stopPropagation();
-                                    escolher(convite.id);
+                                    escolher(convite.id, convite.id !== escolhida);
                                   }}
                                 >
                                   <EmailQuebravel email={convite.email} />
@@ -390,19 +376,16 @@ export function PainelDaEquipe({
           )}
 
           {!gerencia && (
-            <p className="empresas-nota">Só o administrador e o gestor convidam pessoas; só o administrador remove.</p>
+            <NotaDePapel>Só o administrador e o gestor convidam pessoas; só o administrador remove.</NotaDePapel>
           )}
 
-          {gerencia && limite && (
+          {/* sem máximo no plano, a contagem só repetiria a do título da lista */}
+          {gerencia && limite && limite.maximo !== null && (
             <FaixaDoPlano
-              contagem={
-                limite.maximo === null
-                  ? `${limite.usadas} ${limite.usadas === 1 ? "pessoa" : "pessoas"}`
-                  : `${limite.usadas} de ${limite.maximo} ${limite.maximo === 1 ? "pessoa" : "pessoas"}`
-              }
+              contagem={`${limite.usadas} de ${limite.maximo} ${limite.maximo === 1 ? "pessoa" : "pessoas"}`}
               usadas={limite.usadas}
               maximo={limite.maximo}
-              aviso={textoDoLimite("usuarios", limite, cobranca) ?? (limite.maximo === null ? null : "Os convites pendentes contam.")}
+              aviso={textoDoLimite("usuarios", limite, cobranca) ?? "Os convites pendentes contam."}
               verPlanos={situacao === "no-limite" || situacao === "acima"}
             />
           )}
@@ -483,7 +466,60 @@ export function PainelDaEquipe({
       </div>
     </div>
   );
-}
+});
+
+const LinhaDaPessoa = memo(function LinhaDaPessoa({
+  pessoa, eu, selecionada, novaEscolha, salvando, mostrarAcessos, escolher,
+}: {
+  pessoa: Pessoa;
+  eu: boolean;
+  selecionada: boolean;
+  // Sem escolha explícita, o painel mostra a primeira pessoa como selecionada.
+  novaEscolha: boolean;
+  salvando: boolean;
+  mostrarAcessos: boolean;
+  escolher: (id: string, novaEscolha: boolean) => void;
+}) {
+  return (
+    <tr aria-selected={selecionada} onClick={() => escolher(pessoa.id, novaEscolha)}>
+      <td>
+        <span className="equipe-quem-linha">
+          <span className="equipe-avatar" aria-hidden="true">
+            {iniciais(pessoa.nome)}
+          </span>
+          <span className="equipe-quem">
+            <span className="equipe-nome-linha">
+              <button
+                type="button"
+                className="tabela-escolha-botao equipe-nome"
+                aria-pressed={selecionada}
+                onClick={(evento) => {
+                  evento.stopPropagation();
+                  escolher(pessoa.id, novaEscolha);
+                }}
+              >
+                {pessoa.nome}
+              </button>
+              {eu && <span className="tag tag-outline">você</span>}
+            </span>
+            <span>
+              <EmailQuebravel email={pessoa.email} />
+            </span>
+          </span>
+        </span>
+      </td>
+      <td>
+        {salvando ? "Salvando…" : ROTULO_DO_PAPEL[pessoa.papel]}
+        {mostrarAcessos && pessoa.papel === "analista" && (
+          <div className="acesso-resumo">
+            {pessoa.acessoRestrito ? `${pessoa.acessosAtivos} ${pessoa.acessosAtivos === 1 ? "empresa" : "empresas"}` : "Todas as empresas"}
+            {pessoa.acessoRestrito && pessoa.acessoVenceEm && ` · Próximo vencimento em ${dataDeAcesso(pessoa.acessoVenceEm)}`}
+          </div>
+        )}
+      </td>
+    </tr>
+  );
+});
 
 /** A pessoa escolhida, ao lado da lista: o papel explicado e o que o admin pode fazer com ela. */
 function PainelDaPessoa({
@@ -543,7 +579,7 @@ function PainelDaPessoa({
           <EmailQuebravel email={pessoa.email} />
         </dd>
       </dl>
-      {aoGerenciar && <button type="button" className="btn btn-secondary" disabled={inativa || !!emCurso} onClick={aoGerenciar}>Gerenciar acesso</button>}
+      {aoGerenciar && <button type="button" className="btn btn-secondary" disabled={!!emCurso} onClick={aoGerenciar}>Gerenciar acesso</button>}
       {gerenciavel && confirmando ? (
         <div className="equipe-confirma">
           <span>

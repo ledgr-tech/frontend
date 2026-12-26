@@ -556,6 +556,15 @@ describe("DetalheDivergenciaPage", () => {
       carregarConciliacao.mockResolvedValue(respostaDaRodada(linhas, extra));
     }
 
+    it("com a lista cortada e a outra ponta fora dela, não desfaz só metade do aceite", async () => {
+      doBackend([{ ...pontaBanco, decisao: aceito }], { truncada: true, totalLinhas: 12000 });
+      render(<DetalheDivergenciaPage />);
+
+      expect(await screen.findByRole("button", { name: "Desfazer aceite" })).toBeDisabled();
+      expect(screen.getByText(/a outra ainda não foi carregada/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Carregar mais linhas|Recarregar conciliação/ })).toBeEnabled();
+    });
+
     it("com o par à vista, mostra as duas linhas e grava a do banco em chave e a do sistema em outra_chave", async () => {
       doBackend([pontaBanco, pontaSistema]);
       registrarDecisao.mockResolvedValue({ ok: true, dados: { ...aceito, texto: "Juros do boleto." } });
@@ -809,6 +818,29 @@ describe("DetalheDivergenciaPage", () => {
       expect(screen.queryByText(/continua com o valor do banco aceito/)).toBeNull();
       expect(screen.queryByText("Aceite desfeito nas duas pontas.")).toBeNull();
       expect(registrarDecisao).toHaveBeenCalledTimes(2);
+    });
+
+    // acima da 10.000ª linha: a releitura volta ao bloco inicial, sem a linha que estava aberta
+    const soOComeco = respostaDaRodada([{ ...pontaBanco, id: "outra-linha" }], { truncada: true, totalLinhas: 10_001 });
+
+    it("confirma o aceite desfeito mesmo quando a releitura não traz mais a linha", async () => {
+      const desfazer = await abrirParAceito();
+      registrarDecisao.mockResolvedValue({ ok: true, dados: null });
+      carregarConciliacao.mockResolvedValue(soOComeco);
+
+      await desfazer();
+      expect(await screen.findByRole("button", { name: "Carregar mais linhas" })).toBeVisible();
+      expect(screen.getByText("Aceite desfeito nas duas pontas.")).toBeVisible();
+    });
+
+    it("diz também o que ficou pela metade quando a releitura não traz mais a linha", async () => {
+      const desfazer = await abrirParAceito();
+      registrarDecisao.mockResolvedValueOnce({ ok: true, dados: null }).mockResolvedValueOnce(semResposta);
+      carregarConciliacao.mockResolvedValue(soOComeco);
+
+      await desfazer();
+      expect(await screen.findByRole("button", { name: "Carregar mais linhas" })).toBeVisible();
+      expect(await screen.findByText(/Não foi possível confirmar se o aceite foi desfeito/)).toBeVisible();
     });
 
     it("mostra a recusa do mês fechado na primeira ponta e só recarrega a tela", async () => {

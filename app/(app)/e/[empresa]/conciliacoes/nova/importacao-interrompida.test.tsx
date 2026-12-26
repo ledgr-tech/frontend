@@ -78,7 +78,7 @@ describe("ImportacaoInterrompida", () => {
     it("explains a file whose columns are right but whose numbers are not", () => {
       montar("data;valor;descricao\n04/09/2026;1.500,75;Pix\n");
       expect(
-        screen.getByText(/^As colunas do arquivo do sistema estão lá, mas os valores ou as datas estão num formato que o Ledgr ainda não lê direto/),
+        screen.getByText(/^As colunas do arquivo do sistema estão lá, mas os valores, as datas ou os separadores estão num formato que o Ledgr ainda não lê direto/),
       ).toBeInTheDocument();
     });
 
@@ -184,4 +184,50 @@ it("mostra na prévia e envia o débito com sinal (#637)", async () => {
   expect(screen.getByText("-R$ 12,50")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Confirmar mapeamento" }));
   expect(await texto(onPronto.mock.calls[0][0])).toContain("2026-09-02;-12.50;TARIFA");
+});
+
+it("a prévia não mostra valor na linha com coluna a mais, e diz por que ela fica de fora (#683)", async () => {
+  const { user, onPronto } = montar("data;historico;valor\n01/09/2026;PIX;1,00;500,00\n02/09/2026;TED;20,00");
+  await user.click(screen.getByRole("button", { name: "Apontar as colunas" }));
+  const previa = within(screen.getByRole("table", { name: "Como o Ledgr vai ler" }));
+  expect(previa.getByRole("row", { name: "01/09/2026 PIX —" })).toBeInTheDocument();
+  expect(screen.getByText(/^Linha 2: A linha tem 4 colunas e o cabeçalho tem 3\./)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Confirmar mapeamento" }));
+  expect(await texto(onPronto.mock.calls[0][0])).toBe("data;valor;descricao\n2026-09-02;20.00;TED\n");
+});
+
+it("a linha sem a coluna do meio aparece como problema e não leva o saldo no lugar do valor (#687)", async () => {
+  const { user, onPronto } = montar(
+    "data;historico;referencia;valor;saldo\n01/09/2026;PIX;REF1;1,00;501,00\n02/09/2026;TED;20,00;521,00",
+  );
+  await user.click(screen.getByRole("button", { name: "Apontar as colunas" }));
+  const previa = within(screen.getByRole("table", { name: "Como o Ledgr vai ler" }));
+  expect(previa.getByRole("row", { name: "02/09/2026 TED —" })).toBeInTheDocument();
+  expect(screen.getByText(/1 linha pronta para conciliar\. 1 fica de fora\./)).toBeInTheDocument();
+  expect(screen.getByText(/^Linha 3: A linha tem 4 colunas e o cabeçalho tem 5: não dá para saber qual falta\./)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Confirmar mapeamento" }));
+  expect(await texto(onPronto.mock.calls[0][0])).toBe("data;valor;descricao\n2026-09-01;1.00;PIX\n");
+});
+
+it("débito que já vem negativo chega com a opção de inverter desligada, e a pessoa pode ligar (#683)", async () => {
+  const { user } = montar(CIGAM.replace("12.604,00", "-12.604,00").replace("38.420,17", "-38.420,17"));
+  await apontarDebitoECredito(user);
+  const opcao = screen.getByRole("checkbox", { name: /Débito negativo, crédito positivo/ });
+  const previa = within(screen.getByRole("table", { name: "Como o Ledgr vai ler" }));
+  expect(opcao).not.toBeChecked();
+  expect(previa.getByText("-R$ 12.604,00")).toBeInTheDocument();
+  await user.click(opcao);
+  expect(opcao).toBeChecked();
+  expect(previa.getByText("R$ 12.604,00")).toBeInTheDocument();
+});
+
+it("status com um D no meio não vira débito/crédito fixo, e as duas linhas entram positivas (#687)", async () => {
+  const { user, onPronto } = montar("data;historico;valor;situacao;obs\n01/09/2026;PIX;100,00;D;ok\n02/09/2026;TED;20,00;P;");
+  await user.click(screen.getByRole("button", { name: "Apontar as colunas" }));
+  expect(coluna("situacao").queryByText("Débito/crédito")).not.toBeInTheDocument();
+  // a pessoa segue podendo dizer o que a coluna é
+  expect(coluna("situacao").getAllByRole("button").length).toBeGreaterThan(0);
+  expect(screen.queryByText(/fica de fora/)).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Confirmar mapeamento" }));
+  expect(await texto(onPronto.mock.calls[0][0])).toBe("data;valor;descricao\n2026-09-01;100.00;PIX\n2026-09-02;20.00;TED\n");
 });

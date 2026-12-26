@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import LoginPage from "./page";
 import { SAUDACOES } from "./saudacoes";
@@ -169,10 +169,9 @@ describe("LoginPage", () => {
   it("offers Google as the only alternative sign-in when the demo is on", () => {
     vi.stubEnv("NEXT_PUBLIC_LEDGR_DEMO_ABERTA", "1");
     render(<LoginPage />);
-    // o botão mostra só o símbolo do Google; o nome fica para leitor de tela
+    // o nome fica à vista, e não só para leitor de tela
     const google = screen.getByRole("button", { name: "Entrar com Google" });
-    expect(google).toHaveAttribute("aria-label", "Entrar com Google");
-    expect(google).not.toHaveTextContent(/\S/);
+    expect(google).toHaveTextContent("Entrar com Google");
     expect(google.querySelector("svg")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Certificado digital" })).not.toBeInTheDocument();
   });
@@ -183,18 +182,25 @@ describe("LoginPage", () => {
     expect(screen.queryByText("ou")).not.toBeInTheDocument();
   });
 
-  it("signs in with Google through the demo shortcut, without validating the empty fields", async () => {
+  it("starts the demo on click, without waiting for animations or validating the empty fields", async () => {
     vi.stubEnv("NEXT_PUBLIC_LEDGR_DEMO_ABERTA", "1");
-    const user = userEvent.setup();
+    const resposta = Promise.withResolvers<boolean>();
+    entrarNaDemonstracao.mockReturnValueOnce(resposta.promise);
     render(<LoginPage />);
 
-    await user.click(screen.getByRole("button", { name: "Entrar com Google" }));
+    const botao = screen.getByRole("button", { name: "Entrar com Google" });
+    fireEvent.click(botao);
 
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/visao-geral"));
     // a conta de teste fica no servidor: o navegador não manda credencial nenhuma
-    expect(entrarNaDemonstracao).toHaveBeenCalledWith(true);
+    expect(entrarNaDemonstracao).toHaveBeenCalledExactlyOnceWith(true);
     expect(abrirSessao).not.toHaveBeenCalled();
+    expect(botao).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Entrando…" })).toBeDisabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+
+    await act(async () => resposta.resolve(true));
+    expect(push).toHaveBeenCalledWith("/visao-geral");
   });
 
   it("shows the session failure when the server refuses the demo shortcut", async () => {
@@ -540,13 +546,23 @@ describe("LoginPage", () => {
     });
   });
 
-  it("shows the loading state, then signs in and redirects to the overview", async () => {
+  it("starts signing in on submit and ignores a second submission while waiting for the server", async () => {
+    const resposta = Promise.withResolvers<{ ok: true }>();
+    abrirSessao.mockReturnValueOnce(resposta.promise);
     render(<LoginPage />);
-    await preencherEEntrar("financeiro@telhacerta.com.br", "ledgr2026");
+    fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "financeiro@telhacerta.com.br" } });
+    fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "ledgr2026" } });
+    const botao = screen.getByRole<HTMLButtonElement>("button", { name: "Entrar" });
+    fireEvent.click(botao);
 
-    expect(screen.getByRole("button", { name: "Entrando…" })).toBeDisabled();
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/visao-geral"));
     expect(abrirSessao).toHaveBeenCalledWith("financeiro@telhacerta.com.br", "ledgr2026", true);
+    expect(screen.getByRole("button", { name: "Entrando…" })).toBeDisabled();
+    fireEvent.submit(botao.form!);
+    expect(abrirSessao).toHaveBeenCalledOnce();
+    expect(push).not.toHaveBeenCalled();
+
+    await act(async () => resposta.resolve({ ok: true }));
+    expect(push).toHaveBeenCalledWith("/visao-geral");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 

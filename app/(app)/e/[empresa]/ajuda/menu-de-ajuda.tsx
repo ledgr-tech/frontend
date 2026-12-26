@@ -8,11 +8,13 @@ import { BookOpen, CircleHelp, LibraryBig, Newspaper, RotateCcw } from "lucide-r
 import { abrirAjuda, abrirTutorial } from "@/lib/eventos";
 import { usePresenca } from "@/lib/troca-suave";
 import { telaDoCaminho } from "../tutorial/roteiros";
-import { ajudaDaTela } from "../../../../(ajuda)/ajuda/paginas";
+import { useTelaDoTutorial } from "../tutorial/tutorial-da-rota";
+import { idDaAjuda } from "../../../../(ajuda)/ajuda/ajuda-contextual";
 import { lembrarDeOndeVeio } from "../../../../(ajuda)/ajuda/voltar";
 import { contarNaoVistas, EDICOES } from "@/lib/novidades";
 import { novidadesVistasEm } from "@/lib/novidades-vistas";
 import { useEmail } from "../conta";
+import { TROCA_DE_SISTEMA } from "../../../../transicao-de-tela";
 
 const ICONE = { size: 18, "aria-hidden": true } as const;
 
@@ -43,7 +45,8 @@ export function MenuDeAjuda() {
   const caixa = useRef<HTMLDivElement>(null);
   const botao = useRef<HTMLButtonElement>(null);
   const tela = telaDoCaminho(caminhoSemEmpresa(usePathname()));
-  const pagina = ajudaDaTela(tela);
+  const temTutorial = useTelaDoTutorial() !== null;
+  const pagina = idDaAjuda(tela);
   const novas = useNovidadesNaoVistas();
 
   useEffect(() => {
@@ -66,6 +69,8 @@ export function MenuDeAjuda() {
 
   function escolher(acao: () => void) {
     setAberto(false);
+    // o item some com o menu: quem abre guarda o botão, e o foco volta a ele ao fechar
+    botao.current?.focus();
     acao();
   }
 
@@ -101,7 +106,7 @@ export function MenuDeAjuda() {
               </span>
             </button>
           )}
-          {tela && (
+          {temTutorial && (
             <button
               type="button"
               className="ajd-menu-item"
@@ -115,8 +120,9 @@ export function MenuDeAjuda() {
             </button>
           )}
           <Link
-            href={pagina ? `/ajuda/${pagina.id}` : "/ajuda"}
+            href={pagina ? `/ajuda/${pagina}` : "/ajuda"}
             className="ajd-menu-item"
+            transitionTypes={[TROCA_DE_SISTEMA]}
             onClick={() => {
               lembrarDeOndeVeio();
               setAberto(false);
@@ -129,6 +135,7 @@ export function MenuDeAjuda() {
           <Link
             href="/novidades"
             className="ajd-menu-item"
+            transitionTypes={[TROCA_DE_SISTEMA]}
             onClick={() => {
               lembrarDeOndeVeio();
               setAberto(false);

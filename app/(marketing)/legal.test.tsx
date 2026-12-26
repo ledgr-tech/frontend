@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { DADOS_DA_CONEXAO } from "@/lib/conexao-ia";
 import PrivacidadePage from "./privacidade/page";
 import TermosPage from "./termos/page";
 
@@ -25,6 +26,8 @@ describe("Termos e Privacidade", () => {
   it("gives the AI connection section the anchor the Termos and the consent screen point to (#361)", () => {
     render(<PrivacidadePage />);
     expect(screen.getByRole("heading", { name: "Conexão com o ChatGPT ou o Claude" })).toHaveAttribute("id", "conexao-ia");
+    for (const dado of DADOS_DA_CONEXAO) expect(screen.getByText(`${dado}.`)).toBeInTheDocument();
+    expect(screen.getByText(/troca ou redefine a senha/)).toBeInTheDocument();
   });
 
   it("names the IP, the Vercel visit count, the answer deadlines and the ANPD (LGPD arts. 9, 18 and 19)", () => {
@@ -38,6 +41,8 @@ describe("Termos e Privacidade", () => {
 
   it("sends the Termos reader to that section", () => {
     render(<TermosPage />);
+    expect(screen.getByText(/todos os lançamentos do mês, inclusive os conciliados/)).toBeInTheDocument();
+    expect(screen.queryByText(/como Assinatura, mostram dados de exemplo/)).not.toBeInTheDocument();
     const destinos = screen.getAllByRole("link", { name: "Política de privacidade" }).map((link) => link.getAttribute("href"));
     expect(destinos).toContain("/privacidade#conexao-ia");
   });

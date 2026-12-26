@@ -11,7 +11,7 @@ import { GoogleEmOutraConta, MuitasEntradas, emailDoVinculoGoogle, esquecerGoogl
 import type { EmpresaDaConta } from "@/lib/empresa-ativa";
 import { lerPapel, type Papel } from "@/lib/papel";
 import { destinoDepoisDoLogin } from "@/lib/rotas";
-import { ehTela, TELAS_NO_BACKEND, type Preferencias } from "@/lib/preferencias";
+import { ehTela, type Preferencias } from "@/lib/preferencias";
 import { adaptarAssinatura, cobrancaLigada, type Assinatura } from "@/lib/assinatura";
 import { adaptarLimites, type LimitesDaConta } from "@/lib/limites";
 import { ehUf } from "@/lib/uf";
@@ -470,7 +470,7 @@ export type ResultadoAceite =
   | { ok: true; entrou: boolean }
   | {
       ok: false;
-      erro: "convite_invalido" | "email_cadastrado" | "senha_invalida" | "conta_inativa" | "muitas_tentativas" | "falha";
+      erro: "convite_invalido" | "email_cadastrado" | "senha_invalida" | "nome_invalido" | "conta_inativa" | "muitas_tentativas" | "falha";
     };
 
 /**
@@ -493,6 +493,7 @@ export async function aceitarConvite(token: string, email: string, nome: string,
     if (erro.status === 400) return { ok: false, erro: "convite_invalido" };
     if (erro.status === 409) return { ok: false, erro: "email_cadastrado" };
     if (erro.status === 422 && erro.campos.includes("senha")) return { ok: false, erro: "senha_invalida" };
+    if (erro.status === 422 && erro.campos.includes("nome")) return { ok: false, erro: "nome_invalido" };
     if (erro.status === 422) return { ok: false, erro: "convite_invalido" };
     if (ehContaInativa(erro)) return { ok: false, erro: "conta_inativa" };
     if (erro.status === 429) return { ok: false, erro: "muitas_tentativas" };
@@ -707,7 +708,7 @@ export async function salvarPreferencias(preferencias: Preferencias): Promise<bo
       chamarBackend("/me/preferencias", {
         method: "PATCH",
         corpo: {
-          tutoriais_dispensados: preferencias.tutoriaisDispensados.filter((tela) => TELAS_NO_BACKEND.includes(tela)),
+          tutoriais_dispensados: preferencias.tutoriaisDispensados.filter(ehTela),
           roteiro_dispensado: preferencias.roteiroDispensado,
         },
       }),
