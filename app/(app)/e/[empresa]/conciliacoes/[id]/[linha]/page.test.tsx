@@ -556,6 +556,15 @@ describe("DetalheDivergenciaPage", () => {
       carregarConciliacao.mockResolvedValue(respostaDaRodada(linhas, extra));
     }
 
+    it("com a lista cortada e a outra ponta fora dela, não desfaz só metade do aceite", async () => {
+      doBackend([{ ...pontaBanco, decisao: aceito }], { truncada: true, totalLinhas: 12000 });
+      render(<DetalheDivergenciaPage />);
+
+      expect(await screen.findByRole("button", { name: "Desfazer aceite" })).toBeDisabled();
+      expect(screen.getByText(/a outra ainda não foi carregada/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Carregar mais linhas|Recarregar conciliação/ })).toBeEnabled();
+    });
+
     it("com o par à vista, mostra as duas linhas e grava a do banco em chave e a do sistema em outra_chave", async () => {
       doBackend([pontaBanco, pontaSistema]);
       registrarDecisao.mockResolvedValue({ ok: true, dados: { ...aceito, texto: "Juros do boleto." } });

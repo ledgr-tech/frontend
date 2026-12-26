@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useRoteador } from "@/lib/roteador";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
@@ -62,6 +62,14 @@ export function Revisao({
   const [falhaAoConciliar, setFalhaAoConciliar] = useState<Falha | null>(null);
   const [saindo, setSaindo] = useState(false);
   const trava = useRef(false);
+  // quem saiu da tela durante a espera não é puxado de volta
+  const vivo = useRef(true);
+  useEffect(() => {
+    vivo.current = true;
+    return () => {
+      vivo.current = false;
+    };
+  }, []);
   const edicaoPendente = editando !== null || nova;
 
   /** Uma chamada por vez: a trava fecha antes do primeiro await, como nos outros painéis. */
@@ -130,12 +138,12 @@ export function Revisao({
         if (r.ok) {
           setSaindo(true);
           avisarConciliacaoMudou();
-          roteador.replace(caminhoDaConciliacao(contexto.banco, r.dados.extratoId));
+          if (vivo.current) roteador.replace(caminhoDaConciliacao(contexto.banco, r.dados.extratoId));
           return null;
         }
         if (r.status === 401) {
           setSaindo(true);
-          roteador.push("/login");
+          if (vivo.current) roteador.push("/login");
           return null;
         }
         if (r.confirmada) {
@@ -154,12 +162,12 @@ export function Revisao({
         const confirmado = await recuperarExtratoConfirmado(inicial.id).catch(() => null);
         if (confirmado?.ok) {
           setSaindo(true);
-          roteador.push(`/conciliacoes/nova?sistema=${confirmado.dados.extratoId}`);
+          if (vivo.current) roteador.push(`/conciliacoes/nova?sistema=${confirmado.dados.extratoId}`);
           return null;
         }
         if (confirmado?.status === 401) {
           setSaindo(true);
-          roteador.push("/login");
+          if (vivo.current) roteador.push("/login");
           return null;
         }
         // sem um extrato confirmado, vale a falha da confirmação, não a tentativa de recuperação
@@ -168,7 +176,7 @@ export function Revisao({
       if (!r.ok) return r.erro;
       // segue para a Nova conciliação com o sistema já pronto: só falta enviar o extrato do banco
       setSaindo(true);
-      roteador.push(`/conciliacoes/nova?sistema=${r.dados.extratoId}`);
+      if (vivo.current) roteador.push(`/conciliacoes/nova?sistema=${r.dados.extratoId}`);
       return null;
     });
 
@@ -176,7 +184,7 @@ export function Revisao({
     executar(async () => {
       const r = await descartarImportacao(inicial.id);
       if (!r.ok && r.status !== 404) return r.erro;
-      roteador.push(contexto ? caminhoDaConciliacao(contexto.banco, contexto.sistemaAnterior) : "/conciliacoes/nova");
+      if (vivo.current) roteador.push(contexto ? caminhoDaConciliacao(contexto.banco, contexto.sistemaAnterior) : "/conciliacoes/nova");
       return null;
     });
 

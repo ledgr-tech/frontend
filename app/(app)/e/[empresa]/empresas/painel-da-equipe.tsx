@@ -46,14 +46,20 @@ export function useEquipe(): {
   // undefined até a primeira busca (e de novo no "Tentar de novo")
   const [estado, setEstado] = useState<EstadoDaEquipe | undefined>(undefined);
 
+  // só a última busca vale: a de antes, que responde depois, traria a lista velha
+  const busca = useRef(0);
   const carregar = useCallback(() => {
+    const esta = ++busca.current;
     carregarEquipe(papel).then(
       (resposta) => {
+        if (esta !== busca.current) return;
         if (resposta.ok) setEstado(resposta.dados);
         else if (resposta.status === 401) router.push("/login");
         else setEstado(resposta.status === 404 ? "sem-rota" : "falhou");
       },
-      () => setEstado("falhou"),
+      () => {
+        if (esta === busca.current) setEstado("falhou");
+      },
     );
   }, [papel, router]);
 

@@ -153,6 +153,8 @@ function AcaoDaConta({
   const [salvo, setSalvo] = useState(false);
   const botaoAbrir = useRef<HTMLButtonElement>(null);
   const erroId = useId();
+  // dois formulários abertos têm o mesmo campo (a senha atual): cada um com os seus ids
+  const formId = useId();
   const classeBotao = perigo ? "btn btn-perigo" : "btn btn-secondary";
 
   function fechar() {
@@ -222,9 +224,9 @@ function AcaoDaConta({
       {aviso && <p className="cfg-form-aviso">{aviso}</p>}
       {campos.map((campo, indice) => (
         <div key={campo.id} className="field">
-          <label htmlFor={`cfg-${campo.id}`}>{campo.rotulo}</label>
+          <label htmlFor={`${formId}-${campo.id}`}>{campo.rotulo}</label>
           <input
-            id={`cfg-${campo.id}`}
+            id={`${formId}-${campo.id}`}
             className="input"
             type={campo.tipo}
             autoComplete={campo.autoComplete}

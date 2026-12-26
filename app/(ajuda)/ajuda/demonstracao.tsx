@@ -309,6 +309,7 @@ function Replica({
   camada,
   chaveDaCamada,
   menu,
+  largura,
   altura = ALTURA,
   appRef,
   visorRef,
@@ -321,6 +322,7 @@ function Replica({
   camada?: string;
   chaveDaCamada: number;
   menu?: string;
+  largura?: number;
   altura?: number;
   appRef: RefDeDiv;
   visorRef: RefDeDiv;
@@ -329,7 +331,7 @@ function Replica({
   children?: ReactNode;
 }) {
   return (
-    <div className="vitrine-app mockup-app" ref={appRef} inert style={{ height: altura }}>
+    <div className="vitrine-app mockup-app" ref={appRef} inert style={{ width: largura, height: altura }}>
       <MenuDaVitrine ativo={menu ?? ""} empresa={dados.conta.empresa} conta={dados.conta.nome} iniciais={dados.conta.iniciais} />
       <div className="vitrine-principal mockup-principal">
         <div dangerouslySetInnerHTML={{ __html: dados.barra }} />
@@ -353,6 +355,12 @@ export type FiguraCapturada = {
   pad: number;
   largura: number;
   altura: number;
+  /** a largura da janela na captura, quando não é 1280: numa tela larga o texto do recorte encolhe */
+  larguraDaTela?: number;
+  /** gravada com o menu recolhido: a réplica dá à tela a mesma largura, senão os textos quebram em outro lugar */
+  menuRecolhido?: boolean;
+  /** a barra do topo desta figura, quando não é a do arquivo (a busca aberta) */
+  barra?: string;
 };
 
 export type DadosDasFiguras = Telas & { figuras: Record<string, FiguraCapturada> };
@@ -394,7 +402,7 @@ export function FiguraDaTela({ src, id, largura, altura, rotulo }: { src: string
     const h = (Math.max(...rs.map((r) => r.bottom)) - ra.top) / e0 - y;
     // na cena, ela rola até a figura ficar no alto do visor; numa janela por cima, só ela aparece
     const naCena = c.contains(marcados[0]);
-    q.toggleAttribute("data-na-camada", !naCena);
+    q.toggleAttribute("data-na-camada", Boolean(camada.current?.contains(marcados[0])));
     if (naCena) {
       const rv = v.getBoundingClientRect();
       const rolagem = entre(y - figura.pad - (rv.top - ra.top) / e0, 0, (c.getBoundingClientRect().height - rv.height) / e0);
@@ -419,14 +427,15 @@ export function FiguraDaTela({ src, id, largura, altura, rotulo }: { src: string
   }, [aplicar, figura]);
 
   return (
-    <div className="ajd-fig" ref={quadro} role="img" aria-label={rotulo} style={{ aspectRatio: `${largura} / ${altura}` }}>
+    <div className="ajd-fig" ref={quadro} role="img" aria-label={rotulo} data-menu-recolhido={figura?.menuRecolhido || undefined} style={{ aspectRatio: `${largura} / ${altura}` }}>
       {dados && figura ? (
         <Replica
-          dados={dados}
+          dados={figura.barra ? { ...dados, barra: figura.barra } : dados}
           cena={figura.cena}
           camada={figura.camada == null ? undefined : dados.camadas?.[figura.camada]}
           chaveDaCamada={figura.camada ?? -1}
           menu={figura.menu}
+          largura={figura.larguraDaTela}
           altura={figura.alturaDaTela}
           appRef={app}
           visorRef={visor}
@@ -440,10 +449,10 @@ export function FiguraDaTela({ src, id, largura, altura, rotulo }: { src: string
 
 /**
  * A primeira cena da tela de uma demonstração, inteira e parada: o HTML no lugar da captura .webp da capa (que
- * pesava e borrava), nas Novidades. A cena é a do primeiro passo já na tela de que a página fala (a do último
+ * pesava e borrava), na capa das Novidades. A cena é a do primeiro passo já na tela de que a página fala (a do último
  * passo): a de Nova conciliação começa na Visão geral, com o clique no menu. Ocupa a largura do quadro em 16:10.
  */
-export function TelaDaDemonstracao({ src, rotulo, className }: { src: string; rotulo: string; className?: string }) {
+export function TelaDaDemonstracao({ src, rotulo }: { src: string; rotulo: string }) {
   const dados = useArquivo<DadosDaDemonstracao>(src);
   const quadro = useRef<HTMLDivElement>(null);
   const app = useRef<HTMLDivElement>(null);
@@ -471,7 +480,7 @@ export function TelaDaDemonstracao({ src, rotulo, className }: { src: string; ro
   }, [aplicar]);
 
   return (
-    <div className={`ajd-fig ajd-tela${className ? ` ${className}` : ""}`} ref={quadro} role="img" aria-label={rotulo} style={{ aspectRatio: `${LARGURA} / ${ALTURA}` }}>
+    <div className="ajd-fig ajd-tela" ref={quadro} role="img" aria-label={rotulo} style={{ aspectRatio: `${LARGURA} / ${ALTURA}` }}>
       {dados && passo ? (
         <Replica
           dados={dados}

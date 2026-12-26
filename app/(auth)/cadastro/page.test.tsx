@@ -909,6 +909,7 @@ describe("CadastroPage", () => {
 
     it("offers Google again when its confirmation expired", async () => {
       cadastrarComGoogle.mockResolvedValue({ ok: false, erro: "google_expirado" });
+      entrarComGoogle.mockRejectedValueOnce(new Error("rede"));
       const user = userEvent.setup();
       render(<FormularioCadastro google={GOOGLE} />);
 
@@ -917,6 +918,7 @@ describe("CadastroPage", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent("A confirmação do Google venceu.");
       await user.click(screen.getByRole("button", { name: "Entrar com o Google de novo" }));
       expect(entrarComGoogle).toHaveBeenCalledTimes(1);
+      expect(await screen.findByText("Não foi possível entrar com o Google. Tente de novo em instantes.")).toBeInTheDocument();
     });
   });
 });

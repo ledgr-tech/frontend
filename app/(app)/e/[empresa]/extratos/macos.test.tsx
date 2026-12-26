@@ -67,6 +67,20 @@ function tela(mesesFechados: string[] | null = ["2026-09"]) {
 }
 
 describe("Extratos em maços", () => {
+  it.each([true, false])("a versão substituída fica só para consulta se faltar a atual (paresIncompletos=%s)", async (paresIncompletos) => {
+    const user = userEvent.setup();
+    render(<Galeria arquivos={[ARQUIVOS[0], ARQUIVOS[2]]} mesesFechados={[]} paresIncompletos={paresIncompletos} />);
+    await user.click(maco(/^Outubro de 2026/));
+    expect(conciliacao().getByText("Não carregado")).toBeInTheDocument();
+    expect(conciliacao().queryByRole("link", { name: /Enviar nova versão/ })).not.toBeInTheDocument();
+    expect(conciliacao().queryByText(/enviadas/)).not.toBeInTheDocument();
+    const abertas = faixa("Outubro de 2026");
+    expect(abertas.queryByText("Em uso")).not.toBeInTheDocument();
+    await user.click(abertas.getByRole("button", { name: /erp-out\.csv/ }));
+    expect(arquivoNoPainel().getByRole("link", { name: "Ver a rodada 1" })).toHaveAttribute("href", ARQUIVOS[2].resultado);
+    expect(arquivoNoPainel().getByText(/versão em uso não foi carregada/i)).toBeInTheDocument();
+  });
+
   it("conta os maços atrás de cada filtro", () => {
     tela();
     const filtros = within(screen.getByRole("group", { name: "Filtrar extratos" }));

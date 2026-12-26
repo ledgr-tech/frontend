@@ -546,6 +546,19 @@ describe("FechamentosPage", () => {
       expect(within(pronto).getByRole("link", { name: "Começar setembro" })).toBeInTheDocument();
     });
 
+    it("drops the filter picked before when the closures stop loading", async () => {
+      const user = userEvent.setup();
+      const { rerender } = await renderizar(undefined, {}, [fechamento("2026-08")]);
+      await user.click(screen.getByRole("button", { name: "Fechados (1)" }));
+
+      carregarFechamentos.mockResolvedValue({ ok: true, dados: { pares: [SETEMBRO_EM_ABERTO, AGOSTO_PRONTO], fechamentos: null } });
+      rerender(await FechamentosPage({ searchParams: Promise.resolve({}) }));
+
+      expect(screen.queryByText("Nenhum mês fechado ainda.")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Setembro de 2026/ })).toBeInTheDocument();
+      expect(within(painel()).getByText(/Não deu para saber se o mês está fechado/)).toBeInTheDocument();
+    });
+
     it("never calls a month ready or open when the closures could not be read", async () => {
       await renderizar(undefined, { mes: "2026-08" }, null);
 
@@ -831,6 +844,15 @@ describe("FechamentosPage", () => {
       expect(within(ano("2025")).getByRole("button", { name: /Dezembro de 2025/ })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Novembro de 2025/ })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Dezembro de 2024/ })).not.toBeInTheDocument();
+    });
+
+    it("never calls a past year ready, nor folds it, when the closures could not be read", async () => {
+      await renderizar(VARIOS_ANOS, {}, null);
+
+      expect(within(ano("2024")).getByText("2 competências")).toBeInTheDocument();
+      expect(within(ano("2024")).getByRole("button", { name: /Dezembro de 2024/ })).toBeInTheDocument();
+      expect(screen.queryByText(/pronta|meses prontos|mês pronto/)).not.toBeInTheDocument();
+      expect(document.querySelector(".mes-folha[data-pronto]")).toBeNull();
     });
 
     it("folds a past year that is all ready into one line, and opens it on click", async () => {

@@ -1224,6 +1224,7 @@ describe("aceitarConvite", () => {
     [400, { detail: "Convite inválido ou expirado. Peça um novo convite." }, "convite_invalido"],
     [409, { detail: "E-mail já cadastrado." }, "email_cadastrado"],
     [422, { detail: [{ loc: ["body", "senha"], msg: "curta" }] }, "senha_invalida"],
+    [422, { detail: [{ loc: ["body", "nome"], msg: "longo" }] }, "nome_invalido"],
     [429, { error: "Rate limit exceeded" }, "muitas_tentativas"],
     [500, { detail: "x" }, "falha"],
   ])("com %i responde %s, sem tentar entrar", async (status, corpo, erro) => {

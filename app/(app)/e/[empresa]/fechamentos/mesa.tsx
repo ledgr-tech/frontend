@@ -114,11 +114,14 @@ function agruparPorAno(meses: MesDeFechamento[]): Ano[] {
   return anos;
 }
 
-function resumoDoAno(meses: MesDeFechamento[]): string {
+function resumoDoAno(meses: MesDeFechamento[], situacaoConhecida: boolean): string {
+  const quantos = plural(meses.length, "competência", "competências");
+  // sem a lista de fechamentos, nenhum mês é dito pronto (#457)
+  if (!situacaoConhecida) return quantos;
   const pendentes = meses.filter((mes) => !resolvido(mes)).length;
   const situacao =
     pendentes > 0 ? `${formatarInteiro(pendentes)} com pendência` : meses.length === 1 ? "pronta" : "todas prontas";
-  return `${plural(meses.length, "competência", "competências")} · ${situacao}`;
+  return `${quantos} · ${situacao}`;
 }
 
 export function MesaDeFechamento({
@@ -137,7 +140,9 @@ export function MesaDeFechamento({
   podeFechar: boolean;
 }) {
   const router = useRoteador();
-  const [filtro, setFiltro] = useState<Filtro>("todos");
+  const [filtroEscolhido, setFiltro] = useState<Filtro>("todos");
+  // sem a situação dos meses a faixa dos filtros sai, e o escolhido antes esconderia meses sem ninguém ver
+  const filtro = podeFechar ? filtroEscolhido : "todos";
   const filtroAtual = FILTROS.find((item) => item.id === filtro);
   // o backend não diz se o link público está ligado: o 404 do primeiro "Gerar link" vale para todos os
   // meses até recarregar (fica aqui, e não no cartão, que monta de novo a cada mês)
@@ -230,7 +235,7 @@ export function MesaDeFechamento({
         <div className="extratos-area fech-area">
           <div ref={lista} className="grupos" data-tutorial="meses">
             {anos.map(({ ano, meses: doAno }) => {
-              const recolhivel = comTitulo && filtro === "todos" && ano !== anoCorrente;
+              const recolhivel = podeFechar && comTitulo && filtro === "todos" && ano !== anoCorrente;
               const expandido = !recolhivel || prontosAbertos.has(ano);
               // o mês aberto no painel fica à vista mesmo resolvido, para a folha não sumir debaixo dele
               const mostrados = expandido ? doAno : doAno.filter((mes) => !resolvido(mes) || mes.chave === aberto.chave);
@@ -275,7 +280,7 @@ export function MesaDeFechamento({
                   key={ano}
                   id={id}
                   titulo={ano}
-                  resumo={resumoDoAno(doAno)}
+                  resumo={resumoDoAno(doAno, podeFechar)}
                   fechado={anosFechados.has(ano)}
                   onAlternar={() => setAnosFechados(alternarNoConjunto(ano))}
                 >
@@ -326,7 +331,7 @@ const CartaoDoMes = memo(function CartaoDoMes({
         mostrarPainelDoEscolhido(evento.detail === 0);
       }}
     >
-      <FolhaDoMes mes={mes} />
+      <FolhaDoMes mes={mes} pronto={podeFechar && resolvido(mes)} />
       <span className="extrato-nome">{mes.titulo}</span>
       <span className="extrato-meta">
         {`${formatarInteiro(mes.conciliados)} de ${plural(mes.lancamentos, "lançamento", "lançamentos")}`}
@@ -337,9 +342,9 @@ const CartaoDoMes = memo(function CartaoDoMes({
 });
 
 /** A folha do mês, como uma página de calendário: o mês, o ano e quanto já bateu. */
-function FolhaDoMes({ mes }: { mes: MesDeFechamento }) {
+function FolhaDoMes({ mes, pronto }: { mes: MesDeFechamento; pronto: boolean }) {
   return (
-    <span className="extrato-folha mes-folha" data-pronto={resolvido(mes) || undefined} aria-hidden="true">
+    <span className="extrato-folha mes-folha" data-pronto={pronto || undefined} aria-hidden="true">
       <span className="extrato-folha-titulo">Competência</span>
       <span className="mes-folha-nome">{mes.nome}</span>
       <span className="mes-folha-ano">{mes.ano}</span>
@@ -542,7 +547,7 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
             titulo={plural(mes.aguardandoAprovacao, "decisão aguardando aprovação", "decisões aguardando aprovação")}
           >
             <span className="fech-passo-texto">O mês só fecha depois que o admin ou o gestor aprovar ou rejeitar cada uma.</span>
-            <AprovarPendentes mes={mes} />
+            <AprovarPendentes key={mes.chave} mes={mes} />
           </Passo>
         )}
 
@@ -579,7 +584,11 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
           {/* o documento do mês (#117): só existe com o mês fechado, porque leva o resumo do fechamento */}
           <div className="fech-relatorio">
             <span className="fech-passo-texto">
-              {fechado ? "Resumo do mês, divergências e como cada uma foi resolvida." : `O PDF sai depois de fechar o mês.${conciliadas.length > 0 ? " O CSV já pode ser baixado." : ""}`}
+              {fechado
+                ? "Resumo do mês, divergências e como cada uma foi resolvida."
+                : !podeFechar
+                  ? `Não deu para saber se o mês está fechado, e o PDF só sai com ele fechado.${conciliadas.length > 0 ? " O CSV já pode ser baixado." : ""}`
+                  : `O PDF sai depois de fechar o mês.${conciliadas.length > 0 ? " O CSV já pode ser baixado." : ""}`}
             </span>
             {fechado ? (
               <Link

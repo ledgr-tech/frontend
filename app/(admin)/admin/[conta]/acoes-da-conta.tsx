@@ -94,7 +94,7 @@ export function AcoesDaConta({ id, nome, inativa, piloto }: { id: string; nome: 
         </button>
       ))}
       {escolhida && (
-        <ModalDaTela titulo={escolhida.titulo(nome)} aoFechar={fechar}>
+        <ModalDaTela titulo={escolhida.titulo(nome)} aoFechar={fechar} ocupado={enviando}>
           <form onSubmit={confirmar}>
             <p className="adm-folga-baixo">{escolhida.aviso}</p>
             <label className="adm-campo">

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { DADOS_DA_CONEXAO } from "@/lib/conexao-ia";
 import { DocumentoLegal, EmDefinicao } from "../documento-legal";
 
 export const metadata: Metadata = {
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function PrivacidadePage() {
   return (
-    <DocumentoLegal titulo="Política de privacidade" versao="23 de dezembro de 2026">
+    <DocumentoLegal titulo="Política de privacidade" versao="25 de dezembro de 2026">
       <h2>Quem é quem</h2>
       <p>
         O Ledgr concilia o extrato do banco com o extrato do sistema de gestão da sua empresa. Nos
@@ -142,11 +143,10 @@ export default function PrivacidadePage() {
       </p>
       <ul>
         <li>
-          <strong>O que a IA lê:</strong> a razão social e o CNPJ das empresas escolhidas (numa empresa
-          individual, a razão social costuma ser o nome do dono) e, de cada uma, os meses com
-          conciliação e se estão fechados, os números de cada mês e de cada conciliação, as divergências
-          (categoria, data, valor, situação e o lado, banco ou sistema), o período de cada extrato e a data de
-          cada conciliação, e os fechamentos, com a informação de se houve ressalva.
+          <strong>O que a IA lê</strong>
+          <ul>
+            {DADOS_DA_CONEXAO.map((item) => <li key={item}>{item}.</li>)}
+          </ul>
         </li>
         <li>
           <strong>O que ela nunca recebe:</strong> a descrição dos lançamentos, o texto das justificativas e
@@ -163,9 +163,10 @@ export default function PrivacidadePage() {
         <li>
           <strong>Como parar:</strong> o administrador ou o gestor revoga a conexão a qualquer momento em
           Configurações › Conexões, e o acesso acaba na hora. Remover o Ledgr no ChatGPT ou no Claude pode
-          não revogar a conexão: para ter certeza, revogue também no Ledgr. Ela também acaba sozinha quando
-          quem a criou sai da equipe, desativa a própria conta ou passa a analista. Revogar não apaga o que a
-          IA já leu.
+          não revogar a conexão. Para ter certeza, revogue também no Ledgr. A conexão termina quando quem
+          a criou troca ou redefine a senha, sai da equipe, desativa a própria conta ou passa a analista.
+          Uma nova autorização do mesmo assistente pode substituir a conexão anterior. Revogar não apaga
+          o que a IA já leu.
         </li>
         <li>
           <strong>O que o Ledgr registra:</strong> qual ferramenta foi usada, por qual conexão e se deu
@@ -301,8 +302,8 @@ export default function PrivacidadePage() {
       </p>
       <ul>
         <li>
-          23 de dezembro de 2026: a conexão com o ChatGPT ou o Claude pode valer para várias empresas,
-          escolhidas por quem autoriza.
+          Em 25 de dezembro de 2026, detalhamos os dados que o ChatGPT ou o Claude pode ler nas empresas
+          escolhidas e quando a conexão termina. Uma conexão pode valer para várias empresas.
         </li>
         <li>
           2 de dezembro de 2026: o endereço IP, a contagem de visitas da Vercel, o cookie da última empresa,

@@ -266,6 +266,8 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
           (outra) => outra.decisao?.tipo === "valor_do_banco_aceito" && outra.decisao.loteId === loteDoAceite,
         )
       : [linha];
+  // com a lista cortada, a outra ponta pode não ter vindo: desfazer só esta deixaria a outra aceita
+  const faltaPonta = estado.truncada && pontasAceitas.length < (linha.decisao?.loteTamanho ?? 0);
 
   /** Uma gravação por vez; a Server Action que lança (rede caída) vira a mensagem de sempre. */
   async function gravar(acao: () => Promise<string | null>) {
@@ -389,7 +391,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
             <button
               type="button"
               className="btn btn-secondary"
-              disabled={enviando}
+              disabled={enviando || faltaPonta}
               aria-busy={enviando || undefined}
               onClick={desfazerNoBackend}
             >
@@ -401,6 +403,9 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
       />
 
       <div className="det-corpo">
+        {podeMexerNoValor && temDecisaoDoValor && faltaPonta && (
+          <LinhasParciais detalhe="aceite" estado={estado} carregarMais={carregarMais} recarregar={recarregar} />
+        )}
         {real && aceitando && (
           <form className="espia-decisao" onSubmit={aceitarNoBackend} noValidate aria-label="Aceitar o valor do banco">
             <ResumoDoAceite pontas={pontasDoPar} />

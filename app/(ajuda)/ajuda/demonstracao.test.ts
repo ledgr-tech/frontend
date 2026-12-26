@@ -30,7 +30,7 @@ describe("demonstrações da Central", () => {
     }
     // HTML estático: nada que rode nem endereço de uma tela do app
     for (const html of [dados.barra, ...dados.cenas, ...(dados.camadas ?? [])]) {
-      expect(html).not.toMatch(/<script/i);
+      expect(html).not.toMatch(/(?<!<noscript[^>]*>)<(script|style|iframe|object|embed|base|link|meta)\b|\son\w+\s*=|javascript:/i);
       expect(html).not.toMatch(/href="\/e\//);
     }
   });
@@ -55,7 +55,7 @@ describe("figuras da Central", () => {
       expect(tela, funcao.id).toContain(`data-figura="${funcao.id}"`);
     }
     for (const html of [dados.barra, ...dados.cenas, ...(dados.camadas ?? [])]) {
-      expect(html).not.toMatch(/<script/i);
+      expect(html).not.toMatch(/(?<!<noscript[^>]*>)<(script|style|iframe|object|embed|base|link|meta)\b|\son\w+\s*=|javascript:/i);
       expect(html).not.toMatch(/href="\/e\//);
     }
   });

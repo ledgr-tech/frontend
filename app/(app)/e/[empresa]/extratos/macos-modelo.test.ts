@@ -29,6 +29,27 @@ describe("conciliacoesDe", () => {
     expect(versoesDoSistema(c).map((a) => a.id)).toEqual(["s1", "s2"]);
   });
 
+  it("quando só vem a anterior, preserva a rodada do banco e mantém a antiga fora da contagem", () => {
+    const [c] = conciliacoesDe([banco, { ...s1, ultimaRodada: rodada(12) }]);
+    expect(c.sistema).toBeNull();
+    expect(versoesDoSistema(c).map((a) => a.id)).toEqual(["s1"]);
+    expect(pendencias(c)).toBe(3);
+    expect(passaNoFiltro(c, "problema", false)).toBe(false);
+    expect(passaNoFiltro(c, "pendencia", false)).toBe(true);
+    expect(passaNoFiltro(c, "incompletos", false)).toBe(false);
+    expect(selo(c, false, true).rotulo).toBe("Par não carregado");
+  });
+
+  it("uma versão anterior sozinha conserva o mês, sem se tornar a atual", () => {
+    const [mes] = porMes([s1]);
+    expect(mes.chave).toBe(s1.competencia);
+    const [c] = mes.conciliacoes;
+    expect(c.sistema).toBeNull();
+    expect(versoesDoSistema(c)).toEqual([s1]);
+    expect(selo(c, false, true).rotulo).toBe("Par não carregado");
+    expect(passaNoFiltro(c, "problema", false)).toBe(false);
+  });
+
   it("o extrato do sistema sem banco vira um maço só dele", () => {
     const lista = conciliacoesDe([solto]);
     expect(lista).toEqual([{ chave: "s3", banco: null, sistema: solto, anteriores: [] }]);

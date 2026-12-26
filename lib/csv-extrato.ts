@@ -474,8 +474,9 @@ function nomeSimples(nome: string): string {
 }
 
 const PARECE_DATA = /^(data|dt|date)(_|$)|^data/;
-const PARECE_DEBITO = /^(deb|debito|debitos|saida|saidas)(_|$)/;
-const PARECE_CREDITO = /^(cred|credito|creditos|entrada|entradas)(_|$)/;
+// "Valor Débito" só com o nome inteiro: "Valor débito/crédito" é uma coluna de valor só
+const PARECE_DEBITO = /^(deb|debito|debitos|saida|saidas)(_|$)|^(valor|vlr|vl)_((a|de|do)_)?(deb|debitos?|saidas?)(_(r|rs|brl))?$/;
+const PARECE_CREDITO = /^(cred|credito|creditos|entrada|entradas)(_|$)|^(valor|vlr|vl)_((a|de|do)_)?(cred|creditos?|entradas?)(_(r|rs|brl))?$/;
 const PARECE_VALOR = /^(valor|vlr|vl|amount|montante|quantia)(_|$)/;
 const PARECE_DINHEIRO =
   /^(saldo|sld|total|tarifa|taxa|encargos?|juros|multa|iof|acrescimo|desconto|abatimento)(_|$)/;
@@ -564,22 +565,28 @@ function colunaDeSentido(tabela: Tabela, indice: number, inteiras: string[][]): 
   return preenchida && (provada || !duvida);
 }
 
-/** O que dá para apontar sozinho: o primeiro de cada papel, o resto ignorado. */
+/** Data e valor têm preferência pelo nome exato. Sem ele, vale a primeira coluna que sugere o papel. */
 export function sugerirMapa(tabela: Tabela): Mapa {
   const usados = new Set<Papel>();
-  // Um nome como "Detalhe" também sugere histórico, mas não deve tomar o lugar de "descricao".
-  const temDescricao = tabela.colunas.some((nome) => nome.toLowerCase() === "descricao");
+  const nomes = tabela.colunas.map((nome) => nome.toLowerCase());
+  const temData = nomes.includes("data");
+  const temValor = nomes.includes("valor");
+  const temDescricao = nomes.includes("descricao");
   const inteiras = tabela.linhas.filter((linha) => linha.length === tabela.colunas.length && !terminaVazia(linha));
   return tabela.colunas.map((nome, indice) => {
     const papel = reconhecerColuna(nome);
     if (
-      !["data", "valor", "descricao", "saldo"].includes(nome.toLowerCase()) &&
+      !["data", "valor", "descricao", "saldo"].includes(nomes[indice]) &&
       (papel !== "historico" || temDescricao || usados.has(papel)) &&
       colunaDeSentido(tabela, indice, inteiras)
     ) return "sentido";
     if (papel === "ambigua") return null;
     if (papel === "ignorar") return "ignorar";
     if (usados.has(papel)) return "ignorar";
+    if (papel === "data" && temData && nomes[indice] !== "data") return "ignorar";
+    if (papel === "valor" && temValor && nomes[indice] !== "valor") return "ignorar";
+    // "historico" pode vir antes de "descricao" quando ela é só um complemento.
+    if (papel === "historico" && temDescricao && nomes[indice] !== "descricao" && !nomes[indice].startsWith("hist")) return "ignorar";
     usados.add(papel);
     return papel;
   });

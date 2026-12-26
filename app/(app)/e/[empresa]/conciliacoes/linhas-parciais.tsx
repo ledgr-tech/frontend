@@ -7,7 +7,8 @@ export function LinhasParciais({
   estado: Extract<EstadoConciliacao, { situacao: "pronta" }>;
   carregarMais: () => void;
   recarregar: () => void;
-  detalhe?: boolean;
+  /** "aceite": falta a outra ponta do valor aceito. */
+  detalhe?: boolean | "aceite";
 }) {
   const { totalLinhas, continuacao, conciliacao } = estado;
   const reler = !totalLinhas || continuacao === "mudou";
@@ -18,7 +19,9 @@ export function LinhasParciais({
         {reler
           ? "A lista mudou durante a leitura. Recarregue a conciliação para conferir todas as linhas. "
           : `${quantidade} de ${formatarInteiro(totalLinhas)} linhas carregadas. `}
-        {detalhe
+        {detalhe === "aceite"
+          ? "O aceite vale para duas linhas e a outra ainda não foi carregada. Carregue mais linhas para desfazer. "
+          : detalhe
           ? "Este lançamento pode estar nas próximas linhas. "
           : "Busca, filtros, ordenação, grupos e somas consideram apenas as linhas carregadas. "}
         {continuacao === "falhou" && "Não foi possível carregar as próximas linhas. "}
