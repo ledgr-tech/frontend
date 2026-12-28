@@ -10,6 +10,7 @@ import { lerBytes } from "./ler-arquivo";
 import { ProvedorDaConta } from "../../conta";
 import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import type { Assinatura, PrecoDoPlano } from "@/lib/assinatura";
+import { naEmpresa, perguntaAoSair } from "@/tests/aviso-ao-sair";
 
 const push = vi.fn();
 // a query da tela (?sistema=): a importação via IA confirmada chega com o id do extrato do sistema
@@ -131,6 +132,41 @@ describe("NovaConciliacaoPage", () => {
     });
   });
 
+  describe("o aviso do navegador ao fechar a aba", () => {
+    it("só pergunta depois de escolher um arquivo, e segue com as colunas por apontar", async () => {
+      const user = userEvent.setup();
+      render(naEmpresa(<NovaConciliacaoPage />));
+      expect(perguntaAoSair()).toBe(false);
+
+      await user.upload(screen.getByLabelText("Extrato do banco"), arquivo("banco.ofx"));
+      expect(perguntaAoSair()).toBe(true);
+
+      await user.upload(screen.getByLabelText("Extrato do sistema"), arquivo("cigam.csv", 8, CSV_CIGAM));
+      await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
+      await screen.findByText(/cigam\.csv/);
+      expect(screen.queryByRole("button", { name: "Conciliar extratos" })).not.toBeInTheDocument();
+      expect(perguntaAoSair()).toBe(true);
+    });
+
+    it("com os planos no lugar do envio, não pergunta: ali os arquivos não servem mais", async () => {
+      conciliar.mockResolvedValue({ ok: false, status: 402, erro: "O teste acabou. Escolha um plano para conciliar." });
+      const user = userEvent.setup();
+      render(
+        naEmpresa(
+          <ProvedorDaConta cobrancaHabilitada preferencias={null} assinatura={null}>
+            <NovaConciliacaoPage />
+          </ProvedorDaConta>,
+        ),
+      );
+      await user.upload(screen.getByLabelText("Extrato do banco"), arquivo("banco.ofx"));
+      await user.upload(screen.getByLabelText("Extrato do sistema"), arquivo("sistema.csv"));
+      expect(perguntaAoSair()).toBe(true);
+      await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
+      await screen.findByText("O teste acabou. Escolha um plano para conciliar.");
+      expect(perguntaAoSair()).toBe(false);
+    });
+  });
+
   it("aceita só CSV do sistema de gestão, porque o backend ainda não lê o PDF do ERP", () => {
     render(<NovaConciliacaoPage />);
 
@@ -190,11 +226,13 @@ describe("NovaConciliacaoPage", () => {
 
     await user.upload(screen.getByLabelText("Extrato do sistema"), arquivo("sistema.csv"));
     expect(titulo()).toHaveTextContent("Falta um extrato");
-    expect(within(painel).getByText("Extrato do sistema: enviado")).toBeInTheDocument();
+    // só escolhido: nada sai do navegador antes de "Conciliar extratos"
+    expect(within(painel).getByText("Extrato do sistema: escolhido")).toBeInTheDocument();
     expect(within(painel).getByText("Banco: falta")).toBeInTheDocument();
 
     await user.upload(screen.getByLabelText("Extrato do banco"), arquivo("banco.ofx"));
     expect(titulo()).toHaveTextContent("Pronta para conciliar");
+    expect(within(painel).getByText("Banco: escolhido")).toBeInTheDocument();
     expect(within(painel).getByText("2 de 2")).toBeInTheDocument();
   });
 
@@ -407,7 +445,7 @@ describe("NovaConciliacaoPage", () => {
       expect(conciliar).not.toHaveBeenCalled();
     });
 
-    it("com os dois lidos em parte, mostra cada um com as primeiras linhas", async () => {
+    it("com os dois lidos em parte, mostra todas as linhas de cada um", async () => {
       const seis = Array.from({ length: 6 }, (_, i) => ({ identificador: String(i + 2), motivo: "data inválida" }));
       lidoEmParte([L12], seis);
 
@@ -418,7 +456,9 @@ describe("NovaConciliacaoPage", () => {
         "1 linha do extrato do banco não foi lida.",
         "6 linhas do extrato do sistema não foram lidas.",
       ]);
-      expect(screen.getByText("e mais 1 linha não lida.")).toBeInTheDocument();
+      const doSistema = screen.getByRole("region", { name: "Linhas não lidas do extrato do sistema" });
+      expect(within(doSistema).getAllByRole("listitem")).toHaveLength(6);
+      expect(within(screen.getByRole("region", { name: "Linhas não lidas do extrato do banco" })).getAllByRole("listitem")).toHaveLength(1);
     });
 
     it("continua com as linhas válidas sem enviar os arquivos de novo", async () => {
@@ -604,17 +644,24 @@ describe("NovaConciliacaoPage", () => {
       expect(enviarExtrato).not.toHaveBeenCalled();
     });
 
-    it("continua de onde parou depois do mapeamento, enviando o arquivo reescrito", async () => {
-      const user = await enviarOsDois(arquivo("razao.csv", 0, CSV_CIGAM));
-
+    async function mapear(csv: string) {
+      const user = await enviarOsDois(arquivo("razao.csv", 0, csv));
       await user.click(await screen.findByRole("button", { name: "Apontar as colunas" }));
-      await user.click(
-        within(screen.getByRole("group", { name: "Papel da coluna DEB" })).getByRole("button", { name: "Valor" }),
-      );
-      await user.click(
-        within(screen.getByRole("group", { name: "Papel da coluna CRED" })).getByRole("button", { name: "Valor" }),
-      );
+      for (const coluna of ["DEB", "CRED"]) {
+        await user.click(within(screen.getByRole("group", { name: `Papel da coluna ${coluna}` })).getByRole("button", { name: "Valor" }));
+      }
       await user.click(screen.getByRole("button", { name: "Confirmar mapeamento" }));
+    }
+
+    it("com linhas que não deu para ler, envia depois do mapeamento em vez de voltar a ele", async () => {
+      await mapear(`${CSV_CIGAM}\nontem;Linha estragada;0;1,00;0,00`);
+
+      await waitFor(() => expect(enviarExtrato).toHaveBeenCalledTimes(2));
+      expect(await textoEnviado(1)).toMatch(/\n;Linha 4: Data que não dá para ler\.;\n$/);
+    });
+
+    it("continua de onde parou depois do mapeamento, enviando o arquivo reescrito", async () => {
+      await mapear(CSV_CIGAM);
 
       await waitFor(() => expect(enviarExtrato).toHaveBeenCalledTimes(2));
       const [segundo] = enviarExtrato.mock.calls[1] as [FormData];
@@ -1172,6 +1219,7 @@ describe("depois da importação via IA, só falta o banco", () => {
     render(<NovaConciliacaoPage />);
 
     expect(screen.getByText("Importado e confirmado")).toBeInTheDocument();
+    expect(screen.getByText("Extrato do sistema: importado")).toBeInTheDocument();
     expect(screen.queryByLabelText("Extrato do sistema")).not.toBeInTheDocument();
     expect(screen.queryByText("Só tem o PDF do relatório?")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Falta um extrato" })).toBeInTheDocument();

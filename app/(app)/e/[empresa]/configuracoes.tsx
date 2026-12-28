@@ -274,6 +274,9 @@ function estadoDasRegras(resposta: Resultado<RegrasDaEmpresa>): EstadoDasRegras 
   return resposta.status === 404 || resposta.status === 405 ? { situacao: "sem-rota" } : { situacao: "falhou" };
 }
 
+/** O que a tolerância faz, sem o limite: enquanto as regras carregam, se falharam ou com o backend sem a rota. */
+const SOBRE_A_TOLERANCIA = "Até quantos dias de diferença, para mais ou para menos, dois lançamentos de mesmo valor ainda casam.";
+
 /** A frase da linha da tolerância: o que ela faz, o limite e quem mudou por último. */
 function descricaoDaTolerancia(regras: RegrasDaEmpresa): string {
   const base = `Até quantos dias de diferença, para mais ou para menos, dois lançamentos de mesmo valor ainda casam, de 0 a ${regras.toleranciaDiasMaximo} dias. Vale a partir da próxima conciliação.`;
@@ -557,7 +560,7 @@ export function Configuracoes({
         },
         {
           titulo: "Sair desta conta",
-          descricao: "Encerra a sessão neste navegador.",
+          descricao: "Encerra a sessão em todos os seus aparelhos.",
           controle: (
             <button type="button" className="btn btn-secondary" onClick={onSair}>
               Sair
@@ -705,7 +708,7 @@ export function Configuracoes({
           : regras?.situacao === "falhou"
             ? {
                 titulo: "Tolerância de data",
-                descricao: "Até quantos dias de diferença, para mais ou para menos, dois lançamentos de mesmo valor ainda casam.",
+                descricao: SOBRE_A_TOLERANCIA,
                 controle: (
                   <div className="cfg-acao">
                     <span className="cfg-valor">Não foi possível carregar agora.</span>
@@ -717,8 +720,7 @@ export function Configuracoes({
               }
             : {
                 titulo: "Tolerância de data",
-                descricao:
-                  "Quantos dias de diferença, para mais ou para menos, o motor aceita para casar dois lançamentos de mesmo valor. É a da última conciliação; ajustar por aqui chega quando o backend tiver a rota das configurações da empresa.",
+                descricao: typeof toleranciaDias === "number" ? `${SOBRE_A_TOLERANCIA} É a da última conciliação.` : SOBRE_A_TOLERANCIA,
                 // carregando as regras, ou o backend sem a rota: a da última conciliação, para leitura
                 controle: (
                   <span className="cfg-valor">

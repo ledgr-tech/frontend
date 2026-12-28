@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Check, FileJson, ShieldCheck } from "lucide-react";
+import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { useRoteador } from "@/lib/roteador";
 import { ARQUIVO_GRANDE_DEMAIS, TAMANHO_MAXIMO_UPLOAD_BYTES } from "@/lib/limite-de-upload";
 import { MensagemErro } from "../../../../../../(auth)/_compartilhado/mensagem-erro";
@@ -49,6 +50,7 @@ export function ImportarViaIa({ prompt }: { prompt: PromptDaIa }) {
       vivo.current = false;
     };
   }, []);
+  useAvisoAoSair(arquivo !== null);
   // o limite vale já na escolha: o arquivo aparece, mas o botão não liga e o motivo fica ao lado dele
   const grandeDemais = arquivo !== null && arquivo.size > TAMANHO_MAXIMO_UPLOAD_BYTES;
 
@@ -198,7 +200,7 @@ export function ImportarViaIa({ prompt }: { prompt: PromptDaIa }) {
         {aviso && <MensagemErro id="erro-importacao-ia">{aviso}</MensagemErro>}
         <p className="nova-nota">
           <ShieldCheck aria-hidden="true" />
-          <span>O Ledgr não usa nenhuma IA: ele só recebe o arquivo que você traz. Nada entra no sistema antes de você confirmar.</span>
+          <span>Nesta importação, o Ledgr não usa IA: ele só recebe o arquivo que você traz. Nada entra no sistema antes de você confirmar.</span>
         </p>
       </aside>
     </form>

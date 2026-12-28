@@ -367,8 +367,22 @@ describe("Configuracoes", () => {
       await user.click(secao("Conciliação"));
       const linha = (await screen.findByText("± 2 dias")).closest("li")!;
       expect(within(linha).getByText("Tolerância de data")).toBeInTheDocument();
+      expect(linha).toHaveTextContent("dois lançamentos de mesmo valor ainda casam. É a da última conciliação.");
+      expect(linha).not.toHaveTextContent(/backend/);
       expect(within(linha).queryByRole("button")).not.toBeInTheDocument();
       expect(within(linha).queryByRole("spinbutton")).not.toBeInTheDocument();
+    });
+
+    it("enquanto carrega, explica a tolerância sem falar do backend nem dizer de onde vem o número", async () => {
+      carregarRegras.mockReturnValue(new Promise(() => {}));
+      const user = userEvent.setup();
+      abrir();
+
+      await user.click(secao("Conciliação"));
+      const linha = linhaDe("Tolerância de data");
+      expect(within(linha).getByText("Carregando…")).toBeInTheDocument();
+      expect(linha).toHaveTextContent("dois lançamentos de mesmo valor ainda casam.");
+      expect(linha).not.toHaveTextContent(/backend|última conciliação/);
     });
 
     it("says when there is no conciliation to read the tolerance from, without the route", async () => {
@@ -379,6 +393,7 @@ describe("Configuracoes", () => {
 
       await user.click(secao("Conciliação"));
       expect(await screen.findByText("Sem conciliação ainda")).toBeInTheDocument();
+      expect(linhaDe("Tolerância de data")).not.toHaveTextContent("última conciliação");
     });
 
     it("troca de empresa: relê as regras da empresa ativa, sem ficar com as da anterior", async () => {
@@ -439,6 +454,8 @@ describe("Configuracoes", () => {
 
     await user.click(secao("Conta"));
     expect(screen.getByText(EMAIL)).toBeInTheDocument();
+    // o POST /logout derruba todos os aparelhos da pessoa (backend #200)
+    expect(linhaDe("Sair desta conta")).toHaveTextContent("Encerra a sessão em todos os seus aparelhos.");
     await user.click(screen.getByRole("button", { name: "Sair" }));
     expect(onSair).toHaveBeenCalled();
   });

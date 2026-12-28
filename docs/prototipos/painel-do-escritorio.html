@@ -1,0 +1,1732 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel do escritório · protótipo do Ledgr</title>
+<!--
+  PROTÓTIPO da issue ledgr-tech/frontend#652. Dados fictícios, nada é gravado e nada sai do navegador.
+  As regras e as decisões estão em docs/superpowers/specs/2026-12-24-painel-do-escritorio.md.
+  Abra o arquivo direto no navegador. As fontes e os mascotes vêm deste repositório por caminho relativo;
+  fora dele, a página usa as fontes do sistema e fica sem os desenhos.
+-->
+<style>
+@layer base {
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { padding: 0; border: 0; background: none; cursor: pointer; text-align: inherit; }
+  ul, ol { margin: 0; padding: 0; list-style: none; }
+  img, svg { display: block; }
+  dialog { padding: 0; border: 0; }
+  [hidden] { display: none !important; }
+}
+@font-face { font-family: "Inter"; src: local("Inter Variable"), url("../../app/fonts/inter/inter-latin.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Newsreader"; src: url("../../app/fonts/newsreader/newsreader-latin.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("../../app/fonts/jetbrains-mono/jetbrains-mono-latin.woff2") format("woff2"); font-weight: 500 600; font-display: swap; }
+:root { --font-body-family: "Inter"; --font-titulo-family: "Newsreader", Georgia; --font-mono-family: "JetBrains Mono"; }
+
+/* ═══ Copiado de app/globals.css (8845b002), só as classes usadas aqui, sem mudar nenhuma regra ═══ */
+:root {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-rapida: 150ms;
+  --dur-padrao: 200ms;
+  --dur-painel: 300ms;
+  --dur-entrada: 450ms;
+  --color-bg: #f3f2f2;
+  --color-surface: #eae9e9;
+  --color-text: #201f1d;
+  --color-accent: #b68235;
+  --color-accent-2: #ac803e;
+  --color-divider: color-mix(in srgb, #201f1d 16%, transparent);
+  --color-erro: var(--color-risco-700);
+  --ledgr-tinta: #f3f2f2;
+  --color-neutral-100: #f8f4f4;
+  --color-neutral-200: #eae7e7;
+  --color-neutral-300: #d7d3d3;
+  --color-neutral-400: #bab6b6;
+  --color-neutral-500: #9b9797;
+  --color-neutral-600: #7d7979;
+  --color-neutral-700: #605d5d;
+  --color-neutral-800: #444141;
+  --color-neutral-900: #2d2b2b;
+  --color-accent-100: #fff3e4;
+  --color-accent-200: #ffe3bf;
+  --color-accent-300: #facb8d;
+  --color-accent-400: #e1ad66;
+  --color-accent-500: #c28d41;
+  --color-accent-600: #a06f24;
+  --color-accent-700: #7d5411;
+  --color-accent-800: #5a3b0a;
+  --color-accent-900: #3a270d;
+  --color-ok: #52985e;
+  --color-ok-100: #ebfaec;
+  --color-ok-200: #cff3d3;
+  --color-ok-300: #a9e6b1;
+  --color-ok-400: #87cb90;
+  --color-ok-500: #65ac70;
+  --color-ok-600: #498b54;
+  --color-ok-700: #336c3e;
+  --color-ok-800: #234d2b;
+  --color-ok-900: #19321d;
+  --color-risco: #c7745a;
+  --color-risco-100: #fef2ee;
+  --color-risco-200: #ffe0d7;
+  --color-risco-300: #fec5b3;
+  --color-risco-400: #f39f85;
+  --color-risco-500: #d47f65;
+  --color-risco-600: #b06249;
+  --color-risco-700: #8a4934;
+  --color-risco-800: #633324;
+  --color-risco-900: #402219;
+  --font-heading-family: var(--font-body-family);
+  --font-heading: var(--font-heading-family), system-ui, sans-serif;
+  --font-heading-weight: 600;
+  --font-body: var(--font-body-family), system-ui, sans-serif;
+  --font-display: var(--font-display-family), serif;
+  --font-titulo: var(--font-titulo-family), serif;
+  --font-mono: var(--font-mono-family), ui-monospace, monospace;
+  --space-1: 4.6px;
+  --space-2: 9.2px;
+  --space-3: 13.8px;
+  --space-4: 18.4px;
+  --space-6: 27.6px;
+  --space-8: 36.8px;
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 16px;
+  --radius-lg: 28px;
+  --shadow-sm: 0 1px 2px color-mix(in srgb, #2d2b2b 14%, transparent);
+  --shadow-md: 0 3px 10px color-mix(in srgb, #2d2b2b 16%, transparent);
+  --shadow-lg: 0 12px 32px color-mix(in srgb, #2d2b2b 22%, transparent);
+  --texto-micro: 11px;
+  --texto-legenda: 12px;
+  --texto-nota: 13px;
+  --texto-corpo: 14px;
+  --texto-destaque: 15px;
+  --texto-grande: 16px;
+  --barra-celular: 56px;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-tema="claro"]):has(.app-shell) { color-scheme: dark; }
+}
+html[data-tema="escuro"]:has(.app-shell) { color-scheme: dark; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+body {
+  container: tela / inline-size;
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: clamp(16px, 0.95vw + 9px, 20px);
+  line-height: 1.6;
+  font-weight: 400;
+}
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading);
+  font-weight: var(--font-heading-weight);
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  margin: 0 0 var(--space-2);
+}
+h1 { font-size: clamp(42px, 3.6vw, 58px); }
+h2 { font-size: clamp(32px, 2.6vw, 42px); }
+h3 { font-size: 30px; }
+h4 { font-size: 24px; }
+h5 { font-size: 18px; }
+h6 { font-size: var(--texto-corpo); letter-spacing: 0.08em; text-transform: uppercase; }
+h1, h2, h3, h4, h5, h6, summary { text-wrap: balance; }
+p, li { text-wrap: pretty; }
+section[id] { scroll-margin-top: 72px; }
+p { margin: 0 0 var(--space-3); }
+a { color: var(--color-accent-700); text-underline-offset: 3px; }
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  cursor: pointer; text-decoration: none;
+  font-family: var(--font-heading); font-weight: var(--font-heading-weight);
+  font-size: var(--texto-corpo); line-height: 1.2; color: var(--color-text);
+  background: transparent; border: 1px solid transparent;
+  padding: var(--space-2) calc(var(--space-3) * 1.2);
+  border-radius: var(--radius-md);
+  transition: background-color var(--dur-rapida) ease, border-color var(--dur-rapida) ease, color var(--dur-rapida) ease,
+    transform var(--dur-rapida) var(--ease-out);
+}
+.btn:active:not(:disabled) { transform: scale(0.97); }
+.btn:disabled { opacity: 0.6; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) {
+  .btn { transition: none; }
+}
+.btn-primary { color: var(--color-accent-700); border-color: var(--color-accent); }
+.btn-primary:hover { background: color-mix(in srgb, var(--color-accent) 12%, transparent); }
+.btn-secondary { border-color: var(--color-divider); }
+.btn-secondary:hover { background: color-mix(in srgb, var(--color-text) 7%, transparent); }
+.btn-ghost { color: var(--color-accent-700); padding-inline: var(--space-1); }
+.btn-ghost:hover { background: color-mix(in srgb, var(--color-accent) 10%, transparent); }
+.field > label {
+  display: block; font-size: var(--texto-legenda); margin-bottom: 5px;
+  color: color-mix(in srgb, var(--color-text) 70%, transparent);
+}
+.input {
+  width: 100%; min-height: 36px; padding: 6px 10px; font: inherit;
+  font-size: var(--texto-corpo); color: var(--color-text); caret-color: var(--color-accent);
+  background: transparent;
+  border: 1px solid var(--color-divider); border-radius: var(--radius-md);
+}
+.input:hover { border-color: color-mix(in srgb, var(--color-text) 45%, transparent); }
+.input:focus-visible { border-color: var(--color-accent); outline-offset: 0; }
+.input:-webkit-autofill {
+  -webkit-text-fill-color: var(--color-text);
+  -webkit-box-shadow: 0 0 0 1000px var(--campo-fundo, var(--color-bg)) inset;
+}
+.tag {
+  display: inline-flex; align-items: center; font-size: var(--texto-micro);
+  letter-spacing: 0.02em; padding: 3px 10px;
+  border-radius: calc(var(--radius-md) * 0.75);
+}
+.tag-accent { background: var(--color-accent-100); color: var(--color-accent-800); }
+.table { width: 100%; border-collapse: collapse; font-size: var(--texto-corpo); }
+.table th {
+  text-align: left; font-size: var(--texto-micro); letter-spacing: 0.08em; text-transform: uppercase;
+  color: color-mix(in srgb, var(--color-text) 68%, transparent);
+  padding: var(--space-2); border-bottom: 1px solid var(--color-divider);
+}
+.table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-divider);
+}
+.table tbody tr:hover { background: color-mix(in srgb, var(--color-text) 4%, transparent); }
+dialog::backdrop {
+  background: rgb(12 11 10 / 0.55);
+  backdrop-filter: blur(3px);
+}
+.dialog {
+  width: min(560px, 100%); display: flex; flex-direction: column; gap: var(--space-3);
+  padding: var(--space-4); border-radius: var(--radius-lg);
+  background: var(--color-surface); box-shadow: var(--shadow-lg); border: 1px solid var(--color-divider);
+}
+.dialog-title {
+  font-family: var(--font-heading); font-weight: var(--font-heading-weight);
+  font-size: 20px;
+}
+.dialog-body { font-size: var(--texto-corpo); opacity: 0.85; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+.espia {
+  width: min(560px, calc(100vw - 32px)); max-width: none; margin: auto; padding: 0;
+  border: none; background: transparent; color: var(--color-text); overflow: visible;
+}
+.espia .dialog { width: 100%; }
+.espia > .dialog { max-height: calc(100vh - 38px); max-height: calc(100dvh - 38px); overflow-y: auto; overscroll-behavior: contain; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.input[aria-invalid="true"], .input[aria-invalid="true"]:hover, .input[aria-invalid="true"]:focus-visible {
+  border-color: var(--color-erro);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-erro) 12%, transparent);
+}
+:root {
+  --faixa-escura: color-mix(in srgb, var(--color-neutral-900) 78%, #000);
+  --grao: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .28 0 0 0 -.08'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+:root {
+  --faixa-clara: #e4e0db;
+  --grao-claro: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .14 0 0 0 0 .06 .55 0 0 0 -.14'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+@property --apagar { syntax: "<percentage>"; inherits: true; initial-value: 38%; }
+.selo {
+  display: inline-flex; align-items: center; white-space: nowrap;
+  padding: 3px 10px; border-radius: 999px;
+  font-size: var(--texto-nota); line-height: 1.5;
+  border: 1px solid var(--color-divider);
+  color: color-mix(in srgb, var(--color-text) 68%, transparent);
+  background: transparent;
+}
+.selo-ok {
+  border-color: var(--color-ok-400); color: var(--color-ok-700);
+  background: color-mix(in srgb, var(--color-ok-700) 8%, transparent);
+}
+.selo-atencao {
+  border-color: var(--color-accent); color: var(--color-accent-700);
+  background: color-mix(in srgb, var(--color-accent-700) 8%, transparent);
+}
+.selo-risco {
+  border-color: var(--color-risco-600); color: var(--color-risco-700);
+  background: color-mix(in srgb, var(--color-risco-700) 8%, transparent);
+}
+.dash-cabecalho {
+  border-bottom: 1px solid var(--color-divider); padding: 24px 0;
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 18px 24px;
+}
+.tela-titulo { margin: 0; font-size: 30px; font-weight: 600; }
+.tela-titulo, .espia .dialog-title { overflow-wrap: anywhere; }
+.tela-contexto { display: block; margin-top: 4px; }
+.tela-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.conc-previa-titulo { margin: 0; font-size: 24px; overflow-wrap: anywhere; }
+.conc-previa-dados { display: grid; grid-template-columns: auto minmax(0, 1fr); margin: 0; border-top: 1px solid var(--color-divider); }
+.conc-previa-dados dt, .conc-previa-dados dd { margin: 0; padding: 9px 0; border-bottom: 1px solid var(--color-divider); font-size: var(--texto-corpo); }
+.conc-previa-dados dt { padding-right: 22px; color: var(--texto-apagado); }
+.conc-previa-dados dd { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+:is(.app-shell, .vitrine-app, .janela-conciliacao) :is(h1, h2, h3), :is(.app-shell, .vitrine-app, .janela-conciliacao) :is(.dash-valor, .hist-destaque, .det-valor, .det-delta-valor, .vg-estado-aberto, .folha-nome, .det-cartao-titulo, .det-causa-titulo, .dialog-title), .font-titulo {
+  font-family: var(--font-titulo); font-variant-numeric: lining-nums tabular-nums;
+}
+:is(.app-shell, .vitrine-app, .janela-conciliacao) h6 { color: var(--texto-apagado); }
+.rotulo {
+  font-size: var(--texto-legenda); letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-apagado);
+}
+.app-shell {
+  --folha-banco: #fdfcfa; --folha-sistema: #ebe8e3;
+  --superficie-elevada: var(--folha-banco);
+  --papel-do-arco: var(--folha-banco);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-tema="claro"]) .app-shell {
+    --folha-banco: #2c2a27; --folha-sistema: #232120; --superficie-elevada: #3b3935; --papel-do-arco: #57534d;
+  }
+}
+html[data-tema="escuro"] .app-shell {
+  --folha-banco: #2c2a27; --folha-sistema: #232120; --superficie-elevada: #3b3935; --papel-do-arco: #57534d;
+}
+.table tbody tr[data-tom] { --tom-linha: var(--color-text); }
+.table tbody tr[data-tom="ok"] { --tom-linha: var(--color-ok); }
+.table tbody tr[data-tom="risco"] { --tom-linha: var(--color-risco); }
+.table tbody tr[data-tom="atencao"] { --tom-linha: var(--color-accent); }
+.table tbody tr[data-tom]:hover { background: color-mix(in srgb, var(--tom-linha) 9%, transparent); }
+.vg-subtitulo {
+  font-size: var(--texto-corpo); font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--color-text) 68%, transparent);
+}
+.vg-nota {
+  font-size: var(--texto-corpo); line-height: 1.6; overflow-wrap: anywhere;
+  color: color-mix(in srgb, var(--color-text) 68%, transparent);
+}
+.vg-progresso {
+  height: 6px; border-radius: 999px; overflow: hidden;
+  background: color-mix(in srgb, var(--color-text) 10%, transparent);
+}
+.vg-progresso-feito {
+  display: block; height: 100%; border-radius: inherit; background: var(--color-ok);
+  clip-path: inset(0 calc(100% - var(--feito, 100%)) 0 0 round 999px);
+  transition: clip-path var(--dur-painel) var(--ease-out);
+}
+.vg-inicio {
+  padding: 56px 0 72px; display: flex; flex-direction: column; align-items: center;
+  text-align: center; gap: 18px;
+}
+.vg-inicio-texto {
+  margin: 0; font-size: var(--texto-destaque); line-height: 1.75; max-width: 48ch;
+  color: color-mix(in srgb, var(--color-text) 78%, transparent);
+}
+.aviso-acoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.extratos-corpo { display: flex; flex-direction: column; gap: 22px; --extratos-filtros-altura: 58px; }
+.extratos-filtros {
+  position: sticky; top: var(--app-topo-altura, 0px); z-index: 10;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px;
+  min-height: 58px;
+  margin-block: -10px; background: var(--color-bg);
+  margin-inline: -16px; padding-inline: 16px;
+}
+.extratos-corpo > .extratos-filtros ~ :not(.extratos-filtros) :is(a, button, input, select, textarea, summary, [tabindex]):not(dialog *) {
+  scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px + var(--extratos-filtros-altura, 58px));
+}
+.extratos-corpo > .extratos-filtros :is(a, button, input, select, textarea, summary, [tabindex]) { scroll-margin-top: 0; }
+.extratos-filtros::after {
+  content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 28px; pointer-events: none;
+  background: linear-gradient(var(--color-bg), transparent);
+}
+.lista-vazia { display: flex; align-items: center; gap: 20px; padding: 40px 0; }
+.lista-vazia > img { flex: none; width: 72px; height: auto; }
+.lista-vazia p { margin: 0; }
+.lista-vazia-titulo { font-size: var(--texto-grande); font-weight: 600; }
+.lista-vazia-texto { max-width: 56ch; font-size: var(--texto-corpo); line-height: 1.6; color: color-mix(in srgb, var(--color-text) 68%, transparent); }
+.lista-vazia .btn { margin-top: 12px; }
+.extrato-resultado { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: var(--radius-md); background: var(--color-surface); }
+.extrato-resultado-numero { margin: 0; font-family: var(--font-titulo); font-size: 26px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.extrato-resultado-numero span { font-size: 17px; font-weight: 500; color: color-mix(in srgb, var(--color-text) 66%, transparent); }
+@container tela (max-width: 1000px) {
+  .extratos-filtros { position: static; }
+  .extratos-corpo > .extratos-filtros ~ :not(.extratos-filtros) :is(a, button, input, select, textarea, summary, [tabindex]):not(dialog *) {
+    scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px);
+  }
+  .extratos-corpo > .extratos-filtros :is(a, button, input, select, textarea, summary, [tabindex]) {
+    scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px);
+  }
+}
+.app-shell {
+  --tinta-hover: color-mix(in srgb, var(--color-text) 6%, transparent);
+  --tinta-ativa: color-mix(in srgb, var(--color-text) 9%, transparent);
+  --texto-apagado: color-mix(in srgb, var(--color-text) 68%, transparent);
+  --color-erro: var(--color-risco-700);
+  display: grid; grid-template-columns: minmax(180px, 248px) minmax(0, 1fr);
+  min-height: 100vh; background: var(--color-bg);
+  color: var(--color-text);
+}
+.app-shell .btn-ghost { color: var(--color-text); }
+.app-shell .btn-ghost:hover { background: var(--tinta-hover); }
+.app-aside {
+  position: sticky; top: 0; align-self: start; height: 100vh;
+  z-index: 50;
+  border-right: 1px solid var(--color-divider); background: var(--color-surface);
+  padding: 18px 14px; display: flex; flex-direction: column; gap: 14px;
+}
+.app-aside-topo {
+  display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 0 0 10px;
+}
+.app-aside :is(.app-menu-celular, .app-aside-empresa) { display: none; }
+.app-aside-marca {
+  display: flex; align-items: center; gap: 10px; min-width: 0;
+  font-family: var(--font-heading); font-size: 20px; font-weight: 600; line-height: 1;
+}
+.app-logo { flex: none; width: 21px; height: auto; }
+.app-icone-botao {
+  flex: none; width: 34px; height: 34px; padding: 0; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-md); border: 1px solid transparent; background: transparent;
+  color: color-mix(in srgb, var(--color-text) 72%, transparent);
+}
+.app-icone-botao:hover { background: var(--tinta-hover); color: var(--color-text); }
+.app-nav {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.app-nav-item {
+  font-family: var(--font-heading); font-weight: 600; font-size: var(--texto-destaque);
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  text-align: left; text-decoration: none; white-space: nowrap;
+  border-radius: var(--radius-md); padding: 8px 11px;
+  background: transparent; border: 1px solid transparent;
+  color: color-mix(in srgb, var(--color-text) 78%, transparent);
+  transition: background-color var(--dur-padrao) ease, border-color var(--dur-padrao) ease,
+    box-shadow var(--dur-padrao) ease, color var(--dur-padrao) ease;
+}
+.app-nav-item > svg { flex: none; }
+.app-nav-item > .app-rotulo { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.app-nav-item:hover { background: var(--tinta-hover); }
+.app-nav-item[data-ativo="true"] { background: var(--tinta-ativa); color: var(--color-text); }
+.app-nav-nova {
+  flex: none; border-color: var(--color-accent); color: var(--color-accent-700);
+  background: color-mix(in srgb, var(--color-accent) 9%, transparent);
+}
+.app-nav-nova:hover { background: color-mix(in srgb, var(--color-accent) 16%, transparent); }
+.app-aside-rodape {
+  flex: none; border-top: 1px solid var(--color-divider); padding-top: 12px;
+  display: flex; align-items: center; gap: 6px;
+}
+.app-conta-envelope { position: relative; flex: 1 1 auto; min-width: 0; }
+.app-conta {
+  width: 100%; display: flex; align-items: center; gap: 10px; cursor: pointer;
+  padding: 5px 6px; text-align: left; font-family: var(--font-body);
+  border-radius: var(--radius-md); border: 1px solid transparent;
+  background: transparent; color: var(--color-text);
+}
+.app-conta:hover, .app-conta[aria-expanded="true"] { background: var(--tinta-hover); }
+.app-conta-iniciais {
+  flex: none; width: 32px; height: 32px; border-radius: 50%;
+  border: 1px solid var(--color-divider);
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-heading); font-size: var(--texto-nota); font-weight: 600;
+  color: color-mix(in srgb, var(--color-text) 72%, transparent);
+}
+.app-conta-texto { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.app-conta-nome, .app-conta-empresa {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.app-conta-nome {
+  font-family: var(--font-heading); font-size: var(--texto-destaque); font-weight: 600; line-height: 1.15;
+}
+.app-conta-empresa {
+  font-size: var(--texto-legenda); color: color-mix(in srgb, var(--color-text) 68%, transparent);
+}
+.app-conta-seta { flex: none; color: color-mix(in srgb, var(--color-text) 68%, transparent); }
+.seletor-topo-botao {
+  flex: 0 1 auto; min-width: 0; max-width: 260px; display: flex; align-items: center; gap: 8px; cursor: pointer;
+  padding: 7px 13px; border: 1px solid var(--color-divider); border-radius: var(--radius-md);
+  background: transparent; color: var(--color-text); font-family: var(--font-body); font-size: var(--texto-destaque);
+}
+.seletor-topo-botao:hover, .seletor-topo-botao[aria-expanded="true"] { background: var(--tinta-hover); }
+.seletor-topo-botao:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.seletor-topo-icone, .seletor-topo-seta { flex: none; color: color-mix(in srgb, var(--color-text) 68%, transparent); }
+.seletor-topo-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container tela (max-width: 600px) {
+  .seletor-topo-botao { max-width: 150px; }
+}
+.empresas-nota { margin: 16px 0 0; font-size: var(--texto-corpo); color: color-mix(in srgb, var(--color-text) 70%, transparent); }
+.empresas-tabela { margin: 24px 0 0; overflow-x: auto; overflow-y: hidden; }
+.empresas-celula { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.empresas-nome { font-family: var(--font-heading); font-weight: 600; }
+.empresas-corpo { margin-top: 20px; }
+.empresas-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.empresas-busca { width: 300px; max-width: 100%; min-height: 34px; }
+.empresas-lista { display: flex; flex-direction: column; gap: 26px; min-width: 0; }
+.empresas-lista .empresas-tabela { margin: 0; }
+.empresas-cnpj { font-variant-numeric: tabular-nums; color: var(--texto-apagado); white-space: nowrap; }
+.tabela-escolha tbody tr { cursor: pointer; transition: background-color var(--dur-rapida) ease, box-shadow var(--dur-rapida) ease; }
+.tabela-escolha tbody tr:hover { background: var(--tinta-hover); }
+.tabela-escolha tbody tr[aria-selected="true"] { background: var(--tinta-ativa); box-shadow: inset 2px 0 0 var(--color-text); }
+.tabela-escolha td { vertical-align: middle; }
+.tabela-escolha-botao { min-height: 24px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.tabela-escolha-botao:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: var(--radius-xs); }
+.app-conta[aria-expanded="true"]::after { display: none; }
+@media (min-width: 901px) {
+  .app-shell { overflow-x: clip; }
+}
+html:has(.app-shell) { scrollbar-gutter: stable; }
+.app-principal {
+  min-width: 0; position: relative;
+  --recuo-lateral: max(clamp(16px, 3.5vw, 40px), calc((100% - 1240px) / 2));
+  --app-topo-altura: 78px;
+}
+.app-topo {
+  position: sticky; top: 0; z-index: 45;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px;
+  padding: 12px var(--recuo-lateral);
+  border-bottom: 1px solid var(--color-divider);
+  background: var(--color-bg);
+}
+.app-conteudo { padding: 0 var(--recuo-lateral); }
+.app-conteudo :is(a, button, input, select, textarea, summary, [tabindex]):not(dialog *) {
+  scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px);
+}
+.app-busca-envelope { position: relative; flex: 1 1 240px; min-width: 0; }
+.app-busca {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px; border-radius: var(--radius-md);
+  border: 1px solid var(--color-divider); background: var(--color-surface);
+}
+.app-busca:focus-within { border-color: var(--color-accent); }
+.app-busca-lupa {
+  flex: none; font-family: var(--font-heading); font-size: var(--texto-destaque);
+  color: color-mix(in srgb, var(--color-text) 45%, transparent);
+}
+.app-busca-campo {
+  flex: 1; min-width: 0; border: none; background: transparent;
+  padding: 0; font-size: var(--texto-destaque); height: auto;
+}
+.app-busca-campo:hover, .app-busca-campo:focus-visible { border: none; outline: none; }
+.app-busca-atalho {
+  flex: none; font-size: var(--texto-legenda); font-variant-numeric: tabular-nums;
+  padding: 2px 7px; border-radius: var(--radius-xs); border: 1px solid var(--color-divider);
+  color: color-mix(in srgb, var(--color-text) 68%, transparent);
+}
+.app-avisos-envelope { position: relative; flex: none; }
+.app-avisos-botao {
+  display: flex; align-items: center; gap: 8px; cursor: pointer;
+  font-family: var(--font-body); font-size: var(--texto-destaque); padding: 7px 13px; border-radius: var(--radius-md);
+  background: transparent; border: 1px solid var(--color-divider); color: var(--color-text);
+}
+.app-avisos-botao:hover { background: var(--tinta-hover); }
+.app-avisos-conta {
+  font-size: var(--texto-legenda); font-variant-numeric: tabular-nums; min-width: 18px;
+  padding: 1px 5px; border-radius: 999px; border: 1px solid var(--color-divider);
+  color: color-mix(in srgb, var(--color-text) 68%, transparent);
+}
+.app-avisos-conta-ativa {
+  border-color: var(--color-accent-700); color: var(--color-accent-700);
+  background: color-mix(in srgb, var(--color-accent-700) 12%, transparent);
+}
+html:not([data-densidade="padrao"]) .app-shell .table td { padding-block: 4px; }
+html:not([data-densidade="padrao"]) .app-shell .table th { padding-block: 6px; }
+html:not([data-densidade="padrao"]) .app-shell .selo { padding-block: 1px; }
+@media (max-width: 900px) {
+  .app-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .app-principal { --app-topo-altura: var(--barra-celular); }
+  .app-aside {
+    position: sticky; top: 0; height: auto; border-right: none;
+    border-bottom: 1px solid var(--color-divider);
+    display: grid; grid-template-columns: minmax(0, 1fr); align-items: center;
+    grid-template-areas: "topo";
+    gap: 10px; padding: 0 16px;
+  }
+  .app-aside[data-secoes="abertas"] {
+    position: static;
+    grid-template-areas: "topo" "nova" "nav" "assistente" "rodape";
+    padding-bottom: 14px;
+  }
+  .app-aside-topo { grid-area: topo; padding: 0; min-height: var(--barra-celular); }
+  .app-aside-marca { flex: none; }
+  .app-aside .app-aside-empresa { display: flex; min-width: 0; margin-left: auto; }
+  .app-aside-empresa .seletor-topo-botao { max-width: none; min-height: 40px; }
+  .app-aside .app-menu-celular { display: inline-flex; width: 44px; height: 44px; margin-right: -6px; }
+  .app-topo > .seletor-topo-botao { display: none; }
+  .app-aside:not([data-secoes="abertas"]) :is(.app-nav-nova, .app-nav, .app-aside-rodape) { display: none; }
+  .app-shell > .app-aside:not([data-secoes="abertas"]) ~ :where(.app-principal) .app-topo { display: none; }
+  .app-topo { position: relative; }
+  .app-topo :is(.app-avisos-envelope, .ajd-menu-envelope) { position: static; }
+  .app-nav-nova { grid-area: nova; width: 100%; min-height: 44px; justify-content: center; }
+  .app-nav { grid-area: nav; flex: none; overflow: visible; gap: 2px; }
+  .app-nav-item { min-height: 44px; }
+  .app-shell > .app-aside[data-secoes="abertas"] ~ :where(.app-principal) .app-conteudo { display: none; }
+  .app-aside-rodape { grid-area: rodape; }
+}
+@media (max-width: 560px) {
+  .app-busca-atalho { display: none; }
+}
+.esq-barra {
+  display: block; max-width: 100%; border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-text) 9%, transparent);
+}
+.esq-tabela { display: flex; flex-direction: column; }
+.pular-para-conteudo {
+  position: fixed; top: 8px; left: 8px; z-index: 100; padding: 8px 14px;
+  background: var(--color-surface); color: var(--color-text);
+  border: 1px solid var(--color-divider); border-radius: var(--radius-md); font-size: var(--texto-corpo);
+  transform: translateY(calc(-100% - 16px));
+}
+.pular-para-conteudo:focus { transform: none; }
+.app-conteudo:focus { outline: none; }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill {
+  cursor: pointer; font-family: var(--font-body); font-size: var(--texto-corpo);
+  padding: 6px 13px; border-radius: 999px;
+  border: 1px solid var(--color-divider); background: transparent; color: var(--color-text);
+  transition: background-color var(--dur-rapida) ease, box-shadow var(--dur-rapida) ease, border-color var(--dur-rapida) ease;
+}
+.pill:hover { background: var(--tinta-hover); }
+a.pill { text-decoration: none; }
+.pill[aria-pressed="true"], .pill[aria-current="page"] {
+  border-color: color-mix(in srgb, var(--color-text) 30%, transparent);
+  background: var(--tinta-ativa); font-weight: 500;
+}
+.pills.segmentado {
+  display: inline-flex; width: fit-content; max-width: 100%; gap: 2px; padding: 3px;
+  border-radius: calc(var(--radius-sm) + 3px); background: var(--tinta-ativa);
+}
+.segmentado .pill {
+  border: none; border-radius: var(--radius-sm); padding: 5px 13px; background: transparent;
+}
+.segmentado .pill:hover { background: var(--tinta-hover); }
+.segmentado .pill[aria-pressed="true"], .segmentado .pill[aria-current="page"] {
+  background: var(--superficie-elevada); box-shadow: var(--shadow-sm); font-weight: 500;
+}
+@supports (anchor-scope: --opcao) {
+  .pills.segmentado { position: relative; anchor-scope: --opcao; }
+  .segmentado .pill { position: relative; z-index: 1; }
+  .segmentado .pill[aria-pressed="true"], .segmentado .pill[aria-current="page"] {
+    anchor-name: --opcao; background: transparent; box-shadow: none;
+  }
+  .pills.segmentado:has(> .pill:is([aria-pressed="true"], [aria-current="page"]))::before {
+    content: ""; position: absolute; position-anchor: --opcao; pointer-events: none;
+    left: anchor(left); top: anchor(top); width: anchor-size(width); height: anchor-size(height);
+    border-radius: var(--radius-sm); background: var(--superficie-elevada); box-shadow: var(--shadow-sm);
+    transition: left var(--dur-padrao) var(--ease-out), top var(--dur-padrao) var(--ease-out), width var(--dur-padrao) var(--ease-out);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pills.segmentado::before { transition: none !important; }
+}
+@media (max-width: 680px) {
+  .pills.segmentado { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .pills.segmentado::-webkit-scrollbar { display: none; }
+  .segmentado .pill { flex: none; white-space: nowrap; }
+  @supports (animation-timeline: scroll()) {
+    .pills.segmentado {
+      --fade-esq: 0px; --fade-dir: 0px;
+      mask-image: linear-gradient(to right, transparent, #000 var(--fade-esq), #000 calc(100% - var(--fade-dir)), transparent);
+      animation: filtros-fade linear both; animation-timeline: scroll(self inline);
+    }
+  }
+  .segmentado .pill:focus-visible { outline-offset: -2px; }
+  .extratos-filtros > *, .empresas-filtros > * { min-width: 0; max-width: 100%; }
+}
+@keyframes filtros-fade {
+  0% { --fade-esq: 0px; --fade-dir: 36px; }
+  15%, 85% { --fade-esq: 36px; --fade-dir: 36px; }
+  100% { --fade-esq: 36px; --fade-dir: 0px; }
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-tema="claro"]) .app-shell {
+    --color-bg: #1c1a18;
+    --color-surface: #272522;
+    --color-text: #e9e8e5;
+    --color-divider: color-mix(in srgb, #e9e8e5 18%, transparent);
+    --color-accent: #a67a3c;
+    --color-ok: #56905f;
+    --color-risco: #b6705a;
+    --color-neutral-100: #2d2b28;
+    --color-neutral-200: #44423f;
+    --color-neutral-300: #605d5a;
+    --color-neutral-400: #7c7976;
+    --color-neutral-500: #9b9895;
+    --color-neutral-600: #bab7b4;
+    --color-neutral-700: #d7d3d0;
+    --color-neutral-800: #eae7e4;
+    --color-neutral-900: #f8f4f1;
+    --color-accent-100: #312a20;
+    --color-accent-200: #523e24;
+    --color-accent-300: #795624;
+    --color-accent-400: #9b7137;
+    --color-accent-500: #bc8f52;
+    --color-accent-600: #dbaf74;
+    --color-accent-700: #f4cd99;
+    --color-accent-800: #ffe3c0;
+    --color-accent-900: #fff3e4;
+    --color-ok-100: #252e26;
+    --color-ok-200: #304934;
+    --color-ok-300: #3b6a43;
+    --color-ok-400: #52895b;
+    --color-ok-500: #6ea977;
+    --color-ok-600: #8fc897;
+    --color-ok-700: #b1e3b7;
+    --color-ok-800: #ccf4d0;
+    --color-ok-900: #e3fde6;
+    --color-risco-100: #342824;
+    --color-risco-200: #593930;
+    --color-risco-300: #844c3b;
+    --color-risco-400: #a86652;
+    --color-risco-500: #cc836d;
+    --color-risco-600: #eba38d;
+    --color-risco-700: #fec5b3;
+    --color-risco-800: #fee0d7;
+    --color-risco-900: #fff2ee;
+  }
+}
+html[data-tema="escuro"] .app-shell {
+  --color-bg: #1c1a18;
+  --color-surface: #272522;
+  --color-text: #e9e8e5;
+  --color-divider: color-mix(in srgb, #e9e8e5 18%, transparent);
+  --color-accent: #a67a3c;
+  --color-ok: #56905f;
+  --color-risco: #b6705a;
+  --color-neutral-100: #2d2b28;
+  --color-neutral-200: #44423f;
+  --color-neutral-300: #605d5a;
+  --color-neutral-400: #7c7976;
+  --color-neutral-500: #9b9895;
+  --color-neutral-600: #bab7b4;
+  --color-neutral-700: #d7d3d0;
+  --color-neutral-800: #eae7e4;
+  --color-neutral-900: #f8f4f1;
+  --color-accent-100: #312a20;
+  --color-accent-200: #523e24;
+  --color-accent-300: #795624;
+  --color-accent-400: #9b7137;
+  --color-accent-500: #bc8f52;
+  --color-accent-600: #dbaf74;
+  --color-accent-700: #f4cd99;
+  --color-accent-800: #ffe3c0;
+  --color-accent-900: #fff3e4;
+  --color-ok-100: #252e26;
+  --color-ok-200: #304934;
+  --color-ok-300: #3b6a43;
+  --color-ok-400: #52895b;
+  --color-ok-500: #6ea977;
+  --color-ok-600: #8fc897;
+  --color-ok-700: #b1e3b7;
+  --color-ok-800: #ccf4d0;
+  --color-ok-900: #e3fde6;
+  --color-risco-100: #342824;
+  --color-risco-200: #593930;
+  --color-risco-300: #844c3b;
+  --color-risco-400: #a86652;
+  --color-risco-500: #cc836d;
+  --color-risco-600: #eba38d;
+  --color-risco-700: #fec5b3;
+  --color-risco-800: #fee0d7;
+  --color-risco-900: #fff2ee;
+}
+.fech-progresso .vg-nota { font-size: var(--texto-corpo); }
+.fech-passos {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column; border-top: 1px solid var(--color-divider);
+}
+@container (min-width: 560px) {
+  .fech-passos { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
+}
+.fech-passo {
+  display: flex; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--color-divider);
+}
+.fech-passo-icone {
+  flex: none; display: flex; padding-top: 1px;
+  color: color-mix(in srgb, var(--color-text) 45%, transparent);
+}
+.fech-passo[data-feito="true"] .fech-passo-icone { color: var(--color-ok); }
+.fech-passo[data-feito="false"] .fech-passo-icone { color: var(--color-accent); }
+.fech-passo-corpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.fech-passo-titulo { font-family: var(--font-heading); font-size: var(--texto-destaque); font-weight: 600; }
+.fech-passo-corpo .fech-acoes { gap: 6px; }
+.fech-passo-corpo .fech-acoes .btn { padding: 6px 11px; font-size: var(--texto-nota); }
+.fech-passo-texto {
+  font-size: var(--texto-corpo); line-height: 1.5; overflow-wrap: anywhere;
+  color: color-mix(in srgb, var(--color-text) 66%, transparent);
+}
+.fech-passo-lista {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px;
+  font-size: var(--texto-corpo); line-height: 1.5;
+}
+.fech-pendencia { display: flex; align-items: center; gap: 8px; font-size: var(--texto-corpo); }
+.fech-pendencia-quantidade { margin-left: auto; font-variant-numeric: tabular-nums; }
+.fech-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ajd-botao { font-size: var(--texto-destaque); }
+.ajd-botao svg { color: color-mix(in srgb, var(--color-text) 72%, transparent); }
+.ajd-botao[aria-expanded="true"] { background: var(--tinta-hover); }
+.ajd-botao { position: relative; }
+@media (max-width: 640px) {
+  .ajd-botao { padding: 7px 9px; }
+  .ajd-botao-rotulo { display: none; }
+}
+@property --fade-esq { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-dir { syntax: "<length>"; inherits: false; initial-value: 16px; }
+@media (prefers-reduced-motion: reduce) {
+  .vg-progresso-feito, .tabela-escolha tbody tr { transition: none; }
+}
+:is(.app-shell, .vitrine-app) {
+  --sombra-cartao: 0 1px 2px color-mix(in srgb, #2d2b2b 7%, transparent), 0 4px 14px color-mix(in srgb, #2d2b2b 5%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-tema="claro"]) .app-shell { --sombra-cartao: 0 1px 2px rgb(0 0 0 / 0.35); }
+}
+html[data-tema="escuro"] .app-shell { --sombra-cartao: 0 1px 2px rgb(0 0 0 / 0.35); }
+:is(.app-shell, .vitrine-app) .btn-primary {
+  --primario: color-mix(in srgb, var(--color-accent-600) 50%, var(--color-accent-700));
+  background: var(--primario); border-color: var(--primario); color: var(--color-bg);
+  box-shadow: 0 1px 2px color-mix(in srgb, #2d2b2b 18%, transparent);
+}
+:is(.app-shell, .vitrine-app) .btn-primary:hover:not(:disabled) {
+  background: var(--color-accent-700); border-color: var(--color-accent-700);
+}
+.app-nav-nova {
+  --primario: color-mix(in srgb, var(--color-accent-600) 50%, var(--color-accent-700));
+  background: var(--primario); border-color: var(--primario); color: var(--color-bg);
+}
+.app-nav-nova:hover { background: var(--color-accent-700); border-color: var(--color-accent-700); color: var(--color-bg); }
+:is(.app-shell, .vitrine-app) .btn-primary, .app-nav-nova {
+  background-color: var(--primario);
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 2px color-mix(in srgb, #2d2b2b 22%, transparent);
+}
+.app-nav-nova { transition: background-color var(--dur-rapida) ease, border-color var(--dur-rapida) ease; }
+:is(.app-shell, .vitrine-app) .btn-primary:hover:not(:disabled), .app-nav-nova:hover {
+  background-color: var(--color-accent-700); border-color: var(--color-accent-700); color: var(--color-bg);
+}
+:is(.app-shell, .vitrine-app) .btn-primary:disabled {
+  background: var(--tinta-ativa); border-color: transparent; color: var(--texto-apagado); box-shadow: none;
+}
+:is(.app-shell, .vitrine-app) .btn-secondary { background: var(--folha-banco); }
+:is(.app-shell, .vitrine-app) .btn-secondary:hover:not(:disabled) { background: color-mix(in srgb, var(--color-text) 5%, var(--folha-banco)); }
+.app-nav-item[data-ativo="true"] {
+  background: var(--superficie-elevada); box-shadow: var(--shadow-sm);
+  border-color: color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+.app-busca {
+  background: var(--folha-banco); border-color: color-mix(in srgb, var(--color-text) 12%, transparent);
+  transition: border-color var(--dur-rapida) ease, box-shadow var(--dur-rapida) ease;
+}
+.app-busca:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 22%, transparent); }
+.selo.selo-ok { border-color: color-mix(in srgb, var(--color-ok-600) 32%, transparent); }
+.selo.selo-atencao { border-color: color-mix(in srgb, var(--color-accent) 45%, transparent); }
+.selo.selo-risco { border-color: color-mix(in srgb, var(--color-risco-600) 40%, transparent); }
+:is(.app-shell, .vitrine-app) .tela-titulo { letter-spacing: -0.012em; }
+:is(.app-shell, .vitrine-app) ::selection { background: color-mix(in srgb, var(--color-accent) 28%, transparent); }
+.app-shell { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+.app-shell {
+  --grao-fundo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .14 0 0 0 0 .06 .115 0 0 0 -.03'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-tema="claro"]) .app-shell {
+    --grao-fundo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .088 0 0 0 -.025'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  }
+}
+html[data-tema="escuro"] .app-shell {
+  --grao-fundo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .088 0 0 0 -.025'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+.app-principal { background-image: var(--grao-fundo); background-attachment: fixed; }
+.app-principal .extratos-filtros { background: var(--grao-fundo) fixed, var(--color-bg); }
+.app-principal .extratos-filtros::after {
+  background: var(--grao-fundo) fixed, var(--color-bg);
+  -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent);
+}
+.app-principal .pills.segmentado { background: color-mix(in srgb, var(--color-text) 9%, var(--color-bg)); }
+.app-principal .pill:not(.segmentado .pill) { background: var(--color-bg); }
+.app-principal .pill:not(.segmentado .pill):hover { background: color-mix(in srgb, var(--color-text) 6%, var(--color-bg)); }
+.app-principal .pill:not(.segmentado .pill):is([aria-pressed="true"], [aria-current="page"]) {
+  background: color-mix(in srgb, var(--color-text) 9%, var(--color-bg));
+}
+.app-principal .selo { background: var(--color-bg); }
+.app-principal .selo-ok { background: color-mix(in srgb, var(--color-ok-700) 8%, var(--color-bg)); }
+.app-principal .selo-atencao { background: color-mix(in srgb, var(--color-accent-700) 8%, var(--color-bg)); }
+.app-principal .selo-risco { background: color-mix(in srgb, var(--color-risco-700) 8%, var(--color-bg)); }
+.app-principal table:not(:is(.vg-bloco, .conc-previa, .extrato-painel, .card, dialog) table) { background: var(--color-bg); }
+.app-principal :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea):not(:is(.vg-bloco, .conc-previa, .extrato-painel, .card, .faixa-plano, dialog, .app-topo) *) {
+  background-color: var(--color-bg);
+}
+@media (min-width: 901px) {
+  .app-topo { transition: transform 260ms var(--ease-out); }
+}
+@media (min-width: 901px) and (prefers-reduced-motion: reduce) {
+  .app-topo { transition: none; }
+}
+.app-principal .extratos-filtros { padding-top: 8px; }
+.extratos-corpo > .extratos-filtros + * { margin-top: 16px; }
+html[data-configuracoes-abertas] { overflow: hidden; }
+.dash-cabecalho > div:first-child { flex: 1 1 360px; min-width: 0; }
+.dash-cabecalho > .tela-acoes { flex: 0 1 auto; min-width: 0; }
+.app-principal .empresas-lista[data-tutorial="lista"] {
+  gap: 0; overflow: hidden;
+  border: 1px solid var(--color-divider); border-radius: var(--radius-md);
+  background: var(--folha-banco); box-shadow: var(--sombra-cartao);
+}
+.app-principal .empresas-lista[data-tutorial="lista"] .table thead th {
+  padding-top: 14px; padding-bottom: 10px; background: transparent;
+  border-bottom: 1px solid var(--color-divider);
+}
+.app-principal .empresas-lista[data-tutorial="lista"] .table :is(th, td):first-child { padding-left: 18px; }
+.app-principal .empresas-lista[data-tutorial="lista"] .table :is(th, td):last-child { padding-right: 18px; }
+.app-principal .empresas-lista[data-tutorial="lista"] .table tbody td { padding-top: 13px; padding-bottom: 13px; }
+.app-principal .empresas-lista[data-tutorial="lista"] .table tbody tr:last-child td { border-bottom: 0; }
+.app-principal .empresas-lista[data-tutorial="lista"] .tabela-escolha tbody tr[aria-selected="true"] {
+  background: color-mix(in srgb, var(--color-accent) 7%, var(--folha-banco));
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+.app-principal .empresas-lista[data-tutorial="lista"] :is(.table, .table thead, .table tbody, .table th, .table td) { background-color: transparent; }
+.app-principal .empresas-lista[data-tutorial="lista"] .tabela-escolha tbody tr:not([aria-selected="true"]) { background-color: transparent; }
+.app-principal .empresas-lista[data-tutorial="lista"] .tabela-escolha tbody tr:not([aria-selected="true"]):hover { background-color: var(--tinta-hover); }
+.app-principal .empresas-lista[data-tutorial="equipe"] { gap: 22px; }
+.app-principal .empresas-lista[data-tutorial="equipe"] .empresas-tabela {
+  overflow: hidden; border: 1px solid var(--color-divider); border-radius: var(--radius-md);
+  background: var(--folha-banco); box-shadow: var(--sombra-cartao);
+}
+.app-principal .empresas-lista[data-tutorial="equipe"] :is(.table, .table thead, .table tbody, .table th, .table td) { background-color: transparent; }
+.app-principal .empresas-lista[data-tutorial="equipe"] .table thead th {
+  padding-top: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--color-divider);
+}
+.app-principal .empresas-lista[data-tutorial="equipe"] .table :is(th, td):first-child { padding-left: 18px; }
+.app-principal .empresas-lista[data-tutorial="equipe"] .table :is(th, td):last-child { padding-right: 18px; }
+.app-principal .empresas-lista[data-tutorial="equipe"] .table tbody td { padding-top: 12px; padding-bottom: 12px; }
+.app-principal .empresas-lista[data-tutorial="equipe"] .table tbody tr:last-child td { border-bottom: 0; }
+.app-principal .empresas-lista[data-tutorial="equipe"] .tabela-escolha tbody tr:not([aria-selected="true"]) { background-color: transparent; }
+.app-principal .empresas-lista[data-tutorial="equipe"] .tabela-escolha tbody tr:not([aria-selected="true"]):hover { background-color: var(--tinta-hover); }
+.app-principal .empresas-lista[data-tutorial="equipe"] .tabela-escolha tbody tr[aria-selected="true"] {
+  background: color-mix(in srgb, var(--color-accent) 7%, var(--folha-banco));
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+@media screen {
+  .app-shell [data-chegada="espera"] { opacity: 0; }
+}
+
+/* ═══ O que a proposta acrescenta: em globals.css, isto seria o bloco "Painel do escritório" ═══ */
+/* a competência manda na tela inteira (resumo, lista e equipe), por isso fica no cabeçalho */
+.esc-mes { display: flex; align-items: center; gap: 6px; }
+.esc-mes .input { width: auto; min-width: 178px; min-height: 40px; }
+.esc-mes .app-icone-botao { flex: none; width: 40px; height: 40px; }
+.esc-mes .app-icone-botao:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* o resumo é uma linha de totais entre dois filetes, como o pé de um livro-caixa: cada total é um filtro */
+.esc-resumo { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-bottom: 1px solid var(--color-divider); }
+.esc-total {
+  display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 20px 16px 18px;
+  transition: background-color var(--dur-rapida) ease, box-shadow var(--dur-rapida) ease;
+}
+.esc-total + .esc-total { border-left: 1px solid var(--color-divider); }
+.esc-total:not(:disabled):hover { background: var(--tinta-hover); }
+.esc-total[aria-pressed="true"] { background: var(--tinta-ativa); box-shadow: inset 0 -2px 0 var(--color-text); }
+.esc-total:focus-visible { outline-offset: -2px; }
+.esc-total:disabled { cursor: default; }
+.esc-total-numero { font-size: 34px; line-height: 1.1; }
+.esc-total[data-tom="risco"] .esc-total-numero { color: var(--color-risco-700); }
+.esc-total .vg-nota { font-size: var(--texto-nota); }
+
+.esc-corpo { padding-bottom: 72px; }
+.esc-filtros .input { width: auto; min-height: 36px; }
+.esc-filtros .empresas-busca { width: 230px; }
+.esc-filtros :is(.esc-situacao, .esc-responsavel) { width: 206px; }
+.esc-resultado { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 40px; margin: 0; font-size: var(--texto-corpo); color: var(--texto-apagado); }
+.esc-resultado strong { color: var(--color-text); font-weight: 600; }
+.esc-resultado p { margin: 0; }
+.esc-resultado:focus { outline: none; }
+.esc-resultado:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+/* a lista mede a própria coluna, não a janela: com o menu aberto, 1024px deixa uns 700 para ela */
+.esc-lista { container: carteira / inline-size; }
+.esc-tabela td { vertical-align: top; padding-block: 12px; }
+.esc-tabela th { white-space: nowrap; }
+.esc-tabela[data-lista="carteira"] th:first-child { width: 21%; }
+.esc-tabela .num { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.esc-tabela .data { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.esc-tabela tfoot td { font-weight: 600; border-bottom: 0; }
+.esc-sub { display: block; margin-top: 2px; font-size: var(--texto-nota); line-height: 1.45; color: var(--texto-apagado); font-weight: 400; }
+.esc-apagado { color: var(--texto-apagado); }
+.esc-tabela .selo + .esc-sub { margin-top: 5px; }
+.esc-atraso { margin-top: 5px; }
+.esc-so-estreita { display: none; }
+.esc-tabela .vg-progresso { width: 92px; margin-top: 8px; }
+.esc-tabela .num .vg-progresso { margin-left: auto; }
+@container carteira (max-width: 980px) {
+  .esc-col-valor, .esc-col-mov { display: none; }
+  .esc-tabela :is(th, td) { padding-inline: 6px; }
+  .esc-so-estreita { display: block; }
+}
+/* no celular cada empresa é um bloco: nome e situação em cima, o resto em pares de rótulo e valor */
+@container carteira (max-width: 640px) {
+  .esc-tabela, .esc-tabela tbody, .esc-tabela tfoot { display: block; }
+  .esc-tabela thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .esc-tabela tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; padding: 16px 4px; border-bottom: 1px solid var(--color-divider); }
+  .esc-tabela td { display: block; padding: 0; border: 0; }
+  .esc-tabela td:first-child, .esc-tabela .esc-larga { grid-column: 1 / -1; }
+  .esc-tabela .num { text-align: left; }
+  .esc-tabela .num .vg-progresso { margin-left: 0; }
+  .esc-tabela td.esc-col-mov { display: none; }
+  .esc-tabela[data-lista="equipe"] td.esc-col-valor { display: none; }
+  .esc-tabela[data-lista="carteira"] .num .esc-so-estreita { display: none; }
+  .esc-tabela td[data-rotulo]::before { content: attr(data-rotulo); display: block; margin-bottom: 1px; font-size: var(--texto-legenda); color: var(--texto-apagado); font-weight: 400; }
+  .esc-tabela .tabela-escolha-botao { min-height: 32px; font-size: var(--texto-grande); }
+}
+
+/* o painel da empresa: a janela modal da casa (.espia + .dialog), encostada à direita e da altura da tela */
+.esc-gaveta { width: min(520px, 100vw); height: 100dvh; max-height: none; margin: 0 0 0 auto; }
+.esc-gaveta > .dialog {
+  height: 100%; max-height: none; gap: 16px; padding: 24px 26px 32px;
+  border-width: 0 0 0 1px; border-radius: var(--radius-lg) 0 0 var(--radius-lg); background: var(--color-bg);
+}
+.esc-gaveta[open] { animation: esc-entrar var(--dur-painel) var(--ease-out); }
+@keyframes esc-entrar { from { opacity: 0; transform: translateX(28px); } }
+.esc-gaveta-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.esc-gaveta-topo h2 { margin: 4px 0 2px; }
+.esc-gaveta-topo .app-icone-botao { flex: none; width: 40px; height: 40px; margin: -6px -8px 0 0; }
+.esc-selos { display: flex; flex-wrap: wrap; gap: 6px; }
+.esc-gaveta h3 { margin: 0; font-size: 20px; font-weight: 500; }
+.esc-gaveta .fech-acoes .btn { flex: 1 1 auto; }
+.esc-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-top: 16px; border-top: 1px solid var(--color-divider); }
+.esc-form > :is(h3, p, .btn) { grid-column: 1 / -1; margin: 0; }
+.esc-form .btn { justify-self: start; }
+.esc-aviso { margin: 0; font-size: var(--texto-nota); line-height: 1.5; color: var(--texto-apagado); }
+.esc-aviso:empty { display: none; }
+.esc-falha { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 14px 0; border-block: 1px solid var(--color-divider); }
+.esc-falha p { margin: 0; flex: 1 1 220px; font-size: var(--texto-corpo); }
+.esc-carregando { display: flex; flex-direction: column; gap: 22px; padding-top: 14px; }
+
+@media (max-width: 1000px) {
+  .esc-resumo { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .esc-total:nth-child(n + 4) { border-top: 1px solid var(--color-divider); }
+  .esc-total:nth-child(4) { border-left: 0; }
+}
+@media (max-width: 1100px) and (min-width: 1001px) {
+  .esc-total { padding-inline: 12px; }
+  .esc-total-numero { font-size: 30px; }
+}
+@media (max-width: 620px) {
+  /* no celular os totais viram linhas: o rótulo à esquerda e o número à direita, como numa folha de conta */
+  .esc-resumo { grid-template-columns: minmax(0, 1fr); }
+  .esc-total { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 11px 4px; }
+  .esc-total + .esc-total { border-left: 0; border-top: 1px solid var(--color-divider); }
+  .esc-total-numero { grid-column: 2; grid-row: 1 / span 2; font-size: 28px; }
+  .esc-total .vg-progresso { display: none; }
+  .esc-mes, .esc-mes .input, .esc-acoes, .esc-filtros .empresas-filtros { width: 100%; }
+  .esc-filtros .input.empresas-busca { width: 100%; }
+  .esc-filtros :is(.esc-situacao, .esc-responsavel) { flex: 1 1 40%; width: auto; min-width: 0; }
+  .esc-filtros .input { min-height: 44px; }
+  .esc-filtros .pill { min-height: 38px; }
+  .esc-gaveta > .dialog { padding: 20px 18px 32px; border: 0; border-radius: 0; }
+  .esc-form { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .esc-gaveta[open] { animation: none; }
+  .esc-total { transition: none; }
+}
+
+/* ═══ A barra do protótipo: não faz parte da proposta ═══ */
+.proto {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 9px 16px;
+  font: 500 12px/1.4 var(--font-mono); color: #f3f2f2; border-bottom: 2px dashed #e1ad66;
+  background: repeating-linear-gradient(135deg, #2d2b2b 0 10px, #333030 10px 20px);
+}
+.proto strong { color: #facb8d; font-weight: 600; }
+.proto label { display: inline-flex; align-items: center; gap: 7px; }
+.proto select, .proto button { min-height: 28px; padding: 3px 8px; border: 1px solid #9b9797; border-radius: 4px; background: #201f1d; color: #f3f2f2; }
+.proto :focus-visible { outline: 2px solid #facb8d; outline-offset: 2px; }
+.proto output { margin-left: auto; color: #d7d3d3; }
+@media (max-width: 620px) { .proto label { flex: 1 1 100%; justify-content: space-between; } .proto select { width: 210px; } .proto output { margin-left: 0; } }
+</style>
+</head>
+<body>
+<section class="proto" aria-label="Controles do protótipo">
+  <span><strong>PROTÓTIPO</strong> · dados fictícios · hoje é 10/12/2026</span>
+  <label>Ver como
+    <select id="proto-papel">
+      <option value="helena">Administradora</option>
+      <option value="marcos">Gestor</option>
+      <option value="bruno">Analista restrito</option>
+    </select>
+  </label>
+  <label>Estado
+    <select id="proto-estado">
+      <option value="normal">Com dados</option>
+      <option value="carregando">Carregando</option>
+      <option value="erro">Falha ao carregar</option>
+      <option value="vazia">Carteira vazia</option>
+      <option value="busca">Busca sem resultado</option>
+      <option value="detalhe">Falha só no painel</option>
+    </select>
+  </label>
+  <label>Tema
+    <select id="proto-tema">
+      <option value="">Do sistema</option>
+      <option value="claro">Claro</option>
+      <option value="escuro">Escuro</option>
+    </select>
+  </label>
+  <button type="button" id="proto-zerar">Desfazer simulações</button>
+  <output id="proto-conferencia"></output>
+</section>
+
+<a class="pular-para-conteudo" href="#conteudo">Pular para o conteúdo</a>
+<div class="app-shell">
+  <!-- a casca é a do app e aqui é só cenário (inert); o único item novo é "Escritório" -->
+  <aside class="app-aside" id="casca">
+    <div class="app-aside-topo">
+      <span class="app-aside-marca"><img class="app-logo" src="../../public/mascotes/logo-barras.png" alt="" width="21" height="16"><span>Ledgr</span></span>
+      <span class="app-aside-empresa" inert><span class="seletor-topo-botao"><svg data-i="building-2" class="seletor-topo-icone" width="16" height="16"></svg><span class="seletor-topo-nome">Dom Café Torrefação</span></span></span>
+      <button type="button" class="app-icone-botao app-menu-celular" id="menu-celular" aria-label="Menu" aria-expanded="false" aria-controls="secoes-do-app"><svg data-i="menu"></svg></button>
+    </div>
+    <div class="app-nav-item app-nav-nova" inert><svg data-i="plus"></svg><span class="app-rotulo">Nova conciliação</span></div>
+    <nav id="secoes-do-app" class="app-nav" aria-label="Seções do app" inert>
+      <a class="app-nav-item" aria-current="page" data-ativo="true"><svg data-i="briefcase"></svg><span class="app-rotulo">Escritório</span></a>
+      <a class="app-nav-item"><svg data-i="house"></svg><span class="app-rotulo">Visão geral</span></a>
+      <a class="app-nav-item"><svg data-i="files"></svg><span class="app-rotulo">Extratos</span></a>
+      <a class="app-nav-item"><svg data-i="arrow-left-right"></svg><span class="app-rotulo">Conciliações</span></a>
+      <a class="app-nav-item"><svg data-i="calendar-check"></svg><span class="app-rotulo">Fechamentos</span></a>
+      <a class="app-nav-item"><svg data-i="history"></svg><span class="app-rotulo">Histórico</span></a>
+      <a class="app-nav-item"><svg data-i="building-2"></svg><span class="app-rotulo">Empresas</span></a>
+    </nav>
+    <div class="app-aside-rodape" inert>
+      <div class="app-conta-envelope"><div class="app-conta">
+        <span class="app-conta-iniciais" id="conta-iniciais"></span>
+        <span class="app-conta-texto"><span class="app-conta-nome" id="conta-nome"></span><span class="app-conta-empresa">Escritório Modelo</span></span>
+        <svg data-i="chevrons-up-down" class="app-conta-seta" width="15" height="15"></svg>
+      </div></div>
+    </div>
+  </aside>
+
+  <main class="app-principal">
+    <div class="app-topo" inert>
+      <div class="app-busca-envelope"><div class="app-busca"><span class="app-busca-lupa">⌕</span><input class="input app-busca-campo" placeholder="Buscar valor, fornecedor ou data..." aria-label="Buscar"><span class="app-busca-atalho">Ctrl K</span></div></div>
+      <span class="app-avisos-botao ajd-botao"><svg data-i="circle-question-mark" width="17" height="17"></svg><span class="ajd-botao-rotulo">Ajuda</span></span>
+      <span class="seletor-topo-botao"><svg data-i="building-2" class="seletor-topo-icone" width="16" height="16"></svg><span class="seletor-topo-nome">Dom Café Torrefação</span><svg data-i="chevrons-up-down" class="seletor-topo-seta" width="15" height="15"></svg></span>
+      <span class="app-avisos-botao">Avisos <span class="app-avisos-conta app-avisos-conta-ativa">1</span></span>
+    </div>
+
+    <div id="conteudo" class="app-conteudo" tabindex="-1">
+      <div class="dash-cabecalho">
+        <div>
+          <h1 class="tela-titulo">Escritório</h1>
+          <span class="vg-subtitulo tela-contexto" id="contexto"></span>
+        </div>
+        <div class="tela-acoes esc-acoes">
+          <button type="button" class="btn btn-secondary" id="prazo-padrao" aria-haspopup="dialog"></button>
+          <div class="esc-mes" role="group" aria-label="Competência">
+            <button type="button" class="app-icone-botao" id="mes-anterior" aria-label="Mês anterior"><svg data-i="chevron-left"></svg></button>
+            <select class="input" id="mes" aria-label="Competência"></select>
+            <button type="button" class="app-icone-botao" id="mes-seguinte" aria-label="Mês seguinte"><svg data-i="chevron-right"></svg></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="aviso-da-tela" hidden></div>
+
+      <div id="tela">
+        <div class="esc-resumo" id="resumo" role="group"></div>
+        <div class="extratos-corpo empresas-corpo esc-corpo">
+          <div class="extratos-filtros esc-filtros">
+            <div class="pills segmentado" role="group" aria-label="Carteira e equipe" id="abas">
+              <button type="button" class="pill" data-aba="carteira"></button>
+              <button type="button" class="pill" data-aba="equipe"></button>
+            </div>
+            <div class="empresas-filtros" id="filtros" role="group" aria-label="Filtrar a carteira">
+              <button type="button" class="pill" id="so-atrasadas" aria-pressed="false">Atrasadas</button>
+              <select class="input esc-situacao" id="situacao" aria-label="Situação"></select>
+              <select class="input esc-responsavel" id="responsavel" aria-label="Responsável"></select>
+              <input type="search" class="input empresas-busca" id="busca" aria-label="Buscar por nome ou CNPJ" placeholder="Buscar por nome ou CNPJ" autocomplete="off">
+            </div>
+          </div>
+          <div>
+            <div class="esc-resultado" id="resultado" tabindex="-1"><p role="status" id="resultado-texto"></p><button type="button" class="btn btn-ghost" id="limpar">Limpar filtros</button></div>
+            <div class="esc-lista" id="lista"></div>
+          </div>
+        </div>
+      </div>
+
+      <dialog class="espia esc-gaveta" id="painel" aria-labelledby="painel-nome"><div class="dialog" id="painel-corpo"></div></dialog>
+      <dialog class="espia" id="janela-prazo" aria-labelledby="janela-prazo-titulo">
+        <form class="dialog" method="dialog">
+          <span class="dialog-title" id="janela-prazo-titulo">Prazo padrão do escritório</span>
+          <p class="dialog-body">O dia do mês seguinte em que cada empresa deve estar fechada. Quem tem dia próprio não muda.</p>
+          <div class="field"><label for="padrao">Fechar até</label><select class="input" id="padrao"></select></div>
+          <div class="dialog-actions"><button class="btn btn-secondary" value="cancelar">Cancelar</button><button class="btn btn-primary" value="salvar">Salvar</button></div>
+        </form>
+      </dialog>
+    </div>
+  </main>
+</div>
+
+<script>
+"use strict";
+/* ───────────────────────── Dados fictícios ─────────────────────────
+   Nomes inventados e CNPJ inválido de propósito (o dígito verificador não fecha; a autoverificação confere). */
+const HOJE = "2026-12-10";
+const COMPETENCIAS = ["2026-09", "2026-10", "2026-11", "2026-12"];
+const PADRAO_INICIAL = 8;
+const PESSOAS = [
+  { id: "helena", nome: "Helena Prado", papel: "admin" },
+  { id: "marcos", nome: "Marcos Vidal", papel: "gestor" },
+  // `acesso`: as empresas liberadas ao analista restrito (frontend#428); sem o campo, vê todas
+  { id: "bruno", nome: "Bruno Teles", papel: "analista", acesso: [1, 3, 5, 8, 12] },
+  { id: "carla", nome: "Carla Nunes", papel: "analista" },
+  { id: "diego", nome: "Diego Rocha", papel: "analista" },
+];
+const PAPEL = { admin: "Administrador", gestor: "Gestor", analista: "Analista" };
+// dia: null usa o padrão do escritório. desde: o mês do cadastro; antes dele a empresa não entra na carteira
+const EMPRESAS = [
+  { id: 1, nome: "Aurora Pães e Doces", cnpj: "99100001000101", responsavel: "bruno", dia: null },
+  { id: 2, nome: "Bela Vista Materiais", cnpj: "99100002000101", responsavel: "carla", dia: null },
+  { id: 3, nome: "Cedro Móveis Planejados", cnpj: "99100003000101", responsavel: "carla", dia: 15 },
+  { id: 4, nome: "Clínica Boa Luz", cnpj: "99100004000101", responsavel: "diego", dia: null },
+  { id: 5, nome: "Dom Café Torrefação", cnpj: "99100005000101", responsavel: "bruno", dia: 5 },
+  { id: 6, nome: "Estação Pet Shop", cnpj: "99100006000101", responsavel: "diego", dia: 15 },
+  { id: 7, nome: "Farmácia São Bento", cnpj: "99100007000101", responsavel: "carla", dia: null },
+  { id: 8, nome: "Gráfica Ponto Fino", cnpj: "99100008000101", responsavel: "bruno", dia: null },
+  { id: 9, nome: "Horta Viva Orgânicos", cnpj: "99100009000101", responsavel: null, dia: null },
+  { id: 10, nome: "Instituto Girassol", cnpj: "99100010000101", responsavel: "marcos", dia: 20 },
+  { id: 11, nome: "Jardim do Lago Pousada", cnpj: "99100011000101", responsavel: "diego", dia: null },
+  { id: 12, nome: "Kappa Autopeças", cnpj: "99100012000101", responsavel: "bruno", dia: 15 },
+  { id: 13, nome: "Lúmen Engenharia Elétrica", cnpj: "99100013000101", responsavel: "carla", dia: null },
+  { id: 14, nome: "Mercearia Três Irmãos", cnpj: "99100014000101", responsavel: "diego", dia: null },
+  { id: 15, nome: "Norte Sul Transportes", cnpj: "99100015000101", responsavel: "marcos", dia: null },
+  { id: 16, nome: "Oficina do Relógio", cnpj: "99100016000101", responsavel: "bruno", dia: 15, desde: "2026-11" },
+];
+
+// uma rodada de conciliação: lançamentos, quantos batem, divergências sem decisão e o valor delas (em centavos),
+// decisões à espera de aprovação e linhas que o Ledgr não leu
+const rodada = (lancamentos, batem, semDecisao, centavos = 0, aprovar = 0, naoLidas = 0) => ({ lancamentos, batem, semDecisao, centavos, aprovar, naoLidas });
+const par = (conta, ...rodadas) => ({ conta, rodadas });
+const mes = (mov, pares, extra = {}) => ({ banco: true, sistema: true, mov, pares, ...extra });
+const fechado = (em, lancamentos, ressalva) => mes(em, [par("Banco Alfa", rodada(lancamentos, lancamentos - 4, ressalva ? 2 : 0, ressalva ? 31240 : 0))], { fechado: { em, ressalva } });
+
+const MOVIMENTO = {
+  "2026-11": {
+    1: { banco: false, sistema: false, mov: null, pares: [], cliente: "2026-12-02" },
+    // duas contas, e a primeira foi reenviada: só a última rodada de cada conta vale (3 + 2, e não 9 + 3 + 2)
+    2: mes("2026-12-09", [par("Banco Alfa, conta 1020-3", rodada(212, 201, 9, 1184250), rodada(214, 209, 3, 284250)), par("Banco Beta, conta 77-1", rodada(96, 93, 2, 96800))]),
+    3: mes("2026-12-10", [par("Banco Alfa", rodada(340, 325, 12, 1843090))]),
+    4: fechado("2026-12-04", 88),
+    5: mes("2026-12-07", [par("Banco Gama", rodada(150, 146, 0, 0, 3))]),
+    6: mes("2026-12-09", [par("Banco Beta", rodada(64, 62, 0))]),
+    7: fechado("2026-12-08", 175, "Duas tarifas em contestação com o banco."),
+    8: fechado("2026-12-07", 120),
+    9: { banco: true, sistema: false, mov: "2026-12-03", pares: [] },
+    10: mes("2026-12-08", [par("Banco Alfa", rodada(52, 52, 0, 0, 0, 4))]),
+    11: fechado("2026-12-03", 143),
+    12: mes("2026-12-09", [par("Banco Gama", rodada(98, 93, 2, 41900, 1))]),
+    13: fechado("2026-12-08", 201),
+    14: mes("2026-12-05", []),
+    15: mes("2026-12-09", [par("Banco Alfa", rodada(177, 174, 1, 78000))], { reaberto: "2026-12-09" }),
+    16: { banco: false, sistema: true, mov: "2026-12-04", pares: [] },
+  },
+  "2026-09": {}, "2026-10": {}, "2026-12": {},
+};
+for (const { id } of EMPRESAS) {
+  if (id < 16) {
+    MOVIMENTO["2026-09"][id] = fechado(`2026-10-0${1 + (id % 7)}`, 70 + id * 9, id % 6 === 0 && "Extrato de investimento chega depois.");
+    MOVIMENTO["2026-10"][id] = fechado(`2026-11-0${1 + (id % 6)}`, 74 + id * 9, id === 7 && "Tarifa em contestação com o banco.");
+  }
+  MOVIMENTO["2026-12"][id] = { banco: false, sistema: false, mov: null, pares: [] };
+}
+MOVIMENTO["2026-10"][15] = mes("2026-11-27", [par("Banco Alfa", rodada(169, 164, 4, 512300))]);
+MOVIMENTO["2026-12"][4] = mes("2026-12-10", [par("Banco Alfa", rodada(31, 29, 2, 15900))]);
+MOVIMENTO["2026-12"][11] = { banco: true, sistema: false, mov: "2026-12-09", pares: [] };
+
+/* ───────────────────────── Regras (uma função para cada pergunta) ───────────────────────── */
+const SITUACOES = {
+  sem_extrato: ["Sem extrato", ""],
+  em_conciliacao: ["Em conciliação", "selo-atencao"],
+  aguardando_aprovacao: ["Aguardando aprovação", "selo-atencao"],
+  pronta_para_fechar: ["Pronta para fechar", "selo-ok"],
+  fechada: ["Fechada", "selo-ok"],
+  fechada_com_ressalva: ["Fechada com ressalva", "selo-atencao"],
+};
+const GRUPOS = { fechadas: "Fechadas, com e sem ressalva", divergencia: "Com divergência em aberto", cliente: "Esperando o cliente" };
+const simulado = { padrao: PADRAO_INICIAL, responsavel: {}, dia: {} };
+const responsavelDe = (e) => (e.id in simulado.responsavel ? simulado.responsavel[e.id] : e.responsavel);
+const diaDe = (e) => (e.id in simulado.dia ? simulado.dia[e.id] : e.dia);
+const pessoa = (id) => PESSOAS.find((p) => p.id === id);
+const veEmpresa = (p, id) => !p.acesso || p.acesso.includes(id);
+const soma = (lista, campo) => lista.reduce((total, x) => total + x[campo], 0);
+
+/** O prazo é um dia do mês seguinte ao da competência: o próprio da empresa ou o padrão do escritório. */
+function prazoDe(empresa, competencia) {
+  const dia = diaDe(empresa) ?? simulado.padrao;
+  if (!dia) return null;
+  const [ano, m] = competencia.split("-").map(Number);
+  return `${m === 12 ? ano + 1 : ano}-${String((m % 12) + 1).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
+}
+
+/** A linha da carteira. É o formato que a rota do backend#371 devolveria. */
+function itemDaEmpresa(empresa, competencia) {
+  const m = MOVIMENTO[competencia][empresa.id];
+  // cada conta conta uma vez, pela rodada mais recente: reenviar um extrato não soma as divergências de novo
+  const vigentes = m.pares.map((p) => p.rodadas.at(-1));
+  const semDecisao = soma(vigentes, "semDecisao"), aprovar = soma(vigentes, "aprovar"), naoLidas = soma(vigentes, "naoLidas");
+  const situacao = m.fechado ? (m.fechado.ressalva ? "fechada_com_ressalva" : "fechada")
+    : !m.pares.length && !(m.banco && m.sistema) ? "sem_extrato"
+    : !m.pares.length || semDecisao || naoLidas ? "em_conciliacao"
+    : aprovar ? "aguardando_aprovacao"
+    : "pronta_para_fechar";
+  const prazo = prazoDe(empresa, competencia);
+  const atrasada = !m.fechado && prazo !== null && HOJE > prazo;
+  return {
+    empresa, m, situacao, prazo, atrasada, aprovar, naoLidas,
+    // o que ficou aberto num mês fechado com ressalva já foi assumido por quem fechou: não é pendência
+    semDecisao: m.fechado ? 0 : semDecisao,
+    centavos: m.fechado ? 0 : soma(vigentes, "centavos"),
+    lancamentos: soma(vigentes, "lancamentos"), batem: soma(vigentes, "batem"),
+    atraso: atrasada ? Math.round((Date.parse(HOJE) - Date.parse(prazo)) / 864e5) : 0,
+    responsavel: responsavelDe(empresa),
+    falta: [!m.banco && "o extrato do banco", !m.sistema && "o extrato do sistema"].filter(Boolean),
+    fechada: Boolean(m.fechado),
+  };
+}
+
+const ORDEM = (a, b) => b.atraso - a.atraso || a.fechada - b.fechada || (a.prazo ?? "9").localeCompare(b.prazo ?? "9") || a.empresa.nome.localeCompare(b.empresa.nome, "pt-BR");
+
+/** A carteira que a pessoa pode ver no mês. Totais, filtros e equipe partem sempre daqui. */
+function carteira(quem, competencia) {
+  return EMPRESAS.filter((e) => veEmpresa(quem, e.id) && (e.desde ?? "") <= competencia).map((e) => itemDaEmpresa(e, competencia)).sort(ORDEM);
+}
+
+/** Todo número da tela sai desta conta: o resumo, a linha do resultado e cada analista. */
+function resumir(itens) {
+  const fechadas = itens.filter((i) => i.fechada).length;
+  return {
+    total: itens.length, fechadas,
+    // para baixo: 100% só quando fechou tudo
+    percentual: itens.length ? Math.floor((fechadas / itens.length) * 100) : 0,
+    atrasadas: itens.filter((i) => i.atrasada).length,
+    semExtrato: itens.filter((i) => i.situacao === "sem_extrato").length,
+    comDivergencia: itens.filter((i) => i.semDecisao > 0).length,
+    divergencias: soma(itens, "semDecisao"), centavos: soma(itens, "centavos"),
+  };
+}
+
+const semAcento = (t) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+function combina(empresa, termo) {
+  const limpo = termo.replace(/[\s./-]/g, "");
+  return semAcento(empresa.nome).includes(semAcento(termo)) || (/^\d+$/.test(limpo) && empresa.cnpj.includes(limpo));
+}
+
+const SEM_FILTRO = { situacao: "", responsavel: "", atrasadas: false, busca: "" };
+function passa(i, f) {
+  return (!f.situacao || (f.situacao === "fechadas" ? i.fechada : f.situacao === "divergencia" ? i.semDecisao > 0 : f.situacao === "cliente" ? Boolean(i.m.cliente) : i.situacao === f.situacao))
+    && (!f.responsavel || (f.responsavel === "nenhum" ? !i.responsavel : i.responsavel === f.responsavel))
+    && (!f.atrasadas || i.atrasada)
+    && (!f.busca.trim() || combina(i.empresa, f.busca));
+}
+
+// `linhas` é quantas empresas a lista mostra depois do clique: a autoverificação cobra essa igualdade
+const INDICADORES = [
+  { rotulo: "Empresas", filtro: {}, linhas: (r) => r.total, numero: (r) => r.total, nota: () => "na sua carteira" },
+  { rotulo: "Fechadas", filtro: { situacao: "fechadas" }, linhas: (r) => r.fechadas, numero: (r) => r.fechadas, nota: (r) => `${r.percentual}% da carteira`, barra: (r) => r.percentual },
+  { rotulo: "Atrasadas", filtro: { atrasadas: true }, linhas: (r) => r.atrasadas, numero: (r) => r.atrasadas, nota: (r) => (r.atrasadas ? "passaram do prazo" : "nenhuma passou do prazo"), tom: (r) => r.atrasadas > 0 && "risco" },
+  { rotulo: "Sem extrato", filtro: { situacao: "sem_extrato" }, linhas: (r) => r.semExtrato, numero: (r) => r.semExtrato, nota: (r) => (r.semExtrato ? "falta banco ou sistema" : "todas enviaram") },
+  { rotulo: "Divergências em aberto", filtro: { situacao: "divergencia" }, linhas: (r) => r.comDivergencia, numero: (r) => r.divergencias, nota: (r) => (r.divergencias ? `${dinheiro(r.centavos)} em ${plural(r.comDivergencia, "empresa", "empresas")}` : "nenhuma sem decisão") },
+];
+
+/* ───────────────────────── Texto ───────────────────────── */
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+const REAIS = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const dinheiro = (centavos) => REAIS.format(centavos / 100);
+const data = (iso) => iso.split("-").reverse().join("/");
+const cnpj = (c) => c.replace(/(..)(...)(...)(....)(..)/, "$1.$2.$3/$4-$5");
+const NOMES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const nomeDoMes = (c) => NOMES[Number(c.slice(5)) - 1];
+const tituloDoMes = (c) => `${nomeDoMes(c)[0].toUpperCase()}${nomeDoMes(c).slice(1)} de ${c.slice(0, 4)}`;
+const nomeDaPessoa = (id) => (pessoa(id)?.nome ?? "Sem responsável") + (id === tela.quem ? " (você)" : "");
+const selo = (s) => `<span class="selo ${SITUACOES[s][1]}">${SITUACOES[s][0]}</span>`;
+const seloDoAtraso = (i) => (i.atrasada ? `<span class="selo selo-risco">${plural(i.atraso, "dia", "dias")} de atraso</span>` : "");
+const ICONES = {
+  "briefcase": "<path d=\"M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16\"/><rect width=\"20\" height=\"14\" x=\"2\" y=\"6\" rx=\"2\"/>",
+  "x": "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>",
+  "chevron-left": "<path d=\"m15 18-6-6 6-6\"/>",
+  "chevron-right": "<path d=\"m9 18 6-6-6-6\"/>",
+  "circle": "<circle cx=\"12\" cy=\"12\" r=\"10\"/>",
+  "circle-check": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m16 9-5.5 5.5L8 12\"/>",
+  "house": "<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>",
+  "files": "<path d=\"M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8\"/><path d=\"M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z\"/><path d=\"M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1\"/>",
+  "arrow-left-right": "<path d=\"M8 3 4 7l4 4\"/><path d=\"M4 7h16\"/><path d=\"m16 21 4-4-4-4\"/><path d=\"M20 17H4\"/>",
+  "calendar-check": "<path d=\"M8 2v3\"/><path d=\"M16 2v3\"/><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M3 9h18\"/><path d=\"m9 15 2 2 4-4\"/>",
+  "history": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/><path d=\"M12 7v5l4 2\"/>",
+  "building-2": "<path d=\"M10 12h4\"/><path d=\"M10 8h4\"/><path d=\"M14 21v-3a2 2 0 0 0-4 0v3\"/><path d=\"M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2\"/><path d=\"M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16\"/>",
+  "plus": "<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>",
+  "menu": "<path d=\"M4 5h16\"/><path d=\"M4 12h16\"/><path d=\"M4 19h16\"/>",
+  "chevrons-up-down": "<path d=\"m7 15 5 5 5-5\"/><path d=\"m7 9 5-5 5 5\"/>",
+  "circle-question-mark": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5\"/><path d=\"M12 17h.01\"/>"
+};
+const icone = (nome, tamanho = 18, classe = "") => `<svg class="${classe}" width="${tamanho}" height="${tamanho}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONES[nome]}</svg>`;
+const progresso = (pct, rotulo) => `<div class="vg-progresso" ${rotulo ? `role="progressbar" aria-label="${rotulo}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(pct)}"` : 'aria-hidden="true"'}><span class="vg-progresso-feito" style="--feito:${pct}%"></span></div>`;
+
+/* ───────────────────────── Estado da tela ─────────────────────────
+   Os filtros moram no endereço (aqui no #; no app, na busca da URL): recarregar, voltar ou mandar o link devolve a mesma lista. */
+const $ = (id) => document.getElementById(id);
+const tela = { quem: "helena", estado: "normal", aba: "carteira", mes: "2026-11", filtro: { ...SEM_FILTRO }, aberta: null };
+
+function lerEndereco() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (COMPETENCIAS.includes(p.get("mes"))) tela.mes = p.get("mes");
+  if (p.get("aba") === "equipe") tela.aba = "equipe";
+  const s = p.get("situacao"), r = p.get("responsavel");
+  tela.filtro = {
+    situacao: s && (Object.hasOwn(SITUACOES, s) || Object.hasOwn(GRUPOS, s)) ? s : "",
+    responsavel: r === "nenhum" || pessoa(r) ? r : "",
+    atrasadas: p.get("atrasadas") === "1", busca: p.get("busca") ?? "",
+  };
+}
+function gravarEndereco() {
+  const p = new URLSearchParams({ mes: tela.mes });
+  if (tela.aba === "equipe") p.set("aba", "equipe");
+  for (const [chave, valor] of Object.entries(tela.filtro)) if (valor) p.set(chave, valor === true ? "1" : valor);
+  history.replaceState(null, "", `#${p}`);
+}
+
+const eu = () => pessoa(tela.quem);
+const gerencia = () => eu().papel !== "analista";
+const minhaCarteira = () => (tela.estado === "vazia" ? [] : carteira(eu(), tela.mes));
+
+/* ───────────────────────── Desenho ───────────────────────── */
+function desenhar() {
+  if (!gerencia()) tela.aba = "carteira";
+  const itens = minhaCarteira(), resumo = resumir(itens);
+  const carregando = tela.estado === "carregando", falhou = tela.estado === "erro";
+  gravarEndereco();
+
+  $("conta-nome").textContent = eu().nome;
+  $("conta-iniciais").textContent = eu().nome.split(" ").map((n) => n[0]).join("");
+  $("contexto").textContent = `Escritório Modelo · competência ${nomeDoMes(tela.mes)}/${tela.mes.slice(0, 4)}${gerencia() ? "" : " · só as empresas liberadas para você"}`;
+  $("mes").value = tela.mes;
+  $("mes-anterior").disabled = tela.mes === COMPETENCIAS[0];
+  $("mes-seguinte").disabled = tela.mes === COMPETENCIAS.at(-1);
+  $("prazo-padrao").hidden = !gerencia() || falhou || carregando;
+  $("prazo-padrao").textContent = simulado.padrao ? `Prazo padrão: dia ${simulado.padrao}` : "Definir prazo padrão";
+
+  // falha não é carteira vazia nem zero: some tudo o que seria número
+  const semTela = falhou || (!carregando && !itens.length);
+  $("tela").hidden = semTela;
+  $("aviso-da-tela").hidden = !semTela;
+  if (semTela) $("aviso-da-tela").innerHTML = falhou ? telaDeFalha() : telaVazia();
+  if (semTela) return;
+
+  $("tela").setAttribute("aria-busy", carregando);
+  $("resumo").setAttribute("aria-label", `Resumo de ${nomeDoMes(tela.mes)}: cada total filtra a carteira`);
+  [...$("resumo").children].forEach((botao, n) => {
+    const ind = INDICADORES[n];
+    botao.disabled = carregando;
+    botao.dataset.tom = (!carregando && ind.tom?.(resumo)) || "";
+    botao.setAttribute("aria-pressed", !carregando && tela.aba === "carteira" && mesmoFiltro(ind.filtro));
+    botao.innerHTML = `<span class="rotulo">${ind.rotulo}</span>` + (carregando
+      ? '<span class="esq-barra" style="width:56px;height:34px"></span><span class="esq-barra" style="width:110px;height:13px"></span>'
+      : `<span class="font-titulo esc-total-numero">${ind.numero(resumo)}</span><span class="vg-nota">${ind.nota(resumo)}</span>${ind.barra ? progresso(ind.barra(resumo)) : ""}`);
+  });
+
+  $("abas").hidden = !gerencia();
+  const [carteiraBotao, equipeBotao] = $("abas").children;
+  carteiraBotao.textContent = carregando ? "Carteira" : `Carteira (${itens.length})`;
+  equipeBotao.textContent = carregando ? "Equipe" : `Equipe (${PESSOAS.length})`;
+  for (const b of $("abas").children) b.setAttribute("aria-pressed", b.dataset.aba === tela.aba);
+  $("filtros").hidden = tela.aba === "equipe";
+  for (const campo of $("filtros").children) campo.disabled = carregando;
+  desenharFiltros(itens);
+
+  if (carregando) {
+    $("resultado-texto").textContent = "Carregando a carteira…";
+    $("limpar").hidden = true;
+    $("lista").innerHTML = `<div class="esc-carregando" aria-hidden="true">${'<span class="esq-barra" style="height:30px"></span>'.repeat(7)}</div>`;
+    return;
+  }
+  if (tela.aba === "equipe") desenharEquipe(itens, resumo);
+  else desenharCarteira(itens, resumo);
+  conferir(itens, resumo);
+}
+
+const mesmoFiltro = (filtro) => Object.entries({ ...SEM_FILTRO, ...filtro }).every(([chave, valor]) => tela.filtro[chave] === valor);
+const temFiltro = () => !mesmoFiltro({});
+
+function desenharFiltros(itens) {
+  const f = tela.filtro;
+  // só entram nomes das empresas que a pessoa vê: o filtro não conta quem mais trabalha na conta
+  const donos = PESSOAS.filter((p) => itens.some((i) => i.responsavel === p.id) || p.id === f.responsavel);
+  const opcoes = [["", "Todos os responsáveis"], ...donos.map((p) => [p.id, nomeDaPessoa(p.id)])];
+  if (itens.some((i) => !i.responsavel) || f.responsavel === "nenhum") opcoes.push(["nenhum", "Sem responsável"]);
+  $("responsavel").innerHTML = opcoes.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("");
+  $("responsavel").value = f.responsavel;
+  $("situacao").value = f.situacao;
+  $("so-atrasadas").setAttribute("aria-pressed", f.atrasadas);
+  if ($("busca").value !== f.busca) $("busca").value = f.busca;
+}
+
+function celulaPendencias(i) {
+  // três respostas diferentes: não há o que contar, está zerado, ou há pendência
+  if (i.situacao === "sem_extrato") return '<span class="esc-apagado"><span aria-hidden="true">—</span><span class="sr-only">Não dá para contar sem extrato</span></span>';
+  if (!i.m.pares.length) return '<span class="esc-apagado">Falta conciliar</span>';
+  if (i.fechada) return '<span class="esc-apagado">Nenhuma</span>';
+  const partes = [i.aprovar && `${i.aprovar} a aprovar`, i.naoLidas && plural(i.naoLidas, "linha não lida", "linhas não lidas")].filter(Boolean);
+  if (!i.semDecisao) return partes.length ? partes.join("<br>") : '<span class="esc-apagado">Nenhuma</span>';
+  return `${i.semDecisao}${partes.map((p) => `<span class="esc-sub">+ ${p}</span>`).join("")}`;
+}
+const celulaValor = (i) => (i.m.pares.length ? `<span class="${i.centavos ? "" : "esc-apagado"}">${dinheiro(i.centavos)}</span>` : '<span class="esc-apagado" aria-hidden="true">—</span>');
+function sinais(i) {
+  return [
+    i.situacao === "sem_extrato" && (i.falta.length > 1 ? "Faltam o do banco e o do sistema" : `Falta ${i.falta[0]}`),
+    i.m.cliente && `Esperando o cliente desde ${data(i.m.cliente).slice(0, 5)}`,
+    i.m.reaberto && `Reaberta em ${data(i.m.reaberto).slice(0, 5)}`,
+  ].filter(Boolean);
+}
+const responsavelSemAcesso = (i) => i.responsavel && !veEmpresa(pessoa(i.responsavel), i.empresa.id);
+
+function desenharCarteira(itens, resumo) {
+  const visiveis = itens.filter((i) => passa(i, tela.filtro)), parcial = resumir(visiveis);
+  $("resultado-texto").innerHTML = temFiltro()
+    ? `<strong>${visiveis.length} de ${plural(resumo.total, "empresa", "empresas")}</strong>${visiveis.length ? ` · ${plural(parcial.divergencias, "divergência em aberto", "divergências em aberto")} · ${dinheiro(parcial.centavos)}` : ""}`
+    : `<strong>${plural(resumo.total, "empresa", "empresas")}</strong> · as atrasadas primeiro, depois pelo prazo`;
+  $("limpar").hidden = !temFiltro();
+  if (!visiveis.length) {
+    const termo = tela.filtro.busca.trim();
+    $("lista").innerHTML = `<div class="lista-vazia"><img src="../../public/mascotes/mascote-lupa.png" alt="" width="72" height="83"><div>
+      <p class="lista-vazia-titulo">${termo ? `Nenhuma empresa bate com “${esc(termo)}”.` : `Nenhuma empresa com estes filtros em ${nomeDoMes(tela.mes)}.`}</p>
+      <p class="lista-vazia-texto">${termo ? "Confira o nome ou o CNPJ. Os outros filtros também valem para a busca." : "Tire um dos filtros ou troque a competência."}</p>
+      <button type="button" class="btn btn-secondary" data-acao="limpar">Ver todas</button></div></div>`;
+    return;
+  }
+  $("lista").innerHTML = `<table class="table tabela-escolha esc-tabela" role="table" data-lista="carteira"><caption class="sr-only">Carteira de ${nomeDoMes(tela.mes)}</caption>
+    <thead role="rowgroup"><tr role="row">${["Empresa", "Situação"].map((t) => `<th role="columnheader" scope="col">${t}</th>`).join("")}
+      <th role="columnheader" scope="col" class="num">Pendências</th><th role="columnheader" scope="col" class="num esc-col-valor">Valor em aberto</th>
+      <th role="columnheader" scope="col">Responsável</th><th role="columnheader" scope="col">Prazo</th><th role="columnheader" scope="col" class="esc-col-mov">Movimentação</th></tr></thead>
+    <tbody role="rowgroup">${visiveis.map((i) => `<tr role="row" data-empresa="${i.empresa.id}">
+      <td role="cell"><button type="button" class="tabela-escolha-botao empresas-nome" id="empresa-${i.empresa.id}" aria-haspopup="dialog">${esc(i.empresa.nome)}</button><span class="esc-sub empresas-cnpj">${cnpj(i.empresa.cnpj)}</span></td>
+      <td role="cell" class="esc-larga">${selo(i.situacao)}${sinais(i).map((s) => `<span class="esc-sub">${s}</span>`).join("")}<span class="esc-sub esc-so-estreita">${i.m.mov ? `Movimento em ${data(i.m.mov).slice(0, 5)}` : "Sem movimento no mês"}</span></td>
+      <td role="cell" class="num" data-rotulo="Pendências">${celulaPendencias(i)}${i.centavos ? `<span class="esc-sub esc-so-estreita">${dinheiro(i.centavos)}</span>` : ""}</td>
+      <td role="cell" class="num esc-col-valor" data-rotulo="Valor em aberto">${celulaValor(i)}</td>
+      <td role="cell" data-rotulo="Responsável">${i.responsavel ? esc(nomeDaPessoa(i.responsavel)) : '<span class="esc-apagado">Sem responsável</span>'}${responsavelSemAcesso(i) ? '<span class="esc-sub">Sem acesso à empresa</span>' : ""}</td>
+      <td role="cell" class="data" data-rotulo="Prazo">${i.prazo ? data(i.prazo) : '<span class="esc-apagado">Sem prazo</span>'}${i.atrasada ? `<div class="esc-atraso">${seloDoAtraso(i)}</div>` : ""}</td>
+      <td role="cell" class="data esc-col-mov" data-rotulo="Última movimentação">${i.m.mov ? data(i.m.mov) : '<span class="esc-apagado">Nenhuma no mês</span>'}</td></tr>`).join("")}</tbody></table>`;
+}
+
+const cargaDaEquipe = (itens) => [...PESSOAS.map((p) => p.id), null].map((id) => ({ id, ...resumir(itens.filter((i) => i.responsavel === id)) })).filter((c) => c.id || c.total);
+
+function desenharEquipe(itens, resumo) {
+  $("limpar").hidden = true;
+  $("resultado-texto").innerHTML = `<strong>Quem cuida de quê em ${nomeDoMes(tela.mes)}</strong> · escolha uma pessoa para abrir a carteira dela`;
+  const numeros = (r) => `<td role="cell" class="num" data-rotulo="Empresas">${r.total}</td>
+    <td role="cell" class="num" data-rotulo="Fechadas">${r.total ? `${r.fechadas} de ${r.total}${progresso((r.fechadas / r.total) * 100)}` : '<span class="esc-apagado">—</span>'}</td>
+    <td role="cell" class="num" data-rotulo="Atrasadas">${r.atrasadas ? `<span class="selo selo-risco">${r.atrasadas}</span>` : 0}</td>
+    <td role="cell" class="num" data-rotulo="Divergências em aberto">${r.divergencias}${r.centavos ? `<span class="esc-sub esc-so-estreita">${dinheiro(r.centavos)}</span>` : ""}</td>
+    <td role="cell" class="num esc-col-valor" data-rotulo="Valor em aberto"><span class="${r.centavos ? "" : "esc-apagado"}">${dinheiro(r.centavos)}</span></td>`;
+  $("lista").innerHTML = `<table class="table tabela-escolha esc-tabela" role="table" data-lista="equipe"><caption class="sr-only">Equipe em ${nomeDoMes(tela.mes)}</caption>
+    <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Pessoa</th>${["Empresas", "Fechadas", "Atrasadas", "Divergências"].map((t) => `<th role="columnheader" scope="col" class="num">${t}</th>`).join("")}<th role="columnheader" scope="col" class="num esc-col-valor">Valor em aberto</th></tr></thead>
+    <tbody role="rowgroup">${cargaDaEquipe(itens).map((c) => `<tr role="row" data-pessoa="${c.id ?? "nenhum"}"><td role="cell"><button type="button" class="tabela-escolha-botao empresas-nome">${esc(nomeDaPessoa(c.id))}<span class="sr-only">: abrir a carteira</span></button><span class="esc-sub">${c.id ? PAPEL[pessoa(c.id).papel] : "Escolha alguém no painel de cada empresa"}</span></td>${numeros(c)}</tr>`).join("")}</tbody>
+    <tfoot role="rowgroup"><tr role="row"><td role="cell">Carteira inteira</td>${numeros(resumo)}</tr></tfoot></table>`;
+}
+
+const telaDeFalha = () => `<div class="vg-inicio" role="alert"><img src="../../public/mascotes/mascote-tomadas.webp" alt="" width="230" height="145">
+  <h2 style="margin:0;font-size:32px;font-weight:400">Não foi possível carregar a carteira.</h2>
+  <p class="vg-inicio-texto">O Ledgr não conseguiu falar com o servidor agora. Nenhum dado foi alterado.</p>
+  <div class="aviso-acoes"><button type="button" class="btn btn-primary" data-acao="tentar">Tentar de novo</button></div></div>`;
+const telaVazia = () => `<div class="vg-inicio"><img src="../../public/mascotes/mascote-explicando.png" alt="" width="200" height="200">
+  <h2 style="margin:0;font-size:32px;font-weight:400">${gerencia() ? "Nenhuma empresa na carteira." : "Nenhuma empresa liberada para você."}</h2>
+  <p class="vg-inicio-texto">${gerencia() ? "Cadastre a primeira empresa cliente. O mês dela aparece aqui assim que o primeiro extrato chegar." : "Peça a um gestor para liberar as empresas em que você trabalha."}</p>
+  ${gerencia() ? '<div class="aviso-acoes"><button type="button" class="btn btn-primary" data-acao="cadastrar">Adicionar empresa</button></div>' : ""}<p class="esc-aviso" role="status" id="aviso-vazia"></p></div>`;
+
+/* ───────────────────────── Painel da empresa ───────────────────────── */
+function opcoesDePrazo(atual, primeira) {
+  return `<option value="">${primeira}</option>` + Array.from({ length: 28 }, (_, n) => `<option value="${n + 1}"${atual === n + 1 ? " selected" : ""}>Dia ${n + 1} do mês seguinte</option>`).join("");
+}
+const passo = (feito, titulo, corpo) => `<li class="fech-passo" data-feito="${feito}"><span class="fech-passo-icone">${icone(feito ? "circle-check" : "circle")}</span><div class="fech-passo-corpo"><span class="fech-passo-titulo">${titulo}<span class="sr-only">${feito ? " (feito)" : " (pendente)"}</span></span>${corpo}</div></li>`;
+const texto = (t) => `<span class="fech-passo-texto">${t}</span>`;
+
+function passos(i) {
+  const conciliou = i.m.pares.length > 0;
+  return `<ol class="fech-passos" aria-label="Para fechar o mês">
+    ${passo(!i.falta.length, "Extratos do mês", i.falta.length
+      ? `<ul class="fech-passo-lista">${i.falta.map((f) => `<li>${texto(`Falta ${f}`)}</li>`).join("")}</ul>${i.m.cliente ? texto(`Esperando o cliente desde ${data(i.m.cliente)}.`) : ""}`
+      : texto("O do banco e o do sistema já chegaram."))}
+    ${passo(conciliou, "Extratos conciliados", conciliou
+      ? `<ul class="fech-passo-lista">${i.m.pares.map((p) => `<li>${texto(`${p.conta}${p.rodadas.length > 1 ? `: vale a rodada ${p.rodadas.length}, a mais recente` : ""}`)}</li>`).join("")}</ul>`
+      : texto(i.falta.length ? "Começa quando os dois extratos chegarem." : "Os extratos chegaram e ainda não foram conciliados."))}
+    ${conciliou ? passo(!i.semDecisao, "Divergências decididas", texto(i.semDecisao ? `${plural(i.semDecisao, "divergência sem decisão", "divergências sem decisão")}, ${dinheiro(i.centavos)}.` : i.fechada && i.m.fechado.ressalva ? "O que ficou aberto entrou na ressalva." : "Nenhuma divergência espera decisão.")) : ""}
+    ${i.aprovar && !i.fechada ? passo(false, plural(i.aprovar, "decisão aguardando aprovação", "decisões aguardando aprovação"), texto("O mês só fecha depois que o admin ou o gestor aprovar ou rejeitar cada uma.")) : ""}
+    ${conciliou ? passo(!i.naoLidas, "Arquivos lidos por inteiro", texto(i.naoLidas ? `${plural(i.naoLidas, "linha não lida", "linhas não lidas")}. Corrija o arquivo ou feche com ressalva.` : "O Ledgr leu todas as linhas dos arquivos.")) : ""}</ol>`;
+}
+
+function desenharPainel(aviso = "") {
+  const i = itemDaEmpresa(EMPRESAS.find((e) => e.id === tela.aberta), tela.mes);
+  const noFechamento = i.fechada || ["aguardando_aprovacao", "pronta_para_fechar"].includes(i.situacao);
+  const conciliacao = i.situacao === "sem_extrato" ? "Enviar extratos" : i.m.pares.length ? "Abrir a conciliação" : "Conciliar";
+  const atalhos = [["conciliacao", conciliacao], ["fechamento", i.situacao === "pronta_para_fechar" && gerencia() ? "Fechar o mês" : "Abrir o fechamento"]];
+  if (noFechamento) atalhos.reverse();
+  const pct = i.lancamentos ? (i.batem / i.lancamentos) * 100 : 0;
+  const falhou = tela.estado === "detalhe";
+  $("painel-corpo").innerHTML = `
+    <div class="esc-gaveta-topo"><div><span class="rotulo">${tituloDoMes(tela.mes)}</span><h2 class="conc-previa-titulo" id="painel-nome">${esc(i.empresa.nome)}</h2><span class="empresas-cnpj" style="font-size:14px">CNPJ ${cnpj(i.empresa.cnpj)}</span></div>
+      <button type="button" class="app-icone-botao" data-acao="fechar" aria-label="Fechar o painel" autofocus>${icone("x", 20)}</button></div>
+    <div class="esc-selos">${selo(i.situacao)}${seloDoAtraso(i)}${i.m.cliente ? '<span class="selo">Esperando o cliente</span>' : ""}${i.m.reaberto ? `<span class="selo">Reaberta em ${data(i.m.reaberto).slice(0, 5)}</span>` : ""}</div>
+    ${falhou ? `<div class="esc-falha" role="alert"><p>Não deu para carregar os extratos e as pendências desta empresa.</p><button type="button" class="btn btn-secondary" data-acao="tentar-painel">Tentar de novo</button></div>` : `
+    <div class="extrato-resultado fech-progresso">${i.lancamentos
+      ? `<p class="extrato-resultado-numero">${(Math.floor(pct * 10) / 10).toLocaleString("pt-BR", { minimumFractionDigits: 1 })}% <span>conciliado</span></p>${progresso(pct, "Lançamentos conciliados")}<span class="vg-nota">${i.batem} de ${plural(i.lancamentos, "lançamento conciliado", "lançamentos conciliados")}</span>`
+      : `<p class="extrato-resultado-numero"><span>Ainda não há o que medir</span></p><span class="vg-nota">O progresso aparece depois da primeira conciliação do mês.</span>`}</div>
+    ${i.fechada ? `<p class="esc-aviso">Fechada em ${data(i.m.fechado.em)}.${i.m.fechado.ressalva ? ` Ressalva: ${esc(i.m.fechado.ressalva)}` : ""}</p>` : ""}
+    <div class="fech-acoes">${atalhos.map(([id, t], n) => `<button type="button" class="btn ${n ? "btn-secondary" : "btn-primary"}" data-acao="${id}">${t}</button>`).join("")}</div>
+    <p class="esc-aviso" role="status" id="aviso-atalho"></p>
+    ${passos(i)}`}
+    ${gerencia() ? `<form class="esc-form" id="form-dono"><h3>Responsável e prazo</h3>
+      <div class="field"><label for="novo-dono">Responsável</label><select class="input" id="novo-dono"><option value="">Sem responsável</option>${PESSOAS.map((p) => `<option value="${p.id}"${i.responsavel === p.id ? " selected" : ""}${veEmpresa(p, i.empresa.id) ? "" : " disabled"}>${esc(nomeDaPessoa(p.id))}${veEmpresa(p, i.empresa.id) ? "" : " · sem acesso"}</option>`).join("")}</select></div>
+      <div class="field"><label for="novo-prazo">Fechar até</label><select class="input" id="novo-prazo">${opcoesDePrazo(diaDe(i.empresa), simulado.padrao ? `Padrão: dia ${simulado.padrao}` : "Padrão: sem prazo")}</select></div>
+      ${responsavelSemAcesso(i) ? `<p class="esc-aviso">${esc(pessoa(i.responsavel).nome)} não tem mais acesso a esta empresa. Escolha outra pessoa ou libere o acesso na Equipe.</p>` : ""}
+      <button class="btn btn-secondary">Salvar</button><p class="esc-aviso" role="status">${aviso}</p></form>` : ""}
+    <dl class="conc-previa-dados">${gerencia() ? "" : `<dt>Responsável</dt><dd>${i.responsavel ? esc(nomeDaPessoa(i.responsavel)) : "Sem responsável"}</dd>`}
+      <dt>Prazo</dt><dd>${i.prazo ? `${data(i.prazo)}${diaDe(i.empresa) ? " · dia próprio da empresa" : " · padrão do escritório"}` : "Sem prazo"}</dd>
+      <dt>Última movimentação</dt><dd>${i.m.mov ? data(i.m.mov) : "Nenhuma no mês"}</dd></dl>`;
+}
+
+function abrirPainel(id) {
+  tela.aberta = id;
+  desenharPainel();
+  $("painel").showModal();
+  $("painel-corpo").scrollTop = 0;
+}
+
+/* ───────────────────────── Eventos ───────────────────────── */
+function filtrar(mudanca) { Object.assign(tela.filtro, mudanca); desenhar(); }
+function limpar() { filtrar(SEM_FILTRO); $("resultado").focus(); }
+function trocarMes(competencia) { tela.mes = competencia; desenhar(); }
+
+$("resumo").innerHTML = INDICADORES.map(() => '<button type="button" class="esc-total"></button>').join("");
+$("mes").innerHTML = COMPETENCIAS.map((c) => `<option value="${c}">${tituloDoMes(c)}</option>`).reverse().join("");
+$("situacao").innerHTML = `<option value="">Todas as situações</option><optgroup label="Situação">${Object.entries(SITUACOES).map(([v, [t]]) => `<option value="${v}">${t}</option>`).join("")}</optgroup><optgroup label="Agrupar">${Object.entries(GRUPOS).map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</optgroup>`;
+document.querySelectorAll("svg[data-i]").forEach((s) => { s.outerHTML = icone(s.dataset.i, s.getAttribute("width") ?? 18, s.getAttribute("class") ?? ""); });
+document.addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.target.remove(); }, true);
+
+$("resumo").addEventListener("click", (e) => {
+  const n = [...$("resumo").children].indexOf(e.target.closest(".esc-total"));
+  if (n < 0) return;
+  // o total troca os filtros em vez de somar com eles: a lista fica com exatamente as empresas que ele contou
+  tela.aba = "carteira";
+  filtrar({ ...SEM_FILTRO, ...INDICADORES[n].filtro });
+});
+$("abas").addEventListener("click", (e) => { const b = e.target.closest("[data-aba]"); if (b) { tela.aba = b.dataset.aba; desenhar(); } });
+$("so-atrasadas").addEventListener("click", () => filtrar({ atrasadas: !tela.filtro.atrasadas }));
+$("situacao").addEventListener("change", (e) => filtrar({ situacao: e.target.value }));
+$("responsavel").addEventListener("change", (e) => filtrar({ responsavel: e.target.value }));
+$("busca").addEventListener("input", (e) => filtrar({ busca: e.target.value }));
+$("limpar").addEventListener("click", limpar);
+$("mes").addEventListener("change", (e) => trocarMes(e.target.value));
+$("mes-anterior").addEventListener("click", () => trocarMes(COMPETENCIAS[COMPETENCIAS.indexOf(tela.mes) - 1]));
+$("mes-seguinte").addEventListener("click", () => trocarMes(COMPETENCIAS[COMPETENCIAS.indexOf(tela.mes) + 1]));
+$("lista").addEventListener("click", (e) => {
+  if (e.target.closest("[data-acao=limpar]")) return limpar();
+  const linha = e.target.closest("tr[data-empresa], tr[data-pessoa]");
+  if (!linha) return;
+  if (linha.dataset.empresa) return abrirPainel(Number(linha.dataset.empresa));
+  tela.aba = "carteira";
+  filtrar({ ...SEM_FILTRO, responsavel: linha.dataset.pessoa });
+  $("resultado").focus();
+});
+$("menu-celular").addEventListener("click", () => {
+  const aberto = $("casca").dataset.secoes !== "abertas";
+  if (aberto) $("casca").dataset.secoes = "abertas"; else delete $("casca").dataset.secoes;
+  $("menu-celular").setAttribute("aria-expanded", aberto);
+});
+
+$("painel").addEventListener("click", (e) => {
+  // o fundo escurecido é o próprio <dialog>: clicar nele é clicar fora
+  if (e.target === $("painel")) return $("painel").close();
+  const acao = e.target.closest("[data-acao]")?.dataset.acao;
+  if (acao === "fechar") $("painel").close();
+  if (acao === "tentar-painel") { tela.estado = $("proto-estado").value = "normal"; desenharPainel(); $("painel").querySelector("[data-acao=conciliacao]").focus(); }
+  if (acao === "conciliacao" || acao === "fechamento") {
+    $("aviso-atalho").textContent = `No app, abre ${acao === "fechamento" ? "Fechamentos" : "Conciliações"} desta empresa em ${nomeDoMes(tela.mes)}. O Voltar do navegador devolve esta lista com os mesmos filtros.`;
+  }
+});
+$("painel").addEventListener("submit", (e) => {
+  e.preventDefault();
+  simulado.responsavel[tela.aberta] = $("novo-dono").value || null;
+  simulado.dia[tela.aberta] = Number($("novo-prazo").value) || null;
+  desenhar();
+  desenharPainel("Simulado: a carteira e os totais já mudaram. Nada foi gravado.");
+  $("form-dono").querySelector(".btn").focus();
+});
+$("painel").addEventListener("close", () => {
+  // a lista pode ter sido redesenhada com o painel aberto; se a empresa saiu do filtro, o foco vai para o resultado
+  ($(`empresa-${tela.aberta}`) ?? $("resultado")).focus();
+  tela.aberta = null;
+});
+
+$("prazo-padrao").addEventListener("click", () => {
+  $("padrao").innerHTML = opcoesDePrazo(simulado.padrao, "Sem prazo padrão");
+  $("janela-prazo").returnValue = "";
+  $("janela-prazo").showModal();
+});
+$("janela-prazo").addEventListener("close", (e) => {
+  if (e.target.returnValue === "salvar") { simulado.padrao = Number($("padrao").value) || null; desenhar(); }
+  $("prazo-padrao").focus();
+});
+
+$("aviso-da-tela").addEventListener("click", (e) => {
+  const acao = e.target.closest("[data-acao]")?.dataset.acao;
+  if (acao === "cadastrar") $("aviso-vazia").textContent = "No app, abre a janela “Adicionar empresa” da tela Empresas.";
+  if (acao !== "tentar") return;
+  mudarEstado("carregando");
+  setTimeout(() => { if (tela.estado === "carregando") { mudarEstado("normal"); $("resultado").focus(); } }, 900);
+});
+function mudarEstado(estado) {
+  tela.estado = $("proto-estado").value = estado;
+  if (estado === "busca") Object.assign(tela.filtro, SEM_FILTRO, { busca: "Papelaria Inexistente" });
+  else if (tela.filtro.busca === "Papelaria Inexistente") tela.filtro.busca = "";
+  if (estado === "busca") tela.aba = "carteira";
+  desenhar();
+}
+$("proto-estado").addEventListener("change", (e) => mudarEstado(e.target.value));
+$("proto-papel").addEventListener("change", (e) => { tela.quem = e.target.value; tela.filtro = { ...SEM_FILTRO }; tela.aba = "carteira"; desenhar(); });
+$("proto-tema").addEventListener("change", (e) => { if (e.target.value) document.documentElement.dataset.tema = e.target.value; else delete document.documentElement.dataset.tema; });
+$("proto-zerar").addEventListener("click", () => { Object.assign(simulado, { padrao: PADRAO_INICIAL, responsavel: {}, dia: {} }); desenhar(); });
+addEventListener("hashchange", () => { lerEndereco(); desenhar(); });
+
+/* ───────────────────────── Autoverificação ───────────────────────── */
+let conferidas = 0, erradas = 0;
+function confere(certo, oQue) { conferidas++; if (!certo) erradas++; console.assert(certo, oQue); }
+
+/** Roda a cada desenho: cada total bate com as linhas que ele filtra, e a equipe soma a carteira. */
+function conferir(itens, r) {
+  for (const ind of INDICADORES) {
+    const linhas = itens.filter((i) => passa(i, { ...SEM_FILTRO, ...ind.filtro }));
+    confere(linhas.length === ind.linhas(r), `${ind.rotulo}: o total não bate com a lista`);
+  }
+  confere(Object.keys(SITUACOES).reduce((n, s) => n + itens.filter((i) => i.situacao === s).length, 0) === r.total, "cada empresa tem uma situação só");
+  const carga = cargaDaEquipe(itens);
+  for (const campo of ["total", "fechadas", "atrasadas", "divergencias", "centavos"]) confere(soma(carga, campo) === r[campo], `equipe: ${campo} não soma a carteira`);
+  $("proto-conferencia").textContent = erradas ? `${erradas} conferências com erro (ver o console)` : `${conferidas} conferências certas`;
+}
+function conferirRegras() {
+  const nov = carteira(pessoa("helena"), "2026-11"), achar = (id) => nov.find((i) => i.empresa.id === id);
+  for (const p of PESSOAS) for (const c of COMPETENCIAS) { const itens = carteira(p, c); conferir(itens, resumir(itens)); }
+  confere(achar(2).semDecisao === 5 && achar(2).centavos === 381050, "duas contas e um reenvio contam só a rodada mais recente");
+  confere(achar(14).situacao === "em_conciliacao" && achar(14).semDecisao === 0, "extratos sem conciliação não são mês pronto");
+  confere(achar(10).situacao === "em_conciliacao", "linha não lida segura o mês");
+  confere(achar(5).situacao === "aguardando_aprovacao" && achar(5).atrasada, "o atraso não esconde a situação");
+  confere(nov.every((i) => !(i.fechada && i.atrasada)), "empresa fechada não fica atrasada");
+  confere(carteira(pessoa("helena"), "2026-10").length === 15, "a empresa só entra a partir do mês do cadastro");
+  const doBruno = carteira(pessoa("bruno"), "2026-11");
+  confere(resumir(doBruno).total === 5 && doBruno.every((i) => pessoa("bruno").acesso.includes(i.empresa.id)), "o restrito só conta as empresas dele");
+  for (const termo of ["99.100.013/0001-01", "99100013", "lumen", "LÚMEN eng"]) confere(EMPRESAS.filter((e) => combina(e, termo)).map((e) => e.id).join() === "13", `busca por ${termo}`);
+  confere(EMPRESAS.every((e) => !cnpjValido(e.cnpj)), "nenhum CNPJ do protótipo é válido");
+}
+function cnpjValido(c) {
+  const digito = (base) => { let peso = base.length - 7, total = 0; for (const n of base) { total += n * peso--; if (peso < 2) peso = 9; } return total % 11 < 2 ? 0 : 11 - (total % 11); };
+  return digito(c.slice(0, 12)) === Number(c[12]) && digito(c.slice(0, 13)) === Number(c[13]);
+}
+
+lerEndereco();
+conferirRegras();
+desenhar();
+</script>
+</body>
+</html>

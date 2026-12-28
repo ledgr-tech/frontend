@@ -16,6 +16,7 @@ import {
   type Papel,
 } from "@/lib/csv-extrato";
 import { formatarInteiro } from "../../dashboard/resumo";
+import { ListaDeProblemas } from "../lista-de-problemas";
 
 /**
  * "Importação interrompida" e "De quais colunas o Ledgr precisa", do design.
@@ -48,7 +49,6 @@ const ROTULO: Record<Papel, string> = {
 const NOME_DO_PAPEL = { data: "data", historico: "histórico", valor: "valor" } as const;
 
 const LINHAS_NA_PREVIA = 4;
-const PROBLEMAS_LISTADOS = 5;
 
 function listar(itens: string[]): string {
   return itens.length <= 1 ? itens.join("") : `${itens.slice(0, -1).join(", ")} e ${itens.at(-1)}`;
@@ -137,7 +137,7 @@ export function ImportacaoInterrompida({
   const imediato = useMemo(() => {
     if (!calculo || emBlocos) return null;
     const { lancamentos, problemas } = montarLancamentos(calculo.tabela, calculo.mapa, calculo);
-    return { quantidade: lancamentos.length, problemas, partes: [gerarCsv(lancamentos)] };
+    return { quantidade: lancamentos.length, problemas, partes: [gerarCsv(lancamentos, problemas)] };
   }, [calculo, emBlocos]);
   const resultado = ultimo?.calculo === calculo ? ultimo.resultado : imediato;
   const colunasDeValor = mapa.filter((papel) => papel === "valor").length;
@@ -363,17 +363,11 @@ export function ImportacaoInterrompida({
                     } de fora.`}
                 </p>
               ))}
-            {resultado && resultado.problemas.length > 0 && (
-              <ul className="importacao-problemas">
-                {resultado.problemas.slice(0, PROBLEMAS_LISTADOS).map((problema) => (
-                  <li key={problema.linha}>{`Linha ${problema.linha}: ${problema.motivo}`}</li>
-                ))}
-                {resultado.problemas.length > PROBLEMAS_LISTADOS && (
-                  <li>e mais {formatarInteiro(resultado.problemas.length - PROBLEMAS_LISTADOS)}.</li>
-                )}
-              </ul>
-            )}
           </div>
+          {/* fora da região viva: o leitor de tela anuncia a contagem, não a lista inteira */}
+          {resultado && resultado.problemas.length > 0 && (
+            <ListaDeProblemas origem={origem} linhas={resultado.problemas} />
+          )}
         </div>
       </div>
 

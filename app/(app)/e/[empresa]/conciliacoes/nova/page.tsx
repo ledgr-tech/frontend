@@ -8,6 +8,7 @@ import { useRoteador } from "@/lib/roteador";
 import { TransicaoEntrePaginas } from "../../../../../transicao-de-tela";
 import { useEmpresaAtiva, useEmpresasDaConta } from "@/lib/empresa-ativa";
 import { ArrowRight, Check, Link2, Scale, ShieldCheck } from "lucide-react";
+import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
 import { abrirConfiguracoes, avisarConciliacaoMudou, avisarMascote, TOLERANCIA_SALVA } from "@/lib/eventos";
 import { comEmpresa, ehUuid } from "@/lib/rotas";
@@ -31,7 +32,6 @@ import {
   ERRO_SEM_RESPOSTA,
   marcarEtapa,
   motivoDaRecusa,
-  periodosSemDiaEmComum,
   mesmoArquivo,
   segurarEtapa,
   enviarSeNecessario,
@@ -49,6 +49,7 @@ import { carregarPrecos } from "../../assinatura/acoes";
 import { Cabecalho } from "../../cabecalho";
 import { FalhaAoCarregar } from "../../falha-ao-carregar";
 import { tituloDaCompetencia } from "../../fechamentos/fechamento";
+import { periodosSemDiaEmComum } from "../../saldo";
 import { FolhaDeExtrato } from "../folha-de-extrato";
 import { Palco } from "../palco";
 import { CartaoDaIaNoReenvio } from "./cartao-da-ia-no-reenvio";
@@ -287,6 +288,8 @@ function NovaConciliacao() {
     if (!pendente) return;
     const banco = pendente.origem === "banco" ? reescrito : arquivoBanco;
     const sistema = pendente.origem === "sistema" ? reescrito : arquivoSistema;
+    // as linhas não lidas vão no fim dele: conferido de novo, voltaria ao mapeamento
+    conferidos.current.add(reescrito);
     setArquivoBanco(banco);
     setArquivoSistema(sistema);
     setPendente(null);
@@ -435,6 +438,7 @@ function NovaConciliacao() {
 
   // teste acabado ou assinatura encerrada (backend #180), ou o 402 do backend: os planos no lugar do envio
   const bloqueada = (assinatura !== null && bloqueiaConciliacao(assinatura.situacao)) || recusa !== null;
+  useAvisoAoSair(!bloqueada && (arquivoBanco !== null || arquivoSistema !== null));
 
   // os preços da Stripe, os mesmos da Assinatura, só quando a tela bloqueia
   useEffect(() => {
@@ -729,13 +733,13 @@ function NovaConciliacao() {
                   <span className="nova-checklist-marca" aria-hidden="true">
                     <Check />
                   </span>
-                  Banco{reenvio ? ": mantido" : arquivoBanco ? ": enviado" : ": falta"}
+                  Banco{reenvio ? ": mantido" : arquivoBanco ? ": escolhido" : ": falta"}
                 </li>
                 <li data-feito={sistemaPronto ? "" : undefined}>
                   <span className="nova-checklist-marca" aria-hidden="true">
                     <Check />
                   </span>
-                  Extrato do sistema{sistemaPronto ? ": enviado" : ": falta"}
+                  Extrato do sistema{arquivoSistema ? ": escolhido" : sistemaDaIa ? ": importado" : ": falta"}
                 </li>
               </ul>
             </div>
