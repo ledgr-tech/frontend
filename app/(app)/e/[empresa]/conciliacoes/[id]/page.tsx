@@ -72,7 +72,7 @@ import { AvisoDeContaInativa, useContaInativa, useNome, usePodeFechar } from "..
 import { aprovadaDepois, podeDesfazerAprovacao } from "@/lib/aprovacao";
 import { aprovarLote, decidirLinhas, justificarLinhas, rejeitarLote } from "../acoes";
 import { AvisoDeTudoDecidido } from "./aviso-de-tudo-decidido";
-import { DicaDoMotivo } from "./dica-do-motivo";
+import { DicaDoMotivo, MotivosProntos } from "./dica-do-motivo";
 import { montarRevisao } from "./revisao";
 import { RevisaoDaConciliacao } from "./revisao-da-conciliacao";
 import { JustificarEmLote, textoDoLote } from "./justificar-em-lote";
@@ -1869,6 +1869,7 @@ function EspiaDaLinha({
           <form className="espia-decisao" onSubmit={justificar} noValidate>
             <div className="field">
               <label htmlFor={idCampo}>Justificativa</label>
+              <MotivosProntos campo={idCampo} desligado={enviando} />
               <textarea
                 id={idCampo}
                 className="input"

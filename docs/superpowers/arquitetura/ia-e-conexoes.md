@@ -20,4 +20,6 @@ A Política de privacidade e a autorização usam a mesma lista, `DADOS_DA_CONEX
 
 A saudação inicial é calculada na montagem da conversa. Os balões existentes reutilizam o conteúdo durante a digitação no campo de pergunta. Quando a aba ou o painel fica oculto, o efeito de digitação pausa e o texto integral continua no histórico acessível. Ao reabrir, o efeito continua de onde parou. O roteiro de fechamento é compartilhado com a Central sem precisar baixar o catálogo para responder.
 
+Trocar de empresa relê o contexto do assistente e remonta a conversa: o histórico, os links e uma resposta ainda em curso da empresa anterior não ficam. **Nova conversa**, no topo do painel, limpa o histórico e o rascunho e ignora a resposta que ainda vinha.
+
 A tela de consentimento consulta um conjunto de IDs para exibir as empresas marcadas. A ordem do array enviado à autorização, as restrições de papel e as regras de revogação continuam as mesmas.

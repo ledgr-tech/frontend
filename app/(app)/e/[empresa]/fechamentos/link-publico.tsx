@@ -5,8 +5,10 @@ import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
 import { formatarDataHora } from "../dashboard/resumo";
 import { criarLinkDoRelatorio, listarLinksDoRelatorio, revogarLinkDoRelatorio, type LinkDoRelatorio } from "./links";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { useEmpresaAtiva } from "@/lib/empresa-ativa";
 import { useRoteador } from "@/lib/roteador";
 import { useContaInativa } from "../conta";
+import { tituloDaCompetencia } from "./fechamento";
 
 type Estado = { situacao: "carregando" | "sem-rota" | "falhou" } | { situacao: "pronto"; links: LinkDoRelatorio[] };
 
@@ -37,10 +39,13 @@ export function LinkPublico({
 }) {
   const router = useRoteador();
   const inativa = useContaInativa();
+  // a razão social, como no relatório que o cliente abre: o nome da tela pode ser um apelido do escritório. A de alguns
+  // MEIs termina no CPF da pessoa, que não vai na mensagem
+  const empresa = useEmpresaAtiva()?.razaoSocial.replace(/[\s-]*\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}$/, "");
   const [estado, setEstado] = useState<Estado>({ situacao: "carregando" });
   const [validade, setValidade] = useState(30);
-  const [endereco, setEndereco] = useState<{ id: string; url: string } | null>(null);
-  const [copiado, setCopiado] = useState(false);
+  const [endereco, setEndereco] = useState<{ id: string; url: string; expiraEm: string } | null>(null);
+  const [copiado, setCopiado] = useState<"link" | "mensagem" | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [confirmando, setConfirmando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -120,17 +125,24 @@ export function LinkPublico({
         if (r.status === 404) aoFicarSemCriacao?.();
         return r.erro;
       }
-      setEndereco({ id: r.dados.link.id, url: r.dados.endereco });
-      setCopiado(false);
+      setEndereco({ id: r.dados.link.id, url: r.dados.endereco, expiraEm: r.dados.link.expiraEm });
+      setCopiado(null);
       setEstado((atual) => (atual.situacao === "pronto" ? { situacao: "pronto", links: [r.dados.link, ...atual.links] } : atual));
       return null;
     });
 
-  async function copiar() {
+  async function copiar(oque: "link" | "mensagem") {
     if (!endereco) return;
+    const mensagem = [
+      `Olá! O relatório da conciliação bancária de ${tituloDaCompetencia(competencia).toLowerCase()}${empresa ? ` da empresa ${empresa}` : ""} está pronto.`,
+      `Abra pelo link, sem conta nem senha:\n${endereco.url}`,
+      // com a hora: o link vence na hora em que foi gerado, não no fim do dia
+      `O link é válido até ${formatarDataHora(endereco.expiraEm).replace(" ", " às ")}.`,
+    ].join("\n\n");
     try {
-      await navigator.clipboard.writeText(endereco.url);
-      setCopiado(true);
+      await navigator.clipboard.writeText(oque === "link" ? endereco.url : mensagem);
+      setCopiado(oque);
+      setErro(null);
     } catch {
       setErro("Não foi possível copiar. Selecione o endereço e copie à mão.");
     }
@@ -177,9 +189,12 @@ export function LinkPublico({
       {endereco && (
         <div role="status" className="api-token">
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <input className="input" readOnly value={endereco.url} aria-label="Link público do relatório" style={{ flex: "1 1 160px" }} onFocus={(e) => e.currentTarget.select()} />
-            <button type="button" className="btn btn-primary" onClick={copiar}>
-              {copiado ? "Link copiado" : "Copiar link"}
+            <input className="input" readOnly value={endereco.url} aria-label="Link público do relatório" style={{ flex: "1 1 100%" }} onFocus={(e) => e.currentTarget.select()} />
+            <button type="button" className="btn btn-primary" onClick={() => copiar("link")}>
+              {copiado === "link" ? "Link copiado" : "Copiar link"}
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => copiar("mensagem")}>
+              {copiado === "mensagem" ? "Mensagem copiada" : "Copiar mensagem para o cliente"}
             </button>
           </div>
           <span className="fech-passo-texto">Este endereço não aparece de novo: copie agora.</span>

@@ -429,7 +429,8 @@ const FIGURAS = {
         },
         // a coluna Visto nas linhas que pedem revisão: uma já conferida, a outra não
         figuras: [
-          { id: "conferir", alvo: (p) => [p.locator("main table thead").first(), p.locator("main tbody tr")] },
+          // na réplica a descrição sai em uma linha, não em duas: sem o corte, sobrava uma beirada do rodapé da tabela
+          { id: "conferir", alvo: (p) => [p.locator("main table thead").first(), p.locator("main tbody tr")], max: 155 },
           { id: "saldo", alvo: (p) => p.locator("table.tabela-folhas tfoot"), pad: 10 },
         ],
       },
@@ -859,7 +860,7 @@ async function gravar(browser, estado, empresa, tela) {
   });
   await ctx.addInitScript(semTutoriais, EMAIL);
   // o painel da comparação só cabe em 1280px com o menu recolhido (#560: aberto, só a partir de 1440px)
-  if (tela === "comparacao" || tela === "novidades") await ctx.addInitScript(() => localStorage.setItem("ledgr_menu", "recolhido"));
+  if (["comparacao", "detalhe-da-linha", "novidades"].includes(tela)) await ctx.addInitScript(() => localStorage.setItem("ledgr_menu", "recolhido"));
   const page = await ctx.newPage();
   page.setDefaultTimeout(10000);
   const t = ferramentas(page, empresa);
