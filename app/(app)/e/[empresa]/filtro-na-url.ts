@@ -8,6 +8,9 @@ import { useSearchParams } from "next/navigation";
  * mesmo recorte. Só opções fixas passam por aqui: a busca leva descrição e valor de lançamento, que não vão ao
  * endereço. O estado responde ao clique na hora; o endereço vem por `replaceState`, que o Next leva ao
  * `useSearchParams` sem buscar a tela de novo, e o histórico do navegador não ganha um passo por clique.
+ *
+ * shortcut: o roteador guarda a busca antiga, e o `router.refresh()` seguinte volta ao topo (com o detalhe da linha
+ * aberto, recarrega a página); se uma tela com filtro passar a se reler sozinha, trocar por `router.replace`.
  */
 export function useFiltroNaUrl<T extends string>(nome: string, opcoes: readonly T[], padrao: T) {
   const pedida = useSearchParams().get(nome);

@@ -1,7 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToStaticMarkup } from "react-dom/server";
 import Erro from "./error";
+import ErroGlobal from "./global-error";
 import NaoEncontrada from "./not-found";
 import { ErroInesperado } from "./tela-de-aviso";
 
@@ -27,6 +29,11 @@ describe("o nome da aba quando a tela pedida não aparece (#714)", () => {
     unmount();
     render(<Erro error={new Error("falhou")} retry={() => {}} />);
     expect(document.title).toBe("Algo deu errado · Ledgr");
+  });
+
+  it("no erro que derruba o layout raiz, que troca o documento inteiro", () => {
+    const pagina = renderToStaticMarkup(<ErroGlobal error={new Error("falhou")} retry={() => {}} />);
+    expect(pagina).toContain("<title>Algo deu errado · Ledgr</title>");
   });
 });
 

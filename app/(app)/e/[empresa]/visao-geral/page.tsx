@@ -261,11 +261,15 @@ function EstadoDoMes({
 /** "Setembro também está aberto": o mês esquecido não some da tela quando o seguinte começa (#714). */
 function OutrosMesesAbertos({ meses, ano }: { meses: string[]; ano: string }) {
   if (meses.length === 0) return null;
-  const resto = meses.length - 3;
+  const citados = meses.slice(0, 3);
+  const resto = meses.length - citados.length;
+  // o ano só some quando todos são do ano do mês em foco, escrito logo acima: em "Agosto e dezembro de 2025" o
+  // agosto também pareceria de 2025
+  const semAno = citados.every((mes) => mes.startsWith(ano));
   const itens = [
-    ...meses.slice(0, 3).map((mes, indice) => {
-      // o ano só aparece quando não é o do mês em foco, escrito logo acima
-      const nome = tituloDaCompetencia(mes).replace(` de ${ano}`, "");
+    ...citados.map((mes, indice) => {
+      const titulo = tituloDaCompetencia(mes);
+      const nome = semAno ? titulo.replace(` de ${ano}`, "") : titulo;
       return { href: caminhoDoFechamento(mes), rotulo: indice === 0 ? nome : nome.toLowerCase() };
     }),
     ...(resto > 0 ? [{ href: "/fechamentos", rotulo: `mais ${plural(resto, "mês", "meses")}` }] : []),

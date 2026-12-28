@@ -176,7 +176,8 @@ const TAMANHO_MAXIMO_DA_TELA = 1000;
 function telaPedida(endereco: string): string | null {
   const partes = /^\/([^?#]+)(?:\?([^#]*))?$/.exec(endereco);
   const segmentos = partes?.[1].split("/") ?? [];
-  if (!partes || !segmentos.every((segmento) => SEGMENTO_SEGURO.test(segmento))) return null;
+  // tela nenhuma tem ponto no caminho: com ponto é arquivo, como o /ajuda/conteudo.json
+  if (!partes || !segmentos.every((segmento) => SEGMENTO_SEGURO.test(segmento) && !segmento.includes("."))) return null;
   const [raiz, empresa, secao] = segmentos;
   const existe =
     raiz === "e" ? ehUuid(empresa ?? "") && SECOES.includes(secao) : SECOES.includes(raiz) || SECOES_SEM_EMPRESA.includes(raiz);

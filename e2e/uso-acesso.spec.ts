@@ -56,6 +56,24 @@ test("o link de uma tela sobrevive ao login, e a aba leva o nome dela (#714)", a
   await expect(page.locator("head title")).toHaveCount(1);
 });
 
+test("o filtro escolhido sobrevive a abrir a conciliação, voltar e recarregar (#714)", async ({ page }) => {
+  await entrar(page, "financeiro@telhacerta.com.br");
+  await page.goto("/e/e0000000-0000-4000-8000-000000000001/historico");
+  await pularTutorial(page);
+
+  const comPendencia = page.getByRole("button", { name: /^Com pendência/ });
+  await comPendencia.click();
+  await expect(page).toHaveURL(/\/historico\?filtro=pendentes$/);
+
+  await page.getByRole("link", { name: "Abrir a comparação" }).click();
+  await page.waitForURL(/\/conciliacoes\//);
+  await page.goBack();
+  await expect(comPendencia).toHaveAttribute("aria-pressed", "true");
+
+  await page.reload();
+  await expect(comPendencia).toHaveAttribute("aria-pressed", "true");
+});
+
 test("F17 Esqueci a senha confirma o envio para qualquer e-mail", async ({ page }) => {
   const email = `inexistente-${Date.now()}@example.com`;
   await page.goto("/login");

@@ -441,7 +441,10 @@ describe("VisaoGeralPage", () => {
 
   it.each([
     [["2026-08"], "Agosto também está aberto."],
-    [["2026-08", "2025-12"], "Agosto e dezembro de 2025 também estão abertos."],
+    [["2025-12"], "Dezembro de 2025 também está aberto."],
+    // com meses de anos diferentes, "Agosto e dezembro de 2025" diria que o agosto é de 2025
+    [["2026-08", "2025-12"], "Agosto de 2026 e dezembro de 2025 também estão abertos."],
+    [["2026-08", "2026-07", "2026-06", "2025-12"], "Agosto, julho, junho e mais 1 mês também estão abertos."],
     [["2026-08", "2026-07", "2026-06"], "Agosto, julho e junho também estão abertos."],
     [["2026-08", "2026-07", "2026-06", "2026-05", "2026-04"], "Agosto, julho, junho e mais 2 meses também estão abertos."],
   ])("com %j ainda abertos, diz %s, com o link de cada mês (#714)", async (outrosMesesAbertos, frase) => {

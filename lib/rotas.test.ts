@@ -244,6 +244,8 @@ describe("destinoDepoisDoLogin", () => {
     ["/extratos/../login"],
     ["/extratos/..%2F..%2Flogin"],
     ["/ajuda//outro.site"],
+    // arquivo, não tela: depois do login a pessoa veria o JSON cru
+    ["/ajuda/conteudo.json"],
     ["/extratos\n//outro.site"],
     ["/e/nao-e-uuid/extratos"],
     [`/e/${A}`],

@@ -113,6 +113,24 @@ test("analista só vê a empresa delegada e recebe o aviso de vencimento", async
   await expect(page.getByText(/Lua Ltda/)).toHaveCount(0);
 });
 
+// reler a tela a cada volta à janela levava a rolagem ao topo e, sem internet, derrubava a página (#714)
+test("voltar à janela confere o acesso do analista sem reler a tela", async ({ page }) => {
+  await entrar(page, "dina");
+  await page.goto(`/e/${empresa}/historico`);
+  await expect(page.getByText(/Seu acesso a esta empresa termina em/)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+
+  const releituras: string[] = [];
+  page.on("request", (pedido) => {
+    if (pedido.url().includes("_rsc=")) releituras.push(pedido.url());
+  });
+  const conferencia = page.waitForResponse((resposta) => "next-action" in resposta.request().headers());
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  expect((await conferencia).ok()).toBe(true);
+  await page.waitForTimeout(500);
+  expect(releituras).toEqual([]);
+});
+
 const fake = `${apiDoSimulador}/dev`;
 
 for (const removida of [false, true]) {
