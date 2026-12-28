@@ -138,6 +138,12 @@ export function AceitarConvite({ conectadoComo, google }: { conectadoComo: strin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // o primeiro campo com erro recebe o foco depois do render: durante o envio ele está desligado
+  useEffect(() => {
+    const campo = (["nome", "senha", "confirmacao"] as const).find((id) => erros[id]);
+    if (campo) document.getElementById(`convite-${campo}`)?.focus();
+  }, [erros]);
+
   async function irAoGoogle() {
     setErros({});
     // a action sai redirecionando para o Google; só volta quando não há como ir
@@ -230,6 +236,7 @@ export function AceitarConvite({ conectadoComo, google }: { conectadoComo: strin
   }
 
   const enviando = etapa === "enviando";
+  const senhaAtendida = senha.length >= SENHA_MINIMA;
   return (
     <MolduraAuth rotulo="Convite">
       <form className="login-form" onSubmit={enviar} noValidate style={{ width: "100%", maxWidth: 424 }}>
@@ -292,12 +299,22 @@ export function AceitarConvite({ conectadoComo, google }: { conectadoComo: strin
             autoComplete="new-password"
             disabled={enviando}
             erro={erros.senha}
+            ajudaId="convite-senha-requisito"
             valor={senha}
             onValor={(valor) => {
               setSenha(valor);
               if (erros.senha) setErros({});
             }}
-          />
+          >
+            {/* o requisito fica visível desde o início e marca quando é atendido, como no cadastro */}
+            <p id="convite-senha-requisito" data-atendido={senhaAtendida} className="campo-requisito">
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                {senhaAtendida ? <path d="M3.5 8.4l2.9 2.9 6.1-6.6" /> : <circle cx="8" cy="8" r="5.4" />}
+              </svg>
+              Pelo menos {SENHA_MINIMA} caracteres
+              {senhaAtendida && <>{" "}<span className="sr-only">(atendido)</span></>}
+            </p>
+          </CampoTexto>
           <CampoTexto
             id="convite-confirmacao"
             rotulo="Repita a senha"

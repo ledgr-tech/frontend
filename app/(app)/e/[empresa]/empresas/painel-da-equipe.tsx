@@ -110,9 +110,11 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
   const [emCurso, setEmCurso] = useState<string | null>(null);
   const [confirmando, setConfirmando] = useState<string | null>(null);
   const [erroDeAcao, setErroDeAcao] = useState("");
-  // o menu de papel aberto (um por vez) e o erro da troca de papel, que fica na linha da pessoa
+  // o menu de papel aberto (um por vez)
   const [menuAberto, setMenuAberto] = useState<string | null>(null);
-  const [erroDaPessoa, setErroDaPessoa] = useState<{ id: string; texto: string } | null>(null);
+  // o resultado da ação fica no painel da pessoa ou do convite: o topo da lista pode estar fora da vista
+  const [erroNoPainel, setErroNoPainel] = useState<{ id: string; texto: string } | null>(null);
+  const [reenviado, setReenviado] = useState<string | null>(null);
   // a pessoa que vai receber a administração (a janela de confirmação) e o aviso de que ela já a tem
   const habilitado = useAcessoPorEmpresa();
   const [acessos, gerenciar] = useState<Pessoa>();
@@ -127,17 +129,25 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
   const erroId = useId();
 
   /** O que toda ação faz com a resposta: 401 vai ao login, 403 avisa e relê a equipe. */
-  async function agir(id: string, acao: () => Promise<Resultado<null>>, depois: (equipe: Equipe) => Equipe) {
+  async function agir<T>(
+    id: string,
+    acao: () => Promise<Resultado<T>>,
+    depois: (equipe: Equipe, dados: T) => Equipe,
+    aoConcluir?: (dados: T) => void,
+  ) {
     if (emCurso) return;
     setEmCurso(id);
     setErroDeAcao("");
+    setErroNoPainel(null);
+    setReenviado(null);
     const resposta = await acao().catch(
-      (): Resultado<null> => ({ ok: false, status: 0, erro: SEM_SERVIDOR }),
+      (): Resultado<T> => ({ ok: false, status: 0, erro: SEM_SERVIDOR }),
     );
     setEmCurso(null);
     setConfirmando(null);
     if (resposta.ok) {
-      aplicar(depois);
+      aplicar((equipe) => depois(equipe, resposta.dados));
+      aoConcluir?.(resposta.dados);
       // os limites vêm do /me, lido uma vez por carregamento: a faixa e a barra se atualizam relendo a página
       router.refresh();
       return;
@@ -146,11 +156,24 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
       router.push("/login");
       return;
     }
-    setErroDeAcao(resposta.erro);
+    // a pessoa ou o convite pode ter saído da lista: a equipe se relê, e o aviso sobe ao topo
     if (resposta.status === 403 || resposta.status === 404) {
+      setErroDeAcao(resposta.erro);
       recarregar();
       if (resposta.status === 403) router.refresh();
+      return;
     }
+    setErroNoPainel({ id, texto: resposta.erro });
+  }
+
+  /** Outro convite igual para o mesmo e-mail: o backend cancela o pendente, e o link dele deixa de valer. */
+  function reenviar(convite: Convite, papelDoConvite: Papel) {
+    // o acesso é o do convite; sem ele, "todas" só com o acesso por empresa desligado: reenviar não amplia nada
+    const acesso = convite.acesso ?? (habilitado ? undefined : { tipo: "todas" as const });
+    return agir(convite.id, () => convidar(convite.email, papelDoConvite, acesso), comConvite, (novo) => {
+      setEscolhida(novo.id);
+      setReenviado(novo.id);
+    });
   }
 
   /** Escolher outro papel troca na hora; o mesmo papel só fecha o menu. O erro fica na linha da pessoa. */
@@ -158,7 +181,7 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
     setMenuAberto(null);
     if (novo === pessoa.papel || emCurso || inativa) return;
     setEmCurso(pessoa.id);
-    setErroDaPessoa(null);
+    setErroNoPainel(null);
     const resposta = await trocarPapel(pessoa.id, novo).catch(
       (): Resultado<Pessoa> => ({ ok: false, status: 0, erro: SEM_SERVIDOR }),
     );
@@ -181,7 +204,7 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
       if (resposta.status === 403) router.refresh();
       return;
     }
-    setErroDaPessoa({ id: pessoa.id, texto: resposta.erro });
+    setErroNoPainel({ id: pessoa.id, texto: resposta.erro });
   }
 
   const escolher = useCallback((id: string, novaEscolha: boolean) => {
@@ -236,14 +259,7 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
           <ConvidarPessoa
             papeis={papeisQueConvida(papel)}
             aoConvidar={(convite) => {
-              const emailNovo = convite.email.toLowerCase();
-              aplicar((atual) => ({
-                ...atual,
-                convites: [
-                  convite,
-                  ...(atual.convites ?? []).filter((c) => c.id !== convite.id && c.email.toLowerCase() !== emailNovo),
-                ],
-              }));
+              aplicar((equipe) => comConvite(equipe, convite));
               router.refresh();
             }}
             aoFechar={aoFecharConvite}
@@ -401,7 +417,7 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
             emCurso={emCurso}
             confirmando={confirmando === atual.id}
             menuAberto={menuAberto === atual.id}
-            erro={erroDaPessoa?.id === atual.id ? erroDaPessoa.texto : null}
+            erro={erroNoPainel?.id === atual.id ? erroNoPainel.texto : null}
             erroId={`${erroId}-${atual.id}`}
             aoAlternarMenu={(abrir) => setMenuAberto(abrir ? atual.id : null)}
             aoEscolherPapel={(novo) => void mudarPapel(atual, novo)}
@@ -413,6 +429,7 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
             }}
             aoPedirRemocao={() => {
               setErroDeAcao("");
+              setErroNoPainel(null);
               setConfirmando(atual.id);
             }}
             aoDesistir={() => setConfirmando(null)}
@@ -444,6 +461,16 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
               <dd>{atual.valeAte}</dd>
             </dl>
             <div className="conc-previa-acoes">
+              {atual.papel && (papel === "admin" || atual.papel === "analista") && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={emCurso !== null || inativa}
+                  onClick={() => atual.papel && void reenviar(atual, atual.papel)}
+                >
+                  Reenviar
+                </button>
+              )}
               {(papel === "admin" || atual.papel === "analista") && (
                 <button
                   type="button"
@@ -461,6 +488,12 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
                 </button>
               )}
             </div>
+            {reenviado === atual.id && (
+              <p className="equipe-feito" role="status">
+                {`Convite reenviado. O link novo vale até ${atual.valeAte}, e o anterior deixou de funcionar.`}
+              </p>
+            )}
+            {erroNoPainel?.id === atual.id && <MensagemErro id={`${erroId}-${atual.id}`}>{erroNoPainel.texto}</MensagemErro>}
           </aside>
         ) : null}
       </div>
@@ -646,20 +679,27 @@ function ConvidarPessoa({
   const [selecao, selecionar] = useState<Selecao>({ empresa_ids: [], prazo_dias: 7 });
   const [escolhido, setEscolhido] = useState<Papel>(papeis[papeis.length - 1]);
   const [enviando, setEnviando] = useState(false);
-  const [retorno, setRetorno] = useState<{ ok: boolean; texto: string } | null>(null);
+  const [retorno, setRetorno] = useState<{ ok: boolean; texto: string; campo?: "email" | "acesso" } | null>(null);
+  const campoEmail = useRef<HTMLInputElement>(null);
+  const campoAcesso = useRef<HTMLFieldSetElement>(null);
   const campoId = useId();
   const retornoId = useId();
+
+  function recusarEmail(texto: string) {
+    setRetorno({ ok: false, texto, campo: "email" });
+    campoEmail.current?.focus();
+  }
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
     if (enviando || inativa) return;
-    if (!EMAIL_VALIDO.test(email.trim())) {
-      setRetorno({ ok: false, texto: MENSAGEM_EMAIL_INCOMPLETO });
-      return;
-    }
+    if (!EMAIL_VALIDO.test(email.trim())) return recusarEmail(MENSAGEM_EMAIL_INCOMPLETO);
     if (habilitado && escolhido === "analista" && (!tipo || (tipo === "empresas" &&
         (!selecao.empresa_ids.length || !prazoValido(selecao))))) {
-      setRetorno({ ok: false, texto: "Escolha o acesso e confira as empresas e o prazo." });
+      setRetorno({ ok: false, texto: "Escolha o acesso e confira as empresas e o prazo.", campo: "acesso" });
+      // o foco vai ao que falta: a escolha, as empresas (a busca) ou os dias do prazo
+      const falta = !tipo ? "radio" : !selecao.empresa_ids.length ? "search" : "number";
+      campoAcesso.current?.querySelector<HTMLInputElement>(`input[type="${falta}"]`)?.focus();
       return;
     }
     setEnviando(true);
@@ -687,6 +727,8 @@ function ConvidarPessoa({
       aoRecusar(resposta.erro);
       return;
     }
+    // e-mail que já tem conta, ou que o backend não aceitou
+    if (resposta.status === 409 || resposta.status === 422) return recusarEmail(resposta.erro);
     setRetorno({ ok: false, texto: resposta.erro });
   }
 
@@ -695,15 +737,19 @@ function ConvidarPessoa({
       <div className="field">
         <label htmlFor={campoId}>E-mail da pessoa</label>
         <input
+          ref={campoEmail}
           id={campoId}
           className="input"
           type="email"
           autoComplete="off"
           value={email}
           disabled={inativa}
-          aria-describedby={retorno ? retornoId : undefined}
+          aria-invalid={retorno?.campo === "email" ? true : undefined}
+          aria-describedby={retorno && retorno.campo !== "acesso" ? retornoId : undefined}
           onChange={(evento) => setEmail(evento.target.value)}
         />
+        {/* junto do campo que recebe o foco: numa tela pequena, o fim do formulário fica fora da vista */}
+        {retorno?.campo === "email" && <MensagemErro id={retornoId}>{retorno.texto}</MensagemErro>}
       </div>
       <div className="equipe-papeis">
         {papeis.map((papel) => (
@@ -721,7 +767,12 @@ function ConvidarPessoa({
         ))}
       </div>
       {habilitado && escolhido === "analista" && (
-        <fieldset className="acesso-pilha" disabled={inativa || enviando}>
+        <fieldset
+          ref={campoAcesso}
+          className="acesso-pilha"
+          disabled={inativa || enviando}
+          aria-describedby={retorno?.campo === "acesso" ? retornoId : undefined}
+        >
           <legend>Empresas que o analista poderá acessar</legend>
           <label className="acesso-linha"><input type="radio" name="acesso" checked={tipo === "todas"} onChange={() => escolher("todas")} />Todas as empresas</label>
           <label className="acesso-linha"><input type="radio" name="acesso" checked={tipo === "empresas"} onChange={() => escolher("empresas")} />Só estas empresas</label>
@@ -731,7 +782,7 @@ function ConvidarPessoa({
           </>}
         </fieldset>
       )}
-      {retorno &&
+      {retorno && retorno.campo !== "email" &&
         (retorno.ok ? (
           <p id={retornoId} className="equipe-feito" role="status" style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <Image src="/mascotes/mascote-envelope.png" alt="" width={555} height={720} sizes="44px" style={{ width: 44, height: "auto", flex: "none" }} />
@@ -752,6 +803,12 @@ function ConvidarPessoa({
       <AvisoDeContaInativa />
     </form>
   );
+}
+
+/** O convite novo no topo, no lugar do pendente para o mesmo e-mail, que o backend cancelou. */
+function comConvite(equipe: Equipe, convite: Convite): Equipe {
+  const email = convite.email.toLowerCase();
+  return { ...equipe, convites: [convite, ...(equipe.convites ?? []).filter((c) => c.id !== convite.id && c.email.toLowerCase() !== email)] };
 }
 
 /** O e-mail quebra antes do "@" numa coluna estreita, em vez de no meio do domínio (M-03). */

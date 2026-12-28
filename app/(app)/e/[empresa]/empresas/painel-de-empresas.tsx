@@ -520,8 +520,13 @@ function DetalhesDaPrevia({
         />
         <dt>CNPJ</dt>
         <dd>{formatarCnpj(empresa.cnpj)}</dd>
-        <dt>Na Receita</dt>
-        <dd>{empresa.cnpjVerificado ? "CNPJ verificado" : "Ainda não verificado"}</dd>
+        {/* quem confere na Receita é o backend, no cadastro: sem isso não há o que a pessoa fazer, e a linha some */}
+        {empresa.cnpjVerificado && (
+          <>
+            <dt>Na Receita</dt>
+            <dd>CNPJ verificado</dd>
+          </>
+        )}
         {/* só o dia: os dez primeiros caracteres de "dd/mm/aaaa hh:mm", no fuso de Brasília */}
         <dt>Cadastrada em</dt>
         <dd>{formatarDataHora(empresa.criadaEm).slice(0, 10)}</dd>

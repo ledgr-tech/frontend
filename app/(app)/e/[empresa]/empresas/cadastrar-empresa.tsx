@@ -32,6 +32,8 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
   const [aviso, setAviso] = useState<{ texto: string; planos: boolean } | null>(null);
   const cobranca = useCobranca();
   const inativa = useContaInativa();
+  const campoCnpj = useRef<HTMLInputElement>(null);
+  const campoRazao = useRef<HTMLInputElement>(null);
   const cnpjId = useId();
   const razaoId = useId();
   const erroCnpjId = useId();
@@ -46,7 +48,10 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
     setErroDoCnpj(recusaDoCnpj);
     setErroDaRazao(recusaDaRazao);
     setAviso(null);
-    if (recusaDoCnpj || recusaDaRazao) return;
+    if (recusaDoCnpj || recusaDaRazao) {
+      (recusaDoCnpj ? campoCnpj : campoRazao).current?.focus();
+      return;
+    }
     emCurso.current = true;
     setEnviando(true);
     const resposta = await cadastrarEmpresa(cnpj, razaoSocial).catch(
@@ -66,6 +71,7 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
       router.push("/login");
     } else if (resposta.status === 409 || resposta.status === 422) {
       setErroDoCnpj(resposta.erro);
+      campoCnpj.current?.focus();
     } else if (resposta.status === 402) {
       // o contador da tela estava velho (outra aba, plano trocado): relê a página para atualizá-lo
       setAviso({ texto: resposta.erro, planos: true });
@@ -82,6 +88,7 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
       <div className="field">
         <label htmlFor={cnpjId}>CNPJ</label>
         <input
+          ref={campoCnpj}
           id={cnpjId}
           className="input"
           autoComplete="off"
@@ -97,6 +104,7 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
       <div className="field">
         <label htmlFor={razaoId}>Razão social</label>
         <input
+          ref={campoRazao}
           id={razaoId}
           className="input"
           autoComplete="off"

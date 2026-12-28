@@ -76,6 +76,22 @@ describe("RedefinirSenhaPage", () => {
     expect(redefinirSenha).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["a senha curta", "curta", "curta", "Senha nova"],
+    ["a repetição que não bate", "s3nha-nova-forte", "s3nha-diferente", "Repita a senha nova"],
+  ])("leva o foco ao campo com erro: %s", async (_caso, senha, confirmacao, campo) => {
+    render(<RedefinirSenhaPage />);
+    await preencher(senha, confirmacao);
+    expect(screen.getByLabelText(campo)).toHaveFocus();
+  });
+
+  it("leva o foco à senha que o backend recusou, com o campo ligado de novo", async () => {
+    redefinirSenha.mockResolvedValue({ ok: false, erro: "senha_invalida" });
+    render(<RedefinirSenhaPage />);
+    await preencher("s3nha-nova-forte");
+    await waitFor(() => expect(screen.getByLabelText("Senha nova")).toHaveFocus());
+  });
+
   it("explica que o link não vale mais e aponta para um novo pedido", async () => {
     redefinirSenha.mockResolvedValue({ ok: false, erro: "link_invalido" });
     render(<RedefinirSenhaPage />);

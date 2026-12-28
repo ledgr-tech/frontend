@@ -223,7 +223,9 @@ describe("a lista das empresas e o painel", () => {
     // Mercado vem antes de Padaria e abre escolhida
     expect(linhaDe(/Mercado Ltda/)).toHaveAttribute("aria-selected", "true");
     expect(within(painel()).getByRole("heading", { level: 2, name: "Mercado Ltda" })).toBeInTheDocument();
-    expect(within(painel()).getByText("Ainda não verificado")).toBeInTheDocument();
+    // sem a conferência na Receita não há o que a pessoa fazer: a linha só aparece quando ela existe
+    expect(within(painel()).queryByText("Na Receita")).not.toBeInTheDocument();
+    expect(within(painel()).queryByText(/verificado/)).not.toBeInTheDocument();
     expect(within(painel()).getByText("21/10/2026")).toBeInTheDocument();
   });
 
@@ -582,6 +584,17 @@ describe("o cadastro de empresa", () => {
     expect(screen.getByText("Os dígitos do CNPJ não conferem. Confira o número.")).toBeInTheDocument();
     expect(screen.getByText("Informe a razão social.")).toBeInTheDocument();
     expect(cadastrarEmpresa).not.toHaveBeenCalled();
+    // com os dois recusados, o foco vai ao primeiro
+    expect(screen.getByLabelText("CNPJ")).toHaveFocus();
+  });
+
+  it("com o CNPJ certo, o foco vai à razão social que falta", async () => {
+    const { user } = await formulario();
+
+    await user.type(screen.getByLabelText("CNPJ"), "11444777000161");
+    await user.click(screen.getByRole("button", { name: "Cadastrar empresa" }));
+
+    expect(screen.getByLabelText("Razão social")).toHaveFocus();
   });
 
   it("cadastra, lembra a empresa nova e abre a Visão geral dela", async () => {
@@ -615,7 +628,7 @@ describe("o cadastro de empresa", () => {
   it.each([
     [409, "Esta empresa já está cadastrada no escritório."],
     [422, "CNPJ não encontrado na Receita."],
-  ])("o %s aparece sob o campo CNPJ", async (status, erro) => {
+  ])("o %s aparece sob o campo CNPJ, que recebe o foco", async (status, erro) => {
     cadastrarEmpresa.mockResolvedValue({ ok: false, status, erro });
     const { user } = await formulario();
 
@@ -624,6 +637,7 @@ describe("o cadastro de empresa", () => {
 
     const mensagem = await screen.findByText(erro);
     expect(screen.getByLabelText("CNPJ")).toHaveAttribute("aria-describedby", mensagem.closest("[role=alert]")!.id);
+    expect(screen.getByLabelText("CNPJ")).toHaveFocus();
     expect(router.push).not.toHaveBeenCalled();
   });
 

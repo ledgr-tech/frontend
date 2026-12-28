@@ -1235,7 +1235,8 @@ const servidor = createServer(async (req, res) => {
     if (papel !== "gestor" && papel !== "analista") return json(res, 422, { detail: "Papel inválido." });
     if (eu.papel === "gestor" && papel !== "analista") return proibido("O gestor convida só analistas.");
     if (usuarios.has(alvo)) return json(res, 409, { detail: "Este e-mail já tem conta." });
-    if (conta.convites.some((c) => c.email === alvo)) return json(res, 409, { detail: "Já há um convite pendente para este e-mail." });
+    // como no backend: o convite novo cancela o pendente do mesmo e-mail, e o link antigo deixa de valer
+    conta.convites = conta.convites.filter((c) => c.email !== alvo);
     const convite = { id: randomUUID(), email: alvo, papel, acesso, criado_em: agora(), expira_em: new Date(Date.now() + 7 * 86400000).toISOString() };
     conta.convites.push(convite);
     const token = randomUUID();
