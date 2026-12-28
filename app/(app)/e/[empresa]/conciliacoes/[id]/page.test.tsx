@@ -2689,6 +2689,15 @@ describe("ConciliacaoPage", () => {
         expect(within(janela).queryByLabelText("Justificativa")).not.toBeInTheDocument();
       });
     });
+    const FECHADO = {
+      competencia: "2026-09",
+      estado: "fechado",
+      ressalva: null,
+      fechadoPor: "Maria Financeiro",
+      fechadoEm: "2026-10-06T15:20:00Z",
+      reabertoPor: null,
+      reabertoEm: null,
+    };
     describe("o texto por gravar quando a janela da linha fecha", () => {
       type Usuario = ReturnType<typeof userEvent.setup>;
       const abrir = async (user: Usuario, nome: string) => {
@@ -2702,6 +2711,16 @@ describe("ConciliacaoPage", () => {
           linha.id === "lc-2" ? { ...linha, decisao: { ...decisao("justificada"), situacao: "pendente" } } : linha,
         ),
       };
+
+      const comTed = (nova: Decisao | null): Conciliacao => ({
+        ...comCampo,
+        linhas: comCampo.linhas.map((linha) => (linha.id === "lc-4" ? { ...linha, decisao: nova } : linha)),
+      });
+      /** O detalhe da linha, aberto por cima, gravou: a comparação atrás relê (CONCILIACAO_RELIDA, em usar-conciliacao.ts). */
+      const reler = () =>
+        act(async () => {
+          window.dispatchEvent(new CustomEvent("ledgr:conciliacao-relida", { detail: BANCO }));
+        });
 
       it.each<[string, (user: Usuario, janela: HTMLElement) => unknown]>([
         ["Esc", (user) => user.keyboard("{Escape}")],
@@ -2785,6 +2804,37 @@ describe("ConciliacaoPage", () => {
         expect(campoDe(await abrir(user, "Tarifa TED"))).toHaveValue("Tarifa do pacote.");
       });
 
+      it("com a justificativa a caminho, marcar o Visto da linha não grava por cima dela", async () => {
+        doBackend(comCampo);
+        let responder!: (resposta: { ok: true; dados: Decisao }) => void;
+        registrarDecisao.mockReturnValueOnce(new Promise((ok) => (responder = ok)));
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+        const janela = await abrir(user, "Tarifa TED");
+        await user.type(campoDe(janela), "Tarifa do pacote.");
+        await user.click(within(janela).getByRole("button", { name: "Justificar" }));
+        await user.click(within(janela).getByRole("button", { name: "Fechar" }));
+
+        await user.click(screen.getByRole("button", { name: "Marcar Tarifa TED como conferida" }));
+        await act(async () => responder({ ok: true, dados: decisao("justificada", 2) }));
+        expect(registrarDecisao).toHaveBeenCalledTimes(1);
+      });
+
+      it("desfazer a justificativa de outra pessoa não apaga o texto que eu tinha começado", async () => {
+        doBackend(comCampo);
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+        await user.type(campoDe(await abrir(user, "Tarifa TED")), "Tarifa do pac");
+        await user.keyboard("{Escape}");
+
+        doBackend(comTed({ ...decisao("justificada", 2), situacao: "pendente" }));
+        await reler();
+        registrarDecisao.mockResolvedValue({ ok: true, dados: null });
+        const janela = await abrir(user, "Tarifa TED");
+        await user.click(within(janela).getByRole("button", { name: "Desfazer justificativa" }));
+        expect(await within(janela).findByLabelText("Justificativa")).toHaveValue("Tarifa do pac");
+      });
+
       it("o motivo da rejeição volta com o campo aberto, e Voltar desiste dele", async () => {
         doBackend(pendente);
         const user = userEvent.setup();
@@ -2802,6 +2852,23 @@ describe("ConciliacaoPage", () => {
 
         janela = await abrir(user, "Boleto Aço Norte Bobinas");
         expect(within(janela).queryByLabelText("Motivo da rejeição (opcional)")).not.toBeInTheDocument();
+      });
+
+      it("o motivo de uma rejeição que não cabe mais não esconde o aceite do valor do banco", async () => {
+        doBackend(pendente);
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+        let janela = await abrir(user, "Boleto Aço Norte Bobinas");
+        await user.click(within(janela).getByRole("button", { name: "Rejeitar" }));
+        await user.type(within(janela).getByLabelText("Motivo da rejeição (opcional)"), "Falta o compro");
+        await user.keyboard("{Escape}");
+
+        // quem justificou desfez: a linha voltou a pedir decisão
+        doBackend(comCampo);
+        await reler();
+        janela = await abrir(user, "Boleto Aço Norte Bobinas");
+        expect(within(janela).getByRole("button", { name: "Aceitar valor do banco" })).toBeInTheDocument();
+        expect(campoDe(janela)).toHaveValue("");
       });
 
       it("rejeitada, a justificativa nova começa vazia e é ela que fica guardada", async () => {
@@ -2843,7 +2910,83 @@ describe("ConciliacaoPage", () => {
         await act(async () => responder({ ok: false, status: 500, erro: "O servidor respondeu 500." }));
         expect(campoDe(janela)).toBeEnabled();
         expect(campoDe(janela)).toHaveValue("Tarifa do pacote.");
+        expect(within(janela).getByRole("alert")).toHaveTextContent("O servidor respondeu 500.");
         expect(registrarDecisao).toHaveBeenCalledTimes(1);
+      });
+
+      it("o mês fechado por outra pessoa no meio não tira da janela o texto nem o motivo da recusa", async () => {
+        doBackend(comCampo);
+        registrarDecisao.mockResolvedValue({ ok: false, status: 409, erro: "A competência 2026-09 está fechada." });
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+        const janela = await abrir(user, "Tarifa TED");
+        await user.type(campoDe(janela), "Tarifa do pacote.");
+
+        doBackend(comCampo, { fechamento: FECHADO });
+        await user.click(within(janela).getByRole("button", { name: "Justificar" }));
+        expect(await screen.findByRole("status", { name: "Mês fechado" })).toBeInTheDocument();
+        expect(campoDe(janela)).toHaveValue("Tarifa do pacote.");
+        expect(within(janela).getByRole("alert")).toHaveTextContent("A competência 2026-09 está fechada.");
+      });
+
+      it("se o mês fechou no meio do envio, a janela reaberta fica com o texto e o motivo da recusa", async () => {
+        doBackend(comCampo);
+        let responder!: (resposta: { ok: false; status: number; erro: string }) => void;
+        registrarDecisao.mockReturnValueOnce(new Promise((ok) => (responder = ok)));
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+        let janela = await abrir(user, "Tarifa TED");
+        await user.type(campoDe(janela), "Tarifa do pacote.");
+        await user.click(within(janela).getByRole("button", { name: "Justificar" }));
+        await user.click(within(janela).getByRole("button", { name: "Fechar" }));
+        janela = await abrir(user, "Tarifa TED");
+
+        doBackend(comCampo, { fechamento: FECHADO });
+        await act(async () => responder({ ok: false, status: 409, erro: "A competência 2026-09 está fechada." }));
+        expect(await screen.findByRole("status", { name: "Mês fechado" })).toBeInTheDocument();
+        expect(campoDe(janela)).toHaveValue("Tarifa do pacote.");
+        expect(within(janela).getByRole("alert")).toHaveTextContent("A competência 2026-09 está fechada.");
+      });
+
+      it("se chegou uma rodada mais nova, o texto continua na linha e não grava na rodada que não está na tela", async () => {
+        doBackend(comCampo);
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+        await user.type(campoDe(await abrir(user, "Tarifa TED")), "Tarifa do pacote.");
+        await user.keyboard("{Escape}");
+
+        doBackend(comCampo, { rodada: { ...RODADA_2, total: 3 } });
+        await reler();
+        await screen.findByRole("link", { name: "ver a mais recente" });
+        const janela = await abrir(user, "Tarifa TED");
+        await user.click(within(janela).getByRole("button", { name: "Justificar" }));
+        expect(await within(janela).findByRole("alert")).toHaveTextContent("Só a rodada mais recente pode ser alterada.");
+        expect(campoDe(janela)).toHaveValue("Tarifa do pacote.");
+        expect(registrarDecisao).not.toHaveBeenCalled();
+      });
+
+      it("o aceite que falhou não reabre o formulário na linha que já foi aceita em outro lugar", async () => {
+        doBackend(comCampo);
+        let responder!: (resposta: { ok: false; status: number; erro: string }) => void;
+        registrarDecisao.mockReturnValueOnce(new Promise((ok) => (responder = ok)));
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+        let janela = await abrir(user, "Boleto Aço Norte Bobinas");
+        await user.click(within(janela).getByRole("button", { name: "Aceitar valor do banco" }));
+        await user.click(within(janela).getByRole("button", { name: "Confirmar" }));
+        await user.click(within(janela).getByRole("button", { name: "Fechar" }));
+        await act(async () => responder({ ok: false, status: 500, erro: "O servidor respondeu 500." }));
+
+        doBackend({
+          ...comCampo,
+          linhas: comCampo.linhas.map((linha) =>
+            linha.id === "lc-2" ? { ...linha, decisao: { ...decisao("valor_do_banco_aceito", 2), situacao: "aprovada" } } : linha,
+          ),
+        });
+        await reler();
+        janela = await abrir(user, "Boleto Aço Norte Bobinas");
+        expect(within(janela).queryByRole("button", { name: "Confirmar" })).not.toBeInTheDocument();
+        expect(within(janela).getAllByRole("alert")).toHaveLength(1);
       });
 
       it("a gravação que falha com a janela já fechada é dita na tela, e some na tentativa seguinte", async () => {
@@ -2899,6 +3042,106 @@ describe("ConciliacaoPage", () => {
           expect(perguntaAoSair()).toBe(false);
         });
 
+        it("não pergunta pelo texto da linha já justificada no detalhe, e ele volta com ela", async () => {
+          doBackend(comCampo);
+          const user = userEvent.setup();
+          render(naEmpresa(<ConciliacaoPage />));
+          await user.type(campoDe(await abrir(user, "Tarifa TED")), "Tarifa do pac");
+          await user.keyboard("{Escape}");
+          expect(perguntaAoSair()).toBe(true);
+
+          doBackend(comTed(decisao("justificada", 2)));
+          await reler();
+          await waitFor(() => expect(perguntaAoSair()).toBe(false));
+          // abrir e fechar a linha enquanto isso não apaga o texto que ela não mostrou
+          expect(within(await abrir(user, "Tarifa TED")).queryByLabelText("Justificativa")).not.toBeInTheDocument();
+          await user.keyboard("{Escape}");
+
+          doBackend(comCampo);
+          await reler();
+          await waitFor(() => expect(perguntaAoSair()).toBe(true));
+          expect(campoDe(await abrir(user, "Tarifa TED"))).toHaveValue("Tarifa do pac");
+        });
+
+        it("se a releitura falha, o texto que a tela não mostra ainda segura a saída, e volta com ela", async () => {
+          doBackend(comCampo);
+          const user = userEvent.setup();
+          render(naEmpresa(<ConciliacaoPage />));
+          await user.type(campoDe(await abrir(user, "Tarifa TED")), "Tarifa do pac");
+          await user.keyboard("{Escape}");
+
+          carregarConciliacao.mockResolvedValue({ ok: false, status: 503, erro: "Fora do ar." });
+          await reler();
+          expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+          expect(perguntaAoSair()).toBe(true);
+
+          doBackend(comCampo);
+          await reler();
+          expect(campoDe(await abrir(user, "Tarifa TED"))).toHaveValue("Tarifa do pac");
+        });
+
+        it("com o mês fechado por outra pessoa, o texto continua na linha e segura a saída, até a pessoa apagar", async () => {
+          doBackend(comCampo);
+          const user = userEvent.setup();
+          render(naEmpresa(<ConciliacaoPage />));
+          await user.type(campoDe(await abrir(user, "Tarifa TED")), "Tarifa do pac");
+          await user.keyboard("{Escape}");
+
+          doBackend(comCampo, { fechamento: FECHADO });
+          await reler();
+          await screen.findByRole("status", { name: "Mês fechado" });
+          expect(perguntaAoSair()).toBe(true);
+          const janela = await abrir(user, "Tarifa TED");
+          expect(campoDe(janela)).toHaveValue("Tarifa do pac");
+          await user.clear(campoDe(janela));
+          expect(campoDe(janela)).toHaveValue("");
+          expect(perguntaAoSair()).toBe(false);
+          // as outras linhas não ganham campo: no mês fechado não há o que começar
+          await user.keyboard("{Escape}");
+          expect(within(await abrir(user, "Tarifa TED")).queryByLabelText("Justificativa")).not.toBeInTheDocument();
+        });
+
+        it("na conciliação grande, a linha que a releitura tirou da lista ainda segura a saída", async () => {
+          doBackend(comCampo);
+          const user = userEvent.setup();
+          render(naEmpresa(<ConciliacaoPage />));
+          await user.type(campoDe(await abrir(user, "Tarifa TED")), "Tarifa do pac");
+          await user.keyboard("{Escape}");
+
+          doBackend({ ...comCampo, linhas: comCampo.linhas.filter((linha) => linha.id !== "lc-4") }, { truncada: true, totalLinhas: 4 });
+          await reler();
+          await waitFor(() => expect(screen.queryByRole("button", { name: "Tarifa TED" })).not.toBeInTheDocument());
+          expect(perguntaAoSair()).toBe(true);
+        });
+
+        it("o texto de uma rodada substituída não segura a saída; o da que vale segura, mesmo com uma passada aberta", async () => {
+          doBackend(comCampo);
+          const user = userEvent.setup();
+          const { rerender } = render(naEmpresa(<ConciliacaoPage />));
+          await user.type(campoDe(await abrir(user, "Tarifa TED")), "Tarifa do pac");
+          await user.keyboard("{Escape}");
+
+          const abrirRodada = async (extratoSistemaId: string, numero: number, total: number) => {
+            const rodada = { ...RODADA_2, numero, total, extratoSistemaId, arquivoSistema: `erp-da-rodada-${numero}.csv` };
+            rota.busca = `sistema=${extratoSistemaId}`;
+            carregarConciliacao.mockResolvedValue({
+              ok: true,
+              dados: {
+                conciliacao: { ...comCampo, id: BANCO, extratoSistemaId, rodada: numero },
+                truncada: false,
+                rodada,
+                rodadas: [rodada],
+              },
+            });
+            rerender(naEmpresa(<ConciliacaoPage />));
+            await screen.findAllByText(new RegExp(rodada.arquivoSistema));
+          };
+          await abrirRodada("8b3c0d5e-2f4a-4b6c-9d7e-0f1a2b3c4d5e", 1, 2);
+          expect(perguntaAoSair()).toBe(true);
+          await abrirRodada("9c4d1e6f-3a5b-4c7d-8e8f-1a2b3c4d5e6f", 3, 3);
+          expect(perguntaAoSair()).toBe(false);
+        });
+
         it("justificada com as selecionadas, a linha não tem mais texto por gravar", async () => {
           doBackend(comCampo);
           justificarLinhas.mockResolvedValue({
@@ -2914,9 +3157,10 @@ describe("ConciliacaoPage", () => {
           await user.click(faixa().getByRole("button", { name: "Justificar a linha selecionada" }));
           await user.type(faixa().getByRole("textbox", { name: "Motivo da justificativa" }), "Tarifas do mês.");
           expect(perguntaAoSair()).toBe(true);
+          doBackend(comTed(decisao("justificada", 2)));
           await user.click(faixa().getByRole("button", { name: "Justificar" }));
           await screen.findByText("1 linha justificada.");
-          expect(perguntaAoSair()).toBe(false);
+          await waitFor(() => expect(perguntaAoSair()).toBe(false));
         });
 
         it.each<[string, (user: Usuario) => Promise<unknown>]>([
@@ -2937,11 +3181,14 @@ describe("ConciliacaoPage", () => {
             },
           ],
         ])("aprovada %s, a linha não tem mais motivo de rejeição por gravar", async (_, aprovar) => {
-          const doLote: Decisao = { ...decisao("justificada"), situacao: "pendente", loteId: LOTE, loteTamanho: 2 };
-          doBackend({
-            ...comCampo,
-            linhas: comCampo.linhas.map((linha) => (linha.id === "lc-2" || linha.id === "lc-3" ? { ...linha, decisao: doLote } : linha)),
-          });
+          const comLote = (situacao: "pendente" | "aprovada"): Conciliacao => {
+            const doLote: Decisao = { ...decisao("justificada"), situacao, loteId: LOTE, loteTamanho: 2 };
+            return {
+              ...comCampo,
+              linhas: comCampo.linhas.map((linha) => (linha.id === "lc-2" || linha.id === "lc-3" ? { ...linha, decisao: doLote } : linha)),
+            };
+          };
+          doBackend(comLote("pendente"));
           decidirLinhas.mockResolvedValue({ ok: true, dados: { processadas: 1, ignoradas: 0 } });
           aprovarLote.mockResolvedValue({ ok: true, dados: { processadas: 2, ignoradas: 0 } });
           const user = userEvent.setup();
@@ -2952,6 +3199,7 @@ describe("ConciliacaoPage", () => {
           await user.keyboard("{Escape}");
           expect(perguntaAoSair()).toBe(true);
 
+          doBackend(comLote("aprovada"));
           await aprovar(user);
           await waitFor(() => expect(perguntaAoSair()).toBe(false));
         });
@@ -3478,23 +3726,27 @@ describe("ConciliacaoPage", () => {
           },
         );
 
-        it("o texto começado na janela da linha segue no painel ao alargar, e o do painel na janela ao estreitar", async () => {
+        /** O texto começado na janela da linha, numa tela estreita que depois alarga: o painel aparece com ele guardado. */
+        async function comTextoDaJanela() {
           const tela = telaDe(1000);
           doBackend(comSaldo);
           const user = userEvent.setup();
           render(<ConciliacaoPage />);
-
           const boleto = await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" });
           await user.click(boleto);
           await user.type(within(screen.getByRole("dialog")).getByLabelText("Justificativa"), "Começada na janela");
           await user.keyboard("{Escape}");
-
           tela.mudar(1440);
+          return { tela, user, boleto };
+        }
+
+        it("o texto começado na janela da linha segue no painel ao alargar, e o do painel na janela ao estreitar", async () => {
+          const { tela, user, boleto } = await comTextoDaJanela();
           // só passar o ponteiro não abre o campo: ele prenderia o painel nesta linha
           await user.hover(boleto);
           expect(within(painel()).getByRole("heading", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
           expect(within(painel()).queryByLabelText("Justificativa")).not.toBeInTheDocument();
-          await user.click(boleto);
+          await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
           const campo = within(painel()).getByLabelText("Justificativa");
           expect(campo).toHaveValue("Começada na janela");
           await user.type(campo, " e terminada no painel.");
@@ -3504,6 +3756,164 @@ describe("ConciliacaoPage", () => {
           expect(within(screen.getByRole("dialog")).getByLabelText("Justificativa")).toHaveValue(
             "Começada na janela e terminada no painel.",
           );
+        });
+
+        it("a linha com texto guardado não abre o campo sozinha, nem com um clique nem com Anterior, e não prende o painel", async () => {
+          const { user, boleto } = await comTextoDaJanela();
+          for (const linha of screen.getAllByRole("row")) linha.scrollIntoView = vi.fn();
+          await user.click(boleto);
+          expect(within(painel()).getByText("Fixado")).toBeInTheDocument();
+          expect(within(painel()).queryByLabelText("Justificativa")).not.toBeInTheDocument();
+          await user.click(within(painel()).getByRole("button", { name: "Próxima" }));
+          await user.click(within(painel()).getByRole("button", { name: "Anterior" }));
+          expect(within(painel()).getByRole("heading", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
+          expect(within(painel()).queryByLabelText("Justificativa")).not.toBeInTheDocument();
+          expect(within(painel()).getByRole("button", { name: "Próxima" })).toBeEnabled();
+
+          await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+          expect(within(painel()).getByLabelText("Justificativa")).toHaveValue("Começada na janela");
+        });
+
+        it("Voltar de um campo não apaga o texto começado em outro", async () => {
+          const { user, boleto } = await comTextoDaJanela();
+          await user.click(boleto);
+          await user.click(within(painel()).getByRole("button", { name: "Aceitar valor do banco" }));
+          await user.type(within(painel()).getByLabelText("Observação (opcional)"), "Banco certo.");
+          await user.click(within(painel()).getByRole("button", { name: "Voltar" }));
+
+          await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+          expect(within(painel()).getByLabelText("Justificativa")).toHaveValue("Começada na janela");
+        });
+
+        it("o motivo de uma falha sai do painel quando ele passa a outra linha, e o texto da linha fica", async () => {
+          const { user, boleto } = await comTextoDaJanela();
+          registrarDecisao.mockResolvedValue({ ok: false, status: 500, erro: "O servidor respondeu 500." });
+          await user.hover(boleto);
+          await user.click(within(painel()).getByRole("button", { name: "Aceitar valor do banco" }));
+          await user.click(within(painel()).getByRole("button", { name: "Confirmar" }));
+          expect(await within(painel()).findByRole("alert")).toHaveTextContent("O servidor respondeu 500.");
+
+          // a linha decidida no detalhe tira o campo da frente; desfeita, ele não volta aberto
+          const relidaCom = async (nova: Decisao | null) => {
+            doBackend({
+              ...comSaldo,
+              linhas: comSaldo.linhas.map((linha) => (linha.id === "lc-2" ? { ...linha, decisao: nova } : linha)),
+            });
+            await act(async () => {
+              window.dispatchEvent(new CustomEvent("ledgr:conciliacao-relida", { detail: BANCO }));
+            });
+          };
+          await relidaCom({ ...decisao("valor_do_banco_aceito", 2), situacao: "aprovada" });
+          await waitFor(() => expect(within(painel()).queryByLabelText("Observação (opcional)")).not.toBeInTheDocument());
+          await user.hover(screen.getByRole("button", { name: "Tarifa TED" }));
+          expect(within(painel()).getByRole("heading", { name: "Tarifa TED" })).toBeInTheDocument();
+          await relidaCom(null);
+          await user.hover(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+          expect(within(painel()).getByRole("heading", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
+          expect(within(painel()).queryByLabelText("Observação (opcional)")).not.toBeInTheDocument();
+          expect(within(painel()).queryByRole("alert")).not.toBeInTheDocument();
+          await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+          expect(within(painel()).getByLabelText("Justificativa")).toHaveValue("Começada na janela");
+        });
+
+        it("o mês fechado por outra pessoa no meio não tira do painel o motivo da rejeição, nem o da recusa", async () => {
+          telaDe(1440);
+          doBackend(comPendente);
+          registrarDecisao.mockResolvedValue({ ok: false, status: 409, erro: "A competência 2026-09 está fechada." });
+          const user = userEvent.setup();
+          render(<ConciliacaoPage />);
+          await user.click(await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+          await user.click(within(painel()).getByRole("button", { name: "Rejeitar" }));
+          await user.type(within(painel()).getByLabelText("Motivo da rejeição (opcional)"), "Falta o comprovante.");
+
+          doBackend(comPendente, { fechamento: FECHADO });
+          await user.click(within(painel()).getByRole("button", { name: "Rejeitar justificativa" }));
+          expect(await screen.findByRole("status", { name: "Mês fechado" })).toBeInTheDocument();
+          expect(within(painel()).getByLabelText("Motivo da rejeição (opcional)")).toHaveValue("Falta o comprovante.");
+          expect(within(painel()).getByRole("alert")).toHaveTextContent("A competência 2026-09 está fechada.");
+        });
+
+        it.each<[string, Conciliacao, string, string]>([
+          ["a justificativa", comSaldo, "Justificar", "Justificativa"],
+          ["o motivo da rejeição", comPendente, "Rejeitar", "Motivo da rejeição (opcional)"],
+          ["a observação do aceite", comSaldo, "Aceitar valor do banco", "Observação (opcional)"],
+        ])("com o mês fechado no meio, o painel ainda abre %s que ficou por gravar, e nada mais", async (_, conciliacao, botao, rotulo) => {
+          const tela = telaDe(1000);
+          doBackend(conciliacao);
+          const user = userEvent.setup();
+          render(<ConciliacaoPage />);
+          await user.click(await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+          const janela = within(screen.getByRole("dialog"));
+          if (!janela.queryByLabelText(rotulo)) await user.click(janela.getByRole("button", { name: botao }));
+          await user.type(janela.getByLabelText(rotulo), "Começado na janela");
+          await user.keyboard("{Escape}");
+
+          tela.mudar(1440);
+          doBackend(conciliacao, { fechamento: FECHADO });
+          await act(async () => {
+            window.dispatchEvent(new CustomEvent("ledgr:conciliacao-relida", { detail: BANCO }));
+          });
+          await screen.findByRole("status", { name: "Mês fechado" });
+          const deDecidir = () =>
+            within(painel())
+              .getAllByRole("button")
+              .map((item) => item.textContent)
+              .filter((nome) => /Justificar|Aprovar|Rejeitar|Aceitar|Desfazer/.test(nome ?? ""));
+          await user.hover(screen.getByRole("button", { name: "Tarifa TED" }));
+          expect(deDecidir()).toEqual([]);
+          await user.hover(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+          expect(deDecidir()).toEqual([botao]);
+
+          await user.click(within(painel()).getByRole("button", { name: botao }));
+          expect(within(painel()).getByLabelText(rotulo)).toHaveValue("Começado na janela");
+          await user.click(within(painel()).getByRole("button", { name: "Voltar" }));
+          expect(deDecidir()).toEqual([]);
+        });
+
+        it("com a gravação da janela a caminho, o painel não manda outra da mesma linha", async () => {
+          const tela = telaDe(1000);
+          doBackend(comSaldo);
+          let responder!: (resposta: { ok: true; dados: Decisao }) => void;
+          registrarDecisao.mockReturnValueOnce(new Promise((ok) => (responder = ok)));
+          const user = userEvent.setup();
+          render(<ConciliacaoPage />);
+          const boleto = await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" });
+          await user.click(boleto);
+          const janela = screen.getByRole("dialog");
+          await user.type(within(janela).getByLabelText("Justificativa"), "Juros do boleto.");
+          await user.click(within(janela).getByRole("button", { name: "Justificar" }));
+          await user.click(within(janela).getByRole("button", { name: "Fechar" }));
+
+          tela.mudar(1440);
+          await user.hover(boleto);
+          expect(within(painel()).getByRole("heading", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
+          expect(within(painel()).getByRole("button", { name: "Justificar" })).toBeDisabled();
+          expect(within(painel()).getByRole("button", { name: "Aceitar valor do banco" })).toBeDisabled();
+          await act(async () => responder({ ok: true, dados: pendente }));
+          expect(painel()).toHaveTextContent("aguardando aprovação");
+          expect(registrarDecisao).toHaveBeenCalledTimes(1);
+        });
+
+        it("passar o ponteiro pela linha com texto guardado, e sair dela, não o apaga", async () => {
+          const { user, boleto } = await comTextoDaJanela();
+          await user.hover(boleto);
+          expect(within(painel()).getByRole("heading", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
+          await user.hover(screen.getByRole("button", { name: "Tarifa TED" }));
+          expect(within(painel()).getByRole("heading", { name: "Tarifa TED" })).toBeInTheDocument();
+
+          await user.click(boleto);
+          await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+          expect(within(painel()).getByLabelText("Justificativa")).toHaveValue("Começada na janela");
+        });
+
+        it("Voltar descarta o texto guardado: Justificar de novo abre o campo vazio", async () => {
+          const { user, boleto } = await comTextoDaJanela();
+          await user.click(boleto);
+          await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+          await user.click(within(painel()).getByRole("button", { name: "Voltar" }));
+          expect(within(painel()).queryByLabelText("Justificativa")).not.toBeInTheDocument();
+          await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
+          expect(within(painel()).getByLabelText("Justificativa")).toHaveValue("");
         });
 
         it("Voltar descarta o rascunho restaurado e ele não reabre numa nova troca de largura", async () => {
@@ -3581,7 +3991,7 @@ describe("ConciliacaoPage", () => {
           expect(registrarDecisao).toHaveBeenCalledTimes(1);
         });
 
-        it("mantém o campo fechado se o painel voltar enquanto o envio ainda está pendente, e não reabre após gravar", async () => {
+        it("trava o campo se o painel voltar enquanto o envio ainda está pendente, e o fecha após gravar", async () => {
           const tela = telaDe(1440);
           doBackend(comSaldo);
           let resolver!: (valor: { ok: true; dados: Decisao }) => void;
@@ -3605,7 +4015,9 @@ describe("ConciliacaoPage", () => {
           // volta a 1440 antes da resposta: o campo não volta editável nem permite segunda gravação
           tela.mudar(1440);
           expect(within(painel()).getByRole("heading", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
-          expect(within(painel()).queryByLabelText("Justificativa")).toBeNull();
+          expect(within(painel()).getByLabelText("Justificativa")).toHaveValue("Juros enviados antes da volta.");
+          expect(within(painel()).getByLabelText("Justificativa")).toBeDisabled();
+          expect(within(painel()).getByRole("button", { name: "Justificar" })).toBeDisabled();
           expect(registrarDecisao).toHaveBeenCalledTimes(1);
 
           await act(async () => {
@@ -3620,7 +4032,7 @@ describe("ConciliacaoPage", () => {
           expect(registrarDecisao).toHaveBeenCalledTimes(1);
         });
 
-        it("reabre o campo com o texto digitado se o envio pendente falhar depois que o painel voltou", async () => {
+        it("destrava o campo com o texto digitado se o envio pendente falhar depois que o painel voltou", async () => {
           const texto = "Juros para reenviar após falha.";
           const tela = telaDe(1440);
           doBackend(comSaldo);
@@ -3641,13 +4053,15 @@ describe("ConciliacaoPage", () => {
 
           tela.mudar(1439);
           tela.mudar(1440);
-          expect(within(painel()).queryByLabelText("Justificativa")).toBeNull();
+          expect(within(painel()).getByLabelText("Justificativa")).toBeDisabled();
 
-          // falha do backend solta o rascunho e devolve o texto para tentar novamente
+          // falha do backend destrava o texto para tentar novamente
           await act(async () => {
             resolver({ ok: false, status: 500, erro: "O servidor respondeu 500." });
           });
+          expect(within(painel()).getByLabelText("Justificativa")).toBeEnabled();
           expect(within(painel()).getByLabelText("Justificativa")).toHaveValue(texto);
+          expect(within(painel()).getByRole("alert")).toHaveTextContent("O servidor respondeu 500.");
 
           registrarDecisao.mockResolvedValueOnce({ ok: true, dados: pendente });
           await user.click(within(painel()).getByRole("button", { name: "Justificar" }));
@@ -4384,6 +4798,36 @@ describe("ConciliacaoPage", () => {
 
       await user.click(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" }));
       expect(within(screen.getByRole("dialog")).queryByLabelText("Observação (opcional)")).not.toBeInTheDocument();
+    });
+
+    it("fechada no meio do aceite, a janela reaberta não o manda de novo, e a falha aparece no aceite", async () => {
+      carregar(comPar);
+      let responder!: (resposta: { ok: false; status: number; erro: string }) => void;
+      registrarDecisao.mockReturnValueOnce(new Promise((ok) => (responder = ok)));
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+      const abrir = async () => {
+        await user.click(await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+        return within(screen.getByRole("dialog"));
+      };
+
+      let janela = await abrir();
+      await user.type(janela.getByLabelText("Justificativa"), "Juros do boleto.");
+      await user.click(janela.getByRole("button", { name: "Aceitar valor do banco" }));
+      await user.click(janela.getByRole("button", { name: "Confirmar" }));
+      await user.click(janela.getByRole("button", { name: "Fechar" }));
+
+      janela = await abrir();
+      expect(janela.getByRole("button", { name: "Aceitar valor do banco" })).toBeDisabled();
+      expect(janela.getByRole("button", { name: "Justificar" })).toBeDisabled();
+
+      await act(async () => responder({ ok: false, status: 500, erro: "O servidor respondeu 500." }));
+      const aceite = within(janela.getByRole("form", { name: "Aceitar o valor do banco" }));
+      expect(aceite.getByRole("alert")).toHaveTextContent("O servidor respondeu 500.");
+      await user.click(aceite.getByRole("button", { name: "Voltar" }));
+      expect(janela.getByLabelText("Justificativa")).toHaveValue("Juros do boleto.");
+      expect(janela.queryByRole("alert")).not.toBeInTheDocument();
+      expect(registrarDecisao).toHaveBeenCalledTimes(1);
     });
 
     it("o aceite que termina com a janela já fechada não fecha a de outra linha", async () => {

@@ -50,8 +50,9 @@ import { Relatorio } from "./relatorio";
 import { NovaVersao } from "./nova-versao";
 import { LinhaDasRodadas } from "./linha-das-rodadas";
 import { CirculoDeConferir } from "./circulo-de-conferir";
+import { cabeNaLinha } from "./painel-da-comparacao";
 import { PainelDoExtrato } from "./painel-do-extrato";
-import { useRascunhos, type Rascunho, type RascunhoGuardado } from "./rascunhos";
+import { useRascunhos, type Modo, type Rascunho } from "./rascunhos";
 import { usePainelAtivo } from "./painel-ativo";
 import { semMovimento } from "../aviso-de-rolagem";
 import { competencia, proximoDaCompetencia, tituloDaCompetencia } from "../../fechamentos/fechamento";
@@ -115,6 +116,9 @@ function textoDoVazio(
 // aqui e não em ../acoes: um arquivo "use server" só exporta funções async, e o build recusa o resto
 const FECHAMENTO_NAO_CARREGOU =
   "Não deu para saber se este mês está fechado. Conferir, justificar e enviar nova versão voltam quando carregar.";
+
+/** Por que o texto que ficou numa rodada substituída não grava dali. */
+const SO_A_MAIS_RECENTE = "Só a rodada mais recente pode ser alterada. Copie o texto e abra a mais recente.";
 
 /** Do ponteiro sair da linha ao cartão fechar: o tempo de atravessar o vão até ele. */
 const ESPERA_PARA_FECHAR_MS = 150;
@@ -354,8 +358,6 @@ export default function ConciliacaoPage() {
     ? `${params.empresa ?? ""}|${pronta.id}|${pronta.extratoSistemaId ?? ""}|${rodadaDasLinhas}`
     : "";
   const mesmaRodada = selecao.de === rodadaAberta;
-  const rascunhos = useRascunhos(rodadaAberta);
-  useAvisoAoSair(rascunhos.temTexto(chaveAberta ?? (painel && fixada ? foco : null)));
   const termoAtivo = mesmaRodada ? termo : "";
   const direcaoAtiva = mesmaRodada ? direcao : "todas";
   const selecionadas = mesmaRodada ? selecao.chaves : SEM_SELECAO;
@@ -364,6 +366,23 @@ export default function ConciliacaoPage() {
     ocultarAtivo, ocultouTodas, vazioPorDirecao, ordenadas, lotes, indices, selecionaveisAVista,
     chavesSelecionadas, soma, todasSelecionadas, paraAprovar, paraJustificar, quantidadeJustificadas,
   } = useLinhas(linhas, rodadaDasLinhas, filtro, termoAtivo, direcaoAtiva, mesmaRodada && ocultarConferidas, ordem, selecionadas);
+  // com o backend, sem rodada não se sabe qual vale; o mock não tem rodadas
+  const naRodadaQueVale =
+    estado.situacao === "pronta" && (estado.rodada ? estado.rodada.numero === estado.rodada.total : !estado.real);
+  // a decisão vai só com a chave da linha: de uma rodada passada, ela cairia na linha da que vale, que não está na tela
+  const rascunhos = useRascunhos(rodadaAberta, naRodadaQueVale ? null : SO_A_MAIS_RECENTE);
+  useAvisoAoSair(
+    rascunhos.temTexto(
+      (chave, modo) => {
+        const linha = porChave.get(chave);
+        // a conciliação grande vem em partes: a releitura pode ter tirado a linha da lista
+        if (!linha) return estado.situacao === "pronta" && estado.truncada;
+        return cabeNaLinha(modo, { linha, rodada: rodadaDasLinhas, podeAprovar, real: true });
+      },
+      // fora da que vale, o texto das outras conta: pode ser o dela. Nela, o de uma substituída não tem mais onde entrar
+      !naRodadaQueVale,
+    ),
+  );
   const termoLimpo = termoAtivo.trim();
   const { montadas, quantas, corpo, proximoBloco, mostrarMais, revelar } = useBlocosDaTabela(
     ordenadas, JSON.stringify([rodadaAberta, filtro, termoAtivo, direcaoAtiva, ocultarAtivo, ordem]),
@@ -371,6 +390,12 @@ export default function ConciliacaoPage() {
   // a linha que sai da tabela com o mouse em cima (justificada, ou outro filtro) não manda mouseleave: o cartão ficava preso
   if (cartao && !montadas.some((linha) => linha.id === cartao.linha.id)) setCartao(null);
   const parcial = quantas < ordenadas.length;
+
+  /** O painel passa a outra linha: na que ele deixa, o que estava aberto e o motivo de uma falha saem; o texto fica. */
+  function focarNoPainel(chave: string) {
+    if (foco !== null && foco !== chave) rascunhos.da(foco).abrir(null);
+    setFoco(chave);
+  }
 
   // Só os eventos consultam esta referência. Uma linha que não redesenhou também usa a decisão,
   // a seleção e o destino da última tela confirmada pelo React.
@@ -385,14 +410,14 @@ export default function ConciliacaoPage() {
     },
     conferir, alternarSelecao,
     focar(alvo) {
-      if (!fixada && !ocupada) setFoco(chaveDaLinha(alvo));
+      if (!fixada && !ocupada) focarNoPainel(chaveDaLinha(alvo));
     },
     fixar(alvo) {
       if (ocupada) return;
       const chave = chaveDaLinha(alvo);
       if (fixada && foco === chave) setFixada(false);
       else {
-        setFoco(chave);
+        focarNoPainel(chave);
         setFixada(true);
       }
     },
@@ -497,14 +522,8 @@ export default function ConciliacaoPage() {
   }
 
   // decidir só onde há onde gravar, só na rodada que vale (a passada é para ler) e só com o mês
-  // aberto: no fechado, o backend recusa (409) até reabrir, e sem saber se está fechado não decide. Com o
-  // backend, sem rodada não se sabe qual vale, então não decide; o mock não tem rodadas
-  const podeDecidir =
-    ligadas &&
-    (rodada ? rodada.numero === rodada.total : !real) &&
-    !fechamento &&
-    !fechamentoIndisponivel &&
-    !contaInativa;
+  // aberto: no fechado, o backend recusa (409) até reabrir, e sem saber se está fechado não decide
+  const podeDecidir = ligadas && naRodadaQueVale && !fechamento && !fechamentoIndisponivel && !contaInativa;
   const parDaTela = { extratoBancoId: conciliacao.id, extratoSistemaId: conciliacao.extratoSistemaId };
   function mudarSelecao(mudar: (chaves: Set<string>) => void) {
     setSelecao((atual) => {
@@ -562,7 +581,6 @@ export default function ConciliacaoPage() {
     setAvisoDoLote(null);
     const resposta = await decidirLinhas(conciliacao.id, aguardandoSelecionadas, acao, motivo);
     if (resposta.ok) {
-      aguardandoSelecionadas.forEach(rascunhos.apagar);
       esvaziarSelecao(true);
       recarregar();
       return null;
@@ -581,10 +599,8 @@ export default function ConciliacaoPage() {
 
   async function justificarSelecionadas(texto: string): Promise<string | null> {
     setAvisoDoLote(null);
-    const chaves = paraJustificar.map(chaveDaLinha);
-    const resposta = await justificarLinhas(conciliacao.id, chaves, texto);
+    const resposta = await justificarLinhas(conciliacao.id, paraJustificar.map(chaveDaLinha), texto);
     if (resposta.ok) {
-      chaves.forEach(rascunhos.apagar);
       esvaziarSelecao(true);
       recarregar();
       setAvisoDoLote(textoDoLote(resposta.dados.processadas, resposta.dados.porMotivo));
@@ -614,7 +630,6 @@ export default function ConciliacaoPage() {
   ): Promise<string | null> {
     const loteId = linha?.decisao?.loteId;
     if (!loteId) return null;
-    const chave = chaveDaLinha(linha);
     setAvisoDoLote(null);
     setErroDecisao(null);
     let resposta: Awaited<ReturnType<typeof aprovarLote>>;
@@ -624,11 +639,9 @@ export default function ConciliacaoPage() {
           ? await aprovarLote(conciliacao.id, loteId)
           : await rejeitarLote(conciliacao.id, loteId, motivo || undefined);
     } catch {
-      rascunhos.soltar(chave);
       return SEM_SERVIDOR;
     }
     if (resposta.ok) {
-      conciliacao.linhas.filter((outra) => outra.decisao?.loteId === loteId).forEach((outra) => rascunhos.apagar(chaveDaLinha(outra)));
       recarregar();
       const n = resposta.dados.processadas;
       const verbo = acao === "aprovar" ? ["aprovada", "aprovadas"] : ["rejeitada", "rejeitadas"];
@@ -637,31 +650,26 @@ export default function ConciliacaoPage() {
     }
     if (resposta.status === 401) router.push("/login");
     if (resposta.status === 404 || resposta.status === 409) recarregar();
-    rascunhos.soltar(chave);
     return resposta.erro;
   }
 
   /** "Aceitar valor do banco" (#607): grava no par (ou só nesta linha), relê a conciliação e anuncia no status. */
   async function aceitarValor(linha: LinhaComparacao, observacao: string): Promise<string | null> {
-    const chave = chaveDaLinha(linha);
     setAvisoDoLote(null);
     setErroDecisao(null);
     let resposta: Awaited<ReturnType<typeof aceitarValorNoBackend>>;
     try {
       resposta = await aceitarValorNoBackend(conciliacao.id, linha, conciliacao.linhas, observacao);
     } catch {
-      rascunhos.soltar(chave);
       return SEM_SERVIDOR;
     }
     if (resposta.ok) {
-      rascunhos.apagar(chave);
       recarregar();
       setAvisoDoLote(resposta.aviso);
       return null;
     }
     if (resposta.status === 401) router.push("/login");
     if (resposta.status === 404 || resposta.status === 409) recarregar();
-    rascunhos.soltar(chave);
     return resposta.erro;
   }
 
@@ -672,9 +680,6 @@ export default function ConciliacaoPage() {
 
   const linhaEmFoco = foco === null ? null : (porChave.get(foco) ?? null);
   const linhaAberta = chaveAberta === null ? null : (porChave.get(chaveAberta) ?? null);
-  // só na linha fixada: com o ponteiro de passagem, o campo aberto prenderia o painel nela
-  const guardadoDoFoco = linhaEmFoco && fixada ? rascunhos.ler(chaveDaLinha(linhaEmFoco)) : null;
-  const rascunhoDoPainel = guardadoDoFoco?.enviando ? null : guardadoDoFoco;
   const indiceEmFoco = fixada && foco !== null ? (indices.get(foco) ?? -1) : -1;
 
   function navegarPara(indice: number) {
@@ -691,7 +696,7 @@ export default function ConciliacaoPage() {
         return proximos;
       });
     }
-    setFoco(chave);
+    focarNoPainel(chave);
   }
 
   /** Troca uma linha na conciliação que estiver na tela quando a resposta chegar. */
@@ -718,19 +723,15 @@ export default function ConciliacaoPage() {
     setAvisoDoLote(null);
     setErroDecisao(null);
     const chave = chaveDaLinha(linha);
-    // o Visto não usa o texto da linha: o que está por gravar continua guardado
-    const usaOTexto = tipo !== "conferida" && tipo !== "conferencia_desfeita";
     const par = { extratoBancoId: conciliacao.id, extratoSistemaId: conciliacao.extratoSistemaId };
     let resposta: ResultadoDaDecisao;
     try {
       resposta = await decidir({ conciliacao, real, linha, tipo, texto });
     } catch {
       // a Server Action lançou (rede caída, deploy novo no meio) em vez de devolver um Resultado
-      if (usaOTexto) rascunhos.soltar(chave);
       return SEM_SERVIDOR;
     }
     if (resposta.ok) {
-      if (usaOTexto) rascunhos.apagar(chave);
       const gravada = resposta.conciliacao.linhas.find((atual) => chaveDaLinha(atual) === chave);
       if (gravada) trocarLinha(par, chave, () => gravada);
       return null;
@@ -739,14 +740,13 @@ export default function ConciliacaoPage() {
     // outra rodada entrou no meio (404), ou fecharam o mês com a tela aberta (409): recarregar
     // traz a linha de agora, ou a tela travada com o aviso de mês fechado
     if (resposta.status === 404 || resposta.status === 409) recarregar();
-    if (usaOTexto) rascunhos.soltar(chave);
     return resposta.erro;
   }
 
   /** A caixa do eixo. Otimista: marca na hora e volta, com o motivo, se não gravar. */
   async function conferir(linha: LinhaComparacao) {
     const chave = chaveDaLinha(linha);
-    if (gravando.current.has(chave)) return;
+    if (gravando.current.has(chave) || rascunhos.da(chave).enviando) return;
     gravando.current.add(chave);
     const marcada = situacaoDaLinha(linha, rodadaDasLinhas) === "conferida";
     const otimista: Decisao | null = marcada
@@ -1370,11 +1370,8 @@ export default function ConciliacaoPage() {
               if (erro === null) fecharJanela(linhaAberta);
               return erro;
             }}
-            rascunho={rascunhos.ler(chaveDaLinha(linhaAberta))}
-            onFechar={(rascunho, enviando) => {
-              rascunhos.guardar(chaveDaLinha(linhaAberta), rascunho, enviando);
-              setChaveAberta(null);
-            }}
+            rascunho={rascunhos.da(chaveDaLinha(linhaAberta))}
+            onFechar={() => setChaveAberta(null)}
             onFalhaJaFechada={setErroDecisao}
             onAbrirDetalhe={() => {
               setChaveAberta(null);
@@ -1421,14 +1418,7 @@ export default function ConciliacaoPage() {
               if (linhaEmFoco) router.push(caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linhaEmFoco.id));
             }}
             onOcupar={setOcupada}
-            rascunho={rascunhoDoPainel}
-            onGuardarRascunho={(linha, rascunho, enviando) => {
-              const chave = chaveDaLinha(linha);
-              rascunhos.guardar(chave, rascunho, enviando);
-              if (!rascunho) return;
-              setFoco(chave);
-              setFixada(true);
-            }}
+            rascunho={rascunhos.da(foco ?? "")}
           />
         </div>
       )}
@@ -1494,10 +1484,9 @@ function EspiaDaLinha({
   onDesfazerAprovacao: () => Promise<string | null>;
   /** Aceita o valor do banco (#607), com o par como no detalhe. */
   onAceitarValor: (observacao: string) => Promise<string | null>;
-  /** O texto desta linha que ficou por gravar quando a janela fechou. */
-  rascunho: RascunhoGuardado | null;
-  /** Leva o texto por gravar, e se ele já estava a caminho. */
-  onFechar: (rascunho: Rascunho | null, enviando: boolean) => void;
+  /** O que está por gravar nesta linha. Vive na página: fechar a janela não apaga nada. */
+  rascunho: Rascunho;
+  onFechar: () => void;
   /** A gravação falhou depois de a janela fechar: a tela é que diz por quê. */
   onFalhaJaFechada: (erro: string) => void;
   /** O duplo clique na descrição: o primeiro clique abriu esta janela, o segundo cai nela. */
@@ -1521,15 +1510,9 @@ function EspiaDaLinha({
   const idDica = useId();
   const idErro = useId();
   const situacao = situacaoDaLinha(linha, rodada);
-  const podeJustificar = podeDecidir && (situacao === "a_conferir" || situacao === "conferida");
-  const guardado = (modo: Rascunho["modo"]) => (rascunho?.modo === modo ? rascunho.texto : "");
-  const [texto, setTexto] = useState(guardado("justificar"));
   const [emBranco, setEmBranco] = useState(false);
-  const [rejeitando, setRejeitando] = useState(rascunho?.modo === "rejeitar");
-  const [motivoDaRejeicao, setMotivoDaRejeicao] = useState(guardado("rejeitar"));
   const idMotivo = useId();
   const idObservacao = useId();
-  const [desfazendoAprovacao, setDesfazendoAprovacao] = useState(false);
   // aprovada por alguém, não a que nasce aprovada com a aprovação desligada: só sai pelo desfazer da aprovação
   const aprovada = aprovadaDepois(linha.decisao);
   const nome = useNome();
@@ -1538,24 +1521,26 @@ function EspiaDaLinha({
   const podeLote = Boolean(linha.decisao?.loteId) && (linha.decisao?.loteTamanho ?? 0) > 1;
   const aceito = linha.decisao?.tipo === "valor_do_banco_aceito";
   const podeAceitar = real && podeAceitarValor(linha, podeDecidir);
-  const [aceitando, setAceitando] = useState(podeAceitar && rascunho?.modo === "aceitarValor");
-  const [observacao, setObservacao] = useState(guardado("aceitarValor"));
-  const [enviandoAqui, setEnviando] = useState(false);
-  // fechada no meio do envio e reaberta: o texto fica à vista e travado até a resposta
-  const enviando = enviandoAqui || Boolean(rascunho?.enviando);
-  const [erro, setErro] = useState<string | null>(null);
+  const { textos, enviando } = rascunho;
+  const erro = rascunho.erro?.motivo ?? null;
   const mensagem = emBranco ? "Escreva o motivo da justificativa." : erro;
-  // o campo aberto é o que volta ao reabrir; "Aceitar" ainda em branco não apaga a justificativa começada
-  const porGravar: Rascunho | null =
-    aceitando && observacao.trim()
-      ? { modo: "aceitarValor", texto: observacao }
-      : rejeitando && situacao === "aguardando" && motivoDaRejeicao.trim()
-        ? { modo: "rejeitar", texto: motivoDaRejeicao }
-        : podeJustificar && texto.trim()
-          ? { modo: "justificar", texto }
-          : null;
-  useAvisoAoSair(porGravar !== null);
-  const fechar = () => onFechar(porGravar, enviando);
+  // o que a janela mostra aberto, se ainda cabe na linha: o campo da gravação que falhou, o que a pessoa abriu ou o
+  // que já tem texto
+  const campo = [
+    rascunho.erro?.modo,
+    rascunho.aberto,
+    ...(["aceitarValor", "rejeitar", "justificar"] as const).filter((modo) => textos[modo]?.trim()),
+  ].find((modo) => modo && cabeNaLinha(modo, { linha, rodada, podeAprovar, nome, real }));
+  const aceitando = campo === "aceitarValor";
+  const rejeitando = campo === "rejeitar";
+  const desfazendoAprovacao = campo === "desfazerAprovacao";
+  // no mês fechado, só a linha que já tem texto mostra o campo
+  const justificando =
+    !aceitando && (situacao === "a_conferir" || situacao === "conferida") && (podeDecidir || campo === "justificar");
+  function fechar() {
+    rascunho.abrir(null);
+    onFechar();
+  }
 
   useEffect(() => {
     const elemento = dialogo.current;
@@ -1575,33 +1560,25 @@ function EspiaDaLinha({
   }, []);
 
   /** Uma gravação por vez; o texto fica no campo se ela falhar. */
-  async function enviar(acao: () => Promise<string | null>): Promise<string | null> {
-    setEnviando(true);
-    setErro(null);
-    const falha = await acao();
+  async function enviar(modo: Modo | null, acao: () => Promise<string | null>) {
+    if (enviando) return;
+    const falha = await rascunho.gravar(modo, acao);
     if (falha !== null && !dialogo.current) onFalhaJaFechada(falha);
-    setEnviando(false);
-    setErro(falha);
-    return falha;
   }
 
-  async function justificar(evento: FormEvent<HTMLFormElement>) {
+  function justificar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-    if (enviando) return;
-    const motivo = texto.trim();
+    const motivo = (textos.justificar ?? "").trim();
     // o motivo é o que fica no registro: sem ele, não há o que gravar
     if (!motivo) {
       setEmBranco(true);
       return;
     }
-    if ((await enviar(() => onJustificar(motivo))) === null) setTexto("");
+    void enviar("justificar", () => onJustificar(motivo));
   }
 
-  async function rejeitar(gravar: (motivo: string) => Promise<string | null>) {
-    if (enviando || (await enviar(() => gravar(motivoDaRejeicao.trim()))) !== null) return;
-    setRejeitando(false);
-    setMotivoDaRejeicao("");
-  }
+  const rejeitar = (gravar: (motivo: string) => Promise<string | null>) =>
+    void enviar("rejeitar", () => gravar((textos.rejeitar ?? "").trim()));
 
   return (
     <dialog
@@ -1673,7 +1650,7 @@ function EspiaDaLinha({
                   className="btn btn-primary"
                   disabled={enviando}
                   aria-busy={enviando || undefined}
-                  onClick={() => enviar(onAprovar)}
+                  onClick={() => enviar(null, onAprovar)}
                 >
                   Aprovar
                 </button>
@@ -1683,23 +1660,23 @@ function EspiaDaLinha({
                     className="btn btn-secondary"
                     disabled={enviando}
                     aria-busy={enviando || undefined}
-                    onClick={() => enviar(onAprovarLote)}
+                    onClick={() => enviar(null, onAprovarLote)}
                   >
                     {`Aprovar as ${(linha.decisao.loteTamanho ?? 0).toLocaleString("pt-BR")} do lote`}
                   </button>
                 )}
-                <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setRejeitando(true)}>
+                <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir("rejeitar")}>
                   Rejeitar
                 </button>
               </div>
             )}
-            {podeDecidir && podeAprovar && rejeitando && (
+            {podeAprovar && rejeitando && (
               <form
                 className="espia-decisao"
                 noValidate
                 onSubmit={(evento) => {
                   evento.preventDefault();
-                  void rejeitar(onRejeitar);
+                  rejeitar(onRejeitar);
                 }}
               >
                 <div className="field">
@@ -1708,9 +1685,9 @@ function EspiaDaLinha({
                     id={idMotivo}
                     className="input"
                     rows={2}
-                    value={motivoDaRejeicao}
+                    value={textos.rejeitar ?? ""}
                     disabled={enviando}
-                    onChange={(evento) => setMotivoDaRejeicao(evento.target.value)}
+                    onChange={(evento) => rascunho.escrever("rejeitar", evento.target.value)}
                   />
                 </div>
                 <div className="cfg-form-botoes">
@@ -1723,12 +1700,12 @@ function EspiaDaLinha({
                       className="btn btn-secondary"
                       disabled={enviando}
                       aria-busy={enviando || undefined}
-                      onClick={() => void rejeitar(onRejeitarLote)}
+                      onClick={() => rejeitar(onRejeitarLote)}
                     >
                       {`Rejeitar as ${(linha.decisao.loteTamanho ?? 0).toLocaleString("pt-BR")} do lote`}
                     </button>
                   )}
-                  <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setRejeitando(false)}>
+                  <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.descartar("rejeitar")}>
                     Voltar
                   </button>
                 </div>
@@ -1742,7 +1719,7 @@ function EspiaDaLinha({
                 className="btn btn-secondary"
                 disabled={enviando}
                 aria-busy={enviando || undefined}
-                onClick={() => enviar(onDesfazer)}
+                onClick={() => enviar(null, onDesfazer)}
               >
                 Desfazer justificativa
               </button>
@@ -1768,14 +1745,14 @@ function EspiaDaLinha({
                 className="btn btn-secondary"
                 disabled={enviando}
                 aria-busy={enviando || undefined}
-                onClick={() => enviar(onDesfazer)}
+                onClick={() => enviar(null, onDesfazer)}
               >
                 Desfazer justificativa
               </button>
             )}
             {/* a aprovada não se retira nem se refaz (o backend responde 409): antes, quem aprovou desfaz a aprovação */}
             {podeDecidir && aprovada && souQuemAprovou && !desfazendoAprovacao && (
-              <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setDesfazendoAprovacao(true)}>
+              <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir("desfazerAprovacao")}>
                 Desfazer aprovação…
               </button>
             )}
@@ -1790,11 +1767,11 @@ function EspiaDaLinha({
                     className="btn btn-secondary"
                     disabled={enviando}
                     aria-busy={enviando || undefined}
-                    onClick={() => void enviar(onDesfazerAprovacao)}
+                    onClick={() => enviar("desfazerAprovacao", onDesfazerAprovacao)}
                   >
                     Desfazer aprovação
                   </button>
-                  <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setDesfazendoAprovacao(false)}>
+                  <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir(null)}>
                     Voltar
                   </button>
                 </div>
@@ -1819,7 +1796,7 @@ function EspiaDaLinha({
             )}
             {linha.decisao.texto && <p className="dialog-body">{linha.decisao.texto}</p>}
             {podeDecidir && aprovada && souQuemAprovou && !desfazendoAprovacao && (
-              <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setDesfazendoAprovacao(true)}>
+              <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir("desfazerAprovacao")}>
                 Desfazer aprovação…
               </button>
             )}
@@ -1834,11 +1811,11 @@ function EspiaDaLinha({
                     className="btn btn-secondary"
                     disabled={enviando}
                     aria-busy={enviando || undefined}
-                    onClick={() => void enviar(onDesfazerAprovacao)}
+                    onClick={() => enviar("desfazerAprovacao", onDesfazerAprovacao)}
                   >
                     Desfazer aprovação
                   </button>
-                  <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setDesfazendoAprovacao(false)}>
+                  <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir(null)}>
                     Voltar
                   </button>
                 </div>
@@ -1855,10 +1832,7 @@ function EspiaDaLinha({
             type="button"
             className="btn btn-secondary"
             disabled={enviando}
-            onClick={() => {
-              setAceitando(true);
-              setErro(null);
-            }}
+            onClick={() => rascunho.abrir("aceitarValor")}
           >
             Aceitar valor do banco
           </button>
@@ -1868,7 +1842,7 @@ function EspiaDaLinha({
             className="espia-decisao"
             onSubmit={(evento) => {
               evento.preventDefault();
-              if (!enviando) void enviar(() => onAceitarValor(observacao));
+              void enviar("aceitarValor", () => onAceitarValor(textos.aceitarValor ?? ""));
             }}
             noValidate
             aria-label="Aceitar o valor do banco"
@@ -1881,10 +1855,10 @@ function EspiaDaLinha({
                 className="input"
                 rows={2}
                 maxLength={1000}
-                value={observacao}
+                value={textos.aceitarValor ?? ""}
                 disabled={enviando}
                 aria-describedby={erro ? idErro : undefined}
-                onChange={(evento) => setObservacao(evento.target.value)}
+                onChange={(evento) => rascunho.escrever("aceitarValor", evento.target.value)}
               />
             </div>
             {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
@@ -1896,17 +1870,14 @@ function EspiaDaLinha({
                 type="button"
                 className="btn btn-secondary"
                 disabled={enviando}
-                onClick={() => {
-                  setAceitando(false);
-                  setErro(null);
-                }}
+                onClick={() => rascunho.descartar("aceitarValor")}
               >
                 Voltar
               </button>
             </div>
           </form>
         )}
-        {!aceitando && podeJustificar && (
+        {justificando && (
           <form className="espia-decisao" onSubmit={justificar} noValidate>
             <div className="field">
               <label htmlFor={idCampo}>Justificativa</label>
@@ -1914,17 +1885,17 @@ function EspiaDaLinha({
                 id={idCampo}
                 className="input"
                 rows={3}
-                value={texto}
+                value={textos.justificar ?? ""}
                 disabled={enviando}
                 aria-invalid={emBranco || undefined}
                 aria-describedby={`${idDica} ${idAviso}${mensagem ? ` ${idErro}` : ""}`}
                 onChange={(evento) => {
-                  setTexto(evento.target.value);
+                  rascunho.escrever("justificar", evento.target.value);
                   if (evento.target.value.trim()) setEmBranco(false);
                 }}
               />
             </div>
-            <DicaDoMotivo id={idDica} texto={texto} />
+            <DicaDoMotivo id={idDica} texto={textos.justificar ?? ""} />
             <p id={idAviso} className="espia-aviso">
               Fica no registro com o seu nome e o horário. Desfazer depois gera um novo registro.
             </p>

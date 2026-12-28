@@ -1,39 +1,75 @@
 import { useState } from "react";
 
-/** O texto começado e ainda não gravado de uma linha, e o campo em que ele está. */
-export type Rascunho = { modo: "justificar" | "rejeitar" | "aceitarValor"; texto: string };
+/** O que se abre para decidir uma linha: os três campos de texto e a confirmação de desfazer a aprovação. */
+export type Modo = "justificar" | "rejeitar" | "aceitarValor" | "desfazerAprovacao";
 
-/** `enviando`: a gravação saiu e a resposta não chegou; até lá o texto não se edita nem vai de novo. */
-export type RascunhoGuardado = Rascunho & { enviando: boolean };
+type Guardado = {
+  /** O que está aberto na linha; continua aberto se o painel sai da tela e volta (#602). */
+  aberto: Modo | null;
+  textos: Partial<Record<Modo, string>>;
+  /** Uma gravação desta linha saiu e a resposta não chegou: outra não sai, nem da janela nem do painel. */
+  enviando: boolean;
+  /** Por que a última não gravou, e em que campo; null nas que são só um botão (aprovar, desfazer). */
+  erro: { modo: Modo | null; motivo: string } | null;
+};
+
+const VAZIO: Guardado = { aberto: null, textos: {}, enviando: false, erro: null };
+
+export type Rascunho = Guardado & {
+  /** Abre, ou fecha com null. O texto fica; o motivo da falha de antes, já lido, sai. */
+  abrir: (modo: Modo | null) => void;
+  escrever: (modo: Modo, texto: string) => void;
+  /** O "Voltar": fecha e apaga o texto daquele campo, e só o dele. */
+  descartar: (modo: Modo) => void;
+  /** Gravou: fecha e o texto sai. Não gravou: ficam os dois, com o motivo. Devolve o motivo, ou null. */
+  gravar: (modo: Modo | null, acao: () => Promise<string | null>) => Promise<string | null>;
+};
 
 /**
- * O texto por gravar de cada linha da comparação, da janela e do painel: fechar com Esc, abrir outra linha ou
- * trocar de largura (#602) não apaga. Fica só na memória desta tela. A rodada aberta entra na chave porque outra
- * rodada, conciliação ou empresa pode ter linha com a mesma chave.
+ * O que está por gravar em cada linha da comparação. A janela da linha e o painel leem e escrevem a mesma cópia: fechar
+ * com Esc, abrir outra linha ou trocar de largura (#602) não apaga nada. Fica só na memória desta tela. A rodada aberta
+ * entra na chave porque outra rodada, conciliação ou empresa pode ter linha com a mesma chave. `recusa` é por que nada
+ * grava agora (a rodada na tela foi substituída): o texto fica à vista, e o envio não sai.
  */
-export function useRascunhos(rodadaAberta: string) {
-  const [guardados, setGuardados] = useState<Record<string, RascunhoGuardado | null>>({});
-  const id = (chave: string) => `${rodadaAberta}|${chave}`;
+export function useRascunhos(rodadaAberta: string, recusa: string | null = null) {
+  const [guardados, setGuardados] = useState<Record<string, Guardado>>({});
+  const daRodada = `${rodadaAberta}#`;
 
-  function trocar(chave: string, troca: (atual: RascunhoGuardado | null) => RascunhoGuardado | null) {
-    setGuardados((todos) => {
-      const atual = todos[id(chave)] ?? null;
-      const novo = troca(atual);
-      return novo === atual ? todos : { ...todos, [id(chave)]: novo };
-    });
+  function da(chave: string): Rascunho {
+    const id = daRodada + chave;
+    const mudar = (mudanca: (atual: Guardado) => Partial<Guardado>) =>
+      setGuardados((todos) => {
+        const atual = todos[id] ?? VAZIO;
+        return { ...todos, [id]: { ...atual, ...mudanca(atual) } };
+      });
+    return {
+      ...(guardados[id] ?? VAZIO),
+      abrir(modo) {
+        if (modo || guardados[id]) mudar(() => ({ aberto: modo, erro: null }));
+      },
+      escrever: (modo, texto) => mudar(({ textos }) => ({ aberto: modo, textos: { ...textos, [modo]: texto } })),
+      descartar: (modo) => mudar(({ textos }) => ({ aberto: null, textos: { ...textos, [modo]: "" }, erro: null })),
+      async gravar(modo, acao) {
+        mudar(() => ({ enviando: true, erro: null }));
+        const motivo = recusa ?? (await acao());
+        mudar(({ textos }) =>
+          motivo === null
+            ? { aberto: null, textos: modo ? { ...textos, [modo]: "" } : textos, enviando: false }
+            : { enviando: false, erro: { modo, motivo } },
+        );
+        return motivo;
+      },
+    };
   }
 
-  return {
-    ler: (chave: string) => guardados[id(chave)] ?? null,
-    /** Há texto guardado de alguma linha? Menos a que está com o campo na tela: dela, vale o que está no campo. */
-    temTexto: (menos: string | null) =>
-      Object.entries(guardados).some(([chave, guardado]) => guardado?.texto.trim() && chave !== id(menos ?? "")),
-    /** O campo saiu da tela. Sem texto, apaga o de antes, menos o que está a caminho: ele volta se a gravação falhar. */
-    guardar: (chave: string, rascunho: Rascunho | null, enviando: boolean) =>
-      trocar(chave, (atual) => (rascunho ? { ...rascunho, enviando } : atual?.enviando ? atual : null)),
-    /** A gravação falhou: o texto volta a ser editável. */
-    soltar: (chave: string) => trocar(chave, (atual) => (atual?.enviando ? { ...atual, enviando: false } : atual)),
-    /** Gravou: o texto já está no registro. */
-    apagar: (chave: string) => trocar(chave, () => null),
-  };
+  /** Há texto que a pessoa perderia ao sair? Desta rodada, o que `cabe` na linha; das outras, só se `outrasRodadas`. */
+  function temTexto(cabe: (chave: string, modo: Modo) => boolean, outrasRodadas: boolean): boolean {
+    return Object.entries(guardados).some(([id, { textos }]) =>
+      (Object.keys(textos) as Modo[]).some(
+        (modo) => textos[modo]?.trim() && (id.startsWith(daRodada) ? cabe(id.slice(daRodada.length), modo) : outrasRodadas),
+      ),
+    );
+  }
+
+  return { da, temTexto };
 }

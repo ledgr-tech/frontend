@@ -742,6 +742,14 @@ function aplicarSentido(valor: string, tabela: Tabela, indice: number, celulas: 
 }
 
 const SALDO_OU_TOTAL = "Linha de saldo ou total, não é lançamento.";
+const COMECA_COM_SALDO =
+  "O histórico começa com “saldo” ou “total”, e a linha não entra. Se for um lançamento, mude o histórico no arquivo e envie de novo.";
+
+/** A regra do backend (#302) para a linha com data e valor. Dita aqui, ela sai com o número da linha no arquivo da pessoa. */
+function backendRecusaComoSaldo(descricao: string): boolean {
+  const texto = descricao.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  return /^((saldo|total)(?!\p{L})|s\s+a\s+l\s+d\s+o\b)/u.test(texto);
+}
 
 /**
  * A linha de saldo ou total não é um lançamento perdido. Só vale quando falta nela a data, o valor ou o D/C: com os
@@ -788,6 +796,10 @@ export function montarLancamentos(
       deixarDeFora("Linha sem histórico.");
       return;
     }
+    if (backendRecusaComoSaldo(descricao)) {
+      deixarDeFora(COMECA_COM_SALDO);
+      return;
+    }
     lancamentos.push({ linha, data, valor: valor.valor, descricao });
   });
   return { lancamentos, problemas };
@@ -797,7 +809,6 @@ export function montarLancamentos(
 export async function montarEmBlocos(tabela: Tabela, mapa: Mapa, opcoes: OpcoesValor, sinal: AbortSignal) {
   const partes = [CABECALHO_CSV];
   let quantidade = 0;
-  let saldos = 0;
   const problemas: Problema[] = [];
   const tamanho = 500;
   for (let i = 0; i < tabela.linhas.length; i += tamanho) {
@@ -811,13 +822,12 @@ export async function montarEmBlocos(tabela: Tabela, mapa: Mapa, opcoes: OpcoesV
     // A confirmação só junta as partes. Não retemos uma segunda tabela inteira na memória.
     partes.push(linhasCsv(bloco.lancamentos));
     quantidade += bloco.lancamentos.length;
-    saldos += contarSaldos(bloco.lancamentos);
     for (const problema of bloco.problemas) {
       if (!tabela.numeros) problema.linha += i;
       problemas.push(problema);
     }
   }
-  partes.push(naoLidasCsv(problemas, saldos));
+  partes.push(naoLidasCsv(problemas));
   return { quantidade, problemas, partes };
 }
 
@@ -831,12 +841,7 @@ function campoCsv(texto: string): string {
 
 /** O CSV que o backend lê: `data;valor;descricao`, data ISO, ponto decimal, UTF-8, com as linhas não lidas no fim. */
 export function gerarCsv(lancamentos: Lancamento[], problemas: Problema[]): string {
-  return CABECALHO_CSV + linhasCsv(lancamentos) + naoLidasCsv(problemas, contarSaldos(lancamentos));
-}
-
-/** Os lançamentos que o próprio backend tira como linha de saldo ou total, e conta como não lidos. */
-function contarSaldos(lancamentos: Lancamento[]): number {
-  return lancamentos.filter(({ descricao }) => PARECE_SALDO.test(nomeSimples(descricao))).length;
+  return CABECALHO_CSV + linhasCsv(lancamentos) + naoLidasCsv(problemas);
 }
 
 /**
@@ -845,15 +850,19 @@ function contarSaldos(lancamentos: Lancamento[]): number {
  * arquivo sai do motivo, que fica guardado lá (uma coluna trocada poria nele o nome de alguém).
  * shortcut: acima de 1.000 a contagem para em 1.000, para o arquivo não ser recusado; a tela já disse o número certo.
  */
-function naoLidasCsv(problemas: Problema[], saldos: number): string {
+function naoLidasCsv(problemas: Problema[]): string {
   return problemas
     .filter(({ motivo }) => motivo !== SALDO_OU_TOTAL)
-    .slice(0, Math.max(0, ERROS_ACEITOS - saldos))
+    .slice(0, ERROS_ACEITOS)
     .map(({ linha, motivo }) => `;${campoCsv(`Linha ${linha}: ${motivo.replace(/: "[^]*/, ".")}`)};\n`)
     .join("");
 }
 
-/** A linha de `naoLidasCsv` como o backend a devolve, de volta ao número e ao motivo que a pessoa viu. */
+/**
+ * A linha de `naoLidasCsv` como o backend a devolve, de volta ao número e ao motivo que a pessoa viu.
+ * shortcut: depende de o backend repetir o valor recusado na mensagem; se ele cortar o valor (backend #375), trazer o
+ * número de outro jeito.
+ */
 export function linhaDoArquivo(erro: { identificador: string; motivo: string }): { identificador: string; motivo: string } {
   const [, identificador, motivo] = /^Valor inválido no CSV: .Linha (\d+): (.+).$/.exec(erro.motivo) ?? [];
   return motivo ? { identificador, motivo } : erro;

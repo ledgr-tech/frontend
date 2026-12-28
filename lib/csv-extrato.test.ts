@@ -1194,6 +1194,7 @@ describe("a linha que não dá para ler conta como não lida no backend", () => 
     ["saldo com a data zerada", "data;historico;valor", "00/00/0000;Saldo do dia;1.000,00"],
     ["saldo sem valor na coluna do valor", "data;historico;valor;saldo", "02/09/2026;S A L D O;;1.000,00"],
     ["saldo sem débito nem crédito", "data;historico;valor;dc", "02/09/2026;SALDO DO DIA;1.000,00;"],
+    ["saldo zerado", "data;historico;valor", "02/09/2026;SALDO ANTERIOR;0,00"],
   ])("a de saldo ou total não é lançamento perdido, e não vai: %s", (_, cabecalho, linha) => {
     const boa = { data: "01/09/2026", historico: "PIX", valor: "1,00", conta: "CC", saldo: "2,00", dc: "C" };
     const certa = cabecalho.split(";").map((nome) => boa[nome as keyof typeof boa]).join(";");
@@ -1213,15 +1214,38 @@ describe("a linha que não dá para ler conta como não lida no backend", () => 
     expect(csv).toContain("\n;Linha 3: ");
   });
 
-  it("não passa das 1.000 linhas com erro que o backend aceita, contando as de saldo que ele mesmo tira", () => {
+  // com data e valor, o backend a recusa pela primeira palavra do histórico: aqui ela já sai com o número certo
+  it.each(["SALDO DO DIA", "Saldo30/09", "S A L D O", "TOTAL PASS", "Total_geral"])(
+    "a de saldo ou total com data e valor fica de fora e conta, com o número e o motivo dela: %s",
+    (historico) => {
+      const { csv, lancamentos, problemas } = ler(`data;historico;valor\n01/09/2026;PIX;1,00\n02/09/2026;${historico};5,00`);
+      const motivo =
+        "O histórico começa com “saldo” ou “total”, e a linha não entra. Se for um lançamento, mude o histórico no arquivo e envie de novo.";
+      expect(lancamentos).toHaveLength(1);
+      expect(problemas).toEqual([{ linha: 3, motivo }]);
+      expect(csv).toBe(`${ABRE}2026-09-01;1.00;PIX\n;Linha 3: ${motivo};\n`);
+    },
+  );
+
+  it.each(["SALDOS E CIA LTDA", "TOTALENERGIES", "SUBTOTAL", "PGTO TOTAL PASS", "(SALDO) DO DIA"])(
+    "a que o backend aceita com data e valor continua entrando: %s",
+    (historico) => {
+      const { csv, problemas } = ler(`data;historico;valor\n02/09/2026;${historico};5,00`);
+      expect(problemas).toEqual([]);
+      expect(csv).toBe(`${ABRE}2026-09-02;5.00;${historico}\n`);
+    },
+  );
+
+  it("não passa das 1.000 linhas com erro que o backend aceita, contando as de saldo com data e valor", () => {
     const linhas = [
       ...Array.from({ length: 3 }, () => "01/09/2026;SALDO DO DIA;5,00"),
       ...Array.from({ length: 1200 }, () => "31/02/2026;PIX;1,00"),
       "02/09/2026;TED;2,00",
     ];
     const { csv, problemas } = ler(`data;historico;valor\n${linhas.join("\n")}`);
-    expect(problemas).toHaveLength(1200);
-    expect(csv.match(/;Linha \d+: /g)).toHaveLength(997);
+    expect(problemas).toHaveLength(1203);
+    expect(csv.match(/;Linha \d+: /g)).toHaveLength(1000);
+    expect(csv).not.toContain("SALDO DO DIA");
   });
 
   it("em blocos sai o mesmo arquivo, com o número da linha no arquivo inteiro", async () => {
