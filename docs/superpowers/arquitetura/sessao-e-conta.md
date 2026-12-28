@@ -18,7 +18,15 @@ Como o front fala com o backend nesta área, o que está atrás de flag e o que 
 
 O menu lateral importa o código de Configurações ao abrir a janela. Foco ou ponteiro sobre o item antecipam apenas o download. O atalho Ctrl+, e o pedido de abertura da Visão geral usam a mesma janela. Em rede lenta, o aviso de carregamento pode ser fechado. A conclusão tardia do download não reabre a janela. A primeira abertura mantém o componente disponível nas seguintes, com a seção e as regras já lidas. O fechamento continua desmontando o conteúdo sensível das seções.
 
+- **Endereço por seção.** Com a janela aberta, o endereço da tela leva `?configuracoes=<seção>` (`conta`, `conexoes`, `api`…), e abrir esse endereço abre a janela ali, inclusive depois do login (`PARAMETROS_DAS_TELAS`). Só o id da seção vai no endereço. O `menu-lateral.tsx` lê e tira ao fechar; a janela procura o id entre as seções que o papel da pessoa vê, e um que não existe cai em Conta. `gravarNoEndereco` (`filtro-na-url.ts`) escreve sem avisar o Next, para não largar uma navegação em curso.
+- **Senhas.** Os campos de senha das ações da conta têm o olho do login e do cadastro (`BotaoVerSenha`, em `campo-texto.tsx`). Fechar o formulário esconde a senha de novo.
+- **Sair que não saiu.** Se o pedido não chega ao servidor, o `shell.tsx` abre uma janela do app dizendo que a sessão continua aberta, por cima também da de Configurações.
+
 A Visão geral importa o editor de tolerância por `tolerancia-editavel.tsx`. Importá-lo por `configuracoes.tsx` traria de volta os painéis de conta, chaves, conexões e integração para a abertura do app.
+
+## Senha nova e convite
+
+`/redefinir-senha` e `/aceitar-convite` mostram a regra da senha antes do envio, como o cadastro. Um erro, da tela ou do backend, leva o foco ao primeiro campo recusado, depois do render: durante o envio os campos estão desligados e não o recebem.
 
 ## A tela de login e o mascote
 

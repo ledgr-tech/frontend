@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ProvedorDaConta } from "../conta";
 import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
+import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import type { Resultado } from "../conciliacoes/acoes";
 import type { ChaveApi, ChavesDaApi } from "./acoes";
 import { PainelDeChavesApi } from "./painel";
@@ -143,7 +144,54 @@ describe("PainelDeChavesApi", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("10 chaves ativas");
   });
 
-  it("revoga depois de confirmar, e a chave fica na lista como revogada", async () => {
+  it.each([
+    ["o backend recusa", () => carregarChavesApi.mockResolvedValueOnce({ ok: false, status: 503, erro: "Fora do ar." }), "Fora do ar."],
+    ["a action nem chega ao servidor", () => carregarChavesApi.mockRejectedValueOnce(new Error("Failed to fetch")), SEM_SERVIDOR],
+  ])("%s: diz por que as chaves não carregaram e tenta de novo", async (_caso, falhar, texto) => {
+    falhar();
+    const user = userEvent.setup();
+    abrir();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(texto);
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+
+    expect(await screen.findByRole("list", { name: "Chaves da API" })).toHaveTextContent("Planilha do financeiro");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(carregarChavesApi).toHaveBeenCalledTimes(2);
+  });
+
+  it("as revogadas ficam recolhidas, e abrem para consultar", async () => {
+    const revogada = (id: string, nome: string) => ({ ...chave, id, nome, revogadaEm: "2026-11-02T12:00:00Z" });
+    carregarChavesApi.mockResolvedValue({
+      ok: true,
+      dados: { itens: [revogada("k8", "BI antigo"), chave, revogada("k9", "Script de teste")], endereco: null },
+    });
+    const user = userEvent.setup();
+    abrir();
+
+    const ativas = await screen.findByRole("list", { name: "Chaves da API" });
+    expect(within(ativas).getAllByRole("listitem")).toHaveLength(1);
+    const resumo = screen.getByText("2 chaves revogadas");
+    expect(screen.getByText("BI antigo")).not.toBeVisible();
+
+    await user.click(resumo);
+    const lista = within(screen.getByRole("list", { name: "Chaves revogadas" })).getAllByRole("listitem");
+    expect(lista).toHaveLength(2);
+    expect(lista[0]).toBeVisible();
+    expect(lista[0]).toHaveTextContent(/BI antigo.*revogada em 02\/11\/2026/);
+  });
+
+  it("só com chaves revogadas, não diz que nunca houve uma", async () => {
+    carregarChavesApi.mockResolvedValue({
+      ok: true,
+      dados: { itens: [{ ...chave, revogadaEm: "2026-11-02T12:00:00Z" }], endereco: null },
+    });
+    abrir();
+    expect(await screen.findByText(/^Nenhuma chave ativa\./)).toBeInTheDocument();
+    expect(screen.getByText("1 chave revogada")).toBeInTheDocument();
+  });
+
+  it("revoga depois de confirmar, avisa, e a chave vai para as revogadas", async () => {
     revogarChaveApi.mockResolvedValue({ ok: true, dados: null });
     const user = userEvent.setup();
     abrir();
@@ -154,7 +202,8 @@ describe("PainelDeChavesApi", () => {
     await user.click(within(confirmar).getByRole("button", { name: "Revogar" }));
 
     expect(revogarChaveApi).toHaveBeenCalledWith("k1");
-    expect(await screen.findByText("Revogada")).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent("Chave “Planilha do financeiro” revogada.");
+    expect(within(screen.getByText("1 chave revogada").closest("details")!).getByText("Revogada")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Revogar" })).not.toBeInTheDocument();
   });
 

@@ -9,7 +9,7 @@ import {
   type PointerEvent as EventoPonteiro,
 } from "react";
 import Link from "@/lib/link-do-app";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { caminhoSemEmpresa } from "@/lib/rotas";
 import { iniciais as iniciaisDoNome } from "@/lib/iniciais";
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
@@ -38,6 +38,7 @@ import { SeletorDeEmpresa } from "./seletor-de-empresa";
 import { MascoteNoArco, type MascoteNoApp } from "./mascote-no-arco";
 import { RostoDoLedgr } from "./rosto-do-ledgr";
 import { useCobranca } from "./conta";
+import { gravarNoEndereco } from "./filtro-na-url";
 import { LogoBarras } from "./logo-barras";
 import { alternarMenu, menuRecolhido } from "./menu";
 import { aplicarTema, temaAtual, type Tema } from "./tema";
@@ -190,6 +191,16 @@ export function MenuLateral({
   const [configAberta, setConfigAberta] = useState(false);
   // a seção pedida por fora (o "Definir agora" do roteiro da Visão geral)
   const [secaoPedida, setSecaoPedida] = useState<string | undefined>();
+  // ou pelo endereço, `?configuracoes=conexoes`; a janela confere se a seção existe
+  const secaoDoEndereco = useSearchParams().get("configuracoes");
+  const [secaoLida, setSecaoLida] = useState<string | null>(null);
+  if (secaoLida !== secaoDoEndereco) {
+    setSecaoLida(secaoDoEndereco);
+    if (secaoDoEndereco) {
+      setSecaoPedida(secaoDoEndereco);
+      setConfigAberta(true);
+    }
+  }
   const [assistente, setAssistente] = useState<"novo" | "aberto" | "fechado">("novo");
   const assistenteAberto = assistente === "aberto";
   const alternarAssistente = () => setAssistente((atual) => atual === "aberto" ? "fechado" : "aberto");
@@ -583,6 +594,8 @@ export function MenuLateral({
         onFechar={() => {
           setConfigAberta(false);
           setSecaoPedida(undefined);
+          // a seção que veio no endereço o Next também guarda, e a poria de volta: aí ele precisa saber que ela saiu
+          gravarNoEndereco("configuracoes", null, secaoDoEndereco ? null : window.history.state);
         }}
         email={email}
         temSenha={temSenha}

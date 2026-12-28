@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import { useFiltroNaUrl } from "./filtro-na-url";
+import { gravarNoEndereco, useFiltroNaUrl } from "./filtro-na-url";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
 
@@ -39,5 +39,23 @@ describe("useFiltroNaUrl (#714)", () => {
     window.history.replaceState(null, "", "/extratos");
     rerender();
     expect(result.current[0]).toBe("todos");
+  });
+});
+
+describe("gravarNoEndereco", () => {
+  it("sem nada para mudar, não toca no histórico: o Next largaria uma navegação em curso", () => {
+    window.history.replaceState(null, "", "/extratos?configuracoes=conta");
+    const replaceState = vi.spyOn(window.history, "replaceState");
+    gravarNoEndereco("configuracoes", "conta");
+    gravarNoEndereco("filtro", null);
+    expect(replaceState).not.toHaveBeenCalled();
+    replaceState.mockRestore();
+  });
+
+  it("com o estado do histórico, o Next não percebe a troca", () => {
+    window.history.replaceState({ __NA: true }, "", "/extratos");
+    gravarNoEndereco("configuracoes", "conta", window.history.state);
+    expect(window.location.search).toBe("?configuracoes=conta");
+    expect(window.history.state).toEqual({ __NA: true });
   });
 });

@@ -205,6 +205,8 @@ describe("destinoDepoisDoLogin", () => {
     [`/e/${A}/fechamentos/2026-09/relatorio?imprimir=1`],
     [`/e/${A}/empresas?aba=equipe`],
     [`/e/${A}/assinatura?checkout=sucesso`],
+    // a janela de Configurações direto numa seção
+    [`/e/${A}/visao-geral?configuracoes=conexoes`],
     ["/admin?situacao=teste_encerrado&uf=nao_informada&com_busca=1"],
     ["/admin/cancelamentos?origem=conta&desde=2026-09-01&ate=2026-09-30"],
     ["/admin/vencimentos?dias=30"],

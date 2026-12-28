@@ -10,6 +10,7 @@ const roteador = { push: vi.fn() };
 vi.mock("next/navigation", () => ({
   usePathname: () => caminho(),
   useRouter: () => roteador,
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 // a janela de configurações lê a tolerância do backend quando abre, e o
@@ -36,6 +37,9 @@ function montar(props: Partial<Parameters<typeof MenuLateral>[0]> = {}) {
     </ProvedorDaConta>,
   );
 }
+
+// a janela de Configurações aberta fica no endereço, e abriria no teste seguinte
+afterEach(() => window.history.replaceState(null, "", "/"));
 
 describe("MenuLateral", () => {
   // as configurações são baixadas na primeira abertura; com a suíte inteira rodando, compilá-las passava de
@@ -314,6 +318,32 @@ describe("MenuLateral", () => {
     // O efeito que abre o diálogo também agenda a atualização da seção selecionada.
     const atual = await within(janela).findByRole("button", { name: "Conciliação", current: "page" });
     expect(atual).toHaveAttribute("aria-current", "page");
+  });
+
+  describe("o endereço de uma seção das Configurações", () => {
+    it("abre a janela direto nela, e fechar tira só a seção do endereço", async () => {
+      window.history.replaceState(null, "", "/e/x/extratos?filtro=problema&configuracoes=atalhos");
+      const user = userEvent.setup();
+      montar();
+
+      const janela = within(await screen.findByRole("dialog", { name: "Configurações" }));
+      expect(await janela.findByRole("button", { name: "Atalhos de teclado", current: "page" })).toBeInTheDocument();
+
+      await user.click(janela.getByRole("button", { name: "Fechar configurações" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Fechar configurações" })).not.toBeInTheDocument());
+      expect(window.location.search).toBe("?filtro=problema");
+    });
+
+    it("aberta pelo menu, a janela põe a seção no endereço e fechar a tira", async () => {
+      const user = userEvent.setup();
+      montar();
+      await user.keyboard("{Control>},{/Control}");
+      await screen.findByRole("dialog", { name: "Configurações" });
+      expect(window.location.search).toBe("?configuracoes=aparencia");
+
+      await user.click(screen.getByRole("button", { name: "Fechar configurações" }));
+      await waitFor(() => expect(window.location.search).toBe(""));
+    });
   });
 
   it("opens the settings window with Ctrl+comma, and gives the focus back to the account when it closes", async () => {
