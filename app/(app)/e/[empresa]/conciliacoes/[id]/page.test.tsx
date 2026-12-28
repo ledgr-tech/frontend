@@ -2584,6 +2584,20 @@ describe("ConciliacaoPage", () => {
         expect(registrarDecisao.mock.calls[0]).toContain("ok");
       });
 
+      it("um motivo pronto preenche o campo da janela e é gravado", async () => {
+        doBackend(comCampo);
+        registrarDecisao.mockResolvedValue({ ok: true, dados: decisao("justificada") });
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+
+        await user.click(await screen.findByRole("button", { name: "Tarifa TED" }));
+        const janela = screen.getByRole("dialog", { name: "Tarifa TED" });
+        await user.click(within(janela).getByRole("button", { name: "Tarifa" }));
+        expect(within(janela).getByLabelText("Justificativa")).toHaveFocus();
+        await user.click(within(janela).getByRole("button", { name: "Justificar" }));
+        expect(registrarDecisao).toHaveBeenCalledWith(BANCO, "b:lc-4", "justificada", "Tarifa bancária do período");
+      });
+
       it("does not justify with a blank text", async () => {
         doBackend(comCampo);
         const user = userEvent.setup();

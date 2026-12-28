@@ -5439,6 +5439,12 @@ a.pill { text-decoration: none; }
   border-color: color-mix(in srgb, var(--color-text) 30%, transparent);
   background: var(--tinta-ativa); font-weight: 500;
 }
+/* os motivos prontos da justificativa: menores que um filtro, porque são só um atalho para o campo logo abaixo */
+.motivos-prontos { gap: 6px; margin-bottom: 6px; }
+/* no painel, o espaço entre os campos já separa, e a altura é pouca */
+.comp-form .motivos-prontos { margin-bottom: 0; }
+.motivos-prontos .pill { font-size: var(--texto-legenda); padding: 5px 10px; }
+.motivos-prontos .pill:disabled { opacity: 0.5; cursor: default; }
 
 /* Controle segmentado, como o da Apple: um trilho com a opção escolhida
    levantada, no lugar de pílulas soltas, nos filtros de duas a quatro opções. */
