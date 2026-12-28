@@ -5,7 +5,8 @@
  *
  * - comum (globals.css, em toda rota): o que serve a mais de um grupo, o que não tem classe e toda dúvida;
  * - telas: só a landing (que tem réplicas do app) e o app usam;
- * - site, acesso e app: um grupo só usa.
+ * - site, acesso e app: um grupo só usa;
+ * - cabecalho: o menu do site, também carregado sob demanda pela 404.
  *
  * As folhas carregam nessa ordem, e a ordem decide empates de especificidade. Por isso uma regra que perderia um empate
  * que ganhava, ou ganharia um que perdia, desce para a folha da rival e fica na ordem do arquivo (`descerAsDisputadas`).
@@ -20,9 +21,12 @@ export const GRUPOS = {
   // o resto que mostra telas do app; as gravações da Central são HTML dele
   app: ["app/(app)", "app/(ajuda)", "app/(admin)", "app/(publico)", "app/(sem-empresa)", "public/ajuda"],
 };
-const ORDEM = { comum: 0, telas: 1, site: 2, acesso: 2, app: 2 };
+const ORDEM = { comum: 0, telas: 1, site: 2, acesso: 2, app: 2, cabecalho: 2 };
 /** Quais folhas carregam juntas na mesma tela. */
-const JUNTAS = { telas: ["comum"], site: ["comum", "telas"], app: ["comum", "telas"], acesso: ["comum"] };
+const JUNTAS = {
+  telas: ["comum"], site: ["comum", "telas"], app: ["comum", "telas"], acesso: ["comum"],
+  cabecalho: ["comum", "telas"],
+};
 
 const FONTE = /\.(tsx?|m?js|json)$/;
 
@@ -284,7 +288,9 @@ export function repartir(postcss, raiz, texto = readFileSync(join(raiz, "app/glo
     const props = propriedades(regra);
     for (const seletor of partes(regra.selector)) {
       const grupos = Object.keys(GRUPOS).filter((g) => podeCasar(seletor, usos[g]));
-      const folha = podeCasar(seletor, emToda) || !grupos.length ? "comum" : grupos.length === 1 ? grupos[0] : grupos.join() === "site,app" ? "telas" : "comum";
+      // A 404 faz parte da raiz, mas só o CabecalhoSite usa .site-* e traz a folha dele.
+      const folha = seletor.startsWith(".site-") ? "cabecalho"
+        : podeCasar(seletor, emToda) || !grupos.length ? "comum" : grupos.length === 1 ? grupos[0] : grupos.join() === "site,app" ? "telas" : "comum";
       regras.push({ regra, seletor, grupos, folha, props, peso: especificidade(seletor), alvos: alvos(seletor) });
     }
   });
@@ -322,7 +328,7 @@ export function repartir(postcss, raiz, texto = readFileSync(join(raiz, "app/glo
   return { folhas, regras, arquivos: [...lidos.keys()] };
 }
 
-// as cinco folhas saem da mesma conta (~1,5 s): no mesmo processo, ela só se refaz quando um arquivo muda
+// as folhas saem da mesma conta (~1,5 s): no mesmo processo, ela só se refaz quando um arquivo muda
 let ultima;
 function repartirUmaVez(postcss, raiz) {
   const arquivos = new Set([join(raiz, "app/globals.css"), ...Object.values(GRUPOS).flat().map((p) => join(raiz, p)).filter(existsSync).flatMap(arquivosDe), ...(ultima?.arquivos ?? [])]);
@@ -335,7 +341,7 @@ export default function estilosPorRota() {
   return {
     postcssPlugin: "estilos-por-rota",
     Once(raizCss, { postcss, result }) {
-      const [, raiz, folha = "comum"] = resolve(result.opts.from ?? "").replaceAll("\\", "/").match(/^(.*)\/app\/(?:globals|estilos\/(telas|site|acesso|app))\.css$/) ?? [];
+      const [, raiz, folha = "comum"] = resolve(result.opts.from ?? "").replaceAll("\\", "/").match(/^(.*)\/app\/(?:globals|estilos\/(telas|site|acesso|app|cabecalho))\.css$/) ?? [];
       if (!raiz) return;
       const { folhas, arquivos } = repartirUmaVez(postcss, raiz);
       raizCss.removeAll();

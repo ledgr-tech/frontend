@@ -1,6 +1,6 @@
 import type { Tom } from "@/lib/mock-data";
 import type { ArquivoExtrato } from "../conciliacoes/acoes";
-import { formatarInteiro } from "../dashboard/resumo";
+import { formatarInteiro, plural } from "../dashboard/resumo";
 import { tituloDaCompetencia } from "../fechamentos/fechamento";
 
 /**
@@ -107,9 +107,11 @@ export const arquivosDoMaco = (c: Conciliacao) => [c.banco, c.sistema, ...c.ante
 /** Os extratos do sistema do maço, da primeira versão à que está em uso. */
 export const versoesDoSistema = (c: Conciliacao) => [...c.anteriores, ...(c.sistema ? [c.sistema] : [])];
 
+const rodadaEmUso = (c: Conciliacao) => c.sistema?.ultimaRodada ?? c.banco?.ultimaRodada;
+
 /** O que ainda pede decisão na rodada em uso, a mesma conta do painel do arquivo e da mesa de fechamentos. */
 export function pendencias(c: Conciliacao): number {
-  const rodada = c.sistema?.ultimaRodada ?? c.banco?.ultimaRodada;
+  const rodada = rodadaEmUso(c);
   return rodada ? Math.max(rodada.divergencias - rodada.justificadas - (rodada.valoresAceitos ?? 0), 0) : 0;
 }
 
@@ -140,8 +142,9 @@ export function selo(c: Conciliacao, fechado: boolean | null, semPares = false):
   if (!c.banco) return { rotulo: "Falta o banco", tom: "neutro" };
   if (!c.sistema) return { rotulo: "Falta o sistema", tom: "neutro" };
   if (!c.banco.conciliado) return { rotulo: "Não conciliado", tom: "neutro" };
+  const rodada = rodadaEmUso(c);
   const n = pendencias(c);
-  if (n > 0) return { rotulo: `${formatarInteiro(n)} ${n === 1 ? "pendência" : "pendências"}`, tom: "atencao" };
+  if (rodada && n > 0) return { rotulo: plural(n, "pendência", "pendências"), tom: rodada.tomPendencias };
   return { rotulo: "Conciliado", tom: "ok" };
 }
 
