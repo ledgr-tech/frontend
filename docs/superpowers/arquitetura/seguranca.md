@@ -26,7 +26,7 @@ Reuse o que existe; uma segunda versão com outro comportamento é uma falha à 
 | Controle | Onde | O que garante |
 |---|---|---|
 | Token da sessão | `lib/token.ts`, `auth.ts` | HS256 fixo; exige `sub`, `exp` e `auth_time`; 7 dias contados do login; sem `NEXTAUTH_SECRET` não assina |
-| Sair | `sair` em `app/(auth)/acoes.ts` | chama o `POST /logout` do backend e apaga o cookie; na conta de demonstração só o cookie sai, para não derrubar os outros visitantes |
+| Sair | `sair` em `app/(auth)/acoes.ts` | chama o `POST /logout` do backend, que encerra a sessão em todos os aparelhos, e apaga o cookie; na conta de demonstração só o cookie sai, para não derrubar os outros visitantes |
 | Chamada ao backend | `lib/backend.ts` | único ponto, só no servidor; Bearer, prazo, sem cache quando há token |
 | Empresa ativa | `proxy.ts`, `lib/rotas.ts`, `lib/rotas-servidor.ts` | nas telas, vale o UUID do caminho; nas rotas de `/api`, o `?empresa=` conferido com `ehUuid`; a posse quem confere é o backend, a cada chamada |
 | Papel | `lib/papel.ts` | `recusaPorPapel` na action, com `ehAdmin`, `podeFecharMes` ou `podeConvidar`: 403 sem permissão, 503 quando o papel não pôde ser lido; o backend repete a regra |

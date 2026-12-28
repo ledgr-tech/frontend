@@ -1725,6 +1725,9 @@ html[data-abrindo="topo"]:not(:has(:target)) .landing > :is(section:nth-of-type(
 .kin-fim-mascote.mascote-vivo { position: absolute; right: 40px; bottom: 6%; width: clamp(200px, min(21vw, 40vh), 320px); margin: 0; }
 /* na borda de baixo da janela do vídeo, com o controle remoto: os pés ficam a 1,029 da largura dele */
 .por-dentro-janela { position: relative; }
+/* "Ver o sistema por dentro", em Preços, chega aqui, abaixo do cabeçalho fixo (78px). Num salto direto a entrada
+   da janela (Reveal) ainda sobe 16px depois da rolagem: ela para entre 88 e 104px, e cabe inteira nos dois casos */
+.mockup-demo { scroll-margin-top: 104px; }
 .mascote-do-controle {
   --controle: clamp(150px, 17vw, 250px); position: absolute; z-index: 2; right: -10px; bottom: 6px;
   width: var(--controle); height: calc(var(--controle) * 1.04); pointer-events: none;

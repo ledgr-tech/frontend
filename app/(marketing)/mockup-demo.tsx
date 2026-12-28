@@ -249,7 +249,7 @@ export function MockupDemo({ descricao }: { descricao: string }) {
 
   return (
     <>
-    <figure className="vitrine video-demo mockup-demo" ref={palco} data-medida={escala ? "" : undefined}>
+    <figure id="telas" className="vitrine video-demo mockup-demo" ref={palco} data-medida={escala ? "" : undefined}>
       <m.div data-reveal style={reduzido ? undefined : { transform: inclinada }}>
         <div className="vitrine-janela">
           <div className="vitrine-barra" aria-hidden="true">

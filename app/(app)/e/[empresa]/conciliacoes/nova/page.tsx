@@ -698,13 +698,13 @@ function NovaConciliacao() {
                   <span className="nova-checklist-marca" aria-hidden="true">
                     <Check />
                   </span>
-                  Banco{reenvio ? ": mantido" : arquivoBanco ? ": enviado" : ": falta"}
+                  Banco{reenvio ? ": mantido" : arquivoBanco ? ": escolhido" : ": falta"}
                 </li>
                 <li data-feito={sistemaPronto ? "" : undefined}>
                   <span className="nova-checklist-marca" aria-hidden="true">
                     <Check />
                   </span>
-                  Extrato do sistema{sistemaPronto ? ": enviado" : ": falta"}
+                  Extrato do sistema{arquivoSistema ? ": escolhido" : sistemaDaIa ? ": importado" : ": falta"}
                 </li>
               </ul>
             </div>
