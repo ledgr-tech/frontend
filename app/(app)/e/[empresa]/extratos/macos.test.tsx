@@ -29,7 +29,7 @@ function arquivo(parcial: Partial<ArquivoExtrato> & Pick<ArquivoExtrato, "id" | 
   };
 }
 
-const rodada = (divergencias: number, justificadas = 0) => ({ com: "x", acerto: 88.1, divergencias, justificadas, toleranciaDias: 2 });
+const rodada = (divergencias: number, justificadas = 0) => ({ com: "x", acerto: 88.1, divergencias, tomPendencias: "atencao" as const, justificadas, toleranciaDias: 2 });
 
 // outubro: o banco e duas versões do sistema (a R1, substituída, com linha não lida); setembro fechado; agosto só o sistema
 const ARQUIVOS: ArquivoExtrato[] = [

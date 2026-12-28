@@ -17,7 +17,7 @@ describe("NaoEncontrada (404)", () => {
     expect(screen.getByRole("link", { name: "Ir para o Ledgr" })).toHaveAttribute("href", "/visao-geral");
     expect(screen.getByRole("link", { name: "Ver o site" })).toHaveAttribute("href", "/");
     // o que não foi achado, o mascote procura de lupa
-    expect(document.querySelector("img")?.getAttribute("src")).toContain("mascote-lupa");
+    expect(screen.getByRole("main").querySelector("img")?.getAttribute("src")).toContain("mascote-lupa");
   });
 });
 

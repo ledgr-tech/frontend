@@ -762,6 +762,27 @@ describe("NovaConciliacaoPage", () => {
       );
     });
 
+    it("escolher o arquivo pela janela continua valendo depois de limpar o input", () => {
+      render(<NovaConciliacaoPage />);
+      const input = screen.getByLabelText("Extrato do banco") as HTMLInputElement;
+      const escolhido = arquivo("banco.ofx");
+      const lista = {
+        0: escolhido,
+        length: 1,
+        item: (i: number) => (i === 0 ? escolhido : null),
+        *[Symbol.iterator]() {
+          yield escolhido;
+        },
+      };
+
+      fireEvent.change(input, { target: { files: lista } });
+      // o Chrome esvazia a FileList ao zerar o value: a tela já copiou o arquivo
+      lista.length = 0;
+      lista[0] = undefined as unknown as File;
+
+      expect(screen.getByText("banco.ofx")).toBeInTheDocument();
+    });
+
     it("mostra na folha o arquivo escolhido, com o tamanho e a opção de trocar", async () => {
       const user = userEvent.setup();
       render(<NovaConciliacaoPage />);
@@ -784,6 +805,17 @@ describe("NovaConciliacaoPage", () => {
 
       expect(banco).toHaveAttribute("data-pronto");
       expect(within(banco).getByText("banco.ofx")).toBeInTheDocument();
+    });
+
+    it("soltar dois arquivos avisa e não fica com o primeiro", () => {
+      render(<NovaConciliacaoPage />);
+      const banco = screen.getByLabelText("Extrato do banco").closest("label") as HTMLElement;
+
+      fireEvent.drop(banco, { dataTransfer: { files: [arquivo("banco.ofx"), arquivo("sistema.csv")] } });
+
+      expect(screen.getByRole("alert")).toHaveTextContent("Solte um arquivo por vez.");
+      expect(banco).not.toHaveAttribute("data-pronto");
+      expect(screen.queryByText("banco.ofx")).not.toBeInTheDocument();
     });
 
     it("recusa o arquivo solto que não é do formato daquele lado", () => {
@@ -811,6 +843,7 @@ describe("NovaConciliacaoPage", () => {
       const alerta = screen.getByRole("alert");
       expect(alerta).toHaveTextContent("O PDF não entra neste envio.");
       expect(within(alerta).getByRole("link", { name: "Importar via IA" })).toHaveAttribute("href", "/conciliacoes/nova/ia");
+      expect(alerta).toHaveTextContent("O extrato do banco que você já escolheu não vai junto: Importar via IA abre outra página.");
       expect(sistema).not.toHaveAttribute("data-pronto");
       expect(screen.getByText("banco.ofx")).toBeInTheDocument();
     });
@@ -1183,6 +1216,20 @@ describe("a empresa para a qual se concilia (#169)", () => {
 
     // um <a> comum, com o prefixo da empresa: a navegação do cliente cairia no painel do detalhe da linha
     expect(screen.getByRole("link", { name: "Importar via IA" })).toHaveAttribute("href", `/e/${B.id}/conciliacoes/nova/ia`);
+  });
+
+  it("avisa no cartão, antes do clique, quando já há extrato escolhido", async () => {
+    const user = userEvent.setup();
+    render(<NovaConciliacaoPage />);
+    expect(screen.queryByText(/não vai junto: Importar via IA abre outra página/)).not.toBeInTheDocument();
+
+    await user.upload(screen.getByLabelText("Extrato do banco"), arquivo("banco.ofx"));
+
+    const aviso = screen.getByRole("status");
+    expect(aviso).toHaveTextContent("O extrato do banco que você já escolheu não vai junto: Importar via IA abre outra página.");
+    expect(screen.getByRole("link", { name: "Importar via IA" })).toHaveAccessibleDescription(
+      "O extrato do banco que você já escolheu não vai junto: Importar via IA abre outra página.",
+    );
   });
 
   it("fora de um provedor de empresa (os testes antigos), não diz nada", () => {
