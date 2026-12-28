@@ -354,6 +354,8 @@ describe("PainelDoExtrato", () => {
       const { user, onJustificar, onOcupar } = montar();
       await user.click(screen.getByRole("button", { name: "Justificar" }));
       expect(screen.getByLabelText("Justificativa")).toBeInTheDocument();
+      expect(screen.getByLabelText("Justificativa")).toHaveAttribute("maxlength", "1000");
+      expect(screen.getByText("0 de 1.000 caracteres")).toBeInTheDocument();
       expect(screen.getByText(/Fica no registro com o seu nome e o horário/)).toBeInTheDocument();
       expect(onOcupar).toHaveBeenLastCalledWith(true);
       // aberto o campo, o Justificar vira o envio e o Voltar solta
@@ -412,7 +414,7 @@ describe("PainelDoExtrato", () => {
       const campo = screen.getByLabelText("Justificativa");
       await user.type(campo, "ok");
       await screen.findByText(DICA);
-      expect(campo).toHaveAccessibleDescription(DICA);
+      expect(campo).toHaveAccessibleDescription(expect.stringContaining(DICA));
       await user.click(screen.getByRole("button", { name: "Justificar" }));
       expect(onJustificar).toHaveBeenCalledWith("ok");
     });

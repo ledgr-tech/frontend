@@ -1394,6 +1394,8 @@ describe("ConciliacaoPage", () => {
         await user.click(await screen.findByRole("button", { name: primeira.descricao }));
         expect(revisao()).not.toBeInTheDocument();
         const janela = screen.getByRole("dialog", { name: primeira.descricao });
+        expect(within(janela).getByLabelText("Justificativa")).toHaveAttribute("maxlength", "1000");
+        expect(within(janela).getByText("0 de 1.000 caracteres")).toBeInTheDocument();
         await user.type(within(janela).getByLabelText("Justificativa"), "Juros de dois dias de atraso.");
         await user.click(within(janela).getByRole("button", { name: "Justificar" }));
         await waitFor(() => expect(revisao()).toBeInTheDocument());
@@ -5136,6 +5138,45 @@ describe("ConciliacaoPage", () => {
 
       await user.click(screen.getByRole("button", { name: "Todos (4)" }));
       expect(screen.queryByRole("button", { name: /Valor aceito/ })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("atalhos de teclado na tabela", () => {
+    it("setas e J/K andam entre as linhas, e Enter abre", async () => {
+      buscarConciliacao.mockReturnValue(conciliacaoMista);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      const primeira = await screen.findByRole("button", { name: "Pagamento batido" });
+      primeira.focus();
+      expect(screen.getByText("Setas ou J e K andam entre as linhas. Enter abre a linha.")).toBeInTheDocument();
+
+      await user.keyboard("{ArrowDown}");
+      expect(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" })).toHaveFocus();
+      await user.keyboard("k");
+      expect(primeira).toHaveFocus();
+      await user.keyboard("j");
+      expect(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" })).toHaveFocus();
+
+      await user.keyboard("{Enter}");
+      expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    });
+
+    it("não anda com o foco na busca, nem com a janela da linha aberta", async () => {
+      buscarConciliacao.mockReturnValue(conciliacaoMista);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      const busca = await screen.findByRole("searchbox", { name: "Buscar nesta conciliação" });
+      await user.click(busca);
+      await user.keyboard("{ArrowDown}");
+      expect(busca).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Pagamento batido" })).not.toHaveFocus();
+
+      await user.click(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+      expect(await screen.findByRole("dialog")).toBeInTheDocument();
+      await user.keyboard("{ArrowDown}");
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
     });
   });
 });

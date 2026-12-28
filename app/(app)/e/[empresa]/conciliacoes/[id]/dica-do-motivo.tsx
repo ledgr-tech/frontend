@@ -47,6 +47,32 @@ export function MotivosProntos({ campo, desligado }: { campo: string; desligado:
   );
 }
 
+/** O teto do backend para a justificativa, a observação e o motivo da rejeição. */
+export const LIMITE_DA_JUSTIFICATIVA = 1000;
+const PERTO_DO_LIMITE = 100;
+
+/**
+ * Quantos caracteres já foram, de 1.000. Sempre à vista, para quem cola um texto longo não descobrir
+ * o teto só depois de enviar. Perto do limite, o tom de aviso.
+ */
+export function ContadorDoLimite({
+  id,
+  texto,
+  limite = LIMITE_DA_JUSTIFICATIVA,
+}: {
+  id: string;
+  texto: string;
+  limite?: number;
+}) {
+  const usados = texto.length;
+  const perto = usados >= limite - PERTO_DO_LIMITE;
+  return (
+    <p id={id} className={perto ? "espia-aviso" : "vg-nota"}>
+      {`${usados.toLocaleString("pt-BR")} de ${limite.toLocaleString("pt-BR")} caracteres`}
+    </p>
+  );
+}
+
 /** Sob o campo da justificativa, quando o motivo é vago ("ok"). Só orienta: o Justificar grava do mesmo jeito. */
 export function DicaDoMotivo({ id, texto }: { id: string; texto: string }) {
   // só depois de uma pausa: as primeiras letras de "tarifa" também são poucas, e a nota piscaria
