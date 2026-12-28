@@ -198,8 +198,37 @@ describe("destinoDepoisDoLogin", () => {
     ["/ajuda/fechamentos"],
     ["/novidades"],
     ["/admin/pagamentos?pagina=2"],
+    // todo parâmetro que uma tela lê volta com ela
+    [`/e/${A}/conciliacoes/${B}/${A}?sistema=${B}&status=sem_correspondencia&direcao=saidas&ordem=-valorEmAberto`],
+    [`/e/${A}/conciliacoes/nova?banco=${A}&sistemaAnterior=${B}`],
+    [`/e/${A}/historico?filtro=pendentes&pagina=2`],
+    [`/e/${A}/fechamentos/2026-09/relatorio?imprimir=1`],
+    [`/e/${A}/empresas?aba=equipe`],
+    [`/e/${A}/assinatura?checkout=sucesso`],
+    ["/admin?situacao=teste_encerrado&uf=nao_informada&com_busca=1"],
+    ["/admin/cancelamentos?origem=conta&desde=2026-09-01&ate=2026-09-30"],
+    ["/admin/vencimentos?dias=30"],
   ])("volta à tela do Ledgr que a pessoa pediu (%s)", (voltar) => {
     expect(destinoDepoisDoLogin(voltar)).toBe(voltar);
+  });
+
+  it.each([
+    ["um parâmetro que nenhuma tela lê", "utm_source=email"],
+    ["um token", "sistema=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln"],
+    ["a descrição de um lançamento", "filtro=Boleto+A%C3%A7o+Norte"],
+    ["o valor de um lançamento", "filtro=12.640%2C00"],
+    ["um valor gigante", `filtro=${"a".repeat(5000)}`],
+    ["um parâmetro sem valor", "filtro="],
+  ])("não leva %s, e o resto do endereço fica", (_, parametro) => {
+    expect(destinoDepoisDoLogin(`/e/${A}/fechamentos?${parametro}&mes=2026-09`)).toBe(`/e/${A}/fechamentos?mes=2026-09`);
+  });
+
+  it("leva uma vez só o parâmetro repetido", () => {
+    expect(destinoDepoisDoLogin(`/fechamentos?${"mes=2026-09&".repeat(500)}`)).toBe("/fechamentos?mes=2026-09");
+  });
+
+  it("um caminho gigante vai à Visão geral", () => {
+    expect(destinoDepoisDoLogin(`/ajuda/${"a".repeat(5000)}`)).toBe("/visao-geral");
   });
 
   it.each([

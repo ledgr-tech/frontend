@@ -455,8 +455,8 @@ describe("VisaoGeralPage", () => {
     expect(links.slice(3)).toEqual(outrosMesesAbertos.length > 3 ? ["/fechamentos"] : []);
   });
 
-  it("sem outro mês aberto, não fala em nenhum", async () => {
-    com();
+  it.each([[undefined], [[]]])("sem outro mês aberto (%j), não fala em nenhum", async (outrosMesesAbertos) => {
+    com({ outrosMesesAbertos });
     await renderizar();
     expect(screen.queryByText(/também est(á|ão) abertos?/)).not.toBeInTheDocument();
   });

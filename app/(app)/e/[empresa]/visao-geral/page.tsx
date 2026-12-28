@@ -260,6 +260,7 @@ function EstadoDoMes({
 
 /** "Setembro também está aberto": o mês esquecido não some da tela quando o seguinte começa (#714). */
 function OutrosMesesAbertos({ meses, ano }: { meses: string[]; ano: string }) {
+  if (meses.length === 0) return null;
   const resto = meses.length - 3;
   const itens = [
     ...meses.slice(0, 3).map((mes, indice) => {

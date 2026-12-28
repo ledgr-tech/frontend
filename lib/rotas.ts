@@ -144,6 +144,34 @@ export function caminhoDoConsentimento(pedido: string): string {
 /** As telas com login que ficam fora da empresa: a Central de ajuda, as Novidades e o painel interno. */
 const SECOES_SEM_EMPRESA: readonly string[] = ["ajuda", "novidades", "admin"];
 
+/** O que as telas leem da busca do endereço: só isto volta com elas depois do login. Parâmetro novo entra aqui. */
+const PARAMETROS_DAS_TELAS: readonly string[] = [
+  "aba",
+  "banco",
+  "checkout",
+  "direcao",
+  "filtro",
+  "imprimir",
+  "mes",
+  "ordem",
+  "pagina",
+  "sistema",
+  "sistemaAnterior",
+  "status",
+  // só do painel interno
+  "ate",
+  "com_busca",
+  "desde",
+  "dias",
+  "origem",
+  "situacao",
+  "uf",
+];
+/** Id, mês, data, página ou opção de lista; o maior é o UUID. Token longo e texto com espaço ou pontuação não cabem. */
+const VALOR_DE_PARAMETRO = /^[A-Za-z0-9_-]{1,36}$/;
+/** Cabe qualquer tela com todos os parâmetros acima. */
+const TAMANHO_MAXIMO_DA_TELA = 1000;
+
 /** A tela do Ledgr daquele endereço, montada de novo só com partes conferidas; null se não é uma tela. */
 function telaPedida(endereco: string): string | null {
   const partes = /^\/([^?#]+)(?:\?([^#]*))?$/.exec(endereco);
@@ -153,8 +181,13 @@ function telaPedida(endereco: string): string | null {
   const existe =
     raiz === "e" ? ehUuid(empresa ?? "") && SECOES.includes(secao) : SECOES.includes(raiz) || SECOES_SEM_EMPRESA.includes(raiz);
   if (!existe) return null;
-  const query = new URLSearchParams(partes[2]).toString();
-  return `/${segmentos.join("/")}${query ? `?${query}` : ""}`;
+  const busca = new URLSearchParams();
+  for (const [nome, valor] of new URLSearchParams(partes[2])) {
+    if (PARAMETROS_DAS_TELAS.includes(nome) && VALOR_DE_PARAMETRO.test(valor)) busca.set(nome, valor);
+  }
+  const query = busca.toString();
+  const tela = `/${segmentos.join("/")}${query ? `?${query}` : ""}`;
+  return tela.length <= TAMANHO_MAXIMO_DA_TELA ? tela : null;
 }
 
 /**
