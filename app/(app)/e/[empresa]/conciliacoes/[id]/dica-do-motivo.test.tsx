@@ -2,7 +2,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { DicaDoMotivo, MotivosProntos } from "./dica-do-motivo";
+import { ContadorDoLimite, DicaDoMotivo, MotivosProntos } from "./dica-do-motivo";
 import { motivoPoucoClaro } from "./revisao";
 
 const DICA = "Diga o que aconteceu, por exemplo: tarifa cobrada pelo banco e não lançada.";
@@ -168,5 +168,14 @@ describe("MotivosProntos", () => {
   it("desligados enquanto o formulário grava", () => {
     render(<Formulario desligado />);
     for (const botao of motivos()) expect(botao).toBeDisabled();
+  });
+});
+
+describe("ContadorDoLimite", () => {
+  it("mostra o uso e o teto, e muda de tom perto do limite", () => {
+    const { rerender } = render(<ContadorDoLimite id="limite" texto="Tarifa." />);
+    expect(screen.getByText("7 de 1.000 caracteres")).toHaveClass("vg-nota");
+    rerender(<ContadorDoLimite id="limite" texto={"a".repeat(900)} />);
+    expect(screen.getByText("900 de 1.000 caracteres")).toHaveClass("espia-aviso");
   });
 });

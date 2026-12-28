@@ -423,6 +423,15 @@ function NovaConciliacao() {
   const excedente = [arquivoBanco, arquivoSistema].find((a) => a && a.size > TAMANHO_MAXIMO_UPLOAD_BYTES);
   const duplicados = Boolean(arquivoBanco && arquivoSistema && mesmoArquivo(arquivoBanco, arquivoSistema));
   const aviso = excedente ? extratoGrandeDemais(excedente.name) : duplicados ? ARQUIVOS_IGUAIS : erro;
+  // a importação via IA abre outra página (#260): o arquivo já escolhido não vai junto
+  const avisoDoArquivoNaIa =
+    arquivoBanco && arquivoSistema
+      ? "Os extratos que você já escolheu não vão junto: Importar via IA abre outra página."
+      : arquivoBanco
+        ? "O extrato do banco que você já escolheu não vai junto: Importar via IA abre outra página."
+        : arquivoSistema
+          ? "O extrato do sistema que você já escolheu não vai junto: Importar via IA abre outra página."
+          : null;
   const podeConciliar = bancoPronto && sistemaPronto && !excedente && !duplicados;
   const ocupado = etapa !== "ocioso";
   const prontos = (bancoPronto ? 1 : 0) + (sistemaPronto ? 1 : 0);
@@ -571,10 +580,14 @@ function NovaConciliacao() {
       {/* em cima de tudo, perto de onde a pessoa acabou de soltar ou clicar */}
       {pdfRecusado && !reenvio ? (
         <p role="alert" className="selo selo-risco nova-erro">
-          O PDF não entra neste envio. Use{" "}
-          {/* página inteira: o painel da linha intercepta /conciliacoes/nova/ia (#260) */}
-          <a href={comEmpresa(empresaAtiva?.id ?? "", "/conciliacoes/nova/ia")}>Importar via IA</a>
-          {" "}para transformar o relatório no arquivo do Ledgr.
+          {/* .selo é inline-flex: sem o span, o link vira coluna no meio da frase */}
+          <span>
+            O PDF não entra neste envio. Use{" "}
+            {/* página inteira: o painel da linha intercepta /conciliacoes/nova/ia (#260) */}
+            <a href={comEmpresa(empresaAtiva?.id ?? "", "/conciliacoes/nova/ia")}>Importar via IA</a>
+            {" "}para transformar o relatório no arquivo do Ledgr.
+            {avisoDoArquivoNaIa ? ` ${avisoDoArquivoNaIa}` : ""}
+          </span>
         </p>
       ) : aviso ? (
         <p role="alert" className="selo selo-risco nova-erro">
@@ -688,11 +701,20 @@ function NovaConciliacao() {
                     Use a IA que você já tem, como o ChatGPT ou o Claude, para transformar o PDF no arquivo do
                     Ledgr. Você confere as linhas antes de confirmar.
                   </p>
+                  {avisoDoArquivoNaIa && (
+                    <p id="nova-ia-arquivo-fica" role="status">
+                      {avisoDoArquivoNaIa}
+                    </p>
+                  )}
                   {/* página inteira de propósito: na navegação do cliente, o painel do detalhe da linha
                       (conciliacoes/[id]/@painel/(.)[linha]) intercepta /conciliacoes/nova/ia como a linha "ia"
                       da conciliação "nova" (#260). shortcut: sai quando a importação deixar /conciliacoes/ */}
                   <TransicaoEntrePaginas />
-                  <a className="btn btn-secondary" href={comEmpresa(empresaAtiva?.id ?? "", "/conciliacoes/nova/ia")}>
+                  <a
+                    className="btn btn-secondary"
+                    href={comEmpresa(empresaAtiva?.id ?? "", "/conciliacoes/nova/ia")}
+                    aria-describedby={avisoDoArquivoNaIa ? "nova-ia-arquivo-fica" : undefined}
+                  >
                     Importar via IA <ArrowRight aria-hidden="true" />
                   </a>
                   <Image

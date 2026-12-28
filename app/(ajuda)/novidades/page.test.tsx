@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { EDICOES, ORIGENS, contarNaoVistas, contarPedidos, dataMaisNova, filtrarPorOrigem, ordenarPorData } from "@/lib/novidades";
 import { novidadesVistasEm } from "@/lib/novidades-vistas";
+import { LinhaDoTempo } from "./linha-do-tempo";
 import NovidadesPage from "./page";
 
 const EMAIL = "pessoa@exemplo.com";
@@ -76,6 +77,21 @@ describe("a página de Novidades", () => {
       expect(document.getElementById(link.getAttribute("href")!.slice(1))).not.toBeNull();
     }
     expect(within(linha).getAllByRole("link")).toHaveLength(EDICOES.length);
+  });
+
+  it("distingue as edições do mesmo mês pelo dia e mantém a ordem por ano", () => {
+    const edicoes = ["2026-12-25", "2026-12-13", "2026-12-01", "2025-11-30"].map((data) => ({
+      ...EDICOES[0],
+      id: data,
+      data,
+    }));
+    render(<LinhaDoTempo edicoes={edicoes} />);
+    const linha = within(screen.getByRole("navigation", { name: "Edições" }));
+    const grupos = linha.getAllByRole("list");
+    expect(grupos.map((grupo) => within(grupo).getAllByRole("link").map((link) => link.textContent))).toEqual([
+      ["25 de dezembro", "13 de dezembro", "1 de dezembro"],
+      ["30 de novembro"],
+    ]);
   });
 
   it("o card do pedido conta os pedidos das edições e abre o e-mail", async () => {

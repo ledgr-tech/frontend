@@ -17,8 +17,15 @@ import { CONCILIACAO_MUDOU } from "@/lib/eventos";
 import { idsLidos, marcarLidos, type Aviso } from "./avisos";
 import { carregarAvisos, carregarVisaoGeral, type Resultado, type VisaoGeral } from "./conciliacoes/acoes";
 import { buscarLancamentos, type AchadoDaBusca, type PaginaDaBusca } from "./busca/acoes";
-import { mesDaLista } from "./dashboard/lista";
 import { data as formatarData } from "./saldo";
+
+const MES_ABREVIADO = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+/** A competência em uma coluna estreita da busca, por exemplo, set/2026. */
+function mesDaLista(chave: string): string {
+  const [ano, mes] = chave.split("-");
+  return `${MES_ABREVIADO[Number(mes) - 1] ?? mes}/${ano}`;
+}
 
 type LeituraDaBusca = {
   termo: string;

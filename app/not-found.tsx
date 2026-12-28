@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CabecalhoDa404 } from "./(marketing)/cabecalho-da-404";
 import { TelaDeAviso } from "./tela-de-aviso";
 
 const TITULO = "Página não encontrada · Ledgr";
@@ -14,7 +15,7 @@ export const metadata: Metadata = { title: TITULO };
  * próprio layout do app, então o link serve aos dois casos sem ler a sessão.
  */
 export default function NaoEncontrada() {
-  return (
+  const aviso = (
     <main className="aviso-pagina">
       <title>{TITULO}</title>
       <TelaDeAviso
@@ -30,5 +31,11 @@ export default function NaoEncontrada() {
         </Link>
       </TelaDeAviso>
     </main>
+  );
+  return (
+    <>
+      <CabecalhoDa404 />
+      {aviso}
+    </>
   );
 }

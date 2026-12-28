@@ -16,6 +16,7 @@ describe("JustificarEmLote", () => {
     const campo = screen.getByRole("textbox", { name: "Motivo da justificativa" });
     expect(campo).toHaveFocus();
     expect(campo).toHaveAttribute("maxlength", "1000");
+    expect(screen.getByText("0 de 1.000 caracteres")).toBeInTheDocument();
     expect(screen.getByText(/Fica no registro com o seu nome e o horário/)).toBeInTheDocument();
     await user.type(campo, "  Juros do mês.  ");
     await user.click(screen.getByRole("button", { name: "Justificar" }));

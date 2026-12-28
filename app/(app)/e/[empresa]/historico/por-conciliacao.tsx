@@ -7,6 +7,7 @@ import { useRoteador } from "@/lib/roteador";
 import type { Execucao } from "@/lib/adaptadores";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
 import { salvar } from "../conciliacoes/[id]/exportar-csv";
+import { seloDaConciliacao } from "../dashboard/lista";
 import { formatarDataHora, formatarInteiro, plural } from "../dashboard/resumo";
 import { competencia, tituloDaCompetencia } from "../fechamentos/fechamento";
 import { planilha, serialDoExcel, TIPO_XLSX, type Coluna, type Valor } from "@/lib/planilha";
@@ -195,16 +196,6 @@ export function HistoricoPorConciliacao({ execucoes, parcial = false }: { execuc
   );
 }
 
-/** O selo da folha: o que ainda pede revisão na rodada que vale, ou que não sobrou nada. */
-function SeloDaPendencia({ conciliacao }: { conciliacao: ConciliacaoNoHistorico }) {
-  const revisar = paraRevisar(conciliacao.principal.execucao);
-  return revisar > 0 ? (
-    <span className="selo selo-risco">{plural(revisar, "pendência", "pendências")}</span>
-  ) : (
-    <span className="selo selo-ok">Sem pendência</span>
-  );
-}
-
 /** O par de folhas de uma conciliação, como em Conciliações, com as rodadas no pé. */
 const Folha = memo(function Folha({
   parcial,
@@ -223,6 +214,7 @@ const Folha = memo(function Folha({
   const router = useRoteador();
   const { extratoBancoId, arquivoBanco, principal, rodadas } = conciliacao;
   const { execucao } = principal;
+  const selo = seloDaConciliacao(principal);
   return (
     <button
       type="button"
@@ -256,7 +248,7 @@ const Folha = memo(function Folha({
         {execucao.lancamentos > 0 && <BarraDoResultado execucao={execucao} />}
         <span className="conc-folha-pe">
           <span className="hist-taxa">{`${matchNaTela(execucao)} bateu`}</span>
-          <SeloDaPendencia conciliacao={conciliacao} />
+          <span className={`selo selo-${selo.tom}`}>{selo.rotulo}</span>
         </span>
       </span>
       <span className="conc-folha-pe">

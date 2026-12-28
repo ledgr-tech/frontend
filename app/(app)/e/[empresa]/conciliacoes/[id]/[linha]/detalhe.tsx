@@ -37,6 +37,7 @@ import { chaveDaLinha } from "@/lib/rodadas";
 import { MensagemErro } from "@/app/(auth)/_compartilhado/mensagem-erro";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { cabecalhoDoGrupo } from "../grupos";
+import { linhasNaOrdemDaComparacao, recorteDaComparacao } from "../ordenar";
 import { Cabecalho } from "../../../cabecalho";
 import { InkHover, Reveal } from "@/app/reveal";
 import { SeloIa } from "../../../selo-ia";
@@ -219,6 +220,14 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
   // no painel, anda entre as que pedem decisão; de uma linha fora delas, a próxima é a primeira
   const anterior = posicao > 0 ? emAberto[posicao - 1] : null;
   const proxima = posicao === -1 ? (emAberto[0] ?? null) : (emAberto[posicao + 1] ?? null);
+  // na página cheia, Anterior e Próxima seguem a lista da comparação (filtro e ordem do endereço)
+  const recorte = recorteDaComparacao(busca);
+  const listaDaComparacao = linhasNaOrdemDaComparacao(conciliacao.linhas, recorte, conciliacao.rodada ?? 1);
+  const naLista = listaDaComparacao.findIndex((item) => item.id === linha.id);
+  const listaDaPagina = naLista >= 0 ? listaDaComparacao : linhasNaOrdemDaComparacao(conciliacao.linhas, { ...recorte, filtro: "todos", direcao: "todas" }, conciliacao.rodada ?? 1);
+  const indiceNaPagina = listaDaPagina.findIndex((item) => item.id === linha.id);
+  const anteriorDaPagina = indiceNaPagina > 0 ? listaDaPagina[indiceNaPagina - 1] : null;
+  const proximaDaPagina = indiceNaPagina >= 0 && indiceNaPagina < listaDaPagina.length - 1 ? listaDaPagina[indiceNaPagina + 1] : null;
   // "Valor diverge" e "Data diverge" chegam com um lado só: o outro é o par que o motor quase
   // casou, achado como no balão da comparação (par.ts)
   const par = parDoOutroLado(linha, conciliacao.linhas);
@@ -368,6 +377,15 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
               paginaInteira={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linha.id, busca)}
             />
           ) : (
+          <>
+          {indiceNaPagina >= 0 && listaDaPagina.length > 1 && (
+            <NavegacaoDaPagina
+              anterior={anteriorDaPagina && caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, anteriorDaPagina.id, busca)}
+              proxima={proximaDaPagina && caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, proximaDaPagina.id, busca)}
+              posicao={indiceNaPagina + 1}
+              total={listaDaPagina.length}
+            />
+          )}
           <Link
             href={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, undefined, busca)}
             className="btn btn-secondary"
@@ -375,6 +393,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
             {/* "Ignorar por ora" prometia uma decisão que nada grava: é só voltar */}
             Voltar para a conciliação
           </Link>
+          </>
           )}
           {/* no mock, aceitar é na hora, quando o banco tem a linha; com dado do backend (backend #217), só em
               "Valor diverge" e com o formulário que mostra as duas linhas que vão juntas */}
@@ -647,6 +666,63 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
  * cada uma no histórico. "Abrir em página inteira" é um link comum: a navegação inteira não é
  * interceptada e abre a página de sempre.
  */
+/**
+ * Anterior e Próxima na página cheia: a mesma ordem da lista de onde a linha abriu.
+ * Nas pontas, o botão fica desligado. A troca usa `location.replace` para o Voltar continuar
+ * caindo na comparação, e a âncora evita o painel interceptado (`(.)[linha]`).
+ */
+function NavegacaoDaPagina({
+  anterior,
+  proxima,
+  posicao,
+  total,
+}: {
+  anterior: string | null;
+  proxima: string | null;
+  posicao: number;
+  total: number;
+}) {
+  const empresa = useEmpresaAtiva();
+  // âncora comum: o Link do app seria interceptado pelo painel (`(.)[linha]`) e abriria o detalhe por cima da página
+  return (
+    <div className="painel-nav" role="group" aria-label="Navegação entre lançamentos">
+      {anterior ? (
+        <a
+          href={comEmpresa(empresa?.id ?? "", anterior)}
+          className="btn btn-secondary"
+          onClick={(evento) => {
+            evento.preventDefault();
+            window.location.replace(comEmpresa(empresa?.id ?? "", anterior));
+          }}
+        >
+          Anterior
+        </a>
+      ) : (
+        <button type="button" className="btn btn-secondary" disabled>
+          Anterior
+        </button>
+      )}
+      <span className="tabela-progresso">{`${posicao} de ${total}`}</span>
+      {proxima ? (
+        <a
+          href={comEmpresa(empresa?.id ?? "", proxima)}
+          className="btn btn-secondary"
+          onClick={(evento) => {
+            evento.preventDefault();
+            window.location.replace(comEmpresa(empresa?.id ?? "", proxima));
+          }}
+        >
+          Próxima
+        </a>
+      ) : (
+        <button type="button" className="btn btn-secondary" disabled>
+          Próxima
+        </button>
+      )}
+    </div>
+  );
+}
+
 function NavegacaoDoPainel({
   anterior,
   proxima,
