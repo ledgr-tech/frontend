@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from "react";
 import { ArrowRight, ChevronDown } from "lucide-react";
 import type { LinhaComparacao } from "@/lib/mock-data";
+import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { useRoteador } from "@/lib/roteador";
 import { aprovadaDepois } from "@/lib/aprovacao";
 import { MensagemErro } from "@/app/(auth)/_compartilhado/mensagem-erro";
@@ -12,6 +13,7 @@ import { useNome } from "../../conta";
 import { explicarDivergencia, type Explicacao, type Indisponibilidade } from "../acoes";
 import { dadosDoLancamento, type ValorDoLado } from "./cartao-lancamento";
 import { acoesDoPainel, ofereceExplicacao } from "./painel-da-comparacao";
+import type { Rascunho } from "./rascunhos";
 import { pontasDoAceite, ResumoDoAceite } from "./aceite-do-valor";
 import { DetalhesDaLinha, ListaDeDetalhes, useDetalhesDaDivergencia } from "./[linha]/detalhes-da-divergencia";
 import { seloDaLinha, situacaoDaLinha } from "./situacao";
@@ -39,9 +41,6 @@ const AVISO: Partial<Record<Indisponibilidade, string>> = {
 };
 
 type Modo = "justificar" | "rejeitar" | "desfazerAprovacao" | "aceitarValor" | null;
-
-/** Rascunho de texto aberto no painel antes de ele desmontar numa troca de largura (#602). */
-export type RascunhoDoPainel = { modo: "justificar" | "rejeitar"; texto: string };
 
 export type PropsDoPainel = {
   /** A linha em foco (o ponteiro, ou a que foi fixada com um clique); null enquanto não houve nenhuma. */
@@ -84,9 +83,9 @@ export type PropsDoPainel = {
   /** Escrevendo ou esperando uma resposta: a tabela não troca a linha em foco por baixo da pessoa. */
   onOcupar: (ocupado: boolean) => void;
   /** Rascunho guardado da linha em foco, restaurado quando o painel volta à tela (#602). */
-  rascunho?: RascunhoDoPainel | null;
+  rascunho?: Rascunho | null;
   /** Chamada uma vez quando o quadro de uma linha desmonta, com o campo aberto (ou null); enviando diz que a gravação desse campo ainda espera resposta (#602). */
-  onGuardarRascunho?: (linha: LinhaComparacao, rascunho: RascunhoDoPainel | null, enviando: boolean) => void;
+  onGuardarRascunho?: (linha: LinhaComparacao, rascunho: Rascunho | null, enviando: boolean) => void;
 };
 
 export function PainelDoExtrato(props: PropsDoPainel) {
@@ -144,7 +143,9 @@ function QuadroDoLancamento({
   // só restaura o rascunho se a ação continua disponível para esta linha (#602)
   const rascunhoValido =
     rascunho &&
-    ((rascunho.modo === "justificar" && acoes?.justificar) || (rascunho.modo === "rejeitar" && acoes?.aprovar))
+    ((rascunho.modo === "justificar" && acoes?.justificar) ||
+      (rascunho.modo === "rejeitar" && acoes?.aprovar) ||
+      (rascunho.modo === "aceitarValor" && acoes?.aceitarValor))
       ? rascunho
       : null;
   const [modoEscolhido, setModo] = useState<Modo>(rascunhoValido?.modo ?? null);
@@ -207,6 +208,8 @@ function QuadroDoLancamento({
       ? null
       : modoEscolhido;
 
+  useAvisoAoSair(modo !== null && texto.trim() !== "");
+
   // devolve o foco ao campo restaurado só se o foco caiu no body quando o painel saiu (#602)
   useEffect(() => {
     if (!restaurouRascunho.current) return;
@@ -235,8 +238,8 @@ function QuadroDoLancamento({
     () => () => {
       const atual = estadoDoRascunho.current;
       if (!atual.linha) return;
-      const salvo: RascunhoDoPainel | null =
-        atual.modo === "justificar" || atual.modo === "rejeitar" ? { modo: atual.modo, texto: atual.texto } : null;
+      const salvo: Rascunho | null =
+        atual.modo && atual.modo !== "desfazerAprovacao" ? { modo: atual.modo, texto: atual.texto } : null;
       guardarRascunhoRef.current?.(atual.linha, salvo, atual.enviando);
     },
     [],
@@ -441,6 +444,7 @@ function QuadroDoLancamento({
             <div className="field">
               <label htmlFor={idCampo}>Observação (opcional)</label>
               <textarea
+                ref={campoTexto}
                 id={idCampo}
                 className="input"
                 rows={3}

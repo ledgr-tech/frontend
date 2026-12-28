@@ -6,6 +6,7 @@ import { useRoteador } from "@/lib/roteador";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import Image from "next/image";
 import Link from "@/lib/link-do-app";
+import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
 import { comEmpresa } from "@/lib/rotas";
@@ -119,6 +120,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
     if (aceitando) campoDaObservacao.current?.focus();
   }, [aceitando]);
   const [observacao, setObservacao] = useState("");
+  useAvisoAoSair(aceitando && observacao.trim() !== "");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);

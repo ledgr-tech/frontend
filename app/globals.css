@@ -3152,13 +3152,13 @@ html[data-tema="escuro"] .app-shell {
 .comp-detalhe-caixa { position: relative; flex: 1; min-height: 0; display: flex; }
 /* sem barra: o lado com mais conteúdo esfuma, e embaixo o "Mais abaixo" convida a rolar */
 .comp-detalhe { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
-.comp-detalhe, .painel-rolagem, .ia-prompt-rolagem, .fech-rolagem {
+.comp-detalhe, .painel-rolagem, .ia-prompt-rolagem, .fech-rolagem, .lista-de-problemas-rolagem {
   --esfuma-cima: 0px; --esfuma-baixo: 0px; scrollbar-width: none;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--esfuma-cima), #000 calc(100% - var(--esfuma-baixo)), transparent calc(100% - var(--esfuma-vazio, 0px)), transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0, #000 var(--esfuma-cima), #000 calc(100% - var(--esfuma-baixo)), transparent calc(100% - var(--esfuma-vazio, 0px)), transparent 100%);
 }
-.comp-detalhe::-webkit-scrollbar, .painel-rolagem::-webkit-scrollbar, .ia-prompt-rolagem::-webkit-scrollbar, .fech-rolagem::-webkit-scrollbar { display: none; }
-.comp-detalhe[data-acima], .painel-rolagem[data-acima], .ia-prompt-rolagem[data-acima], .fech-rolagem[data-acima] { --esfuma-cima: 22px; }
+.comp-detalhe::-webkit-scrollbar, .painel-rolagem::-webkit-scrollbar, .ia-prompt-rolagem::-webkit-scrollbar, .fech-rolagem::-webkit-scrollbar, .lista-de-problemas-rolagem::-webkit-scrollbar { display: none; }
+.comp-detalhe[data-acima], .painel-rolagem[data-acima], .ia-prompt-rolagem[data-acima], .fech-rolagem[data-acima], .lista-de-problemas-rolagem[data-acima] { --esfuma-cima: 22px; }
 .fech-rolagem[data-abaixo] { --esfuma-baixo: 72px; }
 /* o "Mais abaixo" fica sobre uma faixa já sem texto (--esfuma-vazio): com 44px de degradê, a frase de baixo
    aparecia meio apagada atrás da pílula e parecia sobreposta (22/12) */
@@ -3773,10 +3773,19 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
   border: 1px solid var(--color-divider); border-radius: var(--radius-md);
 }
 .importacao-problemas {
-  margin: 0; padding-left: 18px; font-size: var(--texto-corpo);
+  margin: 0; padding-left: 18px; font-size: var(--texto-corpo); overflow-wrap: anywhere;
   color: color-mix(in srgb, var(--color-text) 72%, transparent);
 }
-/* o extrato lido em parte: quantas linhas ficaram de fora e, logo embaixo, as primeiras */
+/* todas as linhas não lidas, numa caixa que rola sem barra, e o botão que copia a lista. Sem
+   overscroll-behavior: no fim da lista a roda do mouse segue rolando a página */
+.lista-de-problemas { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
+.lista-de-problemas-caixa { position: relative; align-self: stretch; min-width: 0; border-radius: var(--radius-sm); }
+.lista-de-problemas-rolagem { max-height: 240px; overflow-y: auto; }
+/* o foco vai na caixa de fora: a máscara do esfumado recortaria o contorno desenhado na que rola */
+.lista-de-problemas-rolagem:focus-visible { outline: none; }
+.lista-de-problemas-caixa:has(.lista-de-problemas-rolagem:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.lista-de-problemas-rolagem[data-abaixo] { --esfuma-baixo: 48px; }
+/* o extrato lido em parte: quantas linhas ficaram de fora e, logo embaixo, quais */
 .linhas-nao-lidas { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .linhas-nao-lidas > p { margin: 0; }
 @container tela (max-width: 1200px) {

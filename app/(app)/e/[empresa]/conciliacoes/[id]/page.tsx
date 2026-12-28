@@ -6,6 +6,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { useRoteador } from "@/lib/roteador";
 import Link from "@/lib/link-do-app";
 import { ehDivergencia } from "@/lib/adaptadores";
+import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
 import {
   formatarMoeda,
@@ -49,7 +50,8 @@ import { Relatorio } from "./relatorio";
 import { NovaVersao } from "./nova-versao";
 import { LinhaDasRodadas } from "./linha-das-rodadas";
 import { CirculoDeConferir } from "./circulo-de-conferir";
-import { PainelDoExtrato, type RascunhoDoPainel } from "./painel-do-extrato";
+import { PainelDoExtrato } from "./painel-do-extrato";
+import { useRascunhos, type Rascunho, type RascunhoGuardado } from "./rascunhos";
 import { usePainelAtivo } from "./painel-ativo";
 import { semMovimento } from "../aviso-de-rolagem";
 import { competencia, proximoDaCompetencia, tituloDaCompetencia } from "../../fechamentos/fechamento";
@@ -220,8 +222,6 @@ export default function ConciliacaoPage() {
   const [foco, setFoco] = useState<string | null>(null);
   const [fixada, setFixada] = useState(false);
   const [ocupada, setOcupada] = useState(false);
-  // guarda o rascunho aberto no painel quando a janela estreita abaixo do limite (#602)
-  const [rascunho, setRascunho] = useState<(RascunhoDoPainel & { de: string; chave: string; enviando: boolean }) | null>(null);
   const chaveParaRolar = useRef<string | null>(null);
   // a categoria do relatório chega pela URL: quem volta do detalhe de uma linha
   // reencontra o mesmo recorte
@@ -354,6 +354,8 @@ export default function ConciliacaoPage() {
     ? `${params.empresa ?? ""}|${pronta.id}|${pronta.extratoSistemaId ?? ""}|${rodadaDasLinhas}`
     : "";
   const mesmaRodada = selecao.de === rodadaAberta;
+  const rascunhos = useRascunhos(rodadaAberta);
+  useAvisoAoSair(rascunhos.temTexto(chaveAberta ?? (painel && fixada ? foco : null)));
   const termoAtivo = mesmaRodada ? termo : "";
   const direcaoAtiva = mesmaRodada ? direcao : "todas";
   const selecionadas = mesmaRodada ? selecao.chaves : SEM_SELECAO;
@@ -455,7 +457,6 @@ export default function ConciliacaoPage() {
     real && rodada && rodada.numero === rodada.total && !truncada && !fechamento && !fechamentoIndisponivel;
   const revisaoAberta = podeRevisar ? revisao : null;
   const categoria = ehDivergencia(filtro) ? filtro : null;
-  const deDoRascunho = rodadaAberta;
   // trocar de rodada ou de conciliação apaga a seleção, a busca e o ocultar (ajuste no render, o
   // padrão do React para estado que segue outro valor). Uma releitura mantém a rodada na tela até a
   // resposta chegar (useConciliacao não volta a "carregando"), então não apaga nada
@@ -561,6 +562,7 @@ export default function ConciliacaoPage() {
     setAvisoDoLote(null);
     const resposta = await decidirLinhas(conciliacao.id, aguardandoSelecionadas, acao, motivo);
     if (resposta.ok) {
+      aguardandoSelecionadas.forEach(rascunhos.apagar);
       esvaziarSelecao(true);
       recarregar();
       return null;
@@ -579,8 +581,10 @@ export default function ConciliacaoPage() {
 
   async function justificarSelecionadas(texto: string): Promise<string | null> {
     setAvisoDoLote(null);
-    const resposta = await justificarLinhas(conciliacao.id, paraJustificar.map(chaveDaLinha), texto);
+    const chaves = paraJustificar.map(chaveDaLinha);
+    const resposta = await justificarLinhas(conciliacao.id, chaves, texto);
     if (resposta.ok) {
+      chaves.forEach(rascunhos.apagar);
       esvaziarSelecao(true);
       recarregar();
       setAvisoDoLote(textoDoLote(resposta.dados.processadas, resposta.dados.porMotivo));
@@ -602,11 +606,6 @@ export default function ConciliacaoPage() {
     return resposta.erro;
   }
 
-  /** Um envio que falhou solta o rascunho guardado para que o campo volte a ser editável (#602). */
-  function soltarRascunho(chave: string) {
-    setRascunho((atual) => (atual?.chave === chave && atual.enviando ? { ...atual, enviando: false } : atual));
-  }
-
   /** "Aprovar/Rejeitar as N do lote": todas as do lote que ainda aguardam, mesmo fora da tela; depois relê. */
   async function decidirOLote(
     linha: LinhaComparacao | null,
@@ -615,7 +614,9 @@ export default function ConciliacaoPage() {
   ): Promise<string | null> {
     const loteId = linha?.decisao?.loteId;
     if (!loteId) return null;
+    const chave = chaveDaLinha(linha);
     setAvisoDoLote(null);
+    setErroDecisao(null);
     let resposta: Awaited<ReturnType<typeof aprovarLote>>;
     try {
       resposta =
@@ -623,14 +624,11 @@ export default function ConciliacaoPage() {
           ? await aprovarLote(conciliacao.id, loteId)
           : await rejeitarLote(conciliacao.id, loteId, motivo || undefined);
     } catch {
-      if (linha) soltarRascunho(chaveDaLinha(linha));
+      rascunhos.soltar(chave);
       return SEM_SERVIDOR;
     }
     if (resposta.ok) {
-      if (linha) {
-        const chave = chaveDaLinha(linha);
-        setRascunho((atual) => (atual?.chave === chave ? null : atual));
-      }
+      conciliacao.linhas.filter((outra) => outra.decisao?.loteId === loteId).forEach((outra) => rascunhos.apagar(chaveDaLinha(outra)));
       recarregar();
       const n = resposta.dados.processadas;
       const verbo = acao === "aprovar" ? ["aprovada", "aprovadas"] : ["rejeitada", "rejeitadas"];
@@ -639,31 +637,44 @@ export default function ConciliacaoPage() {
     }
     if (resposta.status === 401) router.push("/login");
     if (resposta.status === 404 || resposta.status === 409) recarregar();
-    if (linha) soltarRascunho(chaveDaLinha(linha));
+    rascunhos.soltar(chave);
     return resposta.erro;
   }
 
   /** "Aceitar valor do banco" (#607): grava no par (ou só nesta linha), relê a conciliação e anuncia no status. */
   async function aceitarValor(linha: LinhaComparacao, observacao: string): Promise<string | null> {
+    const chave = chaveDaLinha(linha);
     setAvisoDoLote(null);
+    setErroDecisao(null);
     let resposta: Awaited<ReturnType<typeof aceitarValorNoBackend>>;
     try {
       resposta = await aceitarValorNoBackend(conciliacao.id, linha, conciliacao.linhas, observacao);
     } catch {
+      rascunhos.soltar(chave);
       return SEM_SERVIDOR;
     }
     if (resposta.ok) {
+      rascunhos.apagar(chave);
       recarregar();
       setAvisoDoLote(resposta.aviso);
       return null;
     }
     if (resposta.status === 401) router.push("/login");
     if (resposta.status === 404 || resposta.status === 409) recarregar();
+    rascunhos.soltar(chave);
     return resposta.erro;
+  }
+
+  /** Fecha a janela desta linha, e só a dela: a gravação pode terminar com a de outra já aberta. */
+  function fecharJanela(linha: LinhaComparacao) {
+    setChaveAberta((atual) => (atual === chaveDaLinha(linha) ? null : atual));
   }
 
   const linhaEmFoco = foco === null ? null : (porChave.get(foco) ?? null);
   const linhaAberta = chaveAberta === null ? null : (porChave.get(chaveAberta) ?? null);
+  // só na linha fixada: com o ponteiro de passagem, o campo aberto prenderia o painel nela
+  const guardadoDoFoco = linhaEmFoco && fixada ? rascunhos.ler(chaveDaLinha(linhaEmFoco)) : null;
+  const rascunhoDoPainel = guardadoDoFoco?.enviando ? null : guardadoDoFoco;
   const indiceEmFoco = fixada && foco !== null ? (indices.get(foco) ?? -1) : -1;
 
   function navegarPara(indice: number) {
@@ -703,20 +714,23 @@ export default function ConciliacaoPage() {
    * gravado, ou null. Sessão vencida vai ao login; linha que mudou ou mês fechado recarrega a tela.
    */
   async function gravarDecisao(linha: LinhaComparacao, tipo: TipoEvento, texto?: string): Promise<string | null> {
-    // o aviso do lote anterior não é a resposta desta decisão
+    // nem o aviso do lote anterior nem a falha de antes são a resposta desta decisão
     setAvisoDoLote(null);
+    setErroDecisao(null);
     const chave = chaveDaLinha(linha);
+    // o Visto não usa o texto da linha: o que está por gravar continua guardado
+    const usaOTexto = tipo !== "conferida" && tipo !== "conferencia_desfeita";
     const par = { extratoBancoId: conciliacao.id, extratoSistemaId: conciliacao.extratoSistemaId };
     let resposta: ResultadoDaDecisao;
     try {
       resposta = await decidir({ conciliacao, real, linha, tipo, texto });
     } catch {
       // a Server Action lançou (rede caída, deploy novo no meio) em vez de devolver um Resultado
-      soltarRascunho(chave);
+      if (usaOTexto) rascunhos.soltar(chave);
       return SEM_SERVIDOR;
     }
     if (resposta.ok) {
-      setRascunho((atual) => (atual?.chave === chave ? null : atual));
+      if (usaOTexto) rascunhos.apagar(chave);
       const gravada = resposta.conciliacao.linhas.find((atual) => chaveDaLinha(atual) === chave);
       if (gravada) trocarLinha(par, chave, () => gravada);
       return null;
@@ -725,7 +739,7 @@ export default function ConciliacaoPage() {
     // outra rodada entrou no meio (404), ou fecharam o mês com a tela aberta (409): recarregar
     // traz a linha de agora, ou a tela travada com o aviso de mês fechado
     if (resposta.status === 404 || resposta.status === 409) recarregar();
-    soltarRascunho(chave);
+    if (usaOTexto) rascunhos.soltar(chave);
     return resposta.erro;
   }
 
@@ -738,7 +752,6 @@ export default function ConciliacaoPage() {
     const otimista: Decisao | null = marcada
       ? null
       : { tipo: "conferida", texto: null, autor: "Você", em: new Date().toISOString(), rodada: rodadaDasLinhas };
-    setErroDecisao(null);
     // com "Ocultar conferidas", marcar tira a linha da vista e desmonta o círculo com o foco: quem vem pelo teclado
     // segue para o círculo da linha seguinte (ou da anterior, na última), e sem nenhum para o filtro aberto
     const ativo = document.activeElement;
@@ -1341,23 +1354,28 @@ export default function ConciliacaoPage() {
             onAprovarLote={async () => {
               // fecha a janela: com ela aberta (showModal) o resto da página é inerte, e o aviso do lote não seria lido
               const erro = await decidirOLote(linhaAberta, "aprovar");
-              if (erro === null) setChaveAberta(null);
+              if (erro === null) fecharJanela(linhaAberta);
               return erro;
             }}
             onRejeitar={(motivo) => gravarDecisao(linhaAberta, "justificativa_rejeitada", motivo || undefined)}
             onRejeitarLote={async (motivo) => {
               const erro = await decidirOLote(linhaAberta, "rejeitar", motivo);
-              if (erro === null) setChaveAberta(null);
+              if (erro === null) fecharJanela(linhaAberta);
               return erro;
             }}
             onDesfazerAprovacao={() => gravarDecisao(linhaAberta, "aprovacao_desfeita")}
             onAceitarValor={async (observacao) => {
               // a janela fecha como em onAprovarLote: com ela aberta o resto da página é inerte, e o aviso do role="status" da página não seria lido
               const erro = await aceitarValor(linhaAberta, observacao);
-              if (erro === null) setChaveAberta(null);
+              if (erro === null) fecharJanela(linhaAberta);
               return erro;
             }}
-            onFechar={() => setChaveAberta(null)}
+            rascunho={rascunhos.ler(chaveDaLinha(linhaAberta))}
+            onFechar={(rascunho, enviando) => {
+              rascunhos.guardar(chaveDaLinha(linhaAberta), rascunho, enviando);
+              setChaveAberta(null);
+            }}
+            onFalhaJaFechada={setErroDecisao}
             onAbrirDetalhe={() => {
               setChaveAberta(null);
               router.push(caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linhaAberta.id));
@@ -1403,20 +1421,13 @@ export default function ConciliacaoPage() {
               if (linhaEmFoco) router.push(caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linhaEmFoco.id));
             }}
             onOcupar={setOcupada}
-            rascunho={
-              linhaEmFoco && rascunho?.de === deDoRascunho && rascunho.chave === chaveDaLinha(linhaEmFoco) && !rascunho.enviando
-                ? { modo: rascunho.modo, texto: rascunho.texto }
-                : null
-            }
-            onGuardarRascunho={(linha, r, enviando) => {
-              if (r) {
-                const chave = chaveDaLinha(linha);
-                setRascunho({ ...r, de: deDoRascunho, chave, enviando });
-                setFoco(chave);
-                setFixada(true);
-              } else {
-                setRascunho(null);
-              }
+            rascunho={rascunhoDoPainel}
+            onGuardarRascunho={(linha, rascunho, enviando) => {
+              const chave = chaveDaLinha(linha);
+              rascunhos.guardar(chave, rascunho, enviando);
+              if (!rascunho) return;
+              setFoco(chave);
+              setFixada(true);
             }}
           />
         </div>
@@ -1453,7 +1464,9 @@ function EspiaDaLinha({
   onRejeitarLote,
   onDesfazerAprovacao,
   onAceitarValor,
+  rascunho,
   onFechar,
+  onFalhaJaFechada,
   onAbrirDetalhe,
   linhas,
 }: {
@@ -1481,7 +1494,12 @@ function EspiaDaLinha({
   onDesfazerAprovacao: () => Promise<string | null>;
   /** Aceita o valor do banco (#607), com o par como no detalhe. */
   onAceitarValor: (observacao: string) => Promise<string | null>;
-  onFechar: () => void;
+  /** O texto desta linha que ficou por gravar quando a janela fechou. */
+  rascunho: RascunhoGuardado | null;
+  /** Leva o texto por gravar, e se ele já estava a caminho. */
+  onFechar: (rascunho: Rascunho | null, enviando: boolean) => void;
+  /** A gravação falhou depois de a janela fechar: a tela é que diz por quê. */
+  onFalhaJaFechada: (erro: string) => void;
   /** O duplo clique na descrição: o primeiro clique abriu esta janela, o segundo cai nela. */
   onAbrirDetalhe: () => void;
   /** As linhas da conciliação: uma divergência de valor ou de data tem o outro lado numa delas. */
@@ -1503,15 +1521,15 @@ function EspiaDaLinha({
   const idDica = useId();
   const idErro = useId();
   const situacao = situacaoDaLinha(linha, rodada);
-  const [texto, setTexto] = useState("");
+  const podeJustificar = podeDecidir && (situacao === "a_conferir" || situacao === "conferida");
+  const guardado = (modo: Rascunho["modo"]) => (rascunho?.modo === modo ? rascunho.texto : "");
+  const [texto, setTexto] = useState(guardado("justificar"));
   const [emBranco, setEmBranco] = useState(false);
-  const [rejeitando, setRejeitando] = useState(false);
-  const [motivoDaRejeicao, setMotivoDaRejeicao] = useState("");
+  const [rejeitando, setRejeitando] = useState(rascunho?.modo === "rejeitar");
+  const [motivoDaRejeicao, setMotivoDaRejeicao] = useState(guardado("rejeitar"));
   const idMotivo = useId();
   const idObservacao = useId();
   const [desfazendoAprovacao, setDesfazendoAprovacao] = useState(false);
-  const [aceitando, setAceitando] = useState(false);
-  const [observacao, setObservacao] = useState("");
   // aprovada por alguém, não a que nasce aprovada com a aprovação desligada: só sai pelo desfazer da aprovação
   const aprovada = aprovadaDepois(linha.decisao);
   const nome = useNome();
@@ -1520,9 +1538,24 @@ function EspiaDaLinha({
   const podeLote = Boolean(linha.decisao?.loteId) && (linha.decisao?.loteTamanho ?? 0) > 1;
   const aceito = linha.decisao?.tipo === "valor_do_banco_aceito";
   const podeAceitar = real && podeAceitarValor(linha, podeDecidir);
-  const [enviando, setEnviando] = useState(false);
+  const [aceitando, setAceitando] = useState(podeAceitar && rascunho?.modo === "aceitarValor");
+  const [observacao, setObservacao] = useState(guardado("aceitarValor"));
+  const [enviandoAqui, setEnviando] = useState(false);
+  // fechada no meio do envio e reaberta: o texto fica à vista e travado até a resposta
+  const enviando = enviandoAqui || Boolean(rascunho?.enviando);
   const [erro, setErro] = useState<string | null>(null);
   const mensagem = emBranco ? "Escreva o motivo da justificativa." : erro;
+  // o campo aberto é o que volta ao reabrir; "Aceitar" ainda em branco não apaga a justificativa começada
+  const porGravar: Rascunho | null =
+    aceitando && observacao.trim()
+      ? { modo: "aceitarValor", texto: observacao }
+      : rejeitando && situacao === "aguardando" && motivoDaRejeicao.trim()
+        ? { modo: "rejeitar", texto: motivoDaRejeicao }
+        : podeJustificar && texto.trim()
+          ? { modo: "justificar", texto }
+          : null;
+  useAvisoAoSair(porGravar !== null);
+  const fechar = () => onFechar(porGravar, enviando);
 
   useEffect(() => {
     const elemento = dialogo.current;
@@ -1546,6 +1579,7 @@ function EspiaDaLinha({
     setEnviando(true);
     setErro(null);
     const falha = await acao();
+    if (falha !== null && !dialogo.current) onFalhaJaFechada(falha);
     setEnviando(false);
     setErro(falha);
     return falha;
@@ -1563,6 +1597,12 @@ function EspiaDaLinha({
     if ((await enviar(() => onJustificar(motivo))) === null) setTexto("");
   }
 
+  async function rejeitar(gravar: (motivo: string) => Promise<string | null>) {
+    if (enviando || (await enviar(() => gravar(motivoDaRejeicao.trim()))) !== null) return;
+    setRejeitando(false);
+    setMotivoDaRejeicao("");
+  }
+
   return (
     <dialog
       ref={dialogo}
@@ -1573,9 +1613,9 @@ function EspiaDaLinha({
       onKeyDown={(evento) => {
         if (evento.key !== "Escape") return;
         evento.preventDefault();
-        onFechar();
+        fechar();
       }}
-      onClose={onFechar}
+      onClose={fechar}
       onClick={(evento) => {
         // o segundo clique de um duplo clique na descrição: vai ao detalhe em vez de só fechar. O
         // navegador conta os cliques pela posição e pelo tempo, mesmo com a janela por cima
@@ -1585,7 +1625,7 @@ function EspiaDaLinha({
           return;
         }
         // o clique no fundo escuro cai no próprio <dialog>; dentro da caixa, num filho
-        if (evento.target === evento.currentTarget) onFechar();
+        if (evento.target === evento.currentTarget) fechar();
       }}
     >
       <div className="dialog">
@@ -1659,7 +1699,7 @@ function EspiaDaLinha({
                 noValidate
                 onSubmit={(evento) => {
                   evento.preventDefault();
-                  if (!enviando) void enviar(() => onRejeitar(motivoDaRejeicao.trim()));
+                  void rejeitar(onRejeitar);
                 }}
               >
                 <div className="field">
@@ -1683,9 +1723,7 @@ function EspiaDaLinha({
                       className="btn btn-secondary"
                       disabled={enviando}
                       aria-busy={enviando || undefined}
-                      onClick={() => {
-                        if (!enviando) void enviar(() => onRejeitarLote(motivoDaRejeicao.trim()));
-                      }}
+                      onClick={() => void rejeitar(onRejeitarLote)}
                     >
                       {`Rejeitar as ${(linha.decisao.loteTamanho ?? 0).toLocaleString("pt-BR")} do lote`}
                     </button>
@@ -1868,7 +1906,7 @@ function EspiaDaLinha({
             </div>
           </form>
         )}
-        {!aceitando && podeDecidir && (situacao === "a_conferir" || situacao === "conferida") && (
+        {!aceitando && podeJustificar && (
           <form className="espia-decisao" onSubmit={justificar} noValidate>
             <div className="field">
               <label htmlFor={idCampo}>Justificativa</label>
@@ -1916,11 +1954,11 @@ function EspiaDaLinha({
           </table>
         )}
         <div className="dialog-actions">
-          <button type="button" className="btn btn-secondary" onClick={onFechar}>
+          <button type="button" className="btn btn-secondary" onClick={fechar}>
             Fechar
           </button>
           {/* o detalhe abre no painel sobre esta página, que fica montada: a janela sai antes */}
-          <Link href={detalhe} className="btn btn-primary" onClick={onFechar}>
+          <Link href={detalhe} className="btn btn-primary" onClick={fechar}>
             Abrir detalhe
           </Link>
         </div>
