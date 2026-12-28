@@ -14,7 +14,7 @@ import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
 import { EMAIL_VALIDO, MENSAGEM_EMAIL_INCOMPLETO } from "../../../../(auth)/_compartilhado/validacao";
 import type { Resultado } from "../conciliacoes/acoes";
 import { AvisoDeContaInativa, useContaInativa, useCobranca, useEmail, useLimites, usePapel } from "../conta";
-import { cancelarConvite, carregarEquipe, convidar, removerPessoa, trocarPapel, type Equipe } from "../equipe/acoes";
+import { cancelarConvite, carregarEquipe, convidar, reenviarConvite, removerPessoa, trocarPapel, type Equipe } from "../equipe/acoes";
 import { FaixaDoPlano } from "./faixa-do-plano";
 import { DESCRICAO_DO_PAPEL, MenuDePapel } from "./menu-de-papel";
 import { NotaDePapel } from "./nota-de-papel";
@@ -32,6 +32,10 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 // abaixo disso o painel sobe para antes da lista (o mesmo corte do .conc-mesa em globals.css)
 const PAINEL_AO_LADO = "(min-width: 1100px)";
+
+// o foco vai ao aviso do topo: a pessoa ou o convite pode ter saído da lista com o botão que o tinha, e no celular o
+// topo está fora da vista
+const focar = (aviso: HTMLElement | null) => aviso?.focus();
 
 export type EstadoDaEquipe = Equipe | "carregando" | "sem-rota" | "falhou";
 
@@ -166,16 +170,6 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
     setErroNoPainel({ id, texto: resposta.erro });
   }
 
-  /** Outro convite igual para o mesmo e-mail: o backend cancela o pendente, e o link dele deixa de valer. */
-  function reenviar(convite: Convite, papelDoConvite: Papel) {
-    // o acesso é o do convite; sem ele, "todas" só com o acesso por empresa desligado: reenviar não amplia nada
-    const acesso = convite.acesso ?? (habilitado ? undefined : { tipo: "todas" as const });
-    return agir(convite.id, () => convidar(convite.email, papelDoConvite, acesso), comConvite, (novo) => {
-      setEscolhida(novo.id);
-      setReenviado(novo.id);
-    });
-  }
-
   /** Escolher outro papel troca na hora; o mesmo papel só fecha o menu. O erro fica na linha da pessoa. */
   async function mudarPapel(pessoa: { id: string; papel: Papel }, novo: "gestor" | "analista") {
     setMenuAberto(null);
@@ -303,7 +297,11 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
         </p>
       )}
 
-      {erroDeAcao && <MensagemErro id={erroId}>{erroDeAcao}</MensagemErro>}
+      {erroDeAcao && (
+        <div ref={focar} tabIndex={-1} style={{ marginBottom: 14 }}>
+          <MensagemErro id={erroId}>{erroDeAcao}</MensagemErro>
+        </div>
+      )}
 
       <div className="conc-mesa">
         <div className="empresas-lista" data-tutorial="equipe">
@@ -466,7 +464,12 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
                   type="button"
                   className="btn btn-secondary"
                   disabled={emCurso !== null || inativa}
-                  onClick={() => atual.papel && void reenviar(atual, atual.papel)}
+                  onClick={() =>
+                    void agir(atual.id, () => reenviarConvite(atual.id), comConvite, (novo) => {
+                      setEscolhida(novo.id);
+                      setReenviado(novo.id);
+                    })
+                  }
                 >
                   Reenviar
                 </button>
@@ -708,7 +711,7 @@ function ConvidarPessoa({
       ? convidar(email, escolhido, habilitado && tipo === "empresas" ? { tipo, ...selecao } : { tipo: "todas" })
       : convidar(email, escolhido);
     const resposta = await pedido.catch(
-      (): Resultado<Convite> => ({ ok: false, status: 0, erro: SEM_SERVIDOR }),
+      (): Awaited<typeof pedido> => ({ ok: false, status: 0, erro: SEM_SERVIDOR }),
     );
     setEnviando(false);
     if (resposta.ok) {
@@ -728,7 +731,7 @@ function ConvidarPessoa({
       return;
     }
     // e-mail que já tem conta, ou que o backend não aceitou
-    if (resposta.status === 409 || resposta.status === 422) return recusarEmail(resposta.erro);
+    if (!resposta.campo && (resposta.status === 409 || resposta.status === 422)) return recusarEmail(resposta.erro);
     setRetorno({ ok: false, texto: resposta.erro });
   }
 

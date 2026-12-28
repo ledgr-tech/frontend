@@ -188,19 +188,12 @@ export function MenuLateral({
   const [tema, setTema] = useState<Tema | null>(null);
   const [contaAberta, setContaAberta] = useState(false);
   const conta = usePresenca(contaAberta);
-  const [configAberta, setConfigAberta] = useState(false);
-  // a seção pedida por fora (o "Definir agora" do roteiro da Visão geral)
-  const [secaoPedida, setSecaoPedida] = useState<string | undefined>();
-  // ou pelo endereço, `?configuracoes=conexoes`; a janela confere se a seção existe
+  // `?configuracoes=conexoes` abre a janela na seção, que ela confere se existe. Vale na chegada: no Voltar, uma tela
+  // que foi sozinha a outra com a janela aberta ainda tem a seção no endereço, e não a reabre
   const secaoDoEndereco = useSearchParams().get("configuracoes");
-  const [secaoLida, setSecaoLida] = useState<string | null>(null);
-  if (secaoLida !== secaoDoEndereco) {
-    setSecaoLida(secaoDoEndereco);
-    if (secaoDoEndereco) {
-      setSecaoPedida(secaoDoEndereco);
-      setConfigAberta(true);
-    }
-  }
+  const [configAberta, setConfigAberta] = useState(Boolean(secaoDoEndereco));
+  // a seção pedida por fora: a do endereço ou o "Definir agora" do roteiro da Visão geral
+  const [secaoPedida, setSecaoPedida] = useState(secaoDoEndereco ?? undefined);
   const [assistente, setAssistente] = useState<"novo" | "aberto" | "fechado">("novo");
   const assistenteAberto = assistente === "aberto";
   const alternarAssistente = () => setAssistente((atual) => atual === "aberto" ? "fechado" : "aberto");
@@ -567,7 +560,16 @@ export function MenuLateral({
                   Ctrl ,
                 </span>
               </button>
-              <button type="button" className="app-conta-sair" onClick={onSair}>
+              <button
+                type="button"
+                className="app-conta-sair"
+                onClick={() => {
+                  // o menu fecha antes: se não der para sair, a janela que avisa devolve o foco ao nome da conta
+                  setContaAberta(false);
+                  botaoConta.current?.focus();
+                  onSair();
+                }}
+              >
                 <LogOut {...ICONE} size={16} />
                 Sair
               </button>

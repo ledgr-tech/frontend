@@ -71,8 +71,7 @@ describe("Shell", () => {
       </Shell>,
     );
     await user.click(await screen.findByRole("button", { name: /Financeiro/ }));
-    const botaoSair = screen.getByRole("button", { name: "Sair" });
-    await user.click(botaoSair);
+    await user.click(screen.getByRole("button", { name: "Sair" }));
 
     const janela = await screen.findByRole("dialog", { name: "Não foi possível sair agora" });
     expect(janela.closest(".app-shell")).not.toBeNull(); // só ali valem o tema escuro e a fonte dos títulos
@@ -81,11 +80,11 @@ describe("Shell", () => {
     expect(alerta).not.toHaveBeenCalled();
     alerta.mockRestore();
 
-    // pelo teclado: o foco já está no Fechar, e volta ao Sair
+    // pelo teclado: o foco já está no Fechar, e volta ao nome da conta, porque o Esc fecha também o menu do Sair
     expect(aviso.getByRole("button", { name: "Fechar" })).toHaveFocus();
-    await user.keyboard("{Enter}");
+    await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Não foi possível sair agora" })).not.toBeInTheDocument());
-    expect(botaoSair).toHaveFocus();
+    expect(screen.getByRole("button", { name: /Financeiro/ })).toHaveFocus();
   });
 
   it("o redirect com que a action termina não é falha: nada de aviso enquanto a página troca", async () => {

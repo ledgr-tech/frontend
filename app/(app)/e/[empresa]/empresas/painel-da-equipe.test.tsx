@@ -14,6 +14,7 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 // as ações são a fronteira com o backend; aqui devolvem o que ele responderia
 const carregarEquipe = vi.fn();
 const convidar = vi.fn();
+const reenviarConvite = vi.fn();
 const cancelarConvite = vi.fn();
 const removerPessoa = vi.fn();
 const trocarPapel = vi.fn();
@@ -27,6 +28,7 @@ vi.mock("../equipe/acoes", () => ({
   transferirAdmin: (...args: unknown[]) => transferirAdmin(...args),
   carregarEquipe: (...args: unknown[]) => carregarEquipe(...args),
   convidar: (...args: unknown[]) => convidar(...args),
+  reenviarConvite: (...args: unknown[]) => reenviarConvite(...args),
   cancelarConvite: (...args: unknown[]) => cancelarConvite(...args),
   removerPessoa: (...args: unknown[]) => removerPessoa(...args),
 }));
@@ -170,6 +172,12 @@ describe("acesso por empresa", () => {
     fireEvent.click(screen.getByLabelText(/^Sol/));
     fireEvent.change(screen.getByLabelText("Prazo"), { target: { value: "outro" } });
     fireEvent.change(screen.getByLabelText("Dias (1 a 30)"), { target: { value: "" } });
+    enviar();
+    expect(screen.getByLabelText("Dias (1 a 30)")).toHaveFocus();
+
+    // o campo dos dias continua ali depois de ir e voltar entre "todas" e "só estas"
+    fireEvent.click(screen.getByLabelText("Todas as empresas"));
+    fireEvent.click(screen.getByLabelText("Só estas empresas"));
     enviar();
     expect(screen.getByLabelText("Dias (1 a 30)")).toHaveFocus();
     expect(convidar).not.toHaveBeenCalled();
@@ -447,15 +455,18 @@ describe("a equipe", () => {
     expect(campo).toBeInvalid();
   });
 
-  it("a falha que não é do e-mail não marca o campo", async () => {
+  it.each([
+    { status: 503, erro: "O envio de convites está indisponível no momento." },
+    { status: 409, campo: "acesso", erro: "O acesso por empresa está desativado. Não enviamos o convite." },
+  ])("a falha que não é do e-mail ($status) não marca o campo", async (falha) => {
     const user = userEvent.setup();
-    convidar.mockResolvedValue({ ok: false, status: 503, erro: "O envio de convites está indisponível no momento." });
+    convidar.mockResolvedValue({ ok: false, ...falha });
     montar();
 
     await user.type(await screen.findByLabelText("E-mail da pessoa"), "dani@x.com");
     await user.click(screen.getByRole("button", { name: "Enviar convite" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("O envio de convites está indisponível no momento.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(falha.erro);
     expect(screen.getByLabelText("E-mail da pessoa")).toBeValid();
   });
 
@@ -489,11 +500,12 @@ describe("a equipe", () => {
     const painelDoConvite = () => within(screen.getByRole("complementary", { name: "Convite escolhido" }));
 
     it("manda outro no lugar do antigo e diz até quando o link novo vale", async () => {
-      convidar.mockResolvedValue({ ok: true, dados: NOVO });
+      reenviarConvite.mockResolvedValue({ ok: true, dados: NOVO });
       montar("admin", ADMIN.email, null, false);
       await reenviar();
 
-      expect(convidar).toHaveBeenCalledExactlyOnceWith("caio@x.com", "analista", { tipo: "todas" });
+      // só o id: o papel e o acesso são os que o convite tem no backend
+      expect(reenviarConvite).toHaveBeenCalledExactlyOnceWith("c1");
       expect(await painelDoConvite().findByRole("status")).toHaveTextContent(
         "Convite reenviado. O link novo vale até 04/01/2027, e o anterior deixou de funcionar.",
       );
@@ -504,32 +516,21 @@ describe("a equipe", () => {
       expect(within(painelDe("Bia")).queryByRole("status")).not.toBeInTheDocument();
     });
 
-    it("leva o papel e as empresas do convite, sem ampliar o acesso", async () => {
-      const acesso = { tipo: "empresas", empresa_ids: ["e1"], prazo_dias: 7 };
-      comConvite({ ...CONVITE, acesso });
-      convidar.mockResolvedValue({ ok: true, dados: { ...NOVO, acesso } });
+    it("o convite que outra pessoa já cancelou sai da lista, e o foco vai ao aviso no topo", async () => {
       montar("admin", ADMIN.email, null, false);
+      reenviarConvite.mockResolvedValue({ ok: false, status: 404, erro: "Este convite não está mais pendente." });
+      await screen.findByText("caio@x.com", { selector: ".equipe-nome" });
+      carregarEquipe.mockResolvedValue({ ok: true, dados: { pessoas: [ADMIN, BIA], convites: [] } });
       await reenviar();
-      expect(convidar).toHaveBeenCalledExactlyOnceWith("caio@x.com", "analista", acesso);
-    });
-
-    it("com o acesso por empresa ligado, um convite sem o acesso não vira “todas as empresas”", async () => {
-      convidar.mockResolvedValue({ ok: false, status: 422, erro: "Escolha o acesso do analista e confira as empresas e o prazo." });
-      const empresa = { id: "e1", nome: "Sol", razaoSocial: "Sol Ltda", cnpj: "12345678000190" };
-      render(
-        <ProvedorDaEmpresa ativa={empresa} empresas={[empresa]} acessoPorEmpresa>
-          <ProvedorDaConta preferencias={null} papel="admin" email={ADMIN.email}>
-            <Equipe aberto={false} />
-          </ProvedorDaConta>
-        </ProvedorDaEmpresa>,
-      );
-      await reenviar();
-      expect(convidar).toHaveBeenCalledExactlyOnceWith("caio@x.com", "analista", undefined);
-      expect(await painelDoConvite().findByRole("alert")).toHaveTextContent("Escolha o acesso do analista");
+      const aviso = await screen.findByRole("alert");
+      expect(aviso).toHaveTextContent("Este convite não está mais pendente.");
+      await waitFor(() => expect(screen.queryByText("caio@x.com", { selector: ".equipe-nome" })).not.toBeInTheDocument());
+      // o botão que tinha o foco sumiu com o convite, e no celular o topo está fora da vista
+      expect(aviso.parentElement).toHaveFocus();
     });
 
     it("se o backend recusa, diz por quê, e o convite de antes continua valendo", async () => {
-      convidar.mockResolvedValue({ ok: false, status: 429, erro: "Limite de convites por hora atingido. Tente de novo em 12 minutos." });
+      reenviarConvite.mockResolvedValue({ ok: false, status: 429, erro: "Limite de convites por hora atingido. Tente de novo em 12 minutos." });
       montar("admin", ADMIN.email, null, false);
       await reenviar();
       expect(await painelDoConvite().findByRole("alert")).toHaveTextContent("Limite de convites por hora atingido. Tente de novo em 12 minutos.");
@@ -539,7 +540,7 @@ describe("a equipe", () => {
 
     it("trava os dois botões enquanto envia, e o aviso some na ação seguinte", async () => {
       let responder!: (resposta: object) => void;
-      convidar.mockReturnValueOnce(new Promise((resolve) => { responder = resolve; }));
+      reenviarConvite.mockReturnValueOnce(new Promise((resolve) => { responder = resolve; }));
       cancelarConvite.mockResolvedValue({ ok: false, status: 503, erro: "Fora do ar." });
       montar("admin", ADMIN.email, null, false);
       expect(await reenviar()).toBeDisabled();

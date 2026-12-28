@@ -19,8 +19,11 @@ import { listarAcessos, alterarAcesso } from "../equipe/acoes";
 import { combina } from "../seletor-de-empresa";
 import { ModalDaTela, BotaoFecharJanela } from "./modal-da-tela";
 
+const PRAZOS = [5, 7, 14];
+
 export function PrazoDoAcesso({ valor, mudar }: { valor: Prazo; mudar: (p: Prazo) => void }) {
-  const [personalizado, definir] = useState(false);
+  // o prazo digitado continua à vista quando o campo volta à tela
+  const [personalizado, definir] = useState("prazo_dias" in valor && !PRAZOS.includes(valor.prazo_dias));
   return (
     <div className="acesso-linha">
       <label className="field">
@@ -34,7 +37,7 @@ export function PrazoDoAcesso({ valor, mudar }: { valor: Prazo; mudar: (p: Prazo
             mudar(v === "sem" ? { sem_prazo: true } : { prazo_dias: v === "outro" ? 1 : Number(v) });
           }}
         >
-          {[5, 7, 14].map((n) => (
+          {PRAZOS.map((n) => (
             <option key={n} value={n}>
               {n} dias
             </option>

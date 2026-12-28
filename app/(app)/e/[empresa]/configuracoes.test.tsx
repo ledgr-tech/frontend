@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Configuracoes } from "./configuracoes";
@@ -1023,6 +1023,27 @@ describe("Configurações: o endereço da seção aberta", () => {
     await user.click(secao("Atalhos de teclado"));
     expect(window.location.search).toBe("?filtro=problema&configuracoes=atalhos");
     expect(window.history.length).toBe(passos);
+  });
+
+  it("volta ao endereço quando uma releitura da página faz o Next regravá-lo sem ela", () => {
+    const janela = () => (
+      <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO}>
+        <Configuracoes aberta email={EMAIL} temSenha onFechar={vi.fn()} onSair={vi.fn()} onTema={vi.fn()} />
+      </ProvedorDaConta>
+    );
+    const { rerender } = render(janela());
+    window.history.replaceState(null, "", "/e/x/extratos?filtro=problema");
+    rerender(janela());
+    expect(window.location.search).toBe("?filtro=problema&configuracoes=aparencia");
+  });
+
+  it("traz à vista a aba da seção pedida: no celular, as abas rolam de lado", async () => {
+    // o jsdom não tem o método, e o resto da suíte conta com isso
+    const rolar = (Element.prototype.scrollIntoView = vi.fn());
+    onTestFinished(() => void Reflect.deleteProperty(Element.prototype, "scrollIntoView"));
+    abrir({ secao: "atalhos" });
+    const aba = await screen.findByRole("button", { name: "Atalhos de teclado", current: "page" });
+    expect(rolar.mock.contexts.at(-1)).toBe(aba);
   });
 
   it("uma seção que a pessoa não tem abre a primeira, e o endereço diz a que abriu", async () => {

@@ -30,12 +30,16 @@ vi.mock("../../../(auth)/acoes", async (original) => ({
 
 const EMAIL = "financeiro@telhacerta.com.br";
 
-function montar(props: Partial<Parameters<typeof MenuLateral>[0]> = {}) {
-  return render(
+function menu(props: Partial<Parameters<typeof MenuLateral>[0]> = {}) {
+  return (
     <ProvedorDaConta cobrancaHabilitada preferencias={{ tutoriaisDispensados: ["configuracoes"], roteiroDispensado: false }}>
       <MenuLateral email={EMAIL} empresa="Telha Certa Ltda" temSenha onSair={vi.fn()} {...props} />
-    </ProvedorDaConta>,
+    </ProvedorDaConta>
   );
+}
+
+function montar(props: Partial<Parameters<typeof MenuLateral>[0]> = {}) {
+  return render(menu(props));
 }
 
 // a janela de Configurações aberta fica no endereço, e abriria no teste seguinte
@@ -343,6 +347,14 @@ describe("MenuLateral", () => {
 
       await user.click(screen.getByRole("button", { name: "Fechar configurações" }));
       await waitFor(() => expect(window.location.search).toBe(""));
+    });
+
+    it("vale na chegada: no Voltar, a tela que ficou com a seção no endereço não abre a janela", async () => {
+      const { rerender } = montar();
+      // a tela de trás foi sozinha ao resultado com a janela aberta: a entrada antiga do histórico guardou a seção
+      window.history.replaceState(null, "", "/e/x/conciliacoes/nova?configuracoes=atalhos");
+      await act(async () => rerender(menu()));
+      expect(screen.queryByRole("dialog", { name: "Configurações" })).not.toBeInTheDocument();
     });
   });
 

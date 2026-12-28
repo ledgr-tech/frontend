@@ -956,9 +956,16 @@ export function Configuracoes({
   const visiveis = achados ? achados.map((item) => item.id) : [secao.id];
 
   // cada seção tem o seu endereço (`?configuracoes=conexoes`), para mandar alguém direto a ela; só o id dela vai ali.
-  // Quem abre a janela lê, e tira ao fechar (menu-lateral.tsx)
+  // Quem abre a janela lê, e tira ao fechar (menu-lateral.tsx). Sem dependências: quando a página se relê (ao salvar a
+  // tolerância, por exemplo), o Next regrava o endereço que ele conhece, sem a seção
   useEffect(() => {
     if (aberta) gravarNoEndereco("configuracoes", secao.id, window.history.state);
+  });
+
+  // no celular as abas rolam de lado, e a da seção pedida pode estar fora da vista
+  useEffect(() => {
+    if (!aberta) return;
+    dialogo.current?.querySelector('.cfg-item[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [aberta, secao.id]);
 
   // as seções que já apareceram nesta abertura da janela ficam montadas, só escondidas: assim a busca e a
