@@ -190,11 +190,13 @@ describe("NovaConciliacaoPage", () => {
 
     await user.upload(screen.getByLabelText("Extrato do sistema"), arquivo("sistema.csv"));
     expect(titulo()).toHaveTextContent("Falta um extrato");
-    expect(within(painel).getByText("Extrato do sistema: enviado")).toBeInTheDocument();
+    // só escolhido: nada sai do navegador antes de "Conciliar extratos"
+    expect(within(painel).getByText("Extrato do sistema: escolhido")).toBeInTheDocument();
     expect(within(painel).getByText("Banco: falta")).toBeInTheDocument();
 
     await user.upload(screen.getByLabelText("Extrato do banco"), arquivo("banco.ofx"));
     expect(titulo()).toHaveTextContent("Pronta para conciliar");
+    expect(within(painel).getByText("Banco: escolhido")).toBeInTheDocument();
     expect(within(painel).getByText("2 de 2")).toBeInTheDocument();
   });
 
@@ -1128,6 +1130,7 @@ describe("depois da importação via IA, só falta o banco", () => {
     render(<NovaConciliacaoPage />);
 
     expect(screen.getByText("Importado e confirmado")).toBeInTheDocument();
+    expect(screen.getByText("Extrato do sistema: importado")).toBeInTheDocument();
     expect(screen.queryByLabelText("Extrato do sistema")).not.toBeInTheDocument();
     expect(screen.queryByText("Só tem o PDF do relatório?")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Falta um extrato" })).toBeInTheDocument();

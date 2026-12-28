@@ -276,7 +276,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "importar-via-ia",
         titulo: "Importar o PDF do sistema via IA",
-        faz: "Quando o relatório do sistema só existe em PDF, você usa a IA que já tem (ChatGPT, Claude ou outra) para transformá-lo no arquivo do Ledgr. O Ledgr não usa nenhuma IA: ele só recebe o arquivo que você traz.",
+        faz: "Quando o relatório do sistema só existe em PDF, você usa a IA que já tem (ChatGPT, Claude ou outra) para transformá-lo no arquivo do Ledgr. Nesta importação, o Ledgr não usa IA: ele só recebe o arquivo que você traz.",
         passos: [
           "Na Nova conciliação, clique em **Importar via IA**.",
           "Clique em **Copiar prompt**, cole na IA e anexe o PDF do relatório.",
@@ -833,7 +833,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Para ver ou convidar pessoas, clique em **Abrir a Equipe**: abre Empresas, na aba Equipe.",
           "Para trocar o e-mail, clique em **Trocar e-mail**, digite o novo e a sua senha e clique em **Enviar link**.",
           "Abra o link que chega no e-mail novo e clique em **Confirmar e-mail novo**. Ele vale por 60 minutos.",
-          "Para encerrar a sessão neste navegador, clique em **Sair**.",
+          "Para encerrar a sessão em todos os seus aparelhos, clique em **Sair**.",
           "Para desativar a sua conta, clique em **Desativar conta**, digite a senha e confirme em **Desativar minha conta**. O administrador com outras pessoas na equipe passa antes a administração, em Empresas › Equipe, com **Tornar administrador**.",
           "Para excluir os dados da empresa, clique em **Pedir por e-mail** e escreva a partir do e-mail da conta.",
         ],
