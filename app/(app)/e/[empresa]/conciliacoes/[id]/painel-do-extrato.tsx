@@ -17,7 +17,7 @@ import { DetalhesDaLinha, ListaDeDetalhes, useDetalhesDaDivergencia } from "./[l
 import { seloDaLinha, situacaoDaLinha } from "./situacao";
 import { semMovimento, useAvisoDeRolagem } from "../aviso-de-rolagem";
 import { BotaoDeExplicar } from "./botao-de-explicar";
-import { DicaDoMotivo } from "./dica-do-motivo";
+import { DicaDoMotivo, MotivosProntos } from "./dica-do-motivo";
 import { TextoDigitado } from "./texto-digitado";
 import { SomaDasSelecionadas } from "./soma-das-selecionadas";
 import type { SomaDasLinhas } from "./selecao";
@@ -457,6 +457,7 @@ function QuadroDoLancamento({
           <form id={idForm} className="comp-form" onSubmit={modo === "justificar" ? justificar : rejeitar} noValidate>
             <div className="field">
               <label htmlFor={idCampo}>{modo === "justificar" ? "Justificativa" : "Motivo da rejeição (opcional)"}</label>
+              {modo === "justificar" && <MotivosProntos campo={idCampo} desligado={enviando} />}
               <textarea
                 ref={campoTexto}
                 id={idCampo}

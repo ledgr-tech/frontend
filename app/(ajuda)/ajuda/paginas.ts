@@ -335,7 +335,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Leia o resumo antes da lista.",
           "Clique numa categoria para ver só as linhas dela.",
         ],
-        figura: { largura: 849, altura: 168 },
+        figura: { largura: 849, altura: 221 },
       },
       {
         id: "saldo",
@@ -377,7 +377,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         faz: "Justifique de uma vez as linhas selecionadas, com um texto só. Serve quando várias divergências têm o mesmo motivo, como as tarifas de um mês.",
         passos: [
           "Selecione as linhas, como em **Selecionar linhas e somar**.",
-          "Na faixa da seleção, clique em **Justificar as N linhas selecionadas** e escreva o motivo.",
+          "Na faixa da seleção, clique em **Justificar as N linhas selecionadas** e escreva o motivo. Um motivo pronto, como **Tarifa**, preenche o campo para você completar.",
           "Clique em **Justificar**. A tela diz quantas foram justificadas e, se alguma ficou de fora, por quê.",
         ],
         // no dia em que o backend ligar APROVACAO_JUSTIFICATIVAS_HABILITADA (#132), "recebe a nova" volta a ser "recebe a nova, menos a que já foi aprovada por quem aprova"
@@ -418,7 +418,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         faz: "Uma divergência com explicação não precisa travar o fechamento. A decisão vai para o relatório do mês.",
         passos: [
           "Escolha uma divergência e clique em **Justificar** no painel. Em telas estreitas, clique na descrição da linha.",
-          "Escreva o motivo e clique em **Justificar**.",
+          "Escreva o motivo, ou clique num motivo pronto, como **Tarifa**, e complete. Depois, clique em **Justificar**.",
           "Para voltar atrás, clique em **Desfazer justificativa** no mesmo lugar.",
         ],
         nota: "Fica no registro com o seu nome e o horário. Desfazer depois gera um novo registro.",
