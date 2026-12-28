@@ -7,6 +7,7 @@ import { CirculoDeConferir } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/cir
 import { JustificarEmLote } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/justificar-em-lote";
 import { filtrarLinhas, ordenarLinhas, type Coluna, type Filtro, type Ordem } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/ordenar";
 import { PainelDoExtrato } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/painel-do-extrato";
+import { useRascunhos } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/rascunhos";
 import { limparSelecao, podeSelecionar, somarLinhas } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/selecao";
 import { rotuloComDecisao, seloDaLinha, situacaoDaLinha, tomDaLinha } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/situacao";
 import { anuncioDaSoma, SomaDasSelecionadas } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/soma-das-selecionadas";
@@ -165,6 +166,7 @@ export function JanelaDaConciliacao({
   const [fixada, setFixada] = useState(false);
   // escrevendo a justificativa: o ponteiro passando por outra linha não a troca por baixo da pessoa
   const [ocupada, setOcupada] = useState(false);
+  const rascunhos = useRascunhos("");
   // quem já mexeu entendeu o hover: a dica embaixo da janela para de animar (globals.css)
   const [explorada, setExplorada] = useState(false);
   // as divergências marcadas na coluna da esquerda, para somar e justificar de uma vez (#475, #473)
@@ -571,6 +573,7 @@ export function JanelaDaConciliacao({
               // o detalhe inteiro de uma linha é o que "Por dentro", logo abaixo, conta
               onAbrirDetalhe={() => document.getElementById("por-dentro")?.scrollIntoView({ behavior: rolar, block: "start" })}
               onOcupar={setOcupada}
+              rascunho={rascunhos.da(foco ?? "")}
               soma={painelAoLado && soma.quantidade > 0 ? soma : undefined}
             />
           </div>

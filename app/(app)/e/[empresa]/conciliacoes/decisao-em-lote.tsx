@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 /**
@@ -23,6 +24,7 @@ export function DecisaoEmLote({
 }) {
   const [rejeitando, setRejeitando] = useState(false);
   const [motivo, setMotivo] = useState("");
+  useAvisoAoSair(rejeitando && motivo.trim() !== "");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   // um envio por vez: o segundo clique antes do primeiro voltar não manda outro lote
