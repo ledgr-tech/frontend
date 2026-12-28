@@ -63,6 +63,56 @@ describe("PainelLateral", () => {
     expect(caixa).toHaveAttribute("data-acima");
   });
 
+  it("prende o Tab no painel e deixa o fundo inerte", async () => {
+    const user = userEvent.setup();
+    function Tela({ aberto }: { aberto: boolean }) {
+      return (
+        <>
+          <button type="button">Abrir lançamento</button>
+          {aberto && (
+            <PainelLateral rotulo="Lançamento">
+              <button type="button">Primeiro</button>
+              <button type="button">Último</button>
+            </PainelLateral>
+          )}
+        </>
+      );
+    }
+    const { rerender } = render(<Tela aberto={false} />);
+    const abrir = screen.getByRole("button", { name: "Abrir lançamento" });
+    abrir.focus();
+    rerender(<Tela aberto />);
+
+    const painel = screen.getByRole("dialog", { name: "Lançamento" });
+    expect(abrir.closest("[inert]")).not.toBeNull();
+
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Primeiro" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Último" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Primeiro" })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Último" })).toHaveFocus();
+    expect(painel.contains(document.activeElement)).toBe(true);
+  });
+
+  it("ao desmontar, o foco volta ao botão que estava ativo", () => {
+    const abrir = document.createElement("button");
+    abrir.textContent = "Abrir lançamento";
+    document.body.append(abrir);
+    abrir.focus();
+    const { unmount } = render(
+      <PainelLateral rotulo="Lançamento">
+        <p>conteúdo</p>
+      </PainelLateral>,
+    );
+    expect(abrir).not.toHaveFocus();
+    unmount();
+    expect(abrir).toHaveFocus();
+    abrir.remove();
+  });
+
   it("não deixa o foco no botão \"Mais abaixo\" ao clicar", async () => {
     const user = userEvent.setup();
     render(<PainelLateral rotulo="Lançamento"><p>conteúdo</p></PainelLateral>);

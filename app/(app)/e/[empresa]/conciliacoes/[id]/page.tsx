@@ -72,7 +72,8 @@ import { AvisoDeContaInativa, useContaInativa, useNome, usePodeFechar } from "..
 import { aprovadaDepois, podeDesfazerAprovacao } from "@/lib/aprovacao";
 import { aprovarLote, decidirLinhas, justificarLinhas, rejeitarLote } from "../acoes";
 import { AvisoDeTudoDecidido } from "./aviso-de-tudo-decidido";
-import { DicaDoMotivo, MotivosProntos } from "./dica-do-motivo";
+import { ContadorDoLimite, DicaDoMotivo, LIMITE_DA_JUSTIFICATIVA, MotivosProntos } from "./dica-do-motivo";
+import { chaveDaLinhaFocada, focarDescricaoDaLinha, passoDoAtalho } from "./atalhos-da-tabela";
 import { montarRevisao } from "./revisao";
 import { RevisaoDaConciliacao } from "./revisao-da-conciliacao";
 import { JustificarEmLote, textoDoLote } from "./justificar-em-lote";
@@ -232,6 +233,7 @@ export default function ConciliacaoPage() {
   const [fixada, setFixada] = useState(false);
   const [ocupada, setOcupada] = useState(false);
   const chaveParaRolar = useRef<string | null>(null);
+  const chaveParaFocar = useRef<string | null>(null);
   // o recorte mora na URL: quem volta do detalhe de uma linha, ou recarrega, reencontra o mesmo (#714)
   const [filtro, escolherFiltro] = useFiltroNaUrl("status", FILTROS, "todos");
   const [direcaoAtiva, escolherDirecao] = useFiltroNaUrl("direcao", DIRECOES, "todas");
@@ -426,6 +428,58 @@ export default function ConciliacaoPage() {
       if (pronta) router.push(caminhoDaConciliacao(pronta.id, pronta.extratoSistemaId, id, busca));
     },
   });
+
+  // setas e J/K andam entre as linhas à vista; Enter abre a linha, como o clique na descrição
+  const atalhosDaTabela = useRef({ ordenadas, indices, ocupada, revelar, painel, chaveAberta, focarNoPainel, fixada });
+  useLayoutEffect(() => {
+    atalhosDaTabela.current = { ordenadas, indices, ocupada, revelar, painel, chaveAberta, focarNoPainel, fixada };
+  });
+  useEffect(() => {
+    if (estado.situacao !== "pronta") return;
+    function aoTeclar(evento: KeyboardEvent) {
+      const passo = passoDoAtalho(evento);
+      if (passo === null) return;
+      const {
+        ordenadas: lista, indices: mapa, ocupada: travada, revelar: revelarAte, painel: comPainel,
+        chaveAberta: aberta, focarNoPainel: focarPainel, fixada: presa,
+      } = atalhosDaTabela.current;
+      if (travada || aberta !== null || lista.length === 0) return;
+      evento.preventDefault();
+      if (passo === "abrir") {
+        const chave = chaveDaLinhaFocada();
+        const linha = chave ? lista[mapa.get(chave) ?? -1] : lista[0];
+        if (!linha) return;
+        if (comPainel) {
+          focarPainel(chaveDaLinha(linha));
+          setFixada(true);
+        } else {
+          setChaveAberta(chaveDaLinha(linha));
+        }
+        return;
+      }
+      const atual = chaveDaLinhaFocada();
+      const indiceAtual = atual !== null ? (mapa.get(atual) ?? -1) : -1;
+      const proximo = indiceAtual < 0 ? (passo > 0 ? 0 : lista.length - 1) : indiceAtual + passo;
+      if (proximo < 0 || proximo >= lista.length) return;
+      const destino = lista[proximo];
+      const chave = chaveDaLinha(destino);
+      revelarAte(proximo);
+      chaveParaRolar.current = chave;
+      chaveParaFocar.current = chave;
+      if (comPainel && !presa) focarPainel(chave);
+      // a linha pode ainda não estar no DOM (bloco seguinte): o efeito abaixo tenta de novo
+      if (!focarDescricaoDaLinha(chave)) return;
+      chaveParaFocar.current = null;
+    }
+    window.addEventListener("keydown", aoTeclar);
+    return () => window.removeEventListener("keydown", aoTeclar);
+  }, [estado.situacao]);
+
+  useEffect(() => {
+    const chave = chaveParaFocar.current;
+    if (chave === null) return;
+    if (focarDescricaoDaLinha(chave)) chaveParaFocar.current = null;
+  }, [montadas, foco]);
 
   if (estado.situacao === "carregando") {
     return <EsqueletoTela />;
@@ -1030,6 +1084,9 @@ export default function ConciliacaoPage() {
           </p>
         )}
         {ordenadas.length > 0 && (
+          <p className="tabela-progresso">Setas ou J e K andam entre as linhas. Enter abre a linha.</p>
+        )}
+        {ordenadas.length > 0 && (
           <div className="comparacao-controles-cartoes">
             <label className="field">
               <span>Ordenar lançamentos por</span>
@@ -1496,6 +1553,7 @@ function EspiaDaLinha({
   const idCampo = useId();
   const idAviso = useId();
   const idDica = useId();
+  const idContador = useId();
   const idErro = useId();
   const situacao = situacaoDaLinha(linha, rodada);
   const [emBranco, setEmBranco] = useState(false);
@@ -1874,16 +1932,18 @@ function EspiaDaLinha({
                 id={idCampo}
                 className="input"
                 rows={3}
+                maxLength={LIMITE_DA_JUSTIFICATIVA}
                 value={textos.justificar ?? ""}
                 disabled={enviando}
                 aria-invalid={emBranco || undefined}
-                aria-describedby={`${idDica} ${idAviso}${mensagem ? ` ${idErro}` : ""}`}
+                aria-describedby={`${idDica} ${idContador} ${idAviso}${mensagem ? ` ${idErro}` : ""}`}
                 onChange={(evento) => {
                   rascunho.escrever("justificar", evento.target.value);
                   if (evento.target.value.trim()) setEmBranco(false);
                 }}
               />
             </div>
+            <ContadorDoLimite id={idContador} texto={textos.justificar ?? ""} />
             <DicaDoMotivo id={idDica} texto={textos.justificar ?? ""} />
             <p id={idAviso} className="espia-aviso">
               Fica no registro com o seu nome e o horário. Desfazer depois gera um novo registro.

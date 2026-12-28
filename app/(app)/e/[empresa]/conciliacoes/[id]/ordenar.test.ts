@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Decisao, LinhaComparacao, StatusLinha } from "@/lib/mock-data";
 import { juntarGrupos } from "./grupos";
-import { buscarLinhas, filtrarDirecao, filtrarLinhas, ordenarLinhas } from "./ordenar";
+import { buscarLinhas, filtrarDirecao, filtrarLinhas, linhasNaOrdemDaComparacao, ordenarLinhas, recorteDaComparacao } from "./ordenar";
 
 function linha(
   id: string,
@@ -371,5 +371,19 @@ describe("buscarLinhas", () => {
     expect(buscarLinhas(lote, "beta").map((l) => l.id)).toEqual(["p", "m1", "m2"]);
     expect(buscarLinhas(lote, "13/10").map((l) => l.id)).toEqual(["p", "m1", "m2", "x"]);
     expect(buscarLinhas(lote, "ted").map((l) => l.id)).toEqual(["x"]);
+  });
+});
+
+describe("linhasNaOrdemDaComparacao", () => {
+  it("segue o filtro e a ordem da tabela", () => {
+    const recorte = recorteDaComparacao(new URLSearchParams("status=revisao&ordem=-data"));
+    expect(recorte.filtro).toBe("revisao");
+    expect(linhasNaOrdemDaComparacao(lista, recorte).map((l) => l.id)).toEqual(["d", "a"]);
+  });
+
+  it("valor estranho no endereço cai no padrão: todas as linhas, por data", () => {
+    const recorte = recorteDaComparacao(new URLSearchParams("status=nao-existe&ordem=xyz"));
+    expect(recorte).toMatchObject({ filtro: "todos", direcao: "todas" });
+    expect(linhasNaOrdemDaComparacao(lista, recorte).map((l) => l.id)).toEqual(["a", "d", "b", "c"]);
   });
 });

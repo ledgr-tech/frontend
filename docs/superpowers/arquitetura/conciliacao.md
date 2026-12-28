@@ -2,6 +2,14 @@
 
 Como o front fala com o backend nesta área, o que está atrás de flag e o que foi decidido. Movido do CLAUDE.md sem reescrever; mantenha aqui, não no CLAUDE.md.
 
+- **Atalhos da tabela de comparação.** Setas e J/K andam entre as linhas à vista; Enter abre a linha (a janela, ou fixa no painel). Não disparam com o foco em campo, nem com a janela da linha ou o painel lateral abertos. A dica fica acima da tabela.
+
+- **Detalhe em página cheia: Anterior e Próxima.** A página `/conciliacoes/[id]/[linha]` anda na ordem da lista da comparação, com o filtro e a ordem do endereço. Nas pontas o botão fica desligado; com uma linha só, a navegação some. Os links são âncoras com `comEmpresa`: o `Link` do app seria interceptado pelo painel (`(.)[linha]`). O painel lateral continua andando entre as que pedem decisão.
+
+- **Painel lateral da linha.** Enquanto aberto, o fundo fica inerte e o Tab não sai do painel. Esc e o clique fora continuam fechando. Ao fechar, o foco volta a quem abriu.
+
+- **Limite da justificativa.** O campo da justificativa (janela, painel e lote) mostra `N de 1.000 caracteres` e não passa do teto. Os motivos prontos continuam recusando a frase que não cabe.
+
 - **Tabela de comparação (5B).** Em `conciliacoes/[id]/page.tsx`, `useLinhas` mantém os cálculos separados por dependência. A busca, os filtros e a ordenação determinam a lista visível. A soma e as ações em lote consideram também as linhas marcadas fora do filtro, sempre na mesma empresa, par de extratos e rodada. A navegação usa o índice da lista visível. `LinhaDaTabela` usa `memo` e recebe indicadores individuais de foco, seleção e dica. As ações estáveis leem os manipuladores da última renderização confirmada. Mover o foco ainda percorre a lista de componentes, mas dispensa repetir busca, ordenação, agrupamento, cálculo da largura e soma. O limite de leitura de 10.000 linhas permanece. Não há virtualização.
 
 - **Extratos lists every file sent** from `GET /extratos` (backend #70), conciliated or not (`listarExtratos`); where a file opens comes from every page of `/execucoes`. The list only counts the unread lines (`linhas_nao_lidas`): the reason of each one comes from `GET /extratos/{id}` when the file's panel opens (`extratos/linhas-nao-lidas.tsx`), through the `situacaoDoExtrato` Server Action. `criarLeitorDeMotivos` belongs to the gallery instance and keeps each answer tied to the list object it came with, so a re-read list, another company or another session reads again; nothing goes to the browser's storage, and a failure is not kept. Reads go one at a time and a panel closed before its turn is skipped. If the read fails the count stays, with "Tentar de novo"; a 403 shows the backend's text. Above 50 reasons the rest opens with "Mostrar todas" (the backend has no ceiling).

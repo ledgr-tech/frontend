@@ -487,6 +487,36 @@ describe("DetalheDivergenciaPage", () => {
     });
   });
 
+  describe("Anterior e Próxima na página cheia", () => {
+    it("anda na ordem da lista, com as pontas desligadas", async () => {
+      buscarConciliacao.mockReturnValue(conciliacao);
+      render(<DetalheDivergenciaPage />);
+
+      expect(await screen.findByRole("link", { name: "Anterior" })).toHaveAttribute("href", "/conciliacoes/conc-1/lc-1");
+      expect(screen.getByRole("link", { name: "Próxima" })).toHaveAttribute("href", "/conciliacoes/conc-1/lc-3");
+      expect(screen.getByText("2 de 3")).toBeInTheDocument();
+    });
+
+    it("respeita o filtro e a ordem que vieram da comparação", async () => {
+      rota.busca = "status=revisao";
+      buscarConciliacao.mockReturnValue(conciliacao);
+      render(<DetalheDivergenciaPage />);
+
+      expect(await screen.findByRole("button", { name: "Anterior" })).toBeDisabled();
+      expect(screen.getByRole("link", { name: "Próxima" })).toHaveAttribute("href", "/conciliacoes/conc-1/lc-3?status=revisao");
+      expect(screen.getByText("1 de 2")).toBeInTheDocument();
+    });
+
+    it("com uma linha só, não mostra a navegação", async () => {
+      buscarConciliacao.mockReturnValue({ ...conciliacao, linhas: [conciliacao.linhas[1]] });
+      render(<DetalheDivergenciaPage />);
+
+      expect(await screen.findByRole("link", { name: "Voltar para a conciliação" })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Anterior" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Próxima" })).not.toBeInTheDocument();
+    });
+  });
+
   it("shows a not found message when the linha does not belong to the conciliação", async () => {
     buscarConciliacao.mockReturnValue({ ...conciliacao, linhas: [] });
     render(<DetalheDivergenciaPage />);

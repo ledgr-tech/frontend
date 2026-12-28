@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
-import { DicaDoMotivo, MotivosProntos } from "./dica-do-motivo";
+import { ContadorDoLimite, DicaDoMotivo, MotivosProntos } from "./dica-do-motivo";
 
 const VAZIO = "Escreva o motivo da justificativa.";
 
@@ -33,6 +33,7 @@ export function JustificarEmLote({
   const idTexto = useId();
   const idNota = useId();
   const idDica = useId();
+  const idContador = useId();
   const campo = useRef<HTMLTextAreaElement>(null);
   const botao = useRef<HTMLButtonElement>(null);
   const cancelou = useRef(false);
@@ -98,7 +99,7 @@ export function JustificarEmLote({
               rows={2}
               maxLength={1000}
               required
-              aria-describedby={`${idDica} ${idNota}`}
+              aria-describedby={`${idDica} ${idContador} ${idNota}`}
               value={texto}
               disabled={enviando}
               onChange={(evento) => {
@@ -107,6 +108,7 @@ export function JustificarEmLote({
               }}
             />
           </div>
+          <ContadorDoLimite id={idContador} texto={texto} />
           <DicaDoMotivo id={idDica} texto={texto} />
           <p id={idNota} className="vg-nota">
             Fica no registro com o seu nome e o horário. Desfazer depois gera um novo registro.
