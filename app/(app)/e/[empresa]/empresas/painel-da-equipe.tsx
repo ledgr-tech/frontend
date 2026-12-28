@@ -409,7 +409,15 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
           <PainelDaPessoa
             ref={painel}
             pessoa={atual}
-            aoGerenciar={gerencia && habilitado && atual.papel === "analista" ? () => gerenciar(atual) : undefined}
+            aoGerenciar={
+              gerencia && habilitado && atual.papel === "analista"
+                ? () => {
+                    // a lista se relê ao fechar a janela, e o erro de antes tomaria o foco de novo
+                    setErroDeAcao("");
+                    gerenciar(atual);
+                  }
+                : undefined
+            }
             eu={atual.email.toLowerCase() === email.toLowerCase()}
             papelDeQuemVe={papel}
             emCurso={emCurso}

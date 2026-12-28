@@ -24,7 +24,7 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
  * recusa o papel antes de chamá-lo.
  */
 
-/** `campo: "acesso"`: a recusa é da escolha das empresas. Sem ele, o 409 e o 422 de um convite são do e-mail. */
+/** `campo: "acesso"`: a recusa é da escolha das empresas, e a tela não marca o e-mail do convite como errado. */
 type RecusaDoConvite = Falha & { campo?: "acesso" };
 
 /** `convites` é null para quem não convida (o analista): a rota responderia 403. */
@@ -120,7 +120,7 @@ export async function convidar(
   const recusa = await recusaNaDemonstracao();
   if (recusa) return recusa;
   if (papel === "analista" && acesso?.tipo !== "todas" && (acesso?.tipo !== "empresas" || !selecaoValida(acesso)))
-    return { ok: false, status: 422, erro: "Escolha o acesso do analista e confira as empresas e o prazo." };
+    return { ok: false, status: 422, campo: "acesso", erro: "Escolha o acesso do analista e confira as empresas e o prazo." };
   const dados = acesso?.tipo === "empresas" && papel === "analista"
     ? { tipo: "empresas", empresa_ids: acesso.empresa_ids, ...soPrazo(acesso) }
     : { tipo: "todas" };

@@ -211,7 +211,7 @@ describe("reenviarConvite", () => {
     ["aceito, cancelado ou trocado por outro", { itens: [conviteApi] }, { status: 404, erro: "Este convite não está mais pendente." }],
     ["só de empresas que saíram da conta", pendente({ acesso: { ...RESTRITO, empresa_ids: [] } }), { status: 422, erro: "As empresas deste convite foram removidas. Cancele o convite e convide de novo." }],
     // o acesso por empresa está ligado, e o convite não diz qual é: não vira "todas"
-    ["sem o acesso", pendente({}), { status: 422, erro: "Escolha o acesso do analista e confira as empresas e o prazo." }],
+    ["sem o acesso", pendente({}), { status: 422, campo: "acesso", erro: "Escolha o acesso do analista e confira as empresas e o prazo." }],
   ])("não manda nada quando o convite está %s", async (_caso, lista, recusa) => {
     contaDaSessao.mockResolvedValue({ papel: "admin", acessoPorEmpresa: true });
     chamarBackend.mockResolvedValueOnce(lista);
@@ -363,10 +363,12 @@ describe.each([
 
 describe("acesso por empresa", () => {
   it("não aceita acesso implícito, seleção vazia ou prazos conflitantes", async () => {
-    expect(await convidar("bia@x.com", "analista")).toMatchObject({ status: 422 });
+    // com `campo`, a tela não marca o e-mail como errado
+    const recusa = { status: 422, campo: "acesso" };
+    expect(await convidar("bia@x.com", "analista")).toMatchObject(recusa);
     for (const dados of [{ empresa_ids: [], prazo_dias: 7 }, { empresa_ids: [PESSOA], prazo_dias: 31 },
       { empresa_ids: [PESSOA], prazo_dias: 1, sem_prazo: true as const }]) {
-      expect(await convidar("bia@x.com", "analista", { tipo: "empresas", ...dados })).toMatchObject({ status: 422 });
+      expect(await convidar("bia@x.com", "analista", { tipo: "empresas", ...dados })).toMatchObject(recusa);
     }
     expect(chamarBackend).not.toHaveBeenCalled();
   });

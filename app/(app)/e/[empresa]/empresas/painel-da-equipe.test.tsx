@@ -143,6 +143,19 @@ describe("acesso por empresa", () => {
     expect(janela.getByText("Conceder às selecionadas")).toBeEnabled();
   });
 
+  it("abrir a janela limpa o erro de antes: a lista se relê ao fechar, e ele tomaria o foco de novo", async () => {
+    listarAcessos.mockResolvedValue({ ok: true, dados: { restrito: true, itens: [acesso] } });
+    reenviarConvite.mockResolvedValue({ ok: false, status: 404, erro: "Este convite não está mais pendente." });
+    montarComAcessos("admin", false);
+    await screen.findByText("caio@x.com", { selector: ".equipe-nome" });
+    fireEvent.click(within(painelDe("caio@x.com")).getByRole("button", { name: "Reenviar" }));
+    await screen.findByText("Este convite não está mais pendente.");
+
+    fireEvent.click(within(painelDe("Bia")).getByRole("button", { name: "Gerenciar acesso" }));
+    expect(await screen.findByLabelText("Restringir às empresas liberadas")).toBeInTheDocument();
+    expect(screen.queryByText("Este convite não está mais pendente.")).not.toBeInTheDocument();
+  });
+
   it("no convite, busca o CNPJ com e sem máscara e mostra o número formatado", async () => {
     montarComAcessos("admin", false, true);
     fireEvent.click(await screen.findByLabelText("Só estas empresas"));

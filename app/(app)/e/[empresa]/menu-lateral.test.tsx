@@ -349,12 +349,14 @@ describe("MenuLateral", () => {
       await waitFor(() => expect(window.location.search).toBe(""));
     });
 
-    it("vale na chegada: no Voltar, a tela que ficou com a seção no endereço não abre a janela", async () => {
+    it("vale na chegada: no Voltar, a tela que ficou com a seção no endereço não abre a janela e a perde", async () => {
       const { rerender } = montar();
       // a tela de trás foi sozinha ao resultado com a janela aberta: a entrada antiga do histórico guardou a seção
-      window.history.replaceState(null, "", "/e/x/conciliacoes/nova?configuracoes=atalhos");
+      window.history.replaceState(null, "", "/e/x/conciliacoes/nova?banco=1&configuracoes=atalhos");
       await act(async () => rerender(menu()));
       expect(screen.queryByRole("dialog", { name: "Configurações" })).not.toBeInTheDocument();
+      // senão recarregar ali, ou mandar o link, abriria a janela sem ninguém pedir
+      expect(window.location.search).toBe("?banco=1");
     });
   });
 

@@ -188,12 +188,17 @@ export function MenuLateral({
   const [tema, setTema] = useState<Tema | null>(null);
   const [contaAberta, setContaAberta] = useState(false);
   const conta = usePresenca(contaAberta);
-  // `?configuracoes=conexoes` abre a janela na seção, que ela confere se existe. Vale na chegada: no Voltar, uma tela
-  // que foi sozinha a outra com a janela aberta ainda tem a seção no endereço, e não a reabre
+  // `?configuracoes=conexoes` abre a janela na seção, que ela confere se existe. Vale na chegada: depois, a seção no
+  // endereço de uma janela fechada é a que sobrou numa tela do histórico
   const secaoDoEndereco = useSearchParams().get("configuracoes");
   const [configAberta, setConfigAberta] = useState(Boolean(secaoDoEndereco));
   // a seção pedida por fora: a do endereço ou o "Definir agora" do roteiro da Visão geral
   const [secaoPedida, setSecaoPedida] = useState(secaoDoEndereco ?? undefined);
+  // fechada, a janela sai do endereço: ao fechar e ao voltar a uma tela que ficou com a seção. A que o Next conhece ele
+  // poria de volta, e por isso precisa saber que ela saiu
+  useEffect(() => {
+    if (!configAberta) gravarNoEndereco("configuracoes", null, secaoDoEndereco ? null : window.history.state);
+  }, [configAberta, secaoDoEndereco]);
   const [assistente, setAssistente] = useState<"novo" | "aberto" | "fechado">("novo");
   const assistenteAberto = assistente === "aberto";
   const alternarAssistente = () => setAssistente((atual) => atual === "aberto" ? "fechado" : "aberto");
@@ -596,8 +601,6 @@ export function MenuLateral({
         onFechar={() => {
           setConfigAberta(false);
           setSecaoPedida(undefined);
-          // a seção que veio no endereço o Next também guarda, e a poria de volta: aí ele precisa saber que ela saiu
-          gravarNoEndereco("configuracoes", null, secaoDoEndereco ? null : window.history.state);
         }}
         email={email}
         temSenha={temSenha}
