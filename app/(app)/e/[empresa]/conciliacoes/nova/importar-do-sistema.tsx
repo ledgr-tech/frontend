@@ -135,6 +135,8 @@ export function ImportarDoSistema({
       // página inteira de propósito: na navegação do cliente, o painel do detalhe da linha
       // intercepta /conciliacoes/nova/ia como linha "ia" da conciliação "nova" (#260)
       const destino = comEmpresa(empresaAtiva?.id ?? "", `/conciliacoes/nova/ia/${resultado.dados.importacaoId}`);
+      // a tela já disse que o arquivo do banco se perde (temArquivoBanco): o navegador não pergunta de novo
+      window.addEventListener("beforeunload", (evento) => evento.stopImmediatePropagation(), { capture: true, once: true });
       window.location.assign(destino);
       return;
     }
