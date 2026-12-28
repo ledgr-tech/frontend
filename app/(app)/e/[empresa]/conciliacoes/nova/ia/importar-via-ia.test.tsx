@@ -67,6 +67,12 @@ describe("ImportarViaIa", () => {
     expect(importarViaIa).not.toHaveBeenCalled();
   });
 
+  // o app usa IA nas explicações das divergências: a frase vale só para esta importação
+  it("diz que nesta importação o Ledgr não usa IA", () => {
+    render(<ImportarViaIa prompt={PROMPT} />);
+    expect(within(painel()).getByText(/^Nesta importação, o Ledgr não usa IA:/)).toBeInTheDocument();
+  });
+
   it("envia arquivo de exatamente 4 MB", async () => {
     importarViaIa.mockResolvedValue({ ok: true, dados: { importacaoId: "rascunho" } });
     const arquivo = new File(["{}"], "resposta.json", { type: "application/json" });

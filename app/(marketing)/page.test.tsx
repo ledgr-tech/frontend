@@ -711,6 +711,9 @@ describe("LandingPage", () => {
       "href",
       "/cadastro",
     );
+    // direto na janela com as telas do app: quem ainda não tem conta não passa do login
+    expect(preco.getByRole("link", { name: "Ver o sistema por dentro" })).toHaveAttribute("href", "#telas");
+    expect(within(document.getElementById("telas")!).getByText(/^As telas do Ledgr, com dados de teste/)).toBeInTheDocument();
   });
 
   it("has a footer organized into Produto, Empresa and Legal link columns", async () => {
@@ -740,6 +743,7 @@ describe("LandingPage", () => {
     expect(footer.getByRole("link", { name: "Segurança" })).toHaveAttribute("href", "/privacidade#seguranca");
     // os direitos do titular são a seção da LGPD na política
     expect(footer.getByRole("link", { name: "LGPD" })).toHaveAttribute("href", "/privacidade#direitos");
-    expect(screen.getByText("© 2026 Ledgr · Passo Fundo, RS")).toBeInTheDocument();
+    // sem ano: a página fica pronta no build, e um ano escrito ali envelhece
+    expect(screen.getByText("© Ledgr · Passo Fundo, RS")).toBeInTheDocument();
   });
 });
