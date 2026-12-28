@@ -11,7 +11,8 @@ import { SeloIa } from "../../selo-ia";
 import { useNome } from "../../conta";
 import { explicarDivergencia, type Explicacao, type Indisponibilidade } from "../acoes";
 import { dadosDoLancamento, type ValorDoLado } from "./cartao-lancamento";
-import { acoesDoPainel, ofereceExplicacao } from "./painel-da-comparacao";
+import { acoesDoPainel, cabeNaLinha, ofereceExplicacao } from "./painel-da-comparacao";
+import type { Modo, Rascunho } from "./rascunhos";
 import { pontasDoAceite, ResumoDoAceite } from "./aceite-do-valor";
 import { DetalhesDaLinha, ListaDeDetalhes, useDetalhesDaDivergencia } from "./[linha]/detalhes-da-divergencia";
 import { seloDaLinha, situacaoDaLinha } from "./situacao";
@@ -37,11 +38,6 @@ const AVISO: Partial<Record<Indisponibilidade, string>> = {
   erro_provedor: "A explicação automática não respondeu agora; este é o texto padrão do Ledgr.",
   limite_diario: "O limite diário de explicações automáticas acabou (volta às 21h); este é o texto padrão do Ledgr.",
 };
-
-type Modo = "justificar" | "rejeitar" | "desfazerAprovacao" | "aceitarValor" | null;
-
-/** Rascunho de texto aberto no painel antes de ele desmontar numa troca de largura (#602). */
-export type RascunhoDoPainel = { modo: "justificar" | "rejeitar"; texto: string };
 
 export type PropsDoPainel = {
   /** A linha em foco (o ponteiro, ou a que foi fixada com um clique); null enquanto não houve nenhuma. */
@@ -83,10 +79,8 @@ export type PropsDoPainel = {
   onAbrirDetalhe: () => void;
   /** Escrevendo ou esperando uma resposta: a tabela não troca a linha em foco por baixo da pessoa. */
   onOcupar: (ocupado: boolean) => void;
-  /** Rascunho guardado da linha em foco, restaurado quando o painel volta à tela (#602). */
-  rascunho?: RascunhoDoPainel | null;
-  /** Chamada uma vez quando o quadro de uma linha desmonta, com o campo aberto (ou null); enviando diz que a gravação desse campo ainda espera resposta (#602). */
-  onGuardarRascunho?: (linha: LinhaComparacao, rascunho: RascunhoDoPainel | null, enviando: boolean) => void;
+  /** O que está por gravar na linha em foco. Vive na página: o painel que sai da tela e volta reencontra o campo e o texto (#602). */
+  rascunho: Rascunho;
 };
 
 export function PainelDoExtrato(props: PropsDoPainel) {
@@ -131,8 +125,7 @@ function QuadroDoLancamento({
   onExplicada,
   onAbrirDetalhe,
   onOcupar,
-  rascunho = null,
-  onGuardarRascunho,
+  rascunho,
 }: PropsDoPainel & { navegouPorRef: RefObject<"anterior" | "proxima" | null> }) {
   const router = useRoteador();
   const nome = useNome();
@@ -140,30 +133,18 @@ function QuadroDoLancamento({
   const idErro = useId();
   const idDica = useId();
   const idForm = useId();
-  const acoes = linha ? acoesDoPainel({ linha, rodada, podeDecidir, podeAprovar, nome, real }) : null;
-  // só restaura o rascunho se a ação continua disponível para esta linha (#602)
-  const rascunhoValido =
-    rascunho &&
-    ((rascunho.modo === "justificar" && acoes?.justificar) || (rascunho.modo === "rejeitar" && acoes?.aprovar))
-      ? rascunho
-      : null;
-  const [modoEscolhido, setModo] = useState<Modo>(rascunhoValido?.modo ?? null);
-  const [texto, setTexto] = useState(rascunhoValido?.texto ?? "");
+  const onde = linha && { linha, rodada, podeAprovar, nome, real };
+  const acoes = onde && acoesDoPainel({ ...onde, podeDecidir });
+  const { aberto, enviando } = rascunho;
+  // com a decisão travada no meio (o mês fechou), o campo que já tem texto ainda se abre: sem o botão, ele ficaria escondido
+  const ofereceAbrir = (campo: Modo) =>
+    onde !== null && (podeDecidir || Boolean(rascunho.textos[campo]?.trim())) && cabeNaLinha(campo, onde);
+  // a linha mudou por baixo (outra pessoa decidiu ou desfez): a confirmação ou o campo sai, e fica o motivo do backend
+  const modo = onde && aberto && cabeNaLinha(aberto, onde) ? aberto : null;
+  const texto = (modo && rascunho.textos[modo]) ?? "";
+  const erro = rascunho.erro?.motivo ?? null;
   const campoTexto = useRef<HTMLTextAreaElement>(null);
-  const restaurouRascunho = useRef(rascunhoValido !== null);
   const [emBranco, setEmBranco] = useState(false);
-  const [enviando, setEnviando] = useState(false);
-  // rascunho que chega depois de montar (ex.: falha num envio pendente) entra só sem campo aberto nem envio (#602)
-  const marcaDoRascunho = rascunhoValido ? `${rascunhoValido.modo}:${rascunhoValido.texto}` : null;
-  const [marcaAplicada, setMarcaAplicada] = useState(marcaDoRascunho);
-  if (marcaDoRascunho !== marcaAplicada) {
-    setMarcaAplicada(marcaDoRascunho);
-    if (rascunhoValido && modoEscolhido === null && !enviando) {
-      setModo(rascunhoValido.modo);
-      setTexto(rascunhoValido.texto);
-    }
-  }
-  const [erro, setErro] = useState<string | null>(null);
   const [explicando, setExplicando] = useState(false);
   const [falhaDaExplicacao, setFalhaDaExplicacao] = useState<string | null>(null);
   const [avisoDaExplicacao, setAvisoDaExplicacao] = useState<string | null>(null);
@@ -199,48 +180,15 @@ function QuadroDoLancamento({
     caixa.scrollTo?.({ top: cartao.current.offsetTop - 4, behavior: semMovimento() ? "auto" : "smooth" });
   }, [recemExplicada, explicacaoNaTela, caixaDoDetalhe]);
   const selo = linha ? seloDaLinha(linha, rodada) : null;
-  // a linha mudou por baixo (o mês fechou, outra pessoa desfez): a confirmação ou o campo sai, e fica o motivo do backend
-  const modo =
-    (modoEscolhido === "desfazerAprovacao" && !acoes?.desfazerAprovacao) ||
-    (modoEscolhido === "rejeitar" && !acoes?.aprovar) ||
-    (modoEscolhido === "aceitarValor" && !acoes?.aceitarValor)
-      ? null
-      : modoEscolhido;
 
-  // devolve o foco ao campo restaurado só se o foco caiu no body quando o painel saiu (#602)
+  // montado já com o campo aberto (o painel voltou à tela): devolve o foco a ele, só se o foco caiu no body (#602)
   useEffect(() => {
-    if (!restaurouRascunho.current) return;
-    const ativo = document.activeElement;
-    if (ativo !== null && ativo !== document.body) return;
     const campo = campoTexto.current;
-    if (!campo) return;
+    const ativo = document.activeElement;
+    if (!campo || (ativo !== null && ativo !== document.body)) return;
     campo.focus({ preventScroll: true });
-    const fim = campo.value.length;
-    campo.setSelectionRange(fim, fim);
+    campo.setSelectionRange(campo.value.length, campo.value.length);
   }, []);
-
-  // guarda o último campo aberto em refs para subir à página só na desmontagem, sem redesenhá-la a cada tecla (#602)
-  const estadoDoRascunho = useRef<{ linha: LinhaComparacao | null; modo: Modo; texto: string; enviando: boolean }>({
-    linha,
-    modo,
-    texto,
-    enviando,
-  });
-  const guardarRascunhoRef = useRef(onGuardarRascunho);
-  useEffect(() => {
-    estadoDoRascunho.current = { linha, modo, texto, enviando };
-    guardarRascunhoRef.current = onGuardarRascunho;
-  });
-  useEffect(
-    () => () => {
-      const atual = estadoDoRascunho.current;
-      if (!atual.linha) return;
-      const salvo: RascunhoDoPainel | null =
-        atual.modo === "justificar" || atual.modo === "rejeitar" ? { modo: atual.modo, texto: atual.texto } : null;
-      guardarRascunhoRef.current?.(atual.linha, salvo, atual.enviando);
-    },
-    [],
-  );
 
   const ocupado = modo !== null || enviando || explicando;
   useEffect(() => {
@@ -251,67 +199,39 @@ function QuadroDoLancamento({
   const mensagem = emBranco ? "Escreva o motivo da justificativa." : erro;
 
   /** Uma gravação por vez; o texto fica no campo se ela falhar. */
-  async function enviar(acao: () => Promise<string | null>): Promise<string | null> {
-    setEnviando(true);
-    setErro(null);
-    const falha = await acao();
-    setEnviando(false);
-    setErro(falha);
-    return falha;
+  function enviar(acao: () => Promise<string | null>) {
+    if (!enviando) void rascunho.gravar(modo, acao);
   }
 
-  async function justificar(evento: FormEvent<HTMLFormElement>) {
+  function justificar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-    if (enviando) return;
     const motivo = texto.trim();
     // o motivo é o que fica no registro: sem ele, não há o que gravar
     if (!motivo) {
       setEmBranco(true);
       return;
     }
-    if ((await enviar(() => onJustificar(motivo))) === null) {
-      setTexto("");
-      setModo(null);
-    }
+    enviar(() => onJustificar(motivo));
   }
 
-  async function rejeitar(evento: FormEvent<HTMLFormElement>) {
+  function rejeitar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-    if (enviando) return;
-    if ((await enviar(() => onRejeitar(texto.trim()))) === null) {
-      setTexto("");
-      setModo(null);
-    }
+    enviar(() => onRejeitar(texto.trim()));
   }
 
-  async function rejeitarOLote() {
-    if (enviando || !onRejeitarLote) return;
-    if ((await enviar(() => onRejeitarLote(texto.trim()))) === null) {
-      setTexto("");
-      setModo(null);
-    }
-  }
-
-  async function aceitar(evento: FormEvent<HTMLFormElement>) {
+  function aceitar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-    if (enviando || !onAceitarValor) return;
-    if ((await enviar(() => onAceitarValor(texto.trim()))) === null) {
-      setTexto("");
-      setModo(null);
-    }
+    if (onAceitarValor) enviar(() => onAceitarValor(texto.trim()));
   }
 
-  function abrirCampo(proximo: Exclude<Modo, null>) {
-    setTexto("");
+  function abrirCampo(proximo: Modo) {
     setEmBranco(false);
-    setErro(null);
-    setModo(proximo);
+    rascunho.abrir(proximo);
   }
 
   function voltar() {
-    setModo(null);
     setEmBranco(false);
-    setErro(null);
+    if (modo) rascunho.descartar(modo);
   }
 
   async function explicar() {
@@ -441,6 +361,7 @@ function QuadroDoLancamento({
             <div className="field">
               <label htmlFor={idCampo}>Observação (opcional)</label>
               <textarea
+                ref={campoTexto}
                 id={idCampo}
                 className="input"
                 rows={3}
@@ -448,7 +369,7 @@ function QuadroDoLancamento({
                 value={texto}
                 disabled={enviando}
                 aria-describedby={erro ? idErro : undefined}
-                onChange={(evento) => setTexto(evento.target.value)}
+                onChange={(evento) => rascunho.escrever(modo, evento.target.value)}
               />
             </div>
             {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
@@ -468,7 +389,7 @@ function QuadroDoLancamento({
                 aria-invalid={emBranco || undefined}
                 aria-describedby={[modo === "justificar" && idDica, mensagem && idErro].filter(Boolean).join(" ") || undefined}
                 onChange={(evento) => {
-                  setTexto(evento.target.value);
+                  rascunho.escrever(modo, evento.target.value);
                   if (evento.target.value.trim()) setEmBranco(false);
                 }}
               />
@@ -583,7 +504,7 @@ function QuadroDoLancamento({
                 className="btn btn-secondary"
                 disabled={enviando}
                 aria-busy={enviando || undefined}
-                onClick={() => void rejeitarOLote()}
+                onClick={() => enviar(() => onRejeitarLote(texto.trim()))}
               >
                 {`Rejeitar as ${(linha?.decisao?.loteTamanho ?? 0).toLocaleString("pt-BR")} do lote`}
               </button>
@@ -600,9 +521,7 @@ function QuadroDoLancamento({
               className="btn btn-secondary"
               disabled={enviando}
               aria-busy={enviando || undefined}
-              onClick={async () => {
-                if ((await enviar(onDesfazerAprovacao)) === null) setModo(null);
-              }}
+              onClick={() => enviar(onDesfazerAprovacao)}
             >
               Desfazer aprovação
             </button>
@@ -621,37 +540,45 @@ function QuadroDoLancamento({
             </button>
           </>
         )}
-        {!modo && acoes?.aceitarValor && onAceitarValor && (
+        {!modo && ofereceAbrir("aceitarValor") && onAceitarValor && (
           <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => abrirCampo("aceitarValor")}>
             Aceitar valor do banco
           </button>
         )}
-        {!modo && acoes?.justificar && (
+        {!modo && ofereceAbrir("justificar") && (
           <>
-            <button type="button" className="btn btn-secondary" data-tutorial="justificar" onClick={() => abrirCampo("justificar")}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              data-tutorial="justificar"
+              disabled={enviando}
+              onClick={() => abrirCampo("justificar")}
+            >
               Justificar
             </button>
             {abrir(true)}
           </>
         )}
-        {!modo && acoes?.aprovar && (
+        {!modo && ofereceAbrir("rejeitar") && (
           <>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={enviando}
-              aria-busy={enviando || undefined}
-              onClick={() => void enviar(onAprovar)}
-            >
-              Aprovar
-            </button>
-            {acoes.aprovarLote && onAprovarLote && (
+            {acoes?.aprovar && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={enviando}
+                aria-busy={enviando || undefined}
+                onClick={() => enviar(onAprovar)}
+              >
+                Aprovar
+              </button>
+            )}
+            {acoes?.aprovarLote && onAprovarLote && (
               <button
                 type="button"
                 className="btn btn-secondary"
                 disabled={enviando}
                 aria-busy={enviando || undefined}
-                onClick={() => void enviar(onAprovarLote)}
+                onClick={() => enviar(onAprovarLote)}
               >
                 {`Aprovar as ${(linha?.decisao?.loteTamanho ?? 0).toLocaleString("pt-BR")} do lote`}
               </button>
@@ -669,7 +596,7 @@ function QuadroDoLancamento({
             className="btn btn-secondary"
             disabled={enviando}
             aria-busy={enviando || undefined}
-            onClick={() => void enviar(onDesfazer)}
+            onClick={() => enviar(onDesfazer)}
           >
             Desfazer justificativa
           </button>
@@ -679,7 +606,7 @@ function QuadroDoLancamento({
             Desfazer aprovação…
           </button>
         )}
-        {!modo && !acoes?.justificar && !acoes?.aprovar && abrir(true)}
+        {!modo && !ofereceAbrir("justificar") && !ofereceAbrir("rejeitar") && abrir(true)}
       </div>
       {!modo && erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
     </div>

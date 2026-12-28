@@ -3,7 +3,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Decisao, LinhaComparacao } from "@/lib/mock-data";
 import type { DetalhesDaDivergencia, Explicacao, Resultado } from "../acoes";
-import { PainelDoExtrato } from "./painel-do-extrato";
+import { PainelDoExtrato, type PropsDoPainel } from "./painel-do-extrato";
+import { useRascunhos } from "./rascunhos";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -38,7 +39,13 @@ function justificada(situacao: "pendente" | "aprovada"): Decisao {
 
 const DICA = "Diga o que aconteceu, por exemplo: tarifa cobrada pelo banco e não lançada.";
 
-type Props = Partial<React.ComponentProps<typeof PainelDoExtrato>>;
+/** O painel com quem guarda o rascunho, como na página: ele sai da tela e volta, e o texto continua lá. */
+function Quadro({ naTela = true, ...props }: Omit<PropsDoPainel, "rascunho"> & { naTela?: boolean }) {
+  const rascunhos = useRascunhos("");
+  return naTela && <PainelDoExtrato {...props} rascunho={rascunhos.da(props.linha?.id ?? "")} />;
+}
+
+type Props = Partial<React.ComponentProps<typeof Quadro>>;
 
 function montar(props: Props = {}) {
   const acoes = {
@@ -52,7 +59,7 @@ function montar(props: Props = {}) {
     onOcupar: vi.fn(),
   };
   const quadro = (extra: Props = {}) => (
-    <PainelDoExtrato
+    <Quadro
       linha={DIVERGENTE}
       fixada={false}
       rodada={1}
@@ -69,7 +76,6 @@ function montar(props: Props = {}) {
   return {
     user: userEvent.setup(),
     ...acoes,
-    unmount: vista.unmount,
     rerender: (extra: Props = {}) => vista.rerender(quadro(extra)),
   };
 }
@@ -146,16 +152,16 @@ describe("PainelDoExtrato", () => {
         onAbrirDetalhe: vi.fn(),
         onOcupar: vi.fn(),
       };
-      const { rerender } = render(<PainelDoExtrato {...base} linha={DIVERGENTE} posicao={1} />);
+      const { rerender } = render(<Quadro {...base} linha={DIVERGENTE} posicao={1} />);
 
       screen.getByRole("button", { name: "Próxima" }).focus();
       await user.keyboard("{Enter}");
       expect(onProxima).toHaveBeenCalledOnce();
-      rerender(<PainelDoExtrato {...base} linha={outra} posicao={2} />);
+      rerender(<Quadro {...base} linha={outra} posicao={2} />);
       expect(screen.getByRole("button", { name: "Próxima" })).toHaveFocus();
 
       await user.keyboard("{Enter}");
-      rerender(<PainelDoExtrato {...base} linha={DIVERGENTE} posicao={3} />);
+      rerender(<Quadro {...base} linha={DIVERGENTE} posicao={3} />);
       expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
       expect(screen.getByRole("button", { name: "Anterior" })).toHaveFocus();
     });
@@ -425,12 +431,9 @@ describe("PainelDoExtrato", () => {
     });
 
     it("ao rejeitar, o motivo é opcional e não tem dica", async () => {
-      const { user } = montar({
-        linha: { ...DIVERGENTE, decisao: justificada("pendente") },
-        rascunho: { modo: "rejeitar", texto: "ok" },
-      });
-      expect(screen.getByLabelText("Motivo da rejeição (opcional)")).toHaveValue("ok");
-      await user.click(screen.getByLabelText("Motivo da rejeição (opcional)"));
+      const { user } = montar({ linha: { ...DIVERGENTE, decisao: justificada("pendente") } });
+      await user.click(screen.getByRole("button", { name: "Rejeitar" }));
+      await user.type(screen.getByLabelText("Motivo da rejeição (opcional)"), "ok");
       await new Promise((pronto) => setTimeout(pronto, 700));
       expect(screen.queryByText(DICA)).not.toBeInTheDocument();
     });
@@ -564,9 +567,20 @@ describe("PainelDoExtrato", () => {
   });
 
   describe("o rascunho quando o painel sai da tela (#602)", () => {
-    it("restaura o rascunho de justificativa com o texto, foco no campo e cursor no fim, e grava uma vez", async () => {
+    /** Abre o campo no botão, escreve e tira o painel da tela, como numa janela que estreita. */
+    async function escreverESair(botao: string, rotulo: string, texto: string, props: Props = {}) {
+      const vista = montar(props);
+      await vista.user.click(screen.getByRole("button", { name: botao }));
+      await vista.user.type(screen.getByLabelText(rotulo), texto);
+      vista.rerender({ naTela: false });
+      expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+      return vista;
+    }
+
+    it("volta com o texto da justificativa, foco no campo e cursor no fim, e grava uma vez", async () => {
       const texto = "Juros de dois dias.";
-      const { user, onJustificar } = montar({ rascunho: { modo: "justificar", texto } });
+      const { user, rerender, onJustificar } = await escreverESair("Justificar", "Justificativa", texto);
+      rerender();
 
       const campo = screen.getByLabelText<HTMLTextAreaElement>("Justificativa");
       expect(campo).toHaveValue(texto);
@@ -579,28 +593,20 @@ describe("PainelDoExtrato", () => {
       expect(onJustificar).toHaveBeenCalledWith(texto);
     });
 
-    it("não abre o rascunho quando a linha não oferece Justificar", () => {
-      const semDecisao = montar({
-        podeDecidir: false,
-        rascunho: { modo: "justificar", texto: "Juros de dois dias." },
-      });
-      expect(screen.queryByLabelText("Justificativa")).not.toBeInTheDocument();
-      semDecisao.unmount();
-
-      montar({
-        linha: { ...DIVERGENTE, status: "match_exato" },
-        rascunho: { modo: "justificar", texto: "Juros de dois dias." },
-      });
+    it("com o mês fechado nesse meio, volta com o texto; a linha decidida por outra pessoa não abre o campo", async () => {
+      const { rerender } = await escreverESair("Justificar", "Justificativa", "Juros de dois dias.");
+      rerender({ podeDecidir: false });
+      expect(screen.getByLabelText("Justificativa")).toHaveValue("Juros de dois dias.");
+      rerender({ linha: { ...DIVERGENTE, decisao: justificada("aprovada") } });
       expect(screen.queryByLabelText("Justificativa")).not.toBeInTheDocument();
     });
 
-    it("restaura o rascunho de rejeição quando a justificativa aguarda aprovação e a pessoa pode aprovar", () => {
+    it("volta com o motivo da rejeição, foco no campo e cursor no fim", async () => {
       const texto = "Falta o comprovante.";
-      montar({
+      const { rerender } = await escreverESair("Rejeitar", "Motivo da rejeição (opcional)", texto, {
         linha: { ...DIVERGENTE, decisao: justificada("pendente") },
-        podeAprovar: true,
-        rascunho: { modo: "rejeitar", texto },
       });
+      rerender();
 
       const campo = screen.getByLabelText<HTMLTextAreaElement>("Motivo da rejeição (opcional)");
       expect(campo).toHaveValue(texto);
@@ -608,90 +614,29 @@ describe("PainelDoExtrato", () => {
       expect(campo.selectionStart).toBe(texto.length);
     });
 
-    it("não tira o foco de outro elemento da página ao restaurar o rascunho", () => {
+    it("volta com a observação do aceite", async () => {
+      const { rerender } = await escreverESair("Aceitar valor do banco", "Observação (opcional)", "Banco certo.", {
+        onAceitarValor: vi.fn(async () => null),
+      });
+      rerender();
+      expect(screen.getByLabelText("Observação (opcional)")).toHaveValue("Banco certo.");
+    });
+
+    it("não tira o foco de outro elemento da página ao voltar", async () => {
       const fora = document.createElement("button");
       fora.textContent = "Fora do painel";
       document.body.append(fora);
       try {
+        const { rerender } = await escreverESair("Justificar", "Justificativa", "Juros de dois dias.");
         fora.focus();
         expect(fora).toHaveFocus();
 
-        montar({ rascunho: { modo: "justificar", texto: "Juros de dois dias." } });
+        rerender();
         expect(screen.getByLabelText("Justificativa")).toHaveValue("Juros de dois dias.");
         expect(fora).toHaveFocus();
       } finally {
         fora.remove();
       }
-    });
-
-    it("guarda o rascunho ao desmontar, envia null depois de Voltar ou sem campo aberto e não chama ao trocar o callback", async () => {
-      const texto = "Juros de dois dias.";
-      const guardar1 = vi.fn();
-      const guardar2 = vi.fn();
-      const aberto = montar({ onGuardarRascunho: guardar1 });
-
-      await aberto.user.click(screen.getByRole("button", { name: "Justificar" }));
-      await aberto.user.type(screen.getByLabelText("Justificativa"), texto);
-      expect(guardar1).not.toHaveBeenCalled();
-
-      // rerender com função nova não pode disparar o efeito de desmontagem
-      aberto.rerender({ onGuardarRascunho: guardar2 });
-      expect(guardar1).not.toHaveBeenCalled();
-      expect(guardar2).not.toHaveBeenCalled();
-
-      aberto.unmount();
-      expect(guardar1).not.toHaveBeenCalled();
-      expect(guardar2).toHaveBeenCalledTimes(1);
-      expect(guardar2).toHaveBeenCalledWith(DIVERGENTE, { modo: "justificar", texto }, false);
-
-      // depois de Voltar, desmontar descarta o rascunho
-      const aposVoltar = vi.fn();
-      const voltou = montar({ onGuardarRascunho: aposVoltar });
-      await voltou.user.click(screen.getByRole("button", { name: "Justificar" }));
-      await voltou.user.type(screen.getByLabelText("Justificativa"), "Desistido");
-      await voltou.user.click(screen.getByRole("button", { name: "Voltar" }));
-      voltou.unmount();
-      expect(aposVoltar).toHaveBeenCalledTimes(1);
-      expect(aposVoltar).toHaveBeenCalledWith(DIVERGENTE, null, false);
-
-      // sem campo aberto, desmontar também envia null
-      const semCampo = vi.fn();
-      const fechado = montar({ onGuardarRascunho: semCampo });
-      fechado.unmount();
-      expect(semCampo).toHaveBeenCalledTimes(1);
-      expect(semCampo).toHaveBeenCalledWith(DIVERGENTE, null, false);
-    });
-
-    it("sinaliza envio pendente ao guardar o rascunho se desmontar antes da resposta", async () => {
-      const texto = "Juros enviados antes de estreitar.";
-      const guardar = vi.fn();
-      const onJustificar = vi.fn(() => new Promise<string | null>(() => {}));
-      const { user, unmount } = montar({ onJustificar, onGuardarRascunho: guardar });
-
-      await user.click(screen.getByRole("button", { name: "Justificar" }));
-      await user.type(screen.getByLabelText("Justificativa"), texto);
-      await user.click(screen.getByRole("button", { name: "Justificar" }));
-      expect(onJustificar).toHaveBeenCalledTimes(1);
-
-      unmount();
-      expect(guardar).toHaveBeenCalledTimes(1);
-      expect(guardar).toHaveBeenCalledWith(DIVERGENTE, { modo: "justificar", texto }, true);
-    });
-
-    it("aplica um rascunho que chega depois de montar e não sobrescreve um campo já aberto", async () => {
-      // rascunho solto pela página após falha num envio pendente reabre o campo sem desmontar
-      const semCampo = montar();
-      expect(screen.queryByLabelText("Justificativa")).not.toBeInTheDocument();
-      semCampo.rerender({ rascunho: { modo: "justificar", texto: "Volta depois da falha." } });
-      expect(screen.getByLabelText("Justificativa")).toHaveValue("Volta depois da falha.");
-      semCampo.unmount();
-
-      // negativo: com o campo já aberto e outro texto digitado, outro rascunho não troca o texto
-      const aberto = montar();
-      await aberto.user.click(screen.getByRole("button", { name: "Justificar" }));
-      await aberto.user.type(screen.getByLabelText("Justificativa"), "Texto novo da pessoa.");
-      aberto.rerender({ rascunho: { modo: "justificar", texto: "Rascunho antigo." } });
-      expect(screen.getByLabelText("Justificativa")).toHaveValue("Texto novo da pessoa.");
     });
   });
 });
@@ -832,7 +777,7 @@ describe("PainelDoExtrato: aceitar o valor do banco (#607)", () => {
     ];
     for (const [, props] of casos) {
       const { unmount } = render(
-        <PainelDoExtrato
+        <Quadro
           linha={DIVERGENTE}
           fixada={false}
           rodada={1}

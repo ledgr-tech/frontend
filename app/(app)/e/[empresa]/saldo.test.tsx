@@ -1,6 +1,13 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { DiferencaDosSaldos, FaixaDoSaldo, SaldoDaFolha, fraseDoSaldoFinal, temTextoDaDiferenca } from "./saldo";
+import {
+  DiferencaDosSaldos,
+  FaixaDoSaldo,
+  SaldoDaFolha,
+  fraseDoSaldoFinal,
+  periodosSemDiaEmComum,
+  temTextoDaDiferenca,
+} from "./saldo";
 
 // o Intl separa o "R$" do número com um espaço que não quebra
 const semEspacoFixo = (texto: string | null) => texto?.replace(/ /g, " ");
@@ -175,4 +182,16 @@ describe("ajustes da revisão (#474)", () => {
     expect(screen.getByText("Saldo inicial do banco")).toBeInTheDocument();
     expect(screen.getByText("depende das linhas não lidas")).toBeInTheDocument();
   });
+});
+
+it.each([
+  ["meses diferentes", "2026-09-01", "2026-09-30", "2026-10-01", "2026-10-31", { banco: "01/09/2026 a 30/09/2026", sistema: "01/10/2026 a 31/10/2026" }],
+  ["o sistema antes do banco, num dia só", "2026-10-01", "2026-10-31", "2026-09-04", "2026-09-04", { banco: "01/10/2026 a 31/10/2026", sistema: "04/09/2026" }],
+  ["virada de mês com um dia em comum", "2026-09-01", "2026-10-01", "2026-10-01", "2026-10-31", null],
+  ["um dentro do outro", "2026-09-01", "2026-09-30", "2026-09-10", "2026-09-12", null],
+  ["sem período de um lado", "2026-09-01", "2026-09-30", null, null, null],
+  ["backend que não manda o período", undefined, undefined, undefined, undefined, null],
+])("períodos sem dia em comum: %s", (_caso, bancoInicio, bancoFim, sistemaInicio, sistemaFim, esperado) => {
+  const lido = (periodo_inicio?: string | null, periodo_fim?: string | null) => ({ periodo_inicio, periodo_fim });
+  expect(periodosSemDiaEmComum(lido(bancoInicio, bancoFim), lido(sistemaInicio, sistemaFim))).toEqual(esperado);
 });

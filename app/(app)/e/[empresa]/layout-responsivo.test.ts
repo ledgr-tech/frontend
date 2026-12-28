@@ -51,6 +51,12 @@ describe("layout responsivo", () => {
     expect(declaracoes(".fech-painel:has(> .fech-rolagem)")).toMatchObject({ position: "relative", top: "auto" });
   });
 
+  // a recusa do fechamento é uma frase inteira num .selo, que não quebra linha: com ela na tela, a página
+  // de Fechamentos rolava 383px para o lado a 390px (28/12)
+  it("as faixas de erro com frase inteira quebram linha", () => {
+    expect(declaracoes(".nova-versao-erro, .decisao-erro, .fech-erro")["white-space"]).toBe("normal");
+  });
+
   // os filtros quebravam em duas linhas e viravam um bloco cinza (24/11): no celular correm para o lado
   it("no celular, o controle segmentado fica numa linha e rola para o lado", () => {
     expect(declaracoes(".pills.segmentado", "(max-width: 680px)")).toMatchObject({ "flex-wrap": "nowrap", "overflow-x": "auto" });

@@ -408,15 +408,6 @@ export function FormularioCadastro({ google }: PropsCadastro) {
     setSugestaoRazao(null);
     setAvisoReceita(null);
 
-    const proximoPasso = passos[indicePasso + 1];
-    // o e-mail do responsável começa igual ao e-mail de acesso
-    if (proximoPasso.id === "sistema" && !valores.emailResponsavel) {
-      setValores((atual) => {
-        const atualizados = { ...atual, emailResponsavel: (atual.email ?? "").trim() };
-        valoresAtuais.current = atualizados;
-        return atualizados;
-      });
-    }
     irPara(indicePasso + 1);
     setPassou(true);
     if (timerJoinha.current) clearTimeout(timerJoinha.current);

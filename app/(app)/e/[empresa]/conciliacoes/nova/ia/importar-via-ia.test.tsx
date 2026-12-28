@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ImportarViaIa } from "./importar-via-ia";
 import { ProvedorDaConta } from "../../../conta";
+import { naEmpresa, perguntaAoSair } from "@/tests/aviso-ao-sair";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -44,6 +45,14 @@ describe("ImportarViaIa", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("com o arquivo da IA escolhido, o navegador pergunta antes de fechar a aba", async () => {
+    const user = userEvent.setup();
+    render(naEmpresa(<ImportarViaIa prompt={PROMPT} />));
+    expect(perguntaAoSair()).toBe(false);
+    await user.upload(screen.getByLabelText("Arquivo da IA"), new File(["{}"], "resposta.json", { type: "application/json" }));
+    expect(perguntaAoSair()).toBe(true);
+  });
+
   it("com a conta inativa, desliga a importação e mantém a leitura/cópia do prompt", () => {
     render(
       <ProvedorDaConta preferencias={null} contaInativa>
@@ -56,6 +65,12 @@ describe("ImportarViaIa", () => {
     expect(screen.getByRole("button", { name: "Copiar prompt" })).toBeEnabled();
     expect(within(painel()).getByText("Conta inativa: você pode consultar e exportar, mas não fazer alterações.")).toBeInTheDocument();
     expect(importarViaIa).not.toHaveBeenCalled();
+  });
+
+  // o app usa IA nas explicações das divergências: a frase vale só para esta importação
+  it("diz que nesta importação o Ledgr não usa IA", () => {
+    render(<ImportarViaIa prompt={PROMPT} />);
+    expect(within(painel()).getByText(/^Nesta importação, o Ledgr não usa IA:/)).toBeInTheDocument();
   });
 
   it("envia arquivo de exatamente 4 MB", async () => {
