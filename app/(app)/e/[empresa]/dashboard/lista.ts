@@ -3,7 +3,7 @@ import type { StatusLinha, Tom } from "@/lib/mock-data";
 import { normalizarTexto } from "../conciliacoes/[id]/ordenar";
 import { paraRevisar } from "../historico/execucoes";
 import { tituloDaCompetencia } from "../fechamentos/fechamento";
-import { formatarInteiro, seloDoStatus } from "./resumo";
+import { plural, seloDoStatus } from "./resumo";
 
 /**
  * A tela Conciliações como lista de trabalho: cada extrato do banco uma vez, na rodada que vale,
@@ -44,28 +44,20 @@ export function ordemDeTrabalho(lista: ConciliacaoNaLista[]): ConciliacaoNaLista
 }
 
 /**
- * O selo da situação, com a régua de Fechamentos: terracota quando alguma divergência custa
- * dinheiro, dourado quando é só incompleta, verde sem nada por decidir. A contagem do backend não
- * diz a categoria da justificada, então o tom olha as categorias da conciliação inteira.
+ * A régua de Fechamentos: terracota quando alguma divergência custa dinheiro, dourado nas demais.
+ * O backend não diz a categoria da justificada, então o tom olha a conciliação inteira.
  */
-export function seloDaConciliacao(conciliacao: ConciliacaoNaLista): { rotulo: string; tom: Tom } {
-  const pendentes = pedemDecisao(conciliacao);
-  if (pendentes <= 0) return { rotulo: "Sem pendência", tom: "ok" };
-  const custaDinheiro = (Object.entries(conciliacao.execucao.divergencias) as [StatusLinha, number][]).some(
+export function tomDasPendencias(execucao: Execucao): "risco" | "atencao" {
+  const custaDinheiro = (Object.entries(execucao.divergencias) as [StatusLinha, number][]).some(
     ([status, quantidade]) => quantidade > 0 && seloDoStatus(status).tom === "risco",
   );
-  return {
-    rotulo: `${formatarInteiro(pendentes)} ${pendentes === 1 ? "pendência" : "pendências"}`,
-    tom: custaDinheiro ? "risco" : "atencao",
-  };
+  return custaDinheiro ? "risco" : "atencao";
 }
 
-const MES_ABREVIADO = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
-
-/** "set/2026", de "2026-09": o mês do extrato numa coluna estreita. */
-export function mesDaLista(chave: string): string {
-  const [ano, mes] = chave.split("-");
-  return `${MES_ABREVIADO[Number(mes) - 1] ?? mes}/${ano}`;
+export function seloDaConciliacao({ execucao }: Pick<ConciliacaoNaLista, "execucao">): { rotulo: string; tom: Tom } {
+  const pendentes = paraRevisar(execucao);
+  if (pendentes <= 0) return { rotulo: "Sem pendência", tom: "ok" };
+  return { rotulo: plural(pendentes, "pendência", "pendências"), tom: tomDasPendencias(execucao) };
 }
 
 /** Um mês na lista: as conciliações dele e se está fechado agora. */

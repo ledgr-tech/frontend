@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import "../estilos/cabecalho.css";
 
 const SECOES = [
   { rotulo: "O problema", href: "#problema", capitulo: "Cap. II" },
@@ -92,10 +93,11 @@ function BarrasLedgr() {
 }
 
 /**
- * Cabeçalho da landing. Em telas largas, marca à esquerda e navegação completa; no celular e no tablet,
+ * Cabeçalho do site. Em telas largas, marca à esquerda e navegação completa; no celular e no tablet,
  * a marca (as barras do logo) vai para a direita e abre um menu de opções.
  */
-export function CabecalhoSite() {
+export function CabecalhoSite({ foraDaLanding = false }: { foraDaLanding?: boolean }) {
+  const inicio = foraDaLanding ? "/" : "";
   const [aberto, setAberto] = useState(false);
   const cabecalho = useRef<HTMLElement>(null);
   const botao = useRef<HTMLElement>(null);
@@ -164,7 +166,7 @@ export function CabecalhoSite() {
   // suave pelo scroll-behavior do html, e instantânea com movimento reduzido
   const voltarAoInicio = () => {
     fechar();
-    window.scrollTo({ top: 0 });
+    if (!foraDaLanding) window.scrollTo({ top: 0 });
   };
 
   return (
@@ -242,7 +244,7 @@ export function CabecalhoSite() {
           {SECOES.map((secao) => (
             // o traço dourado do "Esqueci a senha" do login, sem o filete cinza: a linha só aparece no
             // hover. A cor do texto continua a do cabeçalho
-            <a key={secao.href} href={secao.href} className="link-animado sem-filete" style={linkNavegacao}>
+            <a key={secao.href} href={inicio + secao.href} className="link-animado sem-filete" style={linkNavegacao}>
               {secao.rotulo}
             </a>
           ))}
@@ -278,12 +280,12 @@ export function CabecalhoSite() {
                 {SECOES.map((secao) => (
                   <li key={secao.href}>
                     <a
-                      href={secao.href}
+                      href={inicio + secao.href}
                       className="site-menu-link"
                       onClick={(evento) => {
                         fechar();
                         cancelarSalto.current?.();
-                        if (!evento.ctrlKey && !evento.metaKey && !evento.shiftKey && !evento.altKey) {
+                        if (!foraDaLanding && !evento.ctrlKey && !evento.metaKey && !evento.shiftKey && !evento.altKey) {
                           cancelarSalto.current = conferirChegada(secao.href);
                         }
                       }}

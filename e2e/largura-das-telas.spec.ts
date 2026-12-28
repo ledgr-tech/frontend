@@ -52,6 +52,33 @@ test("no /admin, a tabela rola dentro do cartão no celular, e os seletores fica
   expect(await topo("Ordem")).toBe(await topo("Estado"));
 });
 
+test("a busca cede espaço a Avisos e o fundo do app cobre a calha e os números do Histórico", async ({ page }) => {
+  const empresa = await entrar(page);
+  await page.goto(`/e/${empresa}/historico`);
+  const barra = page.locator(".app-topo:visible");
+  await barra.locator(".app-avisos-conta").waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await barra.locator(".seletor-topo-nome").evaluate((nome) => {
+    nome.textContent = "Empresa com nome longo para ocupar todo o seletor";
+  });
+  for (const largura of [940, 1024, 1099]) {
+    await page.setViewportSize({ width: largura, height: 800 });
+    const busca = await barra.locator(".app-busca-campo").boundingBox();
+    const avisos = await barra.locator(".app-avisos-envelope button").boundingBox();
+    expect(busca!.width).toBeGreaterThan(0);
+    expect((await barra.locator(".seletor-topo-nome").boundingBox())!.width).toBeGreaterThan(0);
+    await expect(barra.locator(".app-avisos-envelope")).toBeInViewport({ ratio: 1 });
+    expect(Math.abs(busca!.y + busca!.height / 2 - avisos!.y - avisos!.height / 2)).toBeLessThan(1);
+    expect(await sobraDeLado(page)).toBeLessThanOrEqual(0);
+  }
+  for (const tema of ["claro", "escuro"]) {
+    await page.evaluate((t) => document.documentElement.setAttribute("data-tema", t), tema);
+    const fundo = await page.locator(".app-shell:visible").evaluate((e) => getComputedStyle(e).backgroundColor);
+    await expect(page.locator("html")).toHaveCSS("background-color", fundo);
+    await expect(page.locator(".grafico-fio-valor:visible").first()).toHaveCSS("background-color", fundo);
+  }
+});
+
 for (const largura of [768, 820, 850, 900, 921]) {
   test(`Novidades em ${largura}px: a janela não cobre a frase da capa e os filtros cabem`, async ({ page }) => {
     await entrar(page);

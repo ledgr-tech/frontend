@@ -141,7 +141,7 @@ describe("O painel do arquivo", () => {
         id: "b-set",
         nome: "sicredi-setembro.ofx",
         periodo: { inicio: "2026-09-01", fim: "2026-09-30" },
-        ultimaRodada: { com: "erp-setembro.csv", acerto: 85.4, divergencias: 3, justificadas: 1, toleranciaDias: 2 },
+        ultimaRodada: { com: "erp-setembro.csv", acerto: 85.4, divergencias: 3, tomPendencias: "atencao", justificadas: 1, toleranciaDias: 2 },
       }),
     );
     expect(painel().getByText("85,4%")).toBeInTheDocument();
@@ -152,13 +152,13 @@ describe("O painel do arquivo", () => {
   });
 
   it("diz que nada está pendente quando todas as divergências foram justificadas", () => {
-    mostrar(arquivo({ id: "b-set", nome: "sicredi-setembro.ofx", ultimaRodada: { com: "erp-setembro.csv", acerto: 90, divergencias: 2, justificadas: 2, toleranciaDias: 0 } }));
+    mostrar(arquivo({ id: "b-set", nome: "sicredi-setembro.ofx", ultimaRodada: { com: "erp-setembro.csv", acerto: 90, divergencias: 2, tomPendencias: "atencao", justificadas: 2, toleranciaDias: 0 } }));
     expect(painel().getByText(/Nenhuma pendência · 2 justificadas/)).toBeInTheDocument();
     expect(painel().getByText("Tolerância usada").nextSibling).toHaveTextContent("Mesmo dia");
   });
 
   it("não conta como pendência as linhas com o valor do banco aceito, como a mesa de fechamentos (backend #217)", () => {
-    mostrar(arquivo({ id: "b-set", nome: "sicredi-setembro.ofx", ultimaRodada: { com: "erp-setembro.csv", acerto: 80, divergencias: 5, justificadas: 1, valoresAceitos: 2, toleranciaDias: 0 } }));
+    mostrar(arquivo({ id: "b-set", nome: "sicredi-setembro.ofx", ultimaRodada: { com: "erp-setembro.csv", acerto: 80, divergencias: 5, tomPendencias: "risco", justificadas: 1, valoresAceitos: 2, toleranciaDias: 0 } }));
     expect(painel().getByText(/^2 pendências · 1 justificada/)).toBeInTheDocument();
   });
 

@@ -32,7 +32,7 @@ import { criarFila } from "@/lib/em-paralelo";
 import { compararRodadas, execucoesVigentes, rodadasDoBanco, type Mudancas } from "@/lib/rodadas";
 import type { Conciliacao, Decisao, LinhaComparacao, TipoEvento } from "@/lib/mock-data";
 import { conciliados, paraRevisar, porConciliacao, taxaDeMatch } from "../historico/execucoes";
-import { ordemDeTrabalho, pedemDecisao, type ConciliacaoNaLista } from "../dashboard/lista";
+import { ordemDeTrabalho, pedemDecisao, tomDasPendencias, type ConciliacaoNaLista } from "../dashboard/lista";
 import { estaResolvida, pedeDecisao } from "../dashboard/resumo";
 import { avisosDoMes, type Aviso } from "../avisos";
 import { montarContexto, type Contexto } from "../assistente/respostas";
@@ -810,6 +810,8 @@ export type ResumoDaRodada = {
   /** Percentual de 0 a 100 do que bateu (exato e na tolerância); null sem lançamento. */
   acerto: number | null;
   divergencias: number;
+  /** Tom do selo do maço se ainda houver pendências, calculado antes de somar as categorias. */
+  tomPendencias: ReturnType<typeof tomDasPendencias>;
   justificadas: number;
   /** Linhas com o valor do banco aceito e valendo (backend #217): saem das pendências, como as justificadas. */
   valoresAceitos?: number;
@@ -833,6 +835,7 @@ function resumoDaRodada(execucao: Execucao, origem: "banco" | "sistema"): Resumo
     com: origem === "banco" ? execucao.arquivoSistema : execucao.arquivoBanco,
     acerto: taxaDeMatch(execucao),
     divergencias: Object.values(execucao.divergencias).reduce((soma, n) => soma + (n ?? 0), 0),
+    tomPendencias: tomDasPendencias(execucao),
     justificadas: execucao.justificadas,
     valoresAceitos: execucao.valoresAceitos ?? 0,
     toleranciaDias: execucao.toleranciaDias,
