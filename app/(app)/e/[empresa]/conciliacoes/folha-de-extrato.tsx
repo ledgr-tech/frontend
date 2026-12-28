@@ -11,6 +11,8 @@ function tamanho(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;
 }
 
+const UM_ARQUIVO_POR_VEZ = "Solte um arquivo por vez.";
+
 /**
  * Uma área de soltar em forma de folha: a folha é o rótulo de um input de arquivo invisível, então
  * clicar em qualquer lugar dela abre a escolha, e "Trocar arquivo" é só o aviso de que dá para
@@ -54,12 +56,21 @@ export function FolhaDeExtrato({
     onArquivo(escolhido);
   }
 
+  function receberLista(lista: ArrayLike<File> | null | undefined) {
+    // copiar antes de limpar o input: no Chrome, zerar o value esvazia a FileList
+    const arquivos = lista ? Array.from(lista) : [];
+    if (arquivos.length > 1) {
+      onRecusado(UM_ARQUIVO_POR_VEZ);
+      return;
+    }
+    const escolhido = arquivos[0];
+    if (escolhido) receber(escolhido);
+  }
+
   function aoSoltar(event: DragEvent<HTMLLabelElement>) {
     event.preventDefault();
     setArrastando(false);
-    const solto = event.dataTransfer.files[0];
-    if (!solto) return;
-    receber(solto);
+    receberLista(event.dataTransfer.files);
   }
 
   return (
@@ -106,9 +117,9 @@ export function FolhaDeExtrato({
         accept={accept}
         onChange={(event) => {
           // cancelar a janela de escolha não apaga o arquivo que já estava
-          const escolhido = event.target.files?.[0];
+          const lista = event.target.files ? Array.from(event.target.files) : [];
           event.target.value = "";
-          if (escolhido) receber(escolhido);
+          receberLista(lista);
         }}
       />
     </label>
