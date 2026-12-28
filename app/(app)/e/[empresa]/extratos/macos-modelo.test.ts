@@ -15,7 +15,9 @@ function arquivo(parcial: Partial<ArquivoExtrato> & Pick<ArquivoExtrato, "id" | 
   };
 }
 
-const rodada = (divergencias: number, justificadas = 0) => ({ com: "x", acerto: 90, divergencias, justificadas, toleranciaDias: 2 });
+const rodada = (divergencias: number, justificadas = 0, tomPendencias: "atencao" | "risco" = "atencao") => ({
+  com: "x", acerto: 90, divergencias, tomPendencias, justificadas, toleranciaDias: 2,
+});
 const banco = arquivo({ id: "b", nome: "banco.ofx", ligados: ["s2", "s1"], ultimaRodada: rodada(4, 1) });
 const s1 = arquivo({ id: "s1", nome: "erp.csv", origem: "sistema", rodada: { numero: 1, total: 2 }, situacao: "concluido_com_erros", naoLidas: 1, ligados: ["b", "s2"] });
 const s2 = arquivo({ id: "s2", nome: "erp-v2.csv", origem: "sistema", rodada: { numero: 2, total: 2 }, ligados: ["b", "s1"], ultimaRodada: rodada(4, 1) });
@@ -69,6 +71,14 @@ describe("selo do maço", () => {
   it("diz quantas pendências há, em vez de 'Conciliado' com coisa em aberto", () => {
     expect(pendencias(c)).toBe(3);
     expect(selo(c, false)).toEqual({ rotulo: "3 pendências", tom: "atencao" });
+  });
+
+  it("usa o tom da rodada em uso e só sinaliza risco enquanto falta decidir", () => {
+    const ultimaRodada = { ...rodada(4, 1, "risco"), valoresAceitos: 2 };
+    const [aberta] = conciliacoesDe([banco, { ...s2, ultimaRodada }]);
+    expect(selo(aberta, false)).toEqual({ rotulo: "1 pendência", tom: "risco" });
+    const [resolvida] = conciliacoesDe([banco, { ...s2, ultimaRodada: { ...ultimaRodada, justificadas: 2 } }]);
+    expect(selo(resolvida, false)).toEqual({ rotulo: "Conciliado", tom: "ok" });
   });
 
   it("não acende pelo problema de uma versão substituída", () => {

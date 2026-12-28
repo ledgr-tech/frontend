@@ -1,7 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import type { Execucao } from "@/lib/adaptadores";
-import { COLUNAS_DO_HISTORICO, linhasDoHistorico } from "./por-conciliacao";
+import { COLUNAS_DO_HISTORICO, HistoricoPorConciliacao, linhasDoHistorico } from "./por-conciliacao";
 import { serialDoExcel } from "@/lib/planilha";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({}),
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 
 function execucao(parcial: Partial<Execucao>): Execucao {
   return {
@@ -21,6 +28,20 @@ function execucao(parcial: Partial<Execucao>): Execucao {
     ...parcial,
   };
 }
+
+describe("selo da conciliação no Histórico", () => {
+  it.each([
+    { divergencias: { divergente_valor: 1, divergente_data: 2 }, justificadas: 1, rotulo: "2 pendências", tom: "risco" },
+    { divergencias: { duplicado: 1 }, justificadas: 0, rotulo: "1 pendência", tom: "risco" },
+    { divergencias: { sem_correspondencia: 1, divergente_data: 1 }, justificadas: 0, rotulo: "2 pendências", tom: "atencao" },
+    { divergencias: { tarifa_bancaria: 1 }, justificadas: 0, rotulo: "1 pendência", tom: "atencao" },
+    { divergencias: { divergente_valor: 1 }, justificadas: 1, rotulo: "Sem pendência", tom: "ok" },
+  ])("exibe $rotulo com o tom $tom", ({ divergencias, justificadas, rotulo, tom }) => {
+    render(createElement(HistoricoPorConciliacao, { execucoes: [execucao({ divergencias, justificadas })] }));
+    const folha = screen.getByRole("button", { name: /sicredi\.ofx/ });
+    expect(within(folha).getByText(rotulo)).toHaveClass(`selo-${tom}`);
+  });
+});
 
 describe("linhasDoHistorico", () => {
   it("deixa a rodada em branco na página parcial e preserva o que já foi substituído", () => {

@@ -1,7 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import NaoEncontrada from "../not-found";
 import { CabecalhoSite } from "./cabecalho-site";
+import PrivacidadePage from "./privacidade/page";
+import TermosPage from "./termos/page";
 
 function menu() {
   // O jsdom inclui no cálculo de papéis os filhos de details fechado.
@@ -10,6 +13,23 @@ function menu() {
 }
 
 describe("CabecalhoSite", () => {
+  it.each([
+    ["Termos", TermosPage],
+    ["Privacidade", PrivacidadePage],
+    ["404", NaoEncontrada],
+  ])("em %s, a marca e os dois menus levam à landing", async (_, Pagina) => {
+    const user = userEvent.setup();
+    render(<Pagina />);
+    const topo = within(await screen.findByRole("banner"));
+    expect(topo.getByRole("link", { name: "Ledgr, voltar ao início" })).toHaveAttribute("href", "/");
+    // A Política também tem #conexao-ia. O menu do site deve ir à seção da landing.
+    const principal = within(topo.getByRole("navigation", { name: "Navegação principal" }));
+    expect(principal.getByRole("link", { name: "Com a sua IA" })).toHaveAttribute("href", "/#conexao-ia");
+
+    await user.click(topo.getByRole("button", { name: "Abrir menu" }));
+    expect(within(menu()!).getByRole("link", { name: /Com a sua IA/ })).toHaveAttribute("href", "/#conexao-ia");
+  });
+
   it.each(["corrigir", "toque", "teclado", "roda"])("salto com mudança tardia de altura (%s)", (acao) => {
     vi.useFakeTimers();
     const anterior = location.href;
