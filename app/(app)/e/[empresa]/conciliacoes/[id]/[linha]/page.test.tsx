@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Conciliacao } from "@/lib/mock-data";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { naEmpresa, perguntaAoSair } from "@/tests/aviso-ao-sair";
 import DetalheDivergenciaPage from "./page";
 import { DetalheDivergencia } from "./detalhe";
 
@@ -597,6 +598,20 @@ describe("DetalheDivergenciaPage", () => {
       expect(await screen.findByText("Valor do banco aceito. Aguarda a aprovação do admin ou do gestor.")).toBeInTheDocument();
       // relida, a tela mostra as duas pontas como o backend gravou
       expect(carregarConciliacao.mock.calls.length).toBeGreaterThan(cargas);
+    });
+
+    it("com a observação escrita, o navegador pergunta antes de fechar a aba, até voltar", async () => {
+      doBackend([pontaBanco, pontaSistema]);
+      const user = userEvent.setup();
+      render(naEmpresa(<DetalheDivergenciaPage />));
+
+      await user.click(await screen.findByRole("button", { name: "Aceitar valor do banco" }));
+      expect(perguntaAoSair()).toBe(false);
+      const formulario = within(screen.getByRole("form", { name: "Aceitar o valor do banco" }));
+      await user.type(formulario.getByLabelText("Observação (opcional)"), "Juros do boleto.");
+      expect(perguntaAoSair()).toBe(true);
+      await user.click(formulario.getByRole("button", { name: "Voltar" }));
+      expect(perguntaAoSair()).toBe(false);
     });
 
     it("da ponta do sistema, manda a do banco em chave do mesmo jeito", async () => {

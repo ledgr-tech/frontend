@@ -1834,6 +1834,28 @@ describe("situacaoDoExtrato", () => {
     expect(chamarBackend).toHaveBeenCalledWith(`/extratos/${SISTEMA}`);
   });
 
+  it("a linha do arquivo reescrito volta com o número e o motivo do arquivo da pessoa", async () => {
+    chamarBackend.mockResolvedValue({
+      extrato_id: SISTEMA,
+      status: "concluido_com_erros",
+      origem: "sistema",
+      quantidade_lancamentos: 12,
+      erros: [
+        { identificador: "3", motivo: "linha de saldo ou total, não é lançamento" },
+        { identificador: "14", motivo: "Valor inválido no CSV: 'Linha 9: Linha sem histórico.'" },
+      ],
+    });
+
+    expect(await situacaoDoExtrato(SISTEMA)).toMatchObject({
+      dados: {
+        erros: [
+          { identificador: "3", motivo: "linha de saldo ou total, não é lançamento" },
+          { identificador: "9", motivo: "Linha sem histórico." },
+        ],
+      },
+    });
+  });
+
   it("recusa um id que não é UUID, sem chamar o backend", async () => {
     const resultado = await situacaoDoExtrato("upload?x=1");
 

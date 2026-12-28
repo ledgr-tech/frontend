@@ -143,7 +143,7 @@ describe("nova versão da importação por IA", () => {
       .mockResolvedValueOnce({ total: 1, itens: [origem] })
       .mockResolvedValueOnce({ itens: [] })
       .mockRejectedValueOnce(new ErroBackend(409, "Importação já confirmada."))
-      .mockResolvedValueOnce({ extrato_id: novo, origem: "sistema", status: "concluido" })
+      .mockResolvedValueOnce({ extrato_id: novo, origem: "sistema", status: "concluido", erros: [] })
       .mockResolvedValueOnce({ total: 2 });
 
     expect(await concluirNovaVersaoIa(contexto, novo)).toMatchObject({ ok: false, status: 504, confirmada: true });
@@ -168,7 +168,7 @@ describe("nova versão da importação por IA", () => {
   it("recupera um extrato confirmado ao recarregar pelo ID do rascunho", async () => {
     chamarBackend
       .mockRejectedValueOnce(new ErroBackend(409, "Importação já confirmada."))
-      .mockResolvedValueOnce({ extrato_id: novo, origem: "sistema", status: "concluido" });
+      .mockResolvedValueOnce({ extrato_id: novo, origem: "sistema", status: "concluido", erros: [] });
 
     expect(await recuperarExtratoConfirmado(novo)).toEqual({ ok: true, dados: { extratoId: novo } });
     expect(chamarBackend.mock.calls).toEqual([[rascunho], [extrato]]);

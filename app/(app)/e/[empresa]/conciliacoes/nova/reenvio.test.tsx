@@ -456,13 +456,13 @@ describe("Nova conciliação em modo reenvio", () => {
     expect(enviarExtrato).not.toHaveBeenCalled();
   });
 
-  it("lista as cinco primeiras linhas rejeitadas e conta o resto", async () => {
+  it("lista todas as linhas rejeitadas", async () => {
     const erros = Array.from({ length: 7 }, (_, indice) => ({ identificador: String(indice + 1), motivo: "Data inválida" }));
     situacaoDoExtrato.mockResolvedValue(situacao("concluido_com_erros", erros));
     await enviar();
 
-    expect(await screen.findByText("e mais 2 linhas não lidas.")).toBeInTheDocument();
-    expect(screen.getAllByText(/^Linha \d: Data inválida$/)).toHaveLength(5);
+    expect(await screen.findAllByText(/^Linha \d: Data inválida$/)).toHaveLength(7);
+    expect(screen.getByRole("button", { name: /^Copiar lista/ })).toBeInTheDocument();
   });
 
   it("pergunta mesmo quando o backend não lista as linhas rejeitadas", async () => {

@@ -29,6 +29,7 @@ import { RECUSA_DEMONSTRACAO, ehContaDeDemonstracao } from "@/lib/demo";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
 import { empresaDaRequisicao } from "@/lib/rotas-servidor";
 import { criarFila } from "@/lib/em-paralelo";
+import { linhaDoArquivo } from "@/lib/csv-extrato";
 import { compararRodadas, execucoesVigentes, rodadasDoBanco, type Mudancas } from "@/lib/rodadas";
 import type { Conciliacao, Decisao, LinhaComparacao, TipoEvento } from "@/lib/mock-data";
 import { conciliados, paraRevisar, porConciliacao, taxaDeMatch } from "../historico/execucoes";
@@ -179,7 +180,8 @@ export async function situacaoDoExtrato(
   // com o token da sessão, e não entra lá sem ter formato de id
   if (!pareceUuid(extratoId)) return { ok: false, status: 404, erro: "Extrato não encontrado." };
   try {
-    return { ok: true, dados: await chamarBackend<SituacaoExtrato>(`/extratos/${extratoId}`) };
+    const dados = await chamarBackend<SituacaoExtrato>(`/extratos/${extratoId}`);
+    return { ok: true, dados: { ...dados, erros: dados.erros.map(linhaDoArquivo) } };
   } catch (erro) {
     return traduzir(erro);
   }

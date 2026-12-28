@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { DicaDoMotivo } from "./dica-do-motivo";
 
@@ -24,6 +25,7 @@ export function JustificarEmLote({
 }) {
   const [aberto, setAberto] = useState(false);
   const [texto, setTexto] = useState("");
+  useAvisoAoSair(aberto && texto.trim() !== "");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   // um envio por vez: o segundo clique antes do primeiro voltar não manda outro lote
