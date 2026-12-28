@@ -141,11 +141,69 @@ export function caminhoDoConsentimento(pedido: string): string {
   return `/autorizar-conexao?pedido=${pedido}`;
 }
 
+/** As telas com login que ficam fora da empresa: a Central de ajuda, as Novidades e o painel interno. */
+const SECOES_SEM_EMPRESA: readonly string[] = ["ajuda", "novidades", "admin"];
+
+/** O que as telas leem da busca do endereço: só isto volta com elas depois do login. Parâmetro novo entra aqui. */
+const PARAMETROS_DAS_TELAS: readonly string[] = [
+  "aba",
+  "banco",
+  "checkout",
+  "direcao",
+  "filtro",
+  "imprimir",
+  "mes",
+  "ordem",
+  "pagina",
+  "sistema",
+  "sistemaAnterior",
+  "status",
+  // só do painel interno
+  "ate",
+  "com_busca",
+  "desde",
+  "dias",
+  "origem",
+  "situacao",
+  "uf",
+];
+/** Id, mês, data, página ou opção de lista; o maior é o UUID. Token longo e texto com espaço ou pontuação não cabem. */
+const VALOR_DE_PARAMETRO = /^[A-Za-z0-9_-]{1,36}$/;
+/** Cabe qualquer tela com todos os parâmetros acima. */
+const TAMANHO_MAXIMO_DA_TELA = 1000;
+
+/** A tela do Ledgr daquele endereço, montada de novo só com partes conferidas; null se não é uma tela. */
+function telaPedida(endereco: string): string | null {
+  const partes = /^\/([^?#]+)(?:\?([^#]*))?$/.exec(endereco);
+  const segmentos = partes?.[1].split("/") ?? [];
+  // tela nenhuma tem ponto no caminho: com ponto é arquivo, como o /ajuda/conteudo.json
+  if (!partes || !segmentos.every((segmento) => SEGMENTO_SEGURO.test(segmento) && !segmento.includes("."))) return null;
+  const [raiz, empresa, secao] = segmentos;
+  const existe =
+    raiz === "e" ? ehUuid(empresa ?? "") && SECOES.includes(secao) : SECOES.includes(raiz) || SECOES_SEM_EMPRESA.includes(raiz);
+  if (!existe) return null;
+  const busca = new URLSearchParams();
+  for (const [nome, valor] of new URLSearchParams(partes[2])) {
+    if (PARAMETROS_DAS_TELAS.includes(nome) && VALOR_DE_PARAMETRO.test(valor)) busca.set(nome, valor);
+  }
+  const query = busca.toString();
+  const tela = `/${segmentos.join("/")}${query ? `?${query}` : ""}`;
+  return tela.length <= TAMANHO_MAXIMO_DA_TELA ? tela : null;
+}
+
 /**
- * Para onde o login leva: a Visão geral, ou de volta ao consentimento que mandou entrar. Só esse destino
- * é aceito, montado de novo a partir do id: o `voltar` vem da URL e não pode levar a outro site.
+ * Para onde o login leva: a Visão geral, ou de volta à tela que mandou entrar (#714) e ao consentimento de uma
+ * conexão. O `voltar` vem da URL e não pode levar a outro site: só passa o que é tela do Ledgr, refeita aqui.
  */
 export function destinoDepoisDoLogin(voltar: string | null | undefined): string {
-  const pedido = typeof voltar === "string" ? voltar.match(/^\/autorizar-conexao\?pedido=([^&#]+)$/)?.[1] : undefined;
-  return pedido && ehPedidoDeConexao(pedido) ? caminhoDoConsentimento(pedido) : "/visao-geral";
+  const endereco = typeof voltar === "string" ? voltar : "";
+  const pedido = endereco.match(/^\/autorizar-conexao\?pedido=([^&#]+)$/)?.[1];
+  if (pedido && ehPedidoDeConexao(pedido)) return caminhoDoConsentimento(pedido);
+  return telaPedida(endereco) ?? "/visao-geral";
+}
+
+/** O login que volta à tela pedida depois de entrar; sem tela para voltar, só `/login`. */
+export function caminhoDoLogin(pedida: string | null | undefined): string {
+  const destino = destinoDepoisDoLogin(pedida);
+  return destino === "/visao-geral" ? "/login" : `/login?voltar=${encodeURIComponent(destino)}`;
 }

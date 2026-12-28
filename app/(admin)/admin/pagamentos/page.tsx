@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
+import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { formatarDataBrasilia, formatarDataHora } from "../../../(app)/e/[empresa]/dashboard/resumo";
 import { listarPagamentos } from "../acoes";
 import { ROTULO_DO_PAGAMENTO, enderecoDaLista, formatarValor } from "../cobranca";
@@ -22,7 +23,7 @@ export default async function PagamentosPage({ searchParams }: { searchParams: P
   const filtros = await searchParams;
   const pagina = Number(filtros.pagina) || 1;
   const r = await listarPagamentos({ ...filtros, pagina });
-  if (!r.ok && r.status === 401) redirect("/login");
+  if (!r.ok && r.status === 401) await redirecionarNoApp("/login");
   if (!r.ok && (r.status === 403 || r.status === 404)) notFound();
   const statusAtual = filtros.status ?? "";
 

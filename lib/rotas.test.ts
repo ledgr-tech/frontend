@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   COOKIE_DA_EMPRESA_RECENTE,
   SECOES,
+  caminhoDoLogin,
   caminhoSemEmpresa,
   comEmpresa,
   destinoDaTroca,
@@ -190,10 +191,67 @@ describe("destinoDepoisDoLogin", () => {
   });
 
   it.each([
+    [`/e/${A}/fechamentos?mes=2026-09`],
+    [`/e/${A}/conciliacoes/ext-1/lin-2?sistema=ext-9`],
+    // as URLs de antes da empresa, que o app ainda leva à tela certa
+    ["/conciliacoes/ext-1?sistema=ext-9"],
+    ["/ajuda/fechamentos"],
+    ["/novidades"],
+    ["/admin/pagamentos?pagina=2"],
+    // todo parâmetro que uma tela lê volta com ela
+    [`/e/${A}/conciliacoes/${B}/${A}?sistema=${B}&status=sem_correspondencia&direcao=saidas&ordem=-valorEmAberto`],
+    [`/e/${A}/conciliacoes/nova?banco=${A}&sistemaAnterior=${B}`],
+    [`/e/${A}/historico?filtro=pendentes&pagina=2`],
+    [`/e/${A}/fechamentos/2026-09/relatorio?imprimir=1`],
+    [`/e/${A}/empresas?aba=equipe`],
+    [`/e/${A}/assinatura?checkout=sucesso`],
+    ["/admin?situacao=teste_encerrado&uf=nao_informada&com_busca=1"],
+    ["/admin/cancelamentos?origem=conta&desde=2026-09-01&ate=2026-09-30"],
+    ["/admin/vencimentos?dias=30"],
+  ])("volta à tela do Ledgr que a pessoa pediu (%s)", (voltar) => {
+    expect(destinoDepoisDoLogin(voltar)).toBe(voltar);
+  });
+
+  it.each([
+    ["um parâmetro que nenhuma tela lê", "utm_source=email"],
+    ["um token", "sistema=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln"],
+    ["a descrição de um lançamento", "filtro=Boleto+A%C3%A7o+Norte"],
+    ["o valor de um lançamento", "filtro=12.640%2C00"],
+    ["um valor gigante", `filtro=${"a".repeat(5000)}`],
+    ["um parâmetro sem valor", "filtro="],
+  ])("não leva %s, e o resto do endereço fica", (_, parametro) => {
+    expect(destinoDepoisDoLogin(`/e/${A}/fechamentos?${parametro}&mes=2026-09`)).toBe(`/e/${A}/fechamentos?mes=2026-09`);
+  });
+
+  it("leva uma vez só o parâmetro repetido", () => {
+    expect(destinoDepoisDoLogin(`/fechamentos?${"mes=2026-09&".repeat(500)}`)).toBe("/fechamentos?mes=2026-09");
+  });
+
+  it("um caminho gigante vai à Visão geral", () => {
+    expect(destinoDepoisDoLogin(`/ajuda/${"a".repeat(5000)}`)).toBe("/visao-geral");
+  });
+
+  it.each([
     [null],
     [undefined],
     [""],
+    ["/"],
     ["/visao-geral"],
+    ["https://outro.site/extratos"],
+    ["//outro.site/extratos"],
+    ["/\\outro.site/extratos"],
+    ["javascript:alert(1)"],
+    ["/extratos/../login"],
+    ["/extratos/..%2F..%2Flogin"],
+    ["/ajuda//outro.site"],
+    // arquivo, não tela: depois do login a pessoa veria o JSON cru
+    ["/ajuda/conteudo.json"],
+    ["/extratos\n//outro.site"],
+    ["/e/nao-e-uuid/extratos"],
+    [`/e/${A}`],
+    [`/e/${A}/outra-coisa`],
+    ["/login?voltar=/extratos"],
+    ["/api/auth/signout"],
     ["https://outro.site/autorizar-conexao?pedido=x"],
     ["//outro.site/autorizar-conexao?pedido=x"],
     ["/autorizar-conexao?pedido=x&depois=https://outro.site"],
@@ -201,5 +259,18 @@ describe("destinoDepoisDoLogin", () => {
     ["/autorizar-conexao?pedido="],
   ])("qualquer outro destino (%s) vai à Visão geral", (voltar) => {
     expect(destinoDepoisDoLogin(voltar)).toBe("/visao-geral");
+  });
+});
+
+describe("caminhoDoLogin", () => {
+  it("leva a tela pedida em ?voltar=, e o login a devolve igual", () => {
+    const pedida = `/e/${A}/fechamentos?mes=2026-09`;
+    const login = caminhoDoLogin(pedida);
+    expect(login).toBe(`/login?voltar=${encodeURIComponent(pedida)}`);
+    expect(destinoDepoisDoLogin(new URL(login, "http://ledgr").searchParams.get("voltar"))).toBe(pedida);
+  });
+
+  it.each([[null], ["/visao-geral"], ["//outro.site"]])("sem tela para voltar (%s), é só o login", (pedida) => {
+    expect(caminhoDoLogin(pedida)).toBe("/login");
   });
 });

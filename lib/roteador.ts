@@ -3,20 +3,24 @@
 import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useEmpresaAtiva } from "./empresa-ativa";
-import { comEmpresa } from "./rotas";
+import { caminhoDoLogin, comEmpresa } from "./rotas";
 
 type Opcoes = Parameters<ReturnType<typeof useRouter>["push"]>[1];
 
 /**
  * O `useRouter` do Next para dentro do app: `push`, `replace` e `prefetch` prefixam as telas da empresa
  * com a empresa da aba, como o `LinkDoApp`; um caminho que já tem `/e/<uuid>` segue como veio (é assim
- * que o seletor leva a outra empresa). `refresh` e `back` passam direto.
+ * que o seletor leva a outra empresa). Ao login, leva junto a tela aberta, e entrar volta a ela (#714).
+ * `refresh` e `back` passam direto.
  */
 export function useRoteador() {
   const router = useRouter();
   const empresa = useEmpresaAtiva()?.id;
   return useMemo(() => {
-    const alvo = (href: string) => (empresa ? comEmpresa(empresa, href) : href);
+    const alvo = (href: string) => {
+      if (href === "/login") return caminhoDoLogin(`${window.location.pathname}${window.location.search}`);
+      return empresa ? comEmpresa(empresa, href) : href;
+    };
     return {
       // as opções vão só quando existem: quem confere a chamada de um argumento (os testes do app) segue valendo
       push: (href: string, opcoes?: Opcoes) => (opcoes ? router.push(alvo(href), opcoes) : router.push(alvo(href))),

@@ -9,7 +9,8 @@ import { empresaDoCaminho } from "@/lib/rotas";
  *
  * Também leva ao pedido a empresa ativa (#169): o UUID de `/e/<uuid>/...` vira `x-ledgr-empresa`, que o
  * `chamarBackend` manda ao backend. O cabeçalho que vier de fora é **sempre** apagado antes: ele só existe
- * se nasceu aqui, de um UUID válido no caminho.
+ * se nasceu aqui, de um UUID válido no caminho. O endereço pedido vai em `x-ledgr-caminho`, para o login voltar
+ * a ele (#714).
  *
  * O prefetch também passa por aqui: ele renderiza Server Components, e sem o proxy um `x-ledgr-empresa`
  * de fora chegaria inteiro ao backend. Só a CSP fica de fora dele, que não é página que o navegador monte;
@@ -20,6 +21,8 @@ export function proxy(request: NextRequest) {
   for (const deFora of ["x-ledgr-empresa", "x-nonce", "content-security-policy", "content-security-policy-report-only"]) cabecalhos.delete(deFora);
   const empresa = empresaDoCaminho(request.nextUrl.pathname);
   if (empresa) cabecalhos.set("x-ledgr-empresa", empresa);
+  // o set troca o que vier de fora, e quem lê (`redirecionarNoApp`) só aceita uma tela do Ledgr
+  cabecalhos.set("x-ledgr-caminho", `${request.nextUrl.pathname}${request.nextUrl.search}`);
 
   // só o prefetch do roteador (RSC) fica sem CSP: com Purpose: prefetch e sem RSC o Next devolve a página HTML
   // inteira, que precisa da política (#333, achado do auditor)

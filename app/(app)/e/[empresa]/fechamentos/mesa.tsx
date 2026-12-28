@@ -23,7 +23,7 @@ import { FaixaFiltros } from "../faixa-filtros";
 import { AgruparPor, useAgrupamento } from "../agrupar-por";
 import { Grupo, alternarNoConjunto, mostrarPainelDoEscolhido } from "../grupo";
 import { fraseDoSaldoFinal } from "../saldo";
-import type { MesDeFechamento } from "./fechamento";
+import { caminhoDosExtratos, type MesDeFechamento } from "./fechamento";
 import { AvisoDeContaInativa, useContaInativa, usePodeFechar } from "../conta";
 import { SO_O_GESTOR_APROVA, SO_O_GESTOR_FECHA } from "@/lib/gestor";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
@@ -496,7 +496,7 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
               {`Começar ${mes.proximo}`}
             </Link>
           ) : (
-            <Link href={pendentes(mes) > 0 ? comPendencia.caminho : "/extratos"} className="btn btn-primary">
+            <Link href={pendentes(mes) > 0 ? comPendencia.caminho : caminhoDosExtratos(mes)} className="btn btn-primary">
               {pendentes(mes) > 0 ? "Revisar pendências" : "Ver extratos"}
             </Link>
           )}
@@ -587,7 +587,7 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
                   </li>
                 ))}
               </ul>
-              <Link href="/extratos" className="fech-link">
+              <Link href={caminhoDosExtratos(mes)} className="fech-link">
                 Ver nos extratos
               </Link>
             </>
@@ -821,7 +821,7 @@ function AcoesDoFechamento({ mes, revisar, ressalva, aoEscreverRessalva }: {
         )
       ) : (
         <>
-          <Link href={pendentes(mes) > 0 ? revisar : "/extratos"} className="btn btn-primary">
+          <Link href={pendentes(mes) > 0 ? revisar : caminhoDosExtratos(mes)} className="btn btn-primary">
             {pendentes(mes) > 0 ? "Revisar pendências" : "Ver extratos"}
           </Link>
           {/* com justificativa esperando aprovação, a ressalva não libera o mês: o backend recusa (409) */}

@@ -37,6 +37,7 @@ Reuse o que existe; uma segunda versão com outro comportamento é uma falha à 
 | Demais cabeçalhos | `next.config.ts` | HSTS, enquadramento, tipo, isolamento da janela, referência, permissões; `/admin` sem cache |
 | Upload | `lib/limite-de-upload.ts`, conferido na action | teto de 4 MB; formato e conteúdo são conferidos pelo backend |
 | Download | rotas em `app/api/extratos` e `app/api/conciliacoes` | ids conferidos, `no-store`, sempre como anexo |
+| Destino depois do login | `destinoDepoisDoLogin` em `lib/rotas.ts`; `x-ledgr-caminho` no `proxy.ts` | o `voltar` só leva a uma tela do Ledgr ou ao pedido de conexão, refeito de partes conferidas; da busca, só os parâmetros que as telas leem (`PARAMETROS_DAS_TELAS`), com valor curto, sem espaço nem pontuação, e o endereço inteiro tem teto; o cabeçalho que vier de fora é trocado |
 | Destino externo | `urlDeCheckoutValida` e `urlDoPortalValida` (`lib/assinatura.ts`), `destinoSeguro` (`app/(app)/e/[empresa]/conexoes-mcp/acoes.ts`) | Stripe só nos endereços dela; na conexão de IA, só `http(s)`, e a lista de destinos é do backend |
 | Token de link | no fragmento, apagado pela página: `#token=` nos links de e-mail, `/relatorio#...` no relatório público | o endereço com o token não chega a servidor, log nem Analytics; o token segue só no corpo da Server Action |
 | Sentry | `lib/sentry.ts` | sem cookie, corpo, query, variável da pilha, console nem fragmento |

@@ -49,7 +49,10 @@ vi.mock("next/navigation", () => ({
 const cookiesGravados = vi.fn();
 const cookiesApagados = vi.fn();
 const cookiesExistentes = new Map<string, string>();
+// os cabeçalhos que o proxy deixa no pedido
+const cabecalhosDoPedido = new Headers();
 vi.mock("next/headers", () => ({
+  headers: async () => cabecalhosDoPedido,
   cookies: async () => ({
     get: (nome: string) =>
       cookiesExistentes.has(nome) ? { name: nome, value: cookiesExistentes.get(nome) } : undefined,
@@ -365,6 +368,13 @@ describe("entrarComGoogle", () => {
 
     await entrarComGoogle("https://outro.site");
     expect(signIn).toHaveBeenLastCalledWith("google", { redirectTo: "/visao-geral" });
+  });
+
+  it("volta à tela do link recebido, que também espera no cookie (#714)", async () => {
+    vi.stubEnv("AUTH_GOOGLE_ID", "client-id");
+    await entrarComGoogle("/fechamentos?mes=2026-09");
+    expect(signIn).toHaveBeenLastCalledWith("google", { redirectTo: "/fechamentos?mes=2026-09" });
+    expect(cookiesGravados).toHaveBeenCalledWith("ledgr-voltar-google", "/fechamentos?mes=2026-09", expect.objectContaining({ httpOnly: true }));
   });
 
   it("guarda o consentimento num cookie para a volta sem sucesso, e o devolve uma vez só", async () => {
@@ -819,6 +829,20 @@ describe("contaDaSessao", () => {
     expect(redirect).toHaveBeenLastCalledWith("/login?voltar=%2Fautorizar-conexao%3Fpedido%3DAb_12");
     await expect(contaDaSessao("https://fora.example/login")).rejects.toThrow();
     expect(redirect).toHaveBeenLastCalledWith("/login");
+  });
+
+  it("a sessão que acabou leva ao login a tela pedida, para voltar a ela depois de entrar (#714)", async () => {
+    fetch.mockResolvedValue(Response.json({ detail: "Sessão encerrada." }, { status: 401 }));
+    cabecalhosDoPedido.set("x-ledgr-caminho", "/fechamentos?mes=2026-09");
+    try {
+      await expect(contaDaSessao()).rejects.toThrow();
+      expect(redirect).toHaveBeenLastCalledWith("/login?voltar=%2Ffechamentos%3Fmes%3D2026-09");
+      // trocar a senha com a sessão já encerrada também volta à tela em que a pessoa estava
+      await expect(trocarSenha("ledgr2026", "outra-senha-2026")).rejects.toThrow();
+      expect(redirect).toHaveBeenLastCalledWith("/login?voltar=%2Ffechamentos%3Fmes%3D2026-09");
+    } finally {
+      cabecalhosDoPedido.delete("x-ledgr-caminho");
+    }
   });
 
   it("outra falha do /me segue como conta indisponível", async () => {

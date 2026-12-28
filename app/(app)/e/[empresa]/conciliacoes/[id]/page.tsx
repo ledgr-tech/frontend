@@ -8,6 +8,7 @@ import Link from "@/lib/link-do-app";
 import { ehDivergencia } from "@/lib/adaptadores";
 import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
+import { useFiltroNaUrl } from "../../filtro-na-url";
 import {
   formatarMoeda,
   type Conciliacao,
@@ -30,8 +31,12 @@ import { FalhaAoCarregar } from "../../falha-ao-carregar";
 import { TelaDeAviso } from "@/app/tela-de-aviso";
 import {
   buscarLinhas,
+  DIRECOES,
   filtrarDirecao,
   filtrarLinhas,
+  FILTROS,
+  lerOrdem,
+  ORDENS,
   ordenarLinhas,
   type Coluna,
   type Direcao,
@@ -227,18 +232,15 @@ export default function ConciliacaoPage() {
   const [fixada, setFixada] = useState(false);
   const [ocupada, setOcupada] = useState(false);
   const chaveParaRolar = useRef<string | null>(null);
-  // a categoria do relatório chega pela URL: quem volta do detalhe de uma linha
-  // reencontra o mesmo recorte
-  const [filtro, setFiltro] = useState<Filtro>(() => {
-    const status = busca.get("status");
-    return ehDivergencia(status) ? status : "todos";
-  });
+  // o recorte mora na URL: quem volta do detalhe de uma linha, ou recarrega, reencontra o mesmo (#714)
+  const [filtro, escolherFiltro] = useFiltroNaUrl("status", FILTROS, "todos");
+  const [direcaoAtiva, escolherDirecao] = useFiltroNaUrl("direcao", DIRECOES, "todas");
+  const [ordemNaUrl, escolherOrdem] = useFiltroNaUrl("ordem", ORDENS, "data");
+  const ordem = useMemo(() => lerOrdem(ordemNaUrl), [ordemNaUrl]);
   const [termo, setTermo] = useState("");
   const [ocultarConferidas, setOcultarConferidas] = useState(false);
-  const [direcao, setDirecao] = useState<Direcao>("todas");
   const pilulaTodas = useRef<HTMLButtonElement>(null);
   const campoBusca = useRef<HTMLInputElement>(null);
-  const [ordem, setOrdem] = useState<Ordem>({ coluna: "data", crescente: true });
   // null enquanto não lemos a preferência: só existe no cliente
   const [densidade, setDensidade] = useState<Densidade | null>(null);
   useEffect(() => {
@@ -359,7 +361,6 @@ export default function ConciliacaoPage() {
     : "";
   const mesmaRodada = selecao.de === rodadaAberta;
   const termoAtivo = mesmaRodada ? termo : "";
-  const direcaoAtiva = mesmaRodada ? direcao : "todas";
   const selecionadas = mesmaRodada ? selecao.chaves : SEM_SELECAO;
   const {
     emRevisao, justificadas, aceitas, conferidas, aguardando, larguraValor, porChave, agrupamentos,
@@ -422,7 +423,7 @@ export default function ConciliacaoPage() {
       }
     },
     detalhe(id) {
-      if (pronta) router.push(caminhoDaConciliacao(pronta.id, pronta.extratoSistemaId, id));
+      if (pronta) router.push(caminhoDaConciliacao(pronta.id, pronta.extratoSistemaId, id, busca));
     },
   });
 
@@ -487,7 +488,6 @@ export default function ConciliacaoPage() {
   // resposta chegar (useConciliacao não volta a "carregando"), então não apaga nada
   if (selecao.de !== rodadaAberta) {
     setSelecao({ de: rodadaAberta, chaves: new Set() });
-    if (direcao !== "todas") setDirecao("todas");
     // o resultado do lote é da rodada em que foi feito
     setAvisoDoLote(null);
     if (termo !== "") setTermo("");
@@ -500,25 +500,17 @@ export default function ConciliacaoPage() {
     setDensidade(proxima);
   }
 
-  function escolherFiltro(proximo: Filtro) {
-    setFiltro(proximo);
-    // replaceState, não navegação: o Next sincroniza o useSearchParams sem remontar
-    // a página nem buscar as linhas de novo, e o histórico não ganha um passo por clique
-    const url = new URLSearchParams(window.location.search);
-    if (ehDivergencia(proximo)) url.set("status", proximo);
-    else url.delete("status");
-    const query = url.toString();
-    window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
-  }
+  // a outra rodada abre no mesmo filtro e na mesma ordem, e a direção volta a Todas (#559)
+  const recorteDaRodada = new URLSearchParams(busca);
+  recorteDaRodada.delete("direcao");
 
   // invertida nos cartões ("Ordem crescente"), a lista começa do menor: o botão não fica pressionado
   const maiorPrimeiro = ordem.coluna === "valorEmAberto" && !ordem.crescente;
 
   function alternarOrdem(coluna: Coluna) {
-    setOrdem((atual) =>
-      // o maior valor em aberto começa do maior: é por onde quem fecha o mês começa
-      atual.coluna === coluna ? { coluna, crescente: !atual.crescente } : { coluna, crescente: coluna !== "valorEmAberto" },
-    );
+    // o maior valor em aberto começa do maior: é por onde quem fecha o mês começa
+    const crescente = ordem.coluna === coluna ? !ordem.crescente : coluna !== "valorEmAberto";
+    escolherOrdem(crescente ? coluna : `-${coluna}`);
   }
 
   // decidir só onde há onde gravar, só na rodada que vale (a passada é para ler) e só com o mês
@@ -828,6 +820,7 @@ export default function ConciliacaoPage() {
             ref={blocoDaRevisao}
             revisao={revisaoAberta}
             conciliacao={conciliacao}
+            endereco={busca}
             mes={competencia(rodada.periodoInicio, rodada.executadaEm)}
             onRever={(proximo) => {
               // a pílula do filtro pode nascer agora ("Valor aceito"): só depois do render há onde pôr o foco
@@ -835,7 +828,7 @@ export default function ConciliacaoPage() {
               flushSync(() => {
                 escolherFiltro(proximo);
                 setTermo("");
-                setDirecao("todas");
+                escolherDirecao("todas");
               });
               grupoDosFiltros.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
             }}
@@ -860,6 +853,7 @@ export default function ConciliacaoPage() {
                 </span>
                 <LinhaDasRodadas
                   extratoBancoId={conciliacao.id}
+                  endereco={recorteDaRodada}
                   rodadas={rodadas}
                   aberta={rodada.numero}
                   // o mês do fechamento como Fechamentos o calcula: o do período do extrato do banco
@@ -877,7 +871,7 @@ export default function ConciliacaoPage() {
             {rodada.numero < rodada.total ? (
               <p role="status">
                 {`Rodada ${rodada.numero} de ${rodada.total} · `}
-                <Link href={caminhoDaConciliacao(conciliacao.id)}>ver a mais recente</Link>
+                <Link href={caminhoDaConciliacao(conciliacao.id, undefined, undefined, recorteDaRodada)}>ver a mais recente</Link>
               </p>
             ) : (
               mudancas && <p>{textoDasMudancas(rodada.numero - 1, mudancas)}</p>
@@ -954,14 +948,14 @@ export default function ConciliacaoPage() {
               )}
             </div>
             <div className="pills segmentado" role="group" aria-label="Filtrar por direção">
-              {(["todas", "entradas", "saidas"] as const).map((opcao) => (
+              {DIRECOES.map((opcao) => (
                 <button
                   key={opcao}
                   type="button"
                   className="pill"
                   aria-pressed={direcaoAtiva === opcao}
                   ref={opcao === "todas" ? pilulaTodas : undefined}
-                  onClick={() => setDirecao(opcao)}
+                  onClick={() => escolherDirecao(opcao)}
                 >
                   {opcao === "todas" ? "Todas" : opcao === "entradas" ? "Entradas" : "Saídas"}
                 </button>
@@ -1000,13 +994,7 @@ export default function ConciliacaoPage() {
             type="button"
             className="pill"
             aria-pressed={maiorPrimeiro}
-            onClick={() =>
-              setOrdem(
-                maiorPrimeiro
-                  ? { coluna: "data", crescente: true }
-                  : { coluna: "valorEmAberto", crescente: false },
-              )
-            }
+            onClick={() => escolherOrdem(maiorPrimeiro ? "data" : "-valorEmAberto")}
           >
             Maior valor em aberto primeiro
           </button>
@@ -1312,7 +1300,7 @@ export default function ConciliacaoPage() {
                   type="button"
                   className="btn btn-secondary"
                   onClick={() => {
-                    setDirecao("todas");
+                    escolherDirecao("todas");
                     // o botão some com o vazio: o foco vai à pílula que ele ligou, como o "Limpar busca" volta ao campo
                     pilulaTodas.current?.focus();
                   }}
@@ -1347,7 +1335,7 @@ export default function ConciliacaoPage() {
             real={real}
             podeDecidir={podeDecidir}
             podeAprovar={podeAprovar}
-            detalhe={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linhaAberta.id)}
+            detalhe={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linhaAberta.id, busca)}
             onJustificar={(texto) => gravarDecisao(linhaAberta, "justificada", texto)}
             onDesfazer={() => gravarDecisao(linhaAberta, "justificativa_desfeita")}
             onAprovar={() => gravarDecisao(linhaAberta, "justificativa_aprovada")}
@@ -1375,7 +1363,7 @@ export default function ConciliacaoPage() {
             onFalhaJaFechada={setErroDecisao}
             onAbrirDetalhe={() => {
               setChaveAberta(null);
-              router.push(caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linhaAberta.id));
+              router.push(caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linhaAberta.id, busca));
             }}
           />
         )}
@@ -1415,7 +1403,7 @@ export default function ConciliacaoPage() {
               }))
             }
             onAbrirDetalhe={() => {
-              if (linhaEmFoco) router.push(caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linhaEmFoco.id));
+              if (linhaEmFoco) router.push(caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linhaEmFoco.id, busca));
             }}
             onOcupar={setOcupada}
             rascunho={rascunhos.da(foco ?? "")}

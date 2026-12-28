@@ -11,6 +11,7 @@ import { GoogleEmOutraConta, MuitasEntradas, emailDoVinculoGoogle, esquecerGoogl
 import type { EmpresaDaConta } from "@/lib/empresa-ativa";
 import { lerPapel, type Papel } from "@/lib/papel";
 import { destinoDepoisDoLogin } from "@/lib/rotas";
+import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { ehTela, type Preferencias } from "@/lib/preferencias";
 import { adaptarAssinatura, cobrancaLigada, type Assinatura } from "@/lib/assinatura";
 import { adaptarLimites, type LimitesDaConta } from "@/lib/limites";
@@ -129,7 +130,7 @@ export async function entrarComGoogle(voltar?: string | null): Promise<false> {
   if (!process.env.AUTH_GOOGLE_ID) return false;
   // um aceite de convite pelo Google que ficou pela metade não pode virar este login
   (await cookies()).delete(COOKIE_CONVITE_GOOGLE);
-  // o destino vem do navegador: só o consentimento de um pedido de conexão, refeito do id, ou a Visão geral
+  // o destino vem do navegador: só uma tela do Ledgr, refeita de partes conferidas, ou a Visão geral
   const destino = destinoDepoisDoLogin(voltar);
   if (destino === "/visao-geral") (await cookies()).delete(COOKIE_VOLTAR_GOOGLE);
   else {
@@ -146,7 +147,7 @@ export async function entrarComGoogle(voltar?: string | null): Promise<false> {
 }
 
 /**
- * O consentimento de conexão que levou ao Google, quando ele voltou sem passar pelo `signIn` (a pessoa
+ * A tela pedida que levou ao Google, quando ele voltou sem passar pelo `signIn` (a pessoa
  * clicou em Cancelar, ou o OAuth falhou: o NextAuth manda a `/login?error=` sem o `voltar`). Lido uma
  * vez; só um caminho que `destinoDepoisDoLogin` refaz igual sai daqui.
  */
@@ -626,9 +627,10 @@ function adaptarEmpresas(
  * Se a rota falhar, a empresa fica vazia e as telas a escondem, melhor que mostrar o
  * nome de outra; a troca de senha fica à mostra, e o backend diz o motivo se recusar.
  * O 401 não é falha: a sessão acabou no backend (Sair em outro aparelho, senha ou e-mail trocados,
- * pessoa removida) com o cookie ainda válido aqui, e vai ao login (`aoExpirar`, para quem precisa voltar).
+ * pessoa removida) com o cookie ainda válido aqui, e vai ao login, que volta à tela pedida (`aoExpirar`: o
+ * login de quem monta a própria volta, a autorização de conexão).
  */
-export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao> {
+export async function contaDaSessao(aoExpirar?: string): Promise<ContaDaSessao> {
   try {
     const eu = await chamarBackend<
       UsuarioAPI & {
@@ -690,7 +692,8 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
   } catch (erro) {
     // Server Action é endpoint público: só o próprio login, nunca um endereço vindo de fora
     if (erro instanceof ErroBackend && erro.status === 401) {
-      redirect(typeof aoExpirar === "string" && /^\/login(\?|$)/.test(aoExpirar) ? aoExpirar : "/login");
+      if (typeof aoExpirar === "string" && /^\/login\?/.test(aoExpirar)) redirect(aoExpirar);
+      return redirecionarNoApp("/login");
     }
     // o papel menor (D2): as telas escondem o que o analista não faz, e as ações respondem 503 (recusaPorPapel)
     return { empresa: "", temSenha: true, papel: "analista", empresas: [], preferencias: null, assinatura: null, cobrancaHabilitada: false, limites: null, integracaoSistemaHabilitada: false, indisponivel: true };
@@ -757,14 +760,14 @@ async function naConta(
   chamada: () => Promise<unknown>,
 ): Promise<{ ok: true; email: string } | { ok: false; erro: string }> {
   const email = await emailDaSessao();
-  if (!email) redirect("/login");
+  if (!email) return redirecionarNoApp("/login");
   if (ehContaDeDemonstracao(email)) return { ok: false, erro: RECUSA_DEMONSTRACAO };
   try {
     await chamada();
     return { ok: true, email };
   } catch (erro) {
     // aqui 401 é sessão que acabou: senha atual errada volta 400 (#66)
-    if (erro instanceof ErroBackend && erro.status === 401) redirect("/login");
+    if (erro instanceof ErroBackend && erro.status === 401) return redirecionarNoApp("/login");
     return { ok: false, erro: mensagemDaConta(erro) };
   }
 }

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
+import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { formatarDataBrasilia } from "../../../(app)/e/[empresa]/dashboard/resumo";
 import { listarCancelamentos } from "../acoes";
 import { ROTULO_DA_ORIGEM, ROTULO_DO_PERIODO, enderecoDaLista } from "../cobranca";
@@ -21,7 +22,7 @@ export default async function CancelamentosPage({ searchParams }: { searchParams
   const filtros = await searchParams;
   const pagina = Number(filtros.pagina) || 1;
   const r = await listarCancelamentos({ ...filtros, pagina });
-  if (!r.ok && r.status === 401) redirect("/login");
+  if (!r.ok && r.status === 401) await redirecionarNoApp("/login");
   if (!r.ok && (r.status === 403 || r.status === 404)) notFound();
   const situacaoAtual = filtros.situacao ?? "";
 

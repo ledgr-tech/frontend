@@ -103,8 +103,8 @@ type ItemMenu = {
 };
 
 // A visão geral (home, que o design não tem) e os cinco destinos do design
-// (navItens em Ledgr.dc.html), na mesma ordem.
-const ITENS: ItemMenu[] = [
+// (navItens em Ledgr.dc.html), na mesma ordem. O nome de cada um é também o da aba (titulo-da-aba.tsx).
+export const ITENS: ItemMenu[] = [
   { nome: "Visão geral", icone: House, href: "/visao-geral" },
   { nome: "Extratos", icone: Files, href: "/extratos" },
   { nome: "Conciliações", icone: ArrowLeftRight, href: "/dashboard", tambem: ["/conciliacoes"] },
