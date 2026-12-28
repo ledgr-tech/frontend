@@ -12,6 +12,7 @@ import Link from "@/lib/link-do-app";
 import { usePathname } from "next/navigation";
 import { caminhoSemEmpresa } from "@/lib/rotas";
 import { iniciais as iniciaisDoNome } from "@/lib/iniciais";
+import { useEmpresaAtiva } from "@/lib/empresa-ativa";
 import {
   ArrowLeftRight,
   Building2,
@@ -180,6 +181,7 @@ export function MenuLateral({
   // o item ativo se acha pelo caminho da tela, sem o /e/<empresa>
   const caminho = caminhoSemEmpresa(usePathname());
   const cobranca = useCobranca();
+  const empresaAtiva = useEmpresaAtiva();
   // null enquanto não sabemos: o tema só é legível no cliente, e chutar "claro"
   // faria o ícone trocar sozinho depois da hidratação
   const [tema, setTema] = useState<Tema | null>(null);
@@ -492,6 +494,7 @@ export function MenuLateral({
         <MascoteNoArco lugar="barra" mascote={mascote} recolhido={assistenteAberto} aoClicar={alternarAssistente} />
         {assistente !== "novo" && (
           <PainelAssistente
+            key={empresaAtiva?.id ?? ""}
             id="painel-assistente"
             aberto={assistenteAberto}
             onFechar={() => {

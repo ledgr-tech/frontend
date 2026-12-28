@@ -8,23 +8,33 @@ import { caminhoDoCsv } from "@/lib/caminhos";
 
 const FALHA = "Não foi possível gerar o CSV agora. Tente de novo em instantes.";
 
-/**
- * "Setembro/2026" → "ledgr-conciliacao-setembro-2026.csv". O backend chama o
- * arquivo pelo começo do id do extrato, que não diz nada a quem abre a pasta de
- * downloads; a competência diz. Com uma categoria escolhida, ela entra no fim,
- * para o recorte não sobrescrever o arquivo inteiro na mesma pasta.
- */
-export function nomeDoArquivo(mes: string, status?: Divergencia): string {
-  const categoria = status ? `-${status.replaceAll("_", "-")}` : "";
-  // sem ano, o `mes` é o "Conciliação" de quando nenhuma linha tem data
-  if (!/\d{4}/.test(mes)) return `ledgr-conciliacao${categoria}.csv`;
-  const competencia = mes
+/** Sem acento, minúsculas e hífens: o mesmo recorte da competência no nome do arquivo. */
+function trechoDoNome(texto: string): string {
+  return texto
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-  return `ledgr-conciliacao-${competencia}${categoria}.csv`;
+    .replace(/^-|-$/g, "")
+    .slice(0, 40)
+    .replace(/-$/g, "");
+}
+
+/**
+ * "Setembro/2026" → "ledgr-conciliacao-setembro-2026.csv". O backend chama o
+ * arquivo pelo começo do id do extrato, que não diz nada a quem abre a pasta de
+ * downloads; a competência diz. Com o nome da empresa ativa, ele entra depois de
+ * "conciliacao", para dois clientes do escritório não sobrescreverem o mesmo mês.
+ * Com uma categoria escolhida, ela entra no fim, para o recorte não sobrescrever
+ * o arquivo inteiro na mesma pasta. Sem o nome, o arquivo segue como antes.
+ */
+export function nomeDoArquivo(mes: string, status?: Divergencia, empresa?: string): string {
+  const categoria = status ? `-${status.replaceAll("_", "-")}` : "";
+  const daEmpresa = empresa ? trechoDoNome(empresa) : "";
+  const prefixo = daEmpresa ? `ledgr-conciliacao-${daEmpresa}` : "ledgr-conciliacao";
+  // sem ano, o `mes` é o "Conciliação" de quando nenhuma linha tem data
+  if (!/\d{4}/.test(mes)) return `${prefixo}${categoria}.csv`;
+  return `${prefixo}-${trechoDoNome(mes)}${categoria}.csv`;
 }
 
 export function salvar(arquivo: Blob, nome: string) {
@@ -82,7 +92,7 @@ export function ExportarCsv({
         setErro(typeof corpo?.erro === "string" ? corpo.erro : FALHA);
         return;
       }
-      salvar(await resposta.blob(), nomeDoArquivo(mes, status));
+      salvar(await resposta.blob(), nomeDoArquivo(mes, status, empresa?.nome));
     } catch {
       setErro(FALHA);
     } finally {

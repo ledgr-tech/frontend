@@ -32,6 +32,7 @@ import {
   ERRO_SEM_RESPOSTA,
   marcarEtapa,
   motivoDaRecusa,
+  mesmoArquivo,
   segurarEtapa,
   enviarSeNecessario,
   type Enviados,
@@ -83,6 +84,8 @@ function NovaConciliacao() {
   const [arquivoSistema, setArquivoSistema] = useState<File | null>(null);
   const [etapa, setEtapa] = useState<Etapa>("ocioso");
   const [erro, setErro] = useState<string | null>(null);
+  // PDF na folha do envio padrão: o recado aponta Importar via IA, e o outro lado já escolhido fica
+  const [pdfRecusado, setPdfRecusado] = useState(false);
   // o JSON do reenvio que o backend recusou (422), com os erros por lançamento
   const [erroIa, setErroIa] = useState<FalhaDaImportacao | null>(null);
   // o contexto do reenvio: null enquanto carrega; a falha vira a tela de falha, com "Tentar de novo"
@@ -170,9 +173,16 @@ function NovaConciliacao() {
   function escolher(origem: Origem, arquivo: File) {
     setErro(null);
     setErroIa(null);
+    setPdfRecusado(false);
     delete enviados.current[origem];
     if (origem === "banco") setArquivoBanco(arquivo);
     else setArquivoSistema(arquivo);
+  }
+
+  function recusarPdf() {
+    setErro(null);
+    setErroIa(null);
+    setPdfRecusado(true);
   }
 
   function falhar(falha: Falha) {
@@ -205,6 +215,10 @@ function NovaConciliacao() {
   async function conciliarExtratos(banco = arquivoBanco, sistema = arquivoSistema) {
     // no reenvio o banco não sobe: ele já está no Ledgr
     if (emAndamento.current || (!banco && !reenvio) || (!sistema && !sistemaDaIa)) return;
+    if (banco && sistema && mesmoArquivo(banco, sistema)) {
+      setErro(ARQUIVOS_IGUAIS);
+      return;
+    }
 
     const grande = [banco, sistema].find((arquivo) => arquivo && arquivo.size > TAMANHO_MAXIMO_UPLOAD_BYTES);
     if (grande) {
@@ -407,17 +421,20 @@ function NovaConciliacao() {
   const sistemaPronto = arquivoSistema !== null || sistemaDaIa !== null;
   const bancoPronto = arquivoBanco !== null || reenvio !== null;
   const excedente = [arquivoBanco, arquivoSistema].find((a) => a && a.size > TAMANHO_MAXIMO_UPLOAD_BYTES);
-  const aviso = excedente ? extratoGrandeDemais(excedente.name) : erro;
-  const podeConciliar = bancoPronto && sistemaPronto && !excedente;
+  const duplicados = Boolean(arquivoBanco && arquivoSistema && mesmoArquivo(arquivoBanco, arquivoSistema));
+  const aviso = excedente ? extratoGrandeDemais(excedente.name) : duplicados ? ARQUIVOS_IGUAIS : erro;
+  const podeConciliar = bancoPronto && sistemaPronto && !excedente && !duplicados;
   const ocupado = etapa !== "ocioso";
   const prontos = (bancoPronto ? 1 : 0) + (sistemaPronto ? 1 : 0);
   const falta = excedente
     ? "Troque o arquivo acima de 4 MB."
-    : !bancoPronto && !sistemaPronto
-      ? "Envie os dois extratos para conciliar."
-      : !bancoPronto
-        ? "Falta o extrato do banco."
-        : "Falta o extrato do sistema.";
+    : duplicados
+      ? ARQUIVOS_IGUAIS
+      : !bancoPronto && !sistemaPronto
+        ? "Envie os dois extratos para conciliar."
+        : !bancoPronto
+          ? "Falta o extrato do banco."
+          : "Falta o extrato do sistema.";
 
   // teste acabado ou assinatura encerrada (backend #180), ou o 402 do backend: os planos no lugar do envio
   const bloqueada = (assinatura !== null && bloqueiaConciliacao(assinatura.situacao)) || recusa !== null;
@@ -552,11 +569,18 @@ function NovaConciliacao() {
       />
 
       {/* em cima de tudo, perto de onde a pessoa acabou de soltar ou clicar */}
-      {aviso && (
+      {pdfRecusado && !reenvio ? (
+        <p role="alert" className="selo selo-risco nova-erro">
+          O PDF não entra neste envio. Use{" "}
+          {/* página inteira: o painel da linha intercepta /conciliacoes/nova/ia (#260) */}
+          <a href={comEmpresa(empresaAtiva?.id ?? "", "/conciliacoes/nova/ia")}>Importar via IA</a>
+          {" "}para transformar o relatório no arquivo do Ledgr.
+        </p>
+      ) : aviso ? (
         <p role="alert" className="selo selo-risco nova-erro">
           {aviso}
         </p>
-      )}
+      ) : null}
 
       {erroIa && <ErrosImportacaoIa erro={erroIa.erro} erros={erroIa.erros} totalErros={erroIa.totalErros} />}
 
@@ -599,7 +623,11 @@ function NovaConciliacao() {
                   formatos="OFX ou CSV"
                   arquivo={arquivoBanco}
                   onArquivo={(arquivo) => escolher("banco", arquivo)}
-                  onRecusado={setErro}
+                  onRecusado={(recado) => {
+                    setPdfRecusado(false);
+                    setErro(recado);
+                  }}
+                  onPdf={recusarPdf}
                 />
               )}
               <span className="nova-elo-no" aria-hidden="true">
@@ -614,7 +642,10 @@ function NovaConciliacao() {
                   formatos="CSV ou JSON"
                   arquivo={arquivoSistema}
                   onArquivo={(arquivo) => escolher("sistema", arquivo)}
-                  onRecusado={setErro}
+                  onRecusado={(recado) => {
+                    setPdfRecusado(false);
+                    setErro(recado);
+                  }}
                 />
               ) : sistemaDaIa ? (
                 // o rascunho (da IA ou do sistema de gestão) já virou extrato ao confirmar: a folha vem pronta
@@ -637,7 +668,11 @@ function NovaConciliacao() {
                   formatos="CSV"
                   arquivo={arquivoSistema}
                   onArquivo={(arquivo) => escolher("sistema", arquivo)}
-                  onRecusado={setErro}
+                  onRecusado={(recado) => {
+                    setPdfRecusado(false);
+                    setErro(recado);
+                  }}
+                  onPdf={recusarPdf}
                 />
               )}
             </div>
@@ -776,6 +811,9 @@ function NovaConciliacao() {
     </div>
   );
 }
+
+const ARQUIVOS_IGUAIS =
+  "O mesmo arquivo foi escolhido para o banco e para o sistema. Envie o extrato de cada lado.";
 
 const PASSOS: Passo[] = [
   { titulo: "Envie os dois extratos", texto: "O do banco e o do sistema, do mesmo período." },

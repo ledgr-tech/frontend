@@ -791,13 +791,57 @@ describe("NovaConciliacaoPage", () => {
       const sistema = screen.getByLabelText("Extrato do sistema").closest("label") as HTMLElement;
 
       // o accept do input só vale para a janela de escolher; o que é solto chega sem filtro
-      fireEvent.drop(sistema, { dataTransfer: { files: [arquivo("lancamentos.pdf")] } });
+      fireEvent.drop(sistema, { dataTransfer: { files: [arquivo("lancamentos.txt")] } });
 
       const alerta = screen.getByRole("alert");
       expect(alerta).toHaveTextContent("O extrato do sistema precisa ser um arquivo CSV.");
       expect(sistema).not.toHaveAttribute("data-pronto");
       // o erro fica em cima das folhas, à vista de quem acabou de soltar
       expect(alerta.compareDocumentPosition(encaixe() as Element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("no PDF, aponta Importar via IA e mantém o extrato do outro lado", async () => {
+      const user = userEvent.setup();
+      render(<NovaConciliacaoPage />);
+      await user.upload(screen.getByLabelText("Extrato do banco"), arquivo("banco.ofx"));
+      const sistema = screen.getByLabelText("Extrato do sistema").closest("label") as HTMLElement;
+
+      fireEvent.drop(sistema, { dataTransfer: { files: [arquivo("lancamentos.pdf")] } });
+
+      const alerta = screen.getByRole("alert");
+      expect(alerta).toHaveTextContent("O PDF não entra neste envio.");
+      expect(within(alerta).getByRole("link", { name: "Importar via IA" })).toHaveAttribute("href", "/conciliacoes/nova/ia");
+      expect(sistema).not.toHaveAttribute("data-pronto");
+      expect(screen.getByText("banco.ofx")).toBeInTheDocument();
+    });
+
+    it("escolhe o PDF pela janela de arquivo e aponta o mesmo caminho da IA", () => {
+      render(<NovaConciliacaoPage />);
+      const input = screen.getByLabelText("Extrato do sistema") as HTMLInputElement;
+
+      // o user.upload respeita o accept; a janela do navegador deixa escolher "todos os arquivos"
+      fireEvent.change(input, { target: { files: [arquivo("relatorio.pdf")] } });
+
+      const alerta = screen.getByRole("alert");
+      expect(alerta).toHaveTextContent("O PDF não entra neste envio.");
+      expect(within(alerta).getByRole("link", { name: "Importar via IA" })).toHaveAttribute("href", "/conciliacoes/nova/ia");
+      expect(input.closest("label")).not.toHaveAttribute("data-pronto");
+    });
+
+    it("bloqueia o mesmo arquivo nos dois lados antes de enviar", async () => {
+      const user = userEvent.setup();
+      render(<NovaConciliacaoPage />);
+      const mesmo = new File([CSV_PRONTO], "extrato.csv", { type: "text/csv", lastModified: 1_700_000_000_000 });
+
+      await user.upload(screen.getByLabelText("Extrato do banco"), mesmo);
+      await user.upload(screen.getByLabelText("Extrato do sistema"), mesmo);
+
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "O mesmo arquivo foi escolhido para o banco e para o sistema. Envie o extrato de cada lado.",
+      );
+      expect(screen.getByRole("button", { name: "Conciliar extratos" })).toBeDisabled();
+      await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
+      expect(enviarExtrato).not.toHaveBeenCalled();
     });
 
     it("aceita escolher o mesmo arquivo de novo na folha", async () => {
@@ -810,7 +854,7 @@ describe("NovaConciliacaoPage", () => {
       await user.upload(input, mesmo);
       expect(input.value).toBe("");
       fireEvent.drop(folhaSistema, { dataTransfer: { files: [arquivo("lancamentos.pdf")] } });
-      expect(screen.getByRole("alert")).toHaveTextContent("O extrato do sistema precisa ser um arquivo CSV.");
+      expect(screen.getByRole("alert")).toHaveTextContent("O PDF não entra neste envio.");
 
       await user.upload(input, mesmo);
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
