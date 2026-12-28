@@ -4488,8 +4488,19 @@ html:not([data-menu="recolhido"]) .app-assistente .mini-mascote { order: 1; marg
   flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--color-accent);
 }
 @keyframes asst-pulso { 50% { opacity: 0.35; } }
+.asst-acoes {
+  margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none;
+}
+.asst-nova {
+  flex: none; padding: 4px 8px; cursor: pointer;
+  border: 1px solid var(--color-divider); border-radius: var(--radius-sm);
+  background: transparent; color: color-mix(in srgb, var(--color-text) 78%, transparent);
+  font: inherit; font-size: var(--texto-legenda); line-height: 1.2; white-space: nowrap;
+}
+.asst-nova:hover { background: var(--tinta-hover); color: var(--color-text); }
+.asst-nova:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .asst-fechar {
-  margin-left: auto; align-self: flex-start; flex: none; width: 28px; height: 28px;
+  align-self: flex-start; flex: none; width: 28px; height: 28px;
   display: flex; align-items: center; justify-content: center; cursor: pointer;
   border: 1px solid var(--color-divider); border-radius: var(--radius-sm);
   background: transparent; color: color-mix(in srgb, var(--color-text) 70%, transparent);

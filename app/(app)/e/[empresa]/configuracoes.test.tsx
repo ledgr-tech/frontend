@@ -380,6 +380,57 @@ describe("Configuracoes", () => {
       await user.click(secao("Conciliação"));
       expect(await screen.findByText("Sem conciliação ainda")).toBeInTheDocument();
     });
+
+    it("troca de empresa: relê as regras da empresa ativa, sem ficar com as da anterior", async () => {
+      const empresaA = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", razaoSocial: "Empresa A", nome: "Empresa A", cnpj: "" };
+      const empresaB = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", razaoSocial: "Empresa B", nome: "Empresa B", cnpj: "" };
+      carregarRegras
+        .mockResolvedValueOnce({ ok: true, dados: { ...REGRAS, toleranciaDias: 2 } })
+        .mockResolvedValueOnce({ ok: true, dados: { ...REGRAS, toleranciaDias: 5 } });
+      const user = userEvent.setup();
+      const janela = (empresa: typeof empresaA) => (
+        <ProvedorDaEmpresa ativa={empresa} empresas={[empresaA, empresaB]}>
+          <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO}>
+            <Configuracoes aberta email={EMAIL} temSenha onFechar={vi.fn()} onSair={vi.fn()} onTema={vi.fn()} />
+          </ProvedorDaConta>
+        </ProvedorDaEmpresa>
+      );
+      const { rerender } = render(janela(empresaA));
+      await user.click(secao("Conciliação"));
+      expect(await campo()).toHaveValue(2);
+
+      rerender(janela(empresaB));
+      await user.click(secao("Conciliação"));
+      expect(await campo()).toHaveValue(5);
+      expect(carregarRegras).toHaveBeenCalledTimes(2);
+    });
+
+    it("ignora as regras da empresa anterior se a leitura chega depois da troca", async () => {
+      const empresaA = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", razaoSocial: "Empresa A", nome: "Empresa A", cnpj: "" };
+      const empresaB = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", razaoSocial: "Empresa B", nome: "Empresa B", cnpj: "" };
+      let responderA: (valor: Resultado<RegrasDaEmpresa>) => void = () => {};
+      carregarRegras
+        .mockImplementationOnce(() => new Promise((ok) => (responderA = ok)))
+        .mockResolvedValueOnce({ ok: true, dados: { ...REGRAS, toleranciaDias: 4 } });
+      const user = userEvent.setup();
+      const janela = (empresa: typeof empresaA) => (
+        <ProvedorDaEmpresa ativa={empresa} empresas={[empresaA, empresaB]}>
+          <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO}>
+            <Configuracoes aberta email={EMAIL} temSenha onFechar={vi.fn()} onSair={vi.fn()} onTema={vi.fn()} />
+          </ProvedorDaConta>
+        </ProvedorDaEmpresa>
+      );
+      const { rerender } = render(janela(empresaA));
+      await user.click(secao("Conciliação"));
+      expect(linhaDe("Tolerância de data")).toHaveTextContent("Carregando…");
+
+      rerender(janela(empresaB));
+      await user.click(secao("Conciliação"));
+      expect(await campo()).toHaveValue(4);
+
+      await act(async () => responderA({ ok: true, dados: { ...REGRAS, toleranciaDias: 1 } }));
+      expect(await campo()).toHaveValue(4);
+    });
   });
 
   it("shows the account email and signs out from there", async () => {

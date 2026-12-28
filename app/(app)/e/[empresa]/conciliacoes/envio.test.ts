@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { aguardarProcessamento, enviarSeNecessario, marcarEtapa, motivoDaRecusa, periodosSemDiaEmComum, segurarEtapa } from "./envio";
+import { aguardarProcessamento, ehPdf, enviarSeNecessario, marcarEtapa, mesmoArquivo, motivoDaRecusa, periodosSemDiaEmComum, segurarEtapa } from "./envio";
 import { enviarExtrato, situacaoDoExtrato, type SituacaoExtrato } from "./acoes";
 
 vi.mock("./acoes", () => ({ situacaoDoExtrato: vi.fn(), enviarExtrato: vi.fn() }));
@@ -117,4 +117,19 @@ it("sem motivo do backend, a recusa pede para conferir o arquivo", () => {
   expect(motivoDaRecusa(recusado)).toBe(
     "O servidor não conseguiu ler o extrato do banco. Confira se é o arquivo certo, exportado em OFX ou CSV.",
   );
+});
+
+it("reconhece o PDF pelo nome ou pelo tipo", () => {
+  expect(ehPdf(new File(["%PDF"], "relatorio.pdf"))).toBe(true);
+  expect(ehPdf(new File(["%PDF"], "relatorio.PDF", { type: "application/pdf" }))).toBe(true);
+  expect(ehPdf(new File(["a"], "extrato.csv", { type: "text/csv" }))).toBe(false);
+});
+
+it("trata como o mesmo arquivo o que tem nome, tamanho e data iguais", () => {
+  const a = new File(["abc"], "extrato.csv", { lastModified: 10 });
+  const b = new File(["abc"], "extrato.csv", { lastModified: 10 });
+  const outro = new File(["abc"], "extrato.csv", { lastModified: 11 });
+  expect(mesmoArquivo(a, b)).toBe(true);
+  expect(mesmoArquivo(a, a)).toBe(true);
+  expect(mesmoArquivo(a, outro)).toBe(false);
 });

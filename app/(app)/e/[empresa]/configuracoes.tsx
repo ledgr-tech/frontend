@@ -340,6 +340,8 @@ export function Configuracoes({
   const gerencia = podeFecharMes(papel);
   const integracaoHabilitada = useIntegracaoSistemaHabilitada();
   const empresaAtiva = useEmpresaAtiva();
+  const empresaId = empresaAtiva?.id ?? "";
+  const empresaDasRegras = useRef(empresaId);
   const ctrl = useTeclaDeAtalho();
   const cobranca = useCobranca();
   const { mostrarTutoriaisDeNovo } = usePreferencias();
@@ -399,14 +401,27 @@ export function Configuracoes({
     return () => raiz.removeAttribute("data-configuracoes-abertas");
   }, [aberta]);
 
-  // as regras são do backend: busca na primeira vez que a janela abre
+  // as regras são da empresa ativa: busca na primeira vez que a janela abre, e de novo se a empresa mudar
+  if (empresaDasRegras.current !== empresaId) {
+    empresaDasRegras.current = empresaId;
+    setRegras(undefined);
+    setToleranciaDias(undefined);
+  }
+
   useEffect(() => {
     if (!aberta || regras !== undefined) return;
+    const pedido = empresaId;
     carregarRegras().then(
-      (resposta) => setRegras(estadoDasRegras(resposta)),
-      () => setRegras({ situacao: "falhou" }),
+      (resposta) => {
+        if (empresaDasRegras.current !== pedido) return;
+        setRegras(estadoDasRegras(resposta));
+      },
+      () => {
+        if (empresaDasRegras.current !== pedido) return;
+        setRegras({ situacao: "falhou" });
+      },
     );
-  }, [aberta, regras]);
+  }, [aberta, regras, empresaId]);
 
   useEffect(() => {
     if (!aberta || !gerencia || conexoesLidas) return;
@@ -421,10 +436,17 @@ export function Configuracoes({
   // sem a rota das configurações, a tolerância que se mostra é a da última conciliação
   useEffect(() => {
     if (regras?.situacao !== "sem-rota" || toleranciaDias !== undefined) return;
+    const pedido = empresaId;
     toleranciaDaUltimaConciliacao()
-      .then(setToleranciaDias)
-      .catch(() => setToleranciaDias(null));
-  }, [regras, toleranciaDias]);
+      .then((dias) => {
+        if (empresaDasRegras.current !== pedido) return;
+        setToleranciaDias(dias);
+      })
+      .catch(() => {
+        if (empresaDasRegras.current !== pedido) return;
+        setToleranciaDias(null);
+      });
+  }, [regras, toleranciaDias, empresaId]);
 
   function escolherTema(escolha: EscolhaDeTema) {
     if (escolha === "sistema") seguirSistema();
@@ -674,6 +696,7 @@ export function Configuracoes({
               descricao: descricaoDaTolerancia(regras.regras),
               controle: (
                 <ToleranciaEditavel
+                  key={empresaId}
                   regras={regras.regras}
                   onSalvas={(salvas) => setRegras({ situacao: "prontas", regras: salvas })}
                 />
@@ -686,7 +709,7 @@ export function Configuracoes({
                 controle: (
                   <div className="cfg-acao">
                     <span className="cfg-valor">Não foi possível carregar agora.</span>
-                    <button type="button" className="btn btn-secondary" onClick={() => setRegras(undefined)}>
+                    <button type="button" className="btn btn-secondary" onClick={() => { setRegras(undefined); setToleranciaDias(undefined); }}>
                       Tentar de novo
                     </button>
                   </div>
