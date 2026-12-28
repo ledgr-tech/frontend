@@ -8,6 +8,7 @@ export default function Erro({ error, retry }: { error: Error & { digest?: strin
   useAvisarErro(error);
   return (
     <main className="aviso-pagina">
+      <title>Algo deu errado · Ledgr</title>
       <ErroInesperado error={error} retry={retry} voltar={{ href: "/", rotulo: "Voltar ao início" }} />
     </main>
   );

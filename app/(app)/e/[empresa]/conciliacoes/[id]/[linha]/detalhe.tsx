@@ -6,6 +6,7 @@ import { useRoteador } from "@/lib/roteador";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import Image from "next/image";
 import Link from "@/lib/link-do-app";
+import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
 import { comEmpresa } from "@/lib/rotas";
@@ -105,7 +106,8 @@ function CartaoExtrato({
  */
 export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
   const params = useParams<{ id: string; linha: string; empresa?: string }>();
-  const sistema = useSearchParams().get("sistema") || undefined;
+  const busca = useSearchParams();
+  const sistema = busca.get("sistema") || undefined;
   const { estado, substituir, recarregar, carregarMais } = useConciliacao(params.id, sistema, params.empresa);
   // retrato da linha antes da decisão; existir significa "dá para desfazer"
   const [desfazivel, setDesfazivel] = useState<LinhaComparacao | null>(null);
@@ -119,6 +121,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
     if (aceitando) campoDaObservacao.current?.focus();
   }, [aceitando]);
   const [observacao, setObservacao] = useState("");
+  useAvisoAoSair(aceitando && observacao.trim() !== "");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -360,13 +363,13 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
           <>
           {painel ? (
             <NavegacaoDoPainel
-              anterior={anterior && caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, anterior.id)}
-              proxima={proxima && caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, proxima.id)}
-              paginaInteira={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linha.id)}
+              anterior={anterior && caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, anterior.id, busca)}
+              proxima={proxima && caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, proxima.id, busca)}
+              paginaInteira={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linha.id, busca)}
             />
           ) : (
           <Link
-            href={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId)}
+            href={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, undefined, busca)}
             className="btn btn-secondary"
           >
             {/* "Ignorar por ora" prometia uma decisão que nada grava: é só voltar */}
@@ -512,7 +515,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
             <ExplicacaoDaDivergencia
               key={linha.id}
               linhaId={linha.id}
-              voltarPara={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId)}
+              voltarPara={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, undefined, busca)}
             />
           </Reveal>
         )}

@@ -1,6 +1,7 @@
 "use client";
 
-import { Fragment, memo, useCallback, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
 import type { Execucao } from "@/lib/adaptadores";
@@ -11,6 +12,7 @@ import { formatarDataHora, formatarInteiro, plural } from "../dashboard/resumo";
 import { competencia, tituloDaCompetencia } from "../fechamentos/fechamento";
 import { planilha, serialDoExcel, TIPO_XLSX, type Coluna, type Valor } from "@/lib/planilha";
 import { FaixaFiltros } from "../faixa-filtros";
+import { useFiltroNaUrl } from "../filtro-na-url";
 import { IconeOrigem } from "../icone-origem";
 import { NomeDoArquivo } from "../nome-do-arquivo";
 import { chegarNaRolagem } from "@/lib/chegada-na-rolagem";
@@ -87,8 +89,21 @@ function metaDoMes(mes: MesDoHistorico): string {
   ].join(" · ");
 }
 
+/** O link de outra página do histórico. Leva o filtro junto, que muda no endereço sem passar pelo servidor (#714). */
+export function LinkDaPagina({ pagina, children }: { pagina: number; children: ReactNode }) {
+  const busca = new URLSearchParams(useSearchParams());
+  if (pagina === 0) busca.delete("pagina");
+  else busca.set("pagina", String(pagina));
+  const query = busca.toString();
+  return (
+    <Link href={query ? `/historico?${query}` : "/historico"} className="btn btn-secondary">
+      {children}
+    </Link>
+  );
+}
+
 export function HistoricoPorConciliacao({ execucoes, parcial = false }: { execucoes: Execucao[]; parcial?: boolean }) {
-  const [filtro, setFiltro] = useState<Filtro>("todas");
+  const [filtro, setFiltro] = useFiltroNaUrl("filtro", FILTROS.map((item) => item.id), "todas");
   const filtroAtual = FILTROS.find((item) => item.id === filtro);
   const [escolhida, setEscolhida] = useState<string | null>(null);
   const previa = useRef<HTMLElement>(null);

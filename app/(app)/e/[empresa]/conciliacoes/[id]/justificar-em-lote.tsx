@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
-import { DicaDoMotivo } from "./dica-do-motivo";
+import { DicaDoMotivo, MotivosProntos } from "./dica-do-motivo";
 
 const VAZIO = "Escreva o motivo da justificativa.";
 
@@ -24,6 +25,7 @@ export function JustificarEmLote({
 }) {
   const [aberto, setAberto] = useState(false);
   const [texto, setTexto] = useState("");
+  useAvisoAoSair(aberto && texto.trim() !== "");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   // um envio por vez: o segundo clique antes do primeiro voltar não manda outro lote
@@ -88,6 +90,7 @@ export function JustificarEmLote({
         >
           <div className="field">
             <label htmlFor={idTexto}>Motivo da justificativa</label>
+            <MotivosProntos campo={idTexto} desligado={enviando} />
             <textarea
               id={idTexto}
               ref={campo}
@@ -98,7 +101,10 @@ export function JustificarEmLote({
               aria-describedby={`${idDica} ${idNota}`}
               value={texto}
               disabled={enviando}
-              onChange={(evento) => setTexto(evento.target.value)}
+              onChange={(evento) => {
+                setTexto(evento.target.value);
+                if (evento.target.value.trim()) setErro((atual) => (atual === VAZIO ? null : atual));
+              }}
             />
           </div>
           <DicaDoMotivo id={idDica} texto={texto} />

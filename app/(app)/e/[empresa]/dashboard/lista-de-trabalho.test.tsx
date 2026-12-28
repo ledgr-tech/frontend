@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Execucao, Fechamento } from "@/lib/adaptadores";
@@ -8,6 +8,7 @@ import { ListaDeTrabalho } from "./lista-de-trabalho";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 function conciliacao(
@@ -106,6 +107,25 @@ function folhas() {
 function previa() {
   return screen.getByRole("complementary", { name: "Conciliação escolhida" });
 }
+
+beforeEach(() => window.history.replaceState(null, "", "/dashboard"));
+
+it("abre no filtro do endereço, e a escolha vai para lá sem a busca (#714)", async () => {
+  window.history.replaceState(null, "", "/dashboard?filtro=fechadas");
+  const user = userEvent.setup();
+  renderizar();
+  const filtros = within(screen.getByRole("group", { name: "Filtrar conciliações" }));
+  expect(filtros.getByRole("button", { name: /^Mês fechado/ })).toHaveAttribute("aria-pressed", "true");
+  expect(folhas()).toHaveLength(1);
+
+  await user.click(filtros.getByRole("button", { name: /^Todas/ }));
+  await user.type(campoDeBusca(), "itau");
+  expect(window.location.search).toBe("?filtro=todas");
+
+  // "Com pendência" é onde esta lista já abre
+  await user.click(filtros.getByRole("button", { name: /^Com pendência/ }));
+  expect(window.location.search).toBe("");
+});
 
 describe("ListaDeTrabalho — busca (#647)", () => {
   it("filtra pelo arquivo do banco mantendo as contagens das pílulas", async () => {

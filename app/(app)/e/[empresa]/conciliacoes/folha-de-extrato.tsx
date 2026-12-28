@@ -3,7 +3,7 @@
 import { useState, type DragEvent } from "react";
 import { Check } from "lucide-react";
 import { IconeOrigem } from "../icone-origem";
-import type { Origem } from "./envio";
+import { ehPdf, type Origem } from "./envio";
 
 function tamanho(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -25,6 +25,7 @@ export function FolhaDeExtrato({
   arquivo,
   onArquivo,
   onRecusado,
+  onPdf,
 }: {
   origem: Origem;
   titulo: string;
@@ -35,20 +36,30 @@ export function FolhaDeExtrato({
   arquivo: File | null;
   onArquivo: (arquivo: File) => void;
   onRecusado: (recado: string) => void;
+  /** PDF no envio padrão: a tela aponta Importar via IA, em vez do recado genérico de formato. */
+  onPdf?: () => void;
 }) {
   const [arrastando, setArrastando] = useState(false);
+
+  function receber(escolhido: File) {
+    if (onPdf && ehPdf(escolhido)) {
+      onPdf();
+      return;
+    }
+    const nome = escolhido.name.toLowerCase();
+    if (!accept.split(",").some((extensao) => nome.endsWith(extensao))) {
+      onRecusado(`O ${titulo.toLowerCase()} precisa ser um arquivo ${formatos}.`);
+      return;
+    }
+    onArquivo(escolhido);
+  }
 
   function aoSoltar(event: DragEvent<HTMLLabelElement>) {
     event.preventDefault();
     setArrastando(false);
     const solto = event.dataTransfer.files[0];
     if (!solto) return;
-    const nome = solto.name.toLowerCase();
-    if (!accept.split(",").some((extensao) => nome.endsWith(extensao))) {
-      onRecusado(`O ${titulo.toLowerCase()} precisa ser um arquivo ${formatos}.`);
-      return;
-    }
-    onArquivo(solto);
+    receber(solto);
   }
 
   return (
@@ -97,7 +108,7 @@ export function FolhaDeExtrato({
           // cancelar a janela de escolha não apaga o arquivo que já estava
           const escolhido = event.target.files?.[0];
           event.target.value = "";
-          if (escolhido) onArquivo(escolhido);
+          if (escolhido) receber(escolhido);
         }}
       />
     </label>

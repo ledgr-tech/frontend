@@ -958,6 +958,39 @@ describe("carregarVisaoGeral", () => {
     expect(resultado.dados.mes?.conciliacoes).toHaveLength(2);
     // a recente é a mais nova do mês em foco, não a de setembro
     expect(resultado.dados.recente?.execucao.id).toBe("e-ago-a");
+    // o fechado não é "outro mês aberto"
+    expect(resultado.dados.outrosMesesAbertos).toBeUndefined();
+  });
+
+  it("diz quais outros meses seguem abertos, e nenhum sem saber quais fecharam (#714)", async () => {
+    const doMes = (mes: string, banco: string) => ({ ...execucao(`e-${mes}`, banco), periodo_inicio: `${mes}-01` });
+    const itens = [
+      doMes("2026-10", BANCO_RECENTE),
+      doMes("2026-07", BANCO_ANTERIOR),
+      doMes("2026-08", "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f"),
+      doMes("2026-09", "6d7e8f9a-0b1c-4d2e-9f3a-4b5c6d7e8f9a"),
+    ];
+    let foraDoAr = false;
+    chamarBackend.mockImplementation(async (caminho: string) => {
+      if (caminho.startsWith("/fechamentos")) {
+        if (foraDoAr) throw new Error("fora do ar");
+        return { itens: [fechamento("2026-08")] };
+      }
+      if (caminho.startsWith("/execucoes")) return { total: 4, limit: 50, offset: 0, itens };
+      if (caminho.startsWith("/conciliacoes/")) return { extrato_id: BANCO_RECENTE, total: 1, limit: 1000, offset: 0, itens: [itemConciliacao] };
+      return situacao("x");
+    });
+
+    const visao = await carregarVisaoGeral();
+    if (!visao.ok) throw new Error(visao.erro);
+    expect(visao.dados.mes?.competencia).toBe("2026-10");
+    expect(visao.dados.outrosMesesAbertos).toEqual(["2026-09", "2026-07"]);
+
+    foraDoAr = true;
+    const semFechamentos = await carregarVisaoGeral();
+    if (!semFechamentos.ok) throw new Error(semFechamentos.erro);
+    expect(semFechamentos.dados.fechamentosIndisponiveis).toBe(true);
+    expect(semFechamentos.dados.outrosMesesAbertos).toBeUndefined();
   });
 
   it("sem execução nenhuma, não tem o que abrir", async () => {
@@ -1800,6 +1833,28 @@ describe("situacaoDoExtrato", () => {
 
     expect(await situacaoDoExtrato(SISTEMA)).toMatchObject({ ok: true, dados: { status: "concluido" } });
     expect(chamarBackend).toHaveBeenCalledWith(`/extratos/${SISTEMA}`);
+  });
+
+  it("a linha do arquivo reescrito volta com o número e o motivo do arquivo da pessoa", async () => {
+    chamarBackend.mockResolvedValue({
+      extrato_id: SISTEMA,
+      status: "concluido_com_erros",
+      origem: "sistema",
+      quantidade_lancamentos: 12,
+      erros: [
+        { identificador: "3", motivo: "linha de saldo ou total, não é lançamento" },
+        { identificador: "14", motivo: "Valor inválido no CSV: 'Linha 9: Linha sem histórico.'" },
+      ],
+    });
+
+    expect(await situacaoDoExtrato(SISTEMA)).toMatchObject({
+      dados: {
+        erros: [
+          { identificador: "3", motivo: "linha de saldo ou total, não é lançamento" },
+          { identificador: "9", motivo: "Linha sem histórico." },
+        ],
+      },
+    });
   });
 
   it("recusa um id que não é UUID, sem chamar o backend", async () => {

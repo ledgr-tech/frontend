@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useAcessoRestrito, useAcessoPorEmpresa, useEmpresaAtiva } from "@/lib/empresa-ativa";
+import { useAcessoRestrito, useAcessoPorEmpresa, useEmpresaAtiva, useEmpresasDaConta } from "@/lib/empresa-ativa";
 import { dataDeAcesso } from "@/lib/acesso-empresa";
 import { useRoteador } from "@/lib/roteador";
+import { contaDaSessao } from "../../../(auth)/acoes";
 import { usePapel } from "./conta";
 
 const DOIS_DIAS = 48 * 60 * 60 * 1000;
@@ -15,10 +16,18 @@ export function AvisoDeAcesso() {
   const fim = useEmpresaAtiva()?.acessoExpiraEm;
   const router = useRoteador();
   const [agora, marcar] = useState(() => Date.now());
+  const conhecido = JSON.stringify([papel, restrito, useEmpresasDaConta()]);
   useEffect(() => {
     if (!habilitado || papel !== "analista") return;
     const atualizar = () => router.refresh();
-    window.addEventListener("focus", atualizar);
+    // só relê a tela se o acesso mudou: a releitura leva a rolagem ao topo e, sem internet ou com o detalhe aberto
+    // sobre um filtro, recarrega a página e perde o que estava por gravar (#714)
+    async function conferirAcesso() {
+      const conta = await contaDaSessao().catch(() => null);
+      if (!conta || conta.indisponivel) return;
+      if (JSON.stringify([conta.papel, conta.acessoRestrito, conta.empresas]) !== conhecido) atualizar();
+    }
+    window.addEventListener("focus", conferirAcesso);
     let timer: ReturnType<typeof setTimeout>;
     function conferir() {
       const resta = Date.parse(fim ?? "") - Date.now();
@@ -29,10 +38,10 @@ export function AvisoDeAcesso() {
     }
     conferir();
     return () => {
-      window.removeEventListener("focus", atualizar);
+      window.removeEventListener("focus", conferirAcesso);
       clearTimeout(timer);
     };
-  }, [habilitado, papel, fim, router]);
+  }, [habilitado, papel, fim, conhecido, router]);
   if (!restrito || !fim || !Number.isFinite(Date.parse(fim)) || Date.parse(fim) - agora > DOIS_DIAS) return null;
   return (
     <p role="status" className="empresas-nota">

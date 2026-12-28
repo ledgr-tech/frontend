@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Conciliacao } from "@/lib/mock-data";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { naEmpresa, perguntaAoSair } from "@/tests/aviso-ao-sair";
 import DetalheDivergenciaPage from "./page";
 import { DetalheDivergencia } from "./detalhe";
 
@@ -386,6 +387,20 @@ describe("DetalheDivergenciaPage", () => {
     expect(carregarConciliacao).toHaveBeenCalledWith(BANCO, SISTEMA);
   });
 
+  it("volta para a tabela no filtro e na ordem de onde a linha abriu (#714)", async () => {
+    const recorte = "status=revisao&direcao=saidas&ordem=-valorBanco";
+    rota.busca = recorte;
+    buscarConciliacao.mockReturnValue(conciliacao);
+    const { unmount } = render(<DetalheDivergenciaPage />);
+    expect(await screen.findByRole("link", { name: "Voltar para a conciliação" })).toHaveAttribute("href", `/conciliacoes/conc-1?${recorte}`);
+    unmount();
+
+    // no painel, quem volta à tabela é a página inteira aberta dele
+    render(<DetalheDivergencia painel />);
+    expect(await screen.findByRole("link", { name: "Próxima divergência" })).toHaveAttribute("href", `/conciliacoes/conc-1/lc-3?${recorte}`);
+    expect(screen.getByRole("link", { name: "Abrir em página inteira" })).toHaveAttribute("href", `/conciliacoes/conc-1/lc-2?${recorte}`);
+  });
+
   /** A conciliação como o backend devolve: a divergência não traz explicação. */
   function doBackend(lc2: Partial<Conciliacao["linhas"][number]>) {
     rota.id = BANCO;
@@ -583,6 +598,20 @@ describe("DetalheDivergenciaPage", () => {
       expect(await screen.findByText("Valor do banco aceito. Aguarda a aprovação do admin ou do gestor.")).toBeInTheDocument();
       // relida, a tela mostra as duas pontas como o backend gravou
       expect(carregarConciliacao.mock.calls.length).toBeGreaterThan(cargas);
+    });
+
+    it("com a observação escrita, o navegador pergunta antes de fechar a aba, até voltar", async () => {
+      doBackend([pontaBanco, pontaSistema]);
+      const user = userEvent.setup();
+      render(naEmpresa(<DetalheDivergenciaPage />));
+
+      await user.click(await screen.findByRole("button", { name: "Aceitar valor do banco" }));
+      expect(perguntaAoSair()).toBe(false);
+      const formulario = within(screen.getByRole("form", { name: "Aceitar o valor do banco" }));
+      await user.type(formulario.getByLabelText("Observação (opcional)"), "Juros do boleto.");
+      expect(perguntaAoSair()).toBe(true);
+      await user.click(formulario.getByRole("button", { name: "Voltar" }));
+      expect(perguntaAoSair()).toBe(false);
     });
 
     it("da ponta do sistema, manda a do banco em chave do mesmo jeito", async () => {

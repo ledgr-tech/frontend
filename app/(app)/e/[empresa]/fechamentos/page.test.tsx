@@ -9,6 +9,7 @@ import FechamentosPage from "./page";
 import * as resumo from "../dashboard/resumo";
 import { MASCOTE_NOTA } from "@/lib/eventos";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { naEmpresa, perguntaAoSair } from "@/tests/aviso-ao-sair";
 import type { LinkDoRelatorio } from "./links";
 
 // quem fala com o backend é a action; aqui ela só devolve o que ele responderia
@@ -126,6 +127,29 @@ function painel() {
   return screen.getByRole("region", { name: "Mês selecionado" });
 }
 
+function janelaDeReabrir() {
+  return screen.getByRole("dialog", { name: "Reabrir agosto de 2026?" });
+}
+
+/** Abre a janela de reabrir agosto e espera ela conferir os links. */
+async function pedirParaReabrir(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(within(painel()).getByRole("button", { name: "Reabrir agosto" }));
+  await waitFor(() => expect(within(janelaDeReabrir()).getByRole("button", { name: "Reabrir agosto" })).toBeEnabled());
+  return within(janelaDeReabrir());
+}
+
+const link = (id: string, parcial: Partial<LinkDoRelatorio> = {}): LinkDoRelatorio => ({
+  id,
+  prefixo: `lk_${id}`,
+  criadoPor: "Maria Financeiro",
+  criadoEm: "2026-10-06T16:00:00Z",
+  expiraEm: "2026-11-05T16:00:00Z",
+  ultimoAcessoEm: null,
+  acessos: 0,
+  ativo: true,
+  ...parcial,
+});
+
 describe("FechamentosPage", () => {
   beforeEach(() => {
     carregarFechamentos.mockReset();
@@ -186,6 +210,8 @@ describe("FechamentosPage", () => {
       expect(screen.getByRole("button", { name: "Prontos para fechar (0)" })).toBeInTheDocument();
       expect(within(painel()).getByText("Fechamento · em aberto")).toBeInTheDocument();
       expect(leituraCompleta).not.toBeInTheDocument();
+      // sem a conferência, "Com problema" diria que não há nenhum: a lista abre inteira
+      expect(within(painel()).getByRole("link", { name: "Ver extratos" })).toHaveAttribute("href", "/extratos");
     } else {
       expect(aviso).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Prontos para fechar (1)" })).toBeInTheDocument();
@@ -400,15 +426,109 @@ describe("FechamentosPage", () => {
       }
     });
 
-    it("reopens a closed month", async () => {
-      const user = userEvent.setup();
-      reabrirMes.mockResolvedValue({ ok: true, dados: fechamento("2026-08", { estado: "reaberto" }) });
-      await renderizar(undefined, { mes: "2026-08" }, [fechamento("2026-08")]);
+    describe("a confirmação de reabrir", () => {
+      it("só reabre no botão da janela, que diz o que sai da tela", async () => {
+        const user = userEvent.setup();
+        reabrirMes.mockResolvedValue({ ok: true, dados: fechamento("2026-08", { estado: "reaberto" }) });
+        await renderizar(undefined, { mes: "2026-08" }, [fechamento("2026-08", { ressalva: "Pendência com o banco." })]);
 
-      await user.click(within(painel()).getByRole("button", { name: "Reabrir agosto" }));
+        const janela = await pedirParaReabrir(user);
+        expect(reabrirMes).not.toHaveBeenCalled();
+        expect(janela.getByText(/06\/10\/2026 12:20, por Maria Financeiro/)).toHaveTextContent(/com a ressalva.*PDF do relatório/);
+        // um Enter distraído não reabre
+        expect(janela.getByRole("button", { name: "Cancelar" })).toHaveFocus();
 
-      expect(reabrirMes).toHaveBeenCalledWith("2026-08");
-      expect(refresh).toHaveBeenCalled();
+        await user.click(janela.getByRole("button", { name: "Reabrir agosto" }));
+
+        expect(reabrirMes).toHaveBeenCalledExactlyOnceWith("2026-08");
+        expect(refresh).toHaveBeenCalled();
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      });
+
+      it("sem ressalva, não fala dela; cancelar deixa o mês fechado", async () => {
+        const user = userEvent.setup();
+        await renderizar(undefined, { mes: "2026-08" }, [fechamento("2026-08")]);
+
+        const janela = await pedirParaReabrir(user);
+        expect(janela.queryByText(/ressalva/)).not.toBeInTheDocument();
+        await user.click(janela.getByRole("button", { name: "Cancelar" }));
+
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+        expect(reabrirMes).not.toHaveBeenCalled();
+        expect(within(painel()).getByRole("button", { name: "Reabrir agosto" })).toHaveFocus();
+      });
+
+      it.each([
+        ["um link no ar", [link("a"), link("b", { ativo: false })], /^Há 1 link para o cliente no ar\. Ele deixa de funcionar agora, e fechar de novo não o traz de volta/],
+        ["vários links no ar", [link("a"), link("b"), link("c")], /^Há 3 links para o cliente no ar\. Eles deixam de funcionar agora, e fechar de novo não os traz de volta/],
+      ])("avisa quando há %s", async (_, links, texto) => {
+        const user = userEvent.setup();
+        listarLinksDoRelatorio.mockResolvedValue({ ok: true, dados: links });
+        await renderizar(undefined, { mes: "2026-08" }, [fechamento("2026-08")]);
+
+        const janela = await pedirParaReabrir(user);
+        expect(janela.getByRole("status")).toHaveTextContent(texto);
+      });
+
+      it("confere os links na hora, e não pelo que a tela já tinha", async () => {
+        const user = userEvent.setup();
+        listarLinksDoRelatorio.mockResolvedValue({ ok: true, dados: [] });
+        await renderizar(undefined, { mes: "2026-08" }, [fechamento("2026-08")]);
+        await screen.findByRole("button", { name: "Gerar link" });
+        // outra pessoa criou um link com esta tela aberta
+        listarLinksDoRelatorio.mockResolvedValue({ ok: true, dados: [link("a")] });
+
+        const janela = await pedirParaReabrir(user);
+        expect(janela.getByRole("status")).toHaveTextContent("Há 1 link para o cliente no ar.");
+      });
+
+      it("sem link no ar, ou sem a rota no backend, não fala de link", async () => {
+        const user = userEvent.setup();
+        for (const resposta of [{ ok: true as const, dados: [link("a", { ativo: false })] }, { ok: false as const, status: 404, erro: "" }]) {
+          listarLinksDoRelatorio.mockResolvedValue(resposta);
+          await renderizar(undefined, { mes: "2026-08" }, [fechamento("2026-08")]);
+          const janela = await pedirParaReabrir(user);
+          expect(janela.queryByText(/link/)).not.toBeInTheDocument();
+          cleanup();
+        }
+      });
+
+      it("sem conseguir conferir os links, diz isso em vez de calar", async () => {
+        const user = userEvent.setup();
+        await renderizar(undefined, { mes: "2026-08" }, [fechamento("2026-08")]);
+        listarLinksDoRelatorio.mockRejectedValue(new Error("Failed to fetch"));
+
+        const janela = await pedirParaReabrir(user);
+        expect(janela.getByRole("status")).toHaveTextContent("Não deu para conferir se há link para o cliente no ar. Se houver, ele deixa de funcionar");
+      });
+
+      it("enquanto confere os links, ainda não deixa reabrir", async () => {
+        const user = userEvent.setup();
+        await renderizar(undefined, { mes: "2026-08" }, [fechamento("2026-08")]);
+        listarLinksDoRelatorio.mockReturnValue(new Promise(() => {}));
+
+        await user.click(within(painel()).getByRole("button", { name: "Reabrir agosto" }));
+        const janela = within(janelaDeReabrir());
+        expect(janela.getByRole("status")).toHaveTextContent("Conferindo se há link para o cliente no ar…");
+        expect(janela.getByRole("button", { name: "Reabrir agosto" })).toBeDisabled();
+      });
+
+      it("se não reabriu, o motivo fica na janela e dá para tentar de novo", async () => {
+        const user = userEvent.setup();
+        reabrirMes.mockResolvedValueOnce({ ok: false, status: 503, erro: "Fora do ar." });
+        reabrirMes.mockResolvedValueOnce({ ok: true, dados: fechamento("2026-08", { estado: "reaberto" }) });
+        await renderizar(undefined, { mes: "2026-08" }, [fechamento("2026-08")]);
+
+        const janela = await pedirParaReabrir(user);
+        await user.click(janela.getByRole("button", { name: "Reabrir agosto" }));
+        expect(janela.getByRole("alert")).toHaveTextContent("Fora do ar.");
+        expect(screen.getAllByRole("alert")).toHaveLength(1);
+        await user.click(janela.getByRole("button", { name: "Reabrir agosto" }));
+
+        expect(reabrirMes).toHaveBeenCalledTimes(2);
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      });
     });
 
     it("o mascote comemora só quando o mês fecha: nem na recusa, nem ao reabrir", async () => {
@@ -419,7 +539,8 @@ describe("FechamentosPage", () => {
         const user = userEvent.setup();
         reabrirMes.mockResolvedValue({ ok: true, dados: fechamento("2026-08", { estado: "reaberto" }) });
         await renderizar(undefined, { mes: "2026-08" }, [fechamento("2026-08")]);
-        await user.click(within(painel()).getByRole("button", { name: "Reabrir agosto" }));
+        await user.click((await pedirParaReabrir(user)).getByRole("button", { name: "Reabrir agosto" }));
+        expect(reabrirMes).toHaveBeenCalled();
         cleanup();
         fecharMes.mockResolvedValueOnce({ ok: false, status: 503, erro: "Fora do ar." });
         fecharMes.mockResolvedValueOnce({ ok: true, dados: fechamento("2026-08") });
@@ -438,9 +559,12 @@ describe("FechamentosPage", () => {
       reabrirMes.mockResolvedValue({ ok: false, status: 404, erro: "Não há fechamento ativo nesta competência." });
       await renderizar(undefined, { mes: "2026-08" }, [fechamento("2026-08")]);
 
-      await user.click(within(painel()).getByRole("button", { name: "Reabrir agosto" }));
+      await user.click((await pedirParaReabrir(user)).getByRole("button", { name: "Reabrir agosto" }));
 
+      // alguém já reabriu: a janela não tem mais o que confirmar, e o motivo fica no painel
       expect(refresh).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(within(painel()).getByRole("alert")).toHaveTextContent("Não há fechamento ativo nesta competência.");
     });
 
     it("asks for a ressalva when the backend says what still holds the month, and closes with it", async () => {
@@ -462,6 +586,92 @@ describe("FechamentosPage", () => {
 
       expect(fecharMes).toHaveBeenLastCalledWith("2026-09", "Em análise com o banco.");
       expect(refresh).toHaveBeenCalled();
+    });
+
+    describe("a ressalva pela metade", () => {
+      const irPara = (user: ReturnType<typeof userEvent.setup>, mes: string) =>
+        user.click(screen.getByRole("button", { name: new RegExp(`${mes} de 2026`) }));
+      const pendente = (id: string, inicio: string) =>
+        par(id, { acerto: 70, divergencias: { divergente_valor: 7 }, periodoInicio: inicio });
+
+      async function abrirRessalva(user: ReturnType<typeof userEvent.setup>) {
+        await user.click(within(painel()).getByRole("button", { name: "Fechar mesmo assim" }));
+        return within(painel()).getByLabelText("Ressalva");
+      }
+
+      beforeEach(async () => {
+        fecharMes.mockResolvedValue({ ok: false, status: 409, erro: "Há 7 divergências sem justificativa nesta competência." });
+        await renderizar([pendente("set", "2026-09-01"), pendente("ago", "2026-08-01")]);
+      });
+
+      it("continua no campo de cada mês depois de olhar outro", async () => {
+        const user = userEvent.setup();
+        await user.type(await abrirRessalva(user), "Setembro em análise");
+        await irPara(user, "Agosto");
+        expect(within(painel()).queryByLabelText("Ressalva")).not.toBeInTheDocument();
+        await user.type(await abrirRessalva(user), "Agosto combinado");
+
+        await irPara(user, "Setembro");
+        expect(within(painel()).getByLabelText("Ressalva")).toHaveValue("Setembro em análise");
+        await irPara(user, "Agosto");
+        expect(within(painel()).getByLabelText("Ressalva")).toHaveValue("Agosto combinado");
+      });
+
+      it("Cancelar descarta o texto, que não volta com o mês", async () => {
+        const user = userEvent.setup();
+        await user.type(await abrirRessalva(user), "Desisti");
+        await user.click(within(painel()).getByRole("button", { name: "Cancelar" }));
+        await irPara(user, "Agosto");
+        await irPara(user, "Setembro");
+        expect(within(painel()).queryByLabelText("Ressalva")).not.toBeInTheDocument();
+        expect(await abrirRessalva(user)).toHaveValue("");
+      });
+
+      it("depois de fechar com ela, o texto sai", async () => {
+        const user = userEvent.setup();
+        await user.type(await abrirRessalva(user), "Setembro em análise");
+        fecharMes.mockResolvedValueOnce({ ok: true, dados: fechamento("2026-09") });
+        await user.click(within(painel()).getByRole("button", { name: "Fechar com ressalva" }));
+        await irPara(user, "Agosto");
+        await irPara(user, "Setembro");
+        expect(within(painel()).queryByLabelText("Ressalva")).not.toBeInTheDocument();
+      });
+    });
+
+    describe("o aviso do navegador ao fechar a aba com uma ressalva pela metade", () => {
+      const tela = async (fechamentos: Fechamento[] = []) => {
+        carregarFechamentos.mockResolvedValue({ ok: true, dados: { pares: [SETEMBRO_EM_ABERTO, AGOSTO_PRONTO], fechamentos } });
+        return naEmpresa(await FechamentosPage({ searchParams: Promise.resolve({}) }));
+      };
+      async function escrever(user: ReturnType<typeof userEvent.setup>) {
+        await user.click(within(painel()).getByRole("button", { name: "Fechar mesmo assim" }));
+        expect(perguntaAoSair()).toBe(false);
+        await user.type(within(painel()).getByLabelText("Ressalva"), "Setembro em análise");
+        expect(perguntaAoSair()).toBe(true);
+      }
+
+      beforeEach(() => {
+        fecharMes.mockResolvedValue({ ok: false, status: 409, erro: "Há 42 divergências sem justificativa nesta competência." });
+      });
+
+      it("pergunta também com outro mês aberto na tela, até cancelar", async () => {
+        const user = userEvent.setup();
+        render(await tela());
+        await escrever(user);
+        await user.click(screen.getByRole("button", { name: /Agosto de 2026/ }));
+        expect(perguntaAoSair()).toBe(true);
+        await user.click(screen.getByRole("button", { name: /Setembro de 2026/ }));
+        await user.click(within(painel()).getByRole("button", { name: "Cancelar" }));
+        expect(perguntaAoSair()).toBe(false);
+      });
+
+      it("com o mês fechado por outra pessoa, o texto não serve mais e não pergunta", async () => {
+        const user = userEvent.setup();
+        const { rerender } = render(await tela());
+        await escrever(user);
+        rerender(await tela([fechamento("2026-09")]));
+        expect(perguntaAoSair()).toBe(false);
+      });
     });
 
     it("does not send an empty ressalva", async () => {
@@ -767,7 +977,9 @@ describe("FechamentosPage", () => {
 
     const aberto = painel();
     expect(within(aberto).getByText("2 linhas não lidas em erp-x.csv")).toBeInTheDocument();
-    expect(within(aberto).getByRole("link", { name: "Ver extratos" })).toHaveAttribute("href", "/extratos");
+    // os dois caminhos já abrem Extratos em "Com problema" (#714)
+    expect(within(aberto).getByRole("link", { name: "Ver extratos" })).toHaveAttribute("href", "/extratos?filtro=problema");
+    expect(within(aberto).getByRole("link", { name: "Ver nos extratos" })).toHaveAttribute("href", "/extratos?filtro=problema");
     expect(screen.getByRole("button", { name: /Setembro de 2026/ })).toHaveTextContent("Linhas não lidas");
   });
 

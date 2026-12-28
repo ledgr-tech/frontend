@@ -59,6 +59,20 @@ describe("nomeDoArquivo", () => {
     );
     expect(nomeDoArquivo("Conciliação", "duplicado")).toBe("ledgr-conciliacao-duplicado.csv");
   });
+
+  it("põe o nome da empresa, sem acento, para dois clientes não baixarem o mesmo arquivo", () => {
+    expect(nomeDoArquivo("Setembro/2026", undefined, "Mercado São João Ltda")).toBe(
+      "ledgr-conciliacao-mercado-sao-joao-ltda-setembro-2026.csv",
+    );
+    expect(nomeDoArquivo("Conciliação", "duplicado", "Padaria & Cia")).toBe(
+      "ledgr-conciliacao-padaria-cia-duplicado.csv",
+    );
+  });
+
+  it("sem nome da empresa, o arquivo segue o nome de antes", () => {
+    expect(nomeDoArquivo("Setembro/2026", undefined, "")).toBe("ledgr-conciliacao-setembro-2026.csv");
+    expect(nomeDoArquivo("Setembro/2026", undefined, "@@@")).toBe("ledgr-conciliacao-setembro-2026.csv");
+  });
 });
 
 describe("ExportarCsv", () => {
@@ -198,5 +212,7 @@ describe("ExportarCsv", () => {
     await user.click(screen.getByRole("button", { name: /Exportar CSV/ }));
 
     expect(fetch).toHaveBeenCalledWith(`/api/conciliacoes/${BANCO}/exportar?sistema=${SISTEMA}&empresa=${EMPRESA.id}`);
+    await waitFor(() => expect(cliques).toHaveLength(1));
+    expect(cliques[0].download).toBe("ledgr-conciliacao-mercado-ltda-setembro-2026.csv");
   });
 });

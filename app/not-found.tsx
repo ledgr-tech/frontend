@@ -3,7 +3,9 @@ import Link from "next/link";
 import { CabecalhoDa404 } from "./(marketing)/cabecalho-da-404";
 import { TelaDeAviso } from "./tela-de-aviso";
 
-export const metadata: Metadata = { title: "Página não encontrada · Ledgr" };
+const TITULO = "Página não encontrada · Ledgr";
+// só vale no HTML do servidor: ao montar no navegador, quem manda é o <title> da tela
+export const metadata: Metadata = { title: TITULO };
 
 /**
  * O 404 de todo endereço que não existe. Um layout raiz só, então este arquivo
@@ -15,6 +17,7 @@ export const metadata: Metadata = { title: "Página não encontrada · Ledgr" };
 export default function NaoEncontrada() {
   const aviso = (
     <main className="aviso-pagina">
+      <title>{TITULO}</title>
       <TelaDeAviso
         titulo="Esta página não existe."
         texto="O endereço pode ter mudado, ou o link chegou incompleto."

@@ -20,6 +20,7 @@ vi.mock("next/navigation", () => ({
     throw new Error("NEXT_REDIRECT");
   },
   useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 const ARQUIVOS: ArquivoExtrato[] = [

@@ -103,6 +103,21 @@ describe("proxy: a empresa da URL (#169)", () => {
   });
 });
 
+describe("proxy: o endereço pedido, para o login voltar a ele (#714)", () => {
+  const pedido = (resposta: Response) => resposta.headers.get("x-middleware-request-x-ledgr-caminho");
+
+  it("leva ao pedido o caminho com a busca, e nunca o que veio de fora", () => {
+    const url = "http://localhost/fechamentos?mes=2026-09";
+    expect(pedido(proxy(new NextRequest(url)))).toBe("/fechamentos?mes=2026-09");
+    expect(pedido(proxy(new NextRequest(url, { headers: { "x-ledgr-caminho": "/historico" } })))).toBe("/fechamentos?mes=2026-09");
+  });
+
+  it("no prefetch também: o redirect ao login que ele guarda é o mesmo do clique", () => {
+    const headers = { rsc: "1", "next-router-prefetch": "1", "x-ledgr-caminho": "/historico" };
+    expect(pedido(proxy(new NextRequest("http://localhost/extratos", { headers })))).toBe("/extratos");
+  });
+});
+
 describe("proxy: onde ele roda (S1-09)", async () => {
   const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server");
   const { readdirSync } = await import("node:fs");

@@ -101,8 +101,9 @@ export const PAGINAS: PaginaDeAjuda[] = [
         passos: [
           "Leia o cartão do mês no topo. Para abrir a conciliação mais recente, clique nele em **Ver a conciliação**.",
           "Se houver divergências sem decisão, clique em **Revisar**, no bloco **Pendências**, para ir direto a elas.",
+          "Se outro mês também estiver aberto, o cartão diz qual. Clique no nome dele para ir ao fechamento.",
         ],
-        figura: { largura: 961, altura: 306 },
+        figura: { largura: 961, altura: 340 },
       },
       {
         id: "atalhos",
@@ -162,6 +163,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Escolha **Todos**, **Com pendência**, **Com problema** ou **Incompletos** no topo da lista.",
           "O número entre parênteses diz quantos maços há em cada filtro. **Com problema** olha o banco e o sistema em uso: uma versão já substituída não conta.",
         ],
+        nota: "O filtro continua escolhido se você recarregar a página ou usar o Voltar do navegador.",
         figura: { largura: 993, altura: 82 },
       },
       {
@@ -172,6 +174,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Clique no maço para ver a conciliação, ou numa folha para ver o arquivo.",
           "Numa versão substituída, o painel diz qual a substituiu; clique em **Ver a versão em uso** para ir a ela.",
           "Veja as linhas que não puderam ser lidas, cada uma com o motivo, e volte pela **Conciliação de** do mês no alto do painel.",
+          "Num arquivo ainda não conciliado, escolha o extrato do outro lado e clique em **Conciliar**. Se os períodos não tiverem nenhum dia em comum, ou se houver linhas não lidas, a tela avisa antes.",
         ],
         nota: "Quando o banco não manda o saldo no arquivo, o painel diz “Não informado no arquivo”, e não R$ 0,00.",
         figura: { largura: 344, altura: 724 },
@@ -201,6 +204,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Em **Agrupar por**, junte as folhas por **Mês**, por **Ano** ou em **Nenhum** grupo.",
           "Para ver tudo o que já rodou, clique em **Ver o histórico**.",
         ],
+        nota: "O filtro continua escolhido se você recarregar a página ou usar o Voltar do navegador. A busca, não.",
         figura: { largura: 993, altura: 117 },
       },
       {
@@ -276,7 +280,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "importar-via-ia",
         titulo: "Importar o PDF do sistema via IA",
-        faz: "Quando o relatório do sistema só existe em PDF, você usa a IA que já tem (ChatGPT, Claude ou outra) para transformá-lo no arquivo do Ledgr. O Ledgr não usa nenhuma IA: ele só recebe o arquivo que você traz.",
+        faz: "Quando o relatório do sistema só existe em PDF, você usa a IA que já tem (ChatGPT, Claude ou outra) para transformá-lo no arquivo do Ledgr. Nesta importação, o Ledgr não usa IA: ele só recebe o arquivo que você traz.",
         passos: [
           "Na Nova conciliação, clique em **Importar via IA**.",
           "Clique em **Copiar prompt**, cole na IA e anexe o PDF do relatório.",
@@ -307,10 +311,10 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Veja a tabela **Colunas encontradas no arquivo**: a coluna do arquivo, como o Ledgr a interpretou, a primeira linha e a situação.",
           "Clique em **Apontar as colunas**. Se o arquivo é o errado, clique em **Subir outro arquivo**.",
           "Em **De quais colunas o Ledgr precisa**, marque cada coluna como **Data**, **Histórico**, **Valor** ou **Ignorar**. Com débito e crédito em colunas separadas, marque as duas como **Valor**.",
-          "Confira a prévia **Como o Ledgr vai ler**: as 4 primeiras linhas, quantas estão prontas para conciliar e quantas ficam de fora.",
+          "Confira a prévia **Como o Ledgr vai ler**: as 4 primeiras linhas, quantas estão prontas para conciliar e quantas ficam de fora, cada uma com o motivo. **Copiar lista** leva todas, para você corrigir no arquivo.",
           "Clique em **Confirmar mapeamento**. A conciliação continua de onde parou.",
         ],
-        nota: "O Ledgr ainda não lembra o formato. Você aponta as colunas a cada arquivo fora do padrão.",
+        nota: "As linhas que ficam de fora contam como não lidas, e o mês só fecha com ressalva. Linha de saldo ou total só conta se vier com data e valor. O Ledgr ainda não lembra o formato: você aponta as colunas a cada arquivo fora do padrão.",
       },
     ],
   },
@@ -335,7 +339,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Leia o resumo antes da lista.",
           "Clique numa categoria para ver só as linhas dela.",
         ],
-        figura: { largura: 849, altura: 168 },
+        figura: { largura: 849, altura: 221 },
       },
       {
         id: "saldo",
@@ -356,6 +360,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Clique no nome de uma coluna para ordenar por ela. **Data** e **Descrição** do lado do sistema e **Visto** não ordenam.",
           "Em **Padrão** ou **Compacta**, deixe as linhas mais espaçadas ou mais juntas.",
         ],
+        nota: "O filtro e a ordem continuam ao abrir um lançamento e voltar, ou ao recarregar a página. A busca, não.",
         figura: { largura: 849, altura: 114 },
       },
       {
@@ -377,7 +382,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         faz: "Justifique de uma vez as linhas selecionadas, com um texto só. Serve quando várias divergências têm o mesmo motivo, como as tarifas de um mês.",
         passos: [
           "Selecione as linhas, como em **Selecionar linhas e somar**.",
-          "Na faixa da seleção, clique em **Justificar as N linhas selecionadas** e escreva o motivo.",
+          "Na faixa da seleção, clique em **Justificar as N linhas selecionadas** e escreva o motivo. Um motivo pronto, como **Tarifa**, preenche o campo para você completar.",
           "Clique em **Justificar**. A tela diz quantas foram justificadas e, se alguma ficou de fora, por quê.",
         ],
         // no dia em que o backend ligar APROVACAO_JUSTIFICATIVAS_HABILITADA (#132), "recebe a nova" volta a ser "recebe a nova, menos a que já foi aprovada por quem aprova"
@@ -418,10 +423,10 @@ export const PAGINAS: PaginaDeAjuda[] = [
         faz: "Uma divergência com explicação não precisa travar o fechamento. A decisão vai para o relatório do mês.",
         passos: [
           "Escolha uma divergência e clique em **Justificar** no painel. Em telas estreitas, clique na descrição da linha.",
-          "Escreva o motivo e clique em **Justificar**.",
+          "Escreva o motivo, ou clique num motivo pronto, como **Tarifa**, e complete. Depois, clique em **Justificar**.",
           "Para voltar atrás, clique em **Desfazer justificativa** no mesmo lugar.",
         ],
-        nota: "Fica no registro com o seu nome e o horário. Desfazer depois gera um novo registro.",
+        nota: "Fica no registro com o seu nome e o horário. Desfazer depois gera um novo registro. Um texto pela metade continua na linha enquanto a comparação está aberta.",
         figura: { largura: 278, altura: 683 },
       },
       {
@@ -627,6 +632,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         passos: [
           "Abra o mês fechado.",
           "Clique em **Reabrir** com o nome do mês, por exemplo **Reabrir agosto**.",
+          "Confira na janela o que muda e confirme no mesmo botão. O registro do fechamento sai da tela, e o PDF do relatório só volta quando você fechar o mês de novo.",
         ],
         figura: { largura: 630, altura: 762 },
       },
@@ -636,7 +642,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         faz: "O resumo do mês, as divergências e como cada uma foi resolvida, em PDF ou em planilha.",
         passos: [
           "Para o PDF, abra um mês fechado e clique em **Baixar PDF**: ele só sai depois de fechar o mês.",
-          "O relatório abre numa nova aba com a impressão do navegador. Escolha **Salvar como PDF**.",
+          "O relatório abre numa nova aba com a impressão do navegador. Escolha **Salvar como PDF**: o arquivo já vem com o mês e a empresa no nome.",
           "Para a planilha, clique em **Exportar CSV**, que também funciona com o mês aberto. Há um botão por conciliação, e o arquivo abre no Excel com os acentos certos.",
         ],
         figura: { largura: 286, altura: 203 },
@@ -833,7 +839,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Para ver ou convidar pessoas, clique em **Abrir a Equipe**: abre Empresas, na aba Equipe.",
           "Para trocar o e-mail, clique em **Trocar e-mail**, digite o novo e a sua senha e clique em **Enviar link**.",
           "Abra o link que chega no e-mail novo e clique em **Confirmar e-mail novo**. Ele vale por 60 minutos.",
-          "Para encerrar a sessão neste navegador, clique em **Sair**.",
+          "Para encerrar a sessão em todos os seus aparelhos, clique em **Sair**.",
           "Para desativar a sua conta, clique em **Desativar conta**, digite a senha e confirme em **Desativar minha conta**. O administrador com outras pessoas na equipe passa antes a administração, em Empresas › Equipe, com **Tornar administrador**.",
           "Para excluir os dados da empresa, clique em **Pedir por e-mail** e escreva a partir do e-mail da conta.",
         ],
