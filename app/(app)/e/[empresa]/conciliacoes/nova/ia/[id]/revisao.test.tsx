@@ -171,6 +171,26 @@ describe("Revisao da importação via IA", () => {
     expect(resumo().getByText(/R\$\s*100,00/)).toBeVisible();
   });
 
+  it("aceita valor com vírgula na correção e manda o que a pessoa digitou", async () => {
+    const user = userEvent.setup();
+    acoes.corrigir.mockResolvedValue({ ok: true, dados: { linha: { ...LINHA, valor: "1234.56" }, resumo: { ...INICIAL.resumo, totalEntradas: "1334.56" } } });
+    render(<Revisao inicial={INICIAL} />);
+
+    await user.click(screen.getByRole("button", { name: "Corrigir linha 1" }));
+    const valor = screen.getByRole("textbox", { name: "Valor (linha 1)" });
+    expect(valor).toHaveAttribute("placeholder", "-120,50");
+    await user.clear(valor);
+    await user.type(valor, "1.234,56");
+    await user.click(screen.getByRole("button", { name: "Salvar" }));
+
+    expect(acoes.corrigir).toHaveBeenCalledWith(INICIAL.id, LINHA.id, {
+      data: LINHA.data,
+      valor: "1.234,56",
+      descricao: LINHA.descricao,
+    });
+    expect(await screen.findByText(/R\$\s*1\.234,56/)).toBeVisible();
+  });
+
   it("impede confirmar enquanto uma correção está aberta e libera depois de salvar", async () => {
     const user = userEvent.setup();
     acoes.corrigir.mockResolvedValue({ ok: true, dados: { linha: { ...LINHA, valor: "150" }, resumo: { ...INICIAL.resumo, totalEntradas: "250" } } });
