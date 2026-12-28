@@ -5286,7 +5286,7 @@ html:not([data-densidade="padrao"]) .app-shell .selo { padding-block: 1px; }
   .app-topo:has(.app-teste + .app-teste) {
     display: grid; grid-auto-flow: column; grid-template-columns: minmax(160px, 1fr) repeat(4, auto); row-gap: 2px;
   }
-  .app-topo:has(.app-teste + .app-teste) > :not(.app-teste) { grid-row: span 2; }
+  .app-topo > :is(.app-busca-envelope, .ajd-menu-envelope, .seletor-topo-botao, .app-avisos-envelope) { grid-row: span 2; }
   .app-topo:has(.app-teste + .app-teste) .app-teste { padding-block: 1px; justify-self: center; }
 }
 @media (min-width: 901px) and (max-width: 1099px) {
