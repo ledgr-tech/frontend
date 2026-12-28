@@ -732,7 +732,7 @@ describe("BarraSuperior", () => {
       "href",
       "/conciliacoes/b?sistema=s",
     );
-    expect(screen.getByRole("link", { name: /2 linhas não lidas em itau\.ofx/ })).toHaveAttribute("href", "/extratos");
+    expect(screen.getByRole("link", { name: /2 linhas não lidas em itau\.ofx/ })).toHaveAttribute("href", "/extratos?filtro=problema");
     // nada de aviso inventado
     expect(screen.queryByText(/Extrato de outubro/)).not.toBeInTheDocument();
   });

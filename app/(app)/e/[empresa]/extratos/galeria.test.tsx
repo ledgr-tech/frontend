@@ -18,7 +18,7 @@ vi.mock("../conciliacoes/acoes", () => ({
 }));
 const push = vi.fn();
 const router = { push }; // o do Next é sempre o mesmo objeto
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams() }));
 
 function arquivo(parcial: Partial<ArquivoExtrato> & Pick<ArquivoExtrato, "id" | "nome">): ArquivoExtrato {
   return {

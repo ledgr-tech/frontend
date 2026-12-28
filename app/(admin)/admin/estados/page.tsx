@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
+import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { formatarInteiro } from "../../../(app)/e/[empresa]/dashboard/resumo";
 import { contarContasPorUf } from "../acoes";
 import { NavDoAdmin } from "../navegacao";
@@ -11,7 +12,7 @@ import { UF_NAO_INFORMADA } from "../situacao";
  */
 export default async function EstadosPage() {
   const r = await contarContasPorUf();
-  if (!r.ok && r.status === 401) redirect("/login");
+  if (!r.ok && r.status === 401) await redirecionarNoApp("/login");
   if (!r.ok && (r.status === 403 || r.status === 404)) notFound();
 
   return (

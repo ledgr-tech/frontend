@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
+import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { formatarDataBrasilia, formatarDataHora } from "../../../../(app)/e/[empresa]/dashboard/resumo";
 import { detalharConta, listarPagamentosDaConta } from "../../acoes";
 import { ROTULO_DO_PAGAMENTO, enderecoDaLista, formatarValor } from "../../cobranca";
@@ -17,7 +18,7 @@ export default async function PagamentosDaContaPage({
   const pagina = Number((await searchParams).pagina) || 1;
   const [conta, r] = await Promise.all([detalharConta(id), listarPagamentosDaConta(id, pagina)]);
   for (const resposta of [conta, r]) {
-    if (!resposta.ok && resposta.status === 401) redirect("/login");
+    if (!resposta.ok && resposta.status === 401) await redirecionarNoApp("/login");
     if (!resposta.ok && (resposta.status === 403 || resposta.status === 404)) notFound();
   }
 

@@ -1,9 +1,10 @@
+import { Fragment } from "react";
 import Image from "next/image";
 import Link from "@/lib/link-do-app";
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { ArrowLeftRight, ArrowRight, CalendarCheck, Files, History, type LucideIcon } from "lucide-react";
 import { extratosDasExecucoes, type Execucao } from "@/lib/adaptadores";
-import { caminhoDaConciliacao } from "@/lib/caminhos";
+import { caminhoDaConciliacao, caminhoDoFechamento, EXTRATOS_COM_PROBLEMA } from "@/lib/caminhos";
 import { execucoesVigentes } from "@/lib/rodadas";
 import { formatarMoeda, type Conciliacao } from "@/lib/mock-data";
 import { carregarRoteiro, carregarVisaoGeral, type VisaoGeral } from "../conciliacoes/acoes";
@@ -27,6 +28,7 @@ import { Cabecalho } from "../cabecalho";
 import { FalhaAoCarregar } from "../falha-ao-carregar";
 import type { SaldoDoExtrato } from "@/lib/adaptadores";
 import { carregarConexoesMcp, type ConexaoMcp } from "../conexoes-mcp/acoes";
+import { tituloDaCompetencia } from "../fechamentos/fechamento";
 import { NomeDoArquivo } from "../nome-do-arquivo";
 import { data } from "../saldo";
 import { CartaoDeConexao } from "./cartao-de-conexao";
@@ -130,7 +132,13 @@ function Conteudo({
   return (
     <div className="vg-corpo">
       <Reveal className="vg-blocos-topo">
-        <EstadoDoMes execucao={execucao} resumo={resumo} mes={conciliacao.mes} passos={passos} />
+        <EstadoDoMes
+          execucao={execucao}
+          resumo={resumo}
+          mes={conciliacao.mes}
+          outrosAbertos={visao.outrosMesesAbertos}
+          passos={passos}
+        />
         {perguntaTolerancia ? (
           <LadoDaTolerancia passos={passos} regras={roteiro.regras}>
             {lado}
@@ -177,12 +185,14 @@ function EstadoDoMes({
   execucao,
   resumo,
   mes,
+  outrosAbertos,
   passos,
 }: {
   execucao: Execucao;
   /** Null sem as linhas inteiras do mês. */
   resumo: ReturnType<typeof resumir> | null;
   mes: string;
+  outrosAbertos?: string[];
   passos: PassoDoRoteiro[] | null;
 }) {
   return (
@@ -235,6 +245,7 @@ function EstadoDoMes({
         <span className="vg-nota">
           {`Última conciliação em ${formatarDataHora(execucao.executadaEm)} · ${execucao.arquivoBanco} × ${execucao.arquivoSistema}`}
         </span>
+        {outrosAbertos && <OutrosMesesAbertos meses={outrosAbertos} ano={mes.slice(-4)} />}
         <Link
           href={caminhoDaConciliacao(execucao.extratoBancoId, execucao.extratoSistemaId)}
           className="btn btn-secondary"
@@ -244,6 +255,30 @@ function EstadoDoMes({
         <AcaoDoPasso passos={passos} id="fechar" />
       </div>
     </section>
+  );
+}
+
+/** "Setembro também está aberto": o mês esquecido não some da tela quando o seguinte começa (#714). */
+function OutrosMesesAbertos({ meses, ano }: { meses: string[]; ano: string }) {
+  const resto = meses.length - 3;
+  const itens = [
+    ...meses.slice(0, 3).map((mes, indice) => {
+      // o ano só aparece quando não é o do mês em foco, escrito logo acima
+      const nome = tituloDaCompetencia(mes).replace(` de ${ano}`, "");
+      return { href: caminhoDoFechamento(mes), rotulo: indice === 0 ? nome : nome.toLowerCase() };
+    }),
+    ...(resto > 0 ? [{ href: "/fechamentos", rotulo: `mais ${plural(resto, "mês", "meses")}` }] : []),
+  ];
+  return (
+    <span className="vg-nota">
+      {itens.map(({ href, rotulo }, indice) => (
+        <Fragment key={href}>
+          {indice > 0 && (indice === itens.length - 1 ? " e " : ", ")}
+          <Link href={href} className="fech-link">{rotulo}</Link>
+        </Fragment>
+      ))}
+      {meses.length === 1 ? " também está aberto." : " também estão abertos."}
+    </span>
   );
 }
 
@@ -529,7 +564,7 @@ function PedeAtencao({
           {/* o que o parser não leu nem entrou na conciliação: o número acima está incompleto */}
           {arquivos.map((arquivo) => (
             <li key={arquivo.nome}>
-              <Link href="/extratos" className="vg-item">
+              <Link href={EXTRATOS_COM_PROBLEMA} className="vg-item">
                 <span className="vg-ponto vg-ponto-atencao" aria-hidden="true" />
                 <span className="vg-item-corpo">
                   <span className="vg-item-titulo">Linhas não lidas</span>

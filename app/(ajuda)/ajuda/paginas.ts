@@ -101,8 +101,9 @@ export const PAGINAS: PaginaDeAjuda[] = [
         passos: [
           "Leia o cartão do mês no topo. Para abrir a conciliação mais recente, clique nele em **Ver a conciliação**.",
           "Se houver divergências sem decisão, clique em **Revisar**, no bloco **Pendências**, para ir direto a elas.",
+          "Se outro mês também estiver aberto, o cartão diz qual. Clique no nome dele para ir ao fechamento.",
         ],
-        figura: { largura: 961, altura: 306 },
+        figura: { largura: 961, altura: 340 },
       },
       {
         id: "atalhos",
@@ -162,6 +163,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Escolha **Todos**, **Com pendência**, **Com problema** ou **Incompletos** no topo da lista.",
           "O número entre parênteses diz quantos maços há em cada filtro. **Com problema** olha o banco e o sistema em uso: uma versão já substituída não conta.",
         ],
+        nota: "O filtro continua escolhido se você recarregar a página ou usar o Voltar do navegador.",
         figura: { largura: 993, altura: 82 },
       },
       {
@@ -201,6 +203,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Em **Agrupar por**, junte as folhas por **Mês**, por **Ano** ou em **Nenhum** grupo.",
           "Para ver tudo o que já rodou, clique em **Ver o histórico**.",
         ],
+        nota: "O filtro continua escolhido se você recarregar a página ou usar o Voltar do navegador. A busca, não.",
         figura: { largura: 993, altura: 117 },
       },
       {
@@ -356,6 +359,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Clique no nome de uma coluna para ordenar por ela. **Data** e **Descrição** do lado do sistema e **Visto** não ordenam.",
           "Em **Padrão** ou **Compacta**, deixe as linhas mais espaçadas ou mais juntas.",
         ],
+        nota: "O filtro e a ordem continuam ao abrir um lançamento e voltar, ou ao recarregar a página. A busca, não.",
         figura: { largura: 849, altura: 114 },
       },
       {
@@ -636,7 +640,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         faz: "O resumo do mês, as divergências e como cada uma foi resolvida, em PDF ou em planilha.",
         passos: [
           "Para o PDF, abra um mês fechado e clique em **Baixar PDF**: ele só sai depois de fechar o mês.",
-          "O relatório abre numa nova aba com a impressão do navegador. Escolha **Salvar como PDF**.",
+          "O relatório abre numa nova aba com a impressão do navegador. Escolha **Salvar como PDF**: o arquivo já vem com o mês e a empresa no nome.",
           "Para a planilha, clique em **Exportar CSV**, que também funciona com o mês aberto. Há um botão por conciliação, e o arquivo abre no Excel com os acentos certos.",
         ],
         figura: { largura: 286, altura: 203 },

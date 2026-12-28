@@ -59,6 +59,13 @@ describe("as telas da empresa navegam pelos auxiliares da empresa ativa", () => 
     expect(ofensores, `\n${ofensores.join("\n")}\n`).toEqual([]);
   });
 
+  it("ninguém manda ao login por um redirect cru: é o redirecionarNoApp que leva a tela pedida (#714)", () => {
+    const crus = arquivos(path.join(process.cwd(), "app"))
+      .filter((arquivo) => /\bredirect\(\s*["'`]\/login["'`?]/.test(fs.readFileSync(arquivo, "utf8")))
+      .map((arquivo) => path.relative(process.cwd(), arquivo).split(path.sep).join("/"));
+    expect(crus).toEqual([]);
+  });
+
   it("o guarda enxerga os arquivos da árvore (não passa em vão por uma pasta vazia)", () => {
     expect(arquivos(RAIZ).length).toBeGreaterThan(50);
   });

@@ -1,10 +1,14 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { contaDaSessao, sair } from "../../(auth)/acoes";
 import { AtualizarLista } from "./limpar-recente";
 
+export const metadata: Metadata = { title: "Escolha uma empresa · Ledgr" };
+
 export default async function AcessoEmpresas() {
-  if (!(await auth())?.user?.email) redirect("/login");
+  if (!(await auth())?.user?.email) return redirecionarNoApp("/login");
   const conta = await contaDaSessao();
   if (conta.indisponivel) throw new Error("Não foi possível consultar suas empresas.");
   if (!conta.acessoRestrito) redirect("/empresas");

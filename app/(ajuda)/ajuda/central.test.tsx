@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { CentralDeAjuda } from "./central";
 import { PAGINAS, ajudaDaTela, paginaDeAjuda } from "./paginas";
 import { TELAS_DO_TUTORIAL } from "@/lib/preferencias";
-import PaginaDaAjuda from "./[pagina]/page";
+import PaginaDaAjuda, { generateMetadata } from "./[pagina]/page";
 
 const notFound = vi.fn(() => {
   throw new Error("NEXT_NOT_FOUND");
@@ -111,6 +111,14 @@ describe("a rota /ajuda/[pagina]", () => {
         params: Promise.resolve({ pagina: "nao-existe" }),
       } as PageProps<"/ajuda/[pagina]">),
     ).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("a aba leva o nome da página da Central (#714)", async () => {
+    const params = Promise.resolve({ pagina: "extratos" });
+    expect(await generateMetadata({ params } as PageProps<"/ajuda/[pagina]">)).toEqual({ title: "Extratos · Central de ajuda" });
+    // a página que não existe é um 404, que tem o nome dele
+    const outra = Promise.resolve({ pagina: "nao-existe" });
+    expect(await generateMetadata({ params: outra } as PageProps<"/ajuda/[pagina]">)).toEqual({ title: null });
   });
 
   it("publica Assinatura com as ações do administrador", async () => {

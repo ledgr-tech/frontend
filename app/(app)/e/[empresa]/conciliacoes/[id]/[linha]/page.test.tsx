@@ -386,6 +386,20 @@ describe("DetalheDivergenciaPage", () => {
     expect(carregarConciliacao).toHaveBeenCalledWith(BANCO, SISTEMA);
   });
 
+  it("volta para a tabela no filtro e na ordem de onde a linha abriu (#714)", async () => {
+    const recorte = "status=revisao&direcao=saidas&ordem=-valorBanco";
+    rota.busca = recorte;
+    buscarConciliacao.mockReturnValue(conciliacao);
+    const { unmount } = render(<DetalheDivergenciaPage />);
+    expect(await screen.findByRole("link", { name: "Voltar para a conciliação" })).toHaveAttribute("href", `/conciliacoes/conc-1?${recorte}`);
+    unmount();
+
+    // no painel, quem volta à tabela é a página inteira aberta dele
+    render(<DetalheDivergencia painel />);
+    expect(await screen.findByRole("link", { name: "Próxima divergência" })).toHaveAttribute("href", `/conciliacoes/conc-1/lc-3?${recorte}`);
+    expect(screen.getByRole("link", { name: "Abrir em página inteira" })).toHaveAttribute("href", `/conciliacoes/conc-1/lc-2?${recorte}`);
+  });
+
   /** A conciliação como o backend devolve: a divergência não traz explicação. */
   function doBackend(lc2: Partial<Conciliacao["linhas"][number]>) {
     rota.id = BANCO;

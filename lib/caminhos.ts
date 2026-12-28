@@ -1,5 +1,8 @@
 import type { StatusLinha } from "./mock-data";
 
+/** O filtro e a ordem da tabela no endereço da conciliação (`useFiltroNaUrl`). */
+const RECORTE = ["status", "direcao", "ordem"];
+
 /**
  * O endereço de uma conciliação na tela.
  *
@@ -7,15 +10,25 @@ import type { StatusLinha } from "./mock-data";
  * conciliação: o mesmo extrato do banco pode ter sido conciliado com mais de um
  * arquivo do sistema, e sem o do sistema o backend devolve as linhas de todos
  * os pares misturadas. Por isso ele viaja na URL, em `?sistema=`.
+ *
+ * `endereco` é o da tela atual, de onde sai o recorte da tabela: a linha o leva e o devolve, e "Voltar para a
+ * conciliação" cai no mesmo filtro e na mesma ordem (#714).
  */
 export function caminhoDaConciliacao(
   extratoBancoId: string,
   extratoSistemaId?: string,
   linhaId?: string,
+  endereco?: URLSearchParams,
 ): string {
   const linha = linhaId ? `/${encodeURIComponent(linhaId)}` : "";
-  const par = extratoSistemaId ? `?sistema=${encodeURIComponent(extratoSistemaId)}` : "";
-  return `/conciliacoes/${encodeURIComponent(extratoBancoId)}${linha}${par}`;
+  const busca = new URLSearchParams();
+  if (extratoSistemaId) busca.set("sistema", extratoSistemaId);
+  for (const nome of RECORTE) {
+    const valor = endereco?.get(nome);
+    if (valor) busca.set(nome, valor);
+  }
+  const query = busca.toString();
+  return `/conciliacoes/${encodeURIComponent(extratoBancoId)}${linha}${query ? `?${query}` : ""}`;
 }
 
 /**
@@ -26,6 +39,9 @@ export function caminhoDoReenvio(extratoBancoId: string, extratoSistemaAnteriorI
   const busca = new URLSearchParams({ banco: extratoBancoId, sistemaAnterior: extratoSistemaAnteriorId });
   return `/conciliacoes/nova?${busca}`;
 }
+
+/** Extratos já em "Com problema": os arquivos com linha que o Ledgr não leu (#714). */
+export const EXTRATOS_COM_PROBLEMA = "/extratos?filtro=problema";
 
 /** Fechamentos já aberto num mês (AAAA-MM), como a linha das rodadas leva até lá. */
 export function caminhoDoFechamento(mes: string): string {

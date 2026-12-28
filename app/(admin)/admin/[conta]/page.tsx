@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
+import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { formatarCnpj } from "../../../(auth)/cadastro/passos";
 import { formatarDataBrasilia, formatarDataHora, formatarInteiro } from "../../../(app)/e/[empresa]/dashboard/resumo";
 import { detalharConta } from "../acoes";
@@ -39,7 +40,7 @@ function nomeDoMes(mes: string): string {
 export default async function ContaPage({ params }: { params: Promise<{ conta: string }> }) {
   const { conta: id } = await params;
   const r = await detalharConta(id);
-  if (!r.ok && r.status === 401) redirect("/login");
+  if (!r.ok && r.status === 401) await redirecionarNoApp("/login");
   if (!r.ok && (r.status === 403 || r.status === 404)) notFound();
   if (!r.ok) return <p role="alert">{r.erro}</p>;
   const c = r.dados;

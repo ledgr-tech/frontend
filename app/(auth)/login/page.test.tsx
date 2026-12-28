@@ -577,6 +577,22 @@ describe("LoginPage", () => {
     }
   });
 
+  it("volta à tela do link que a pessoa recebeu (#714)", async () => {
+    const tela = "/e/3f1c0d5e-8a42-4b77-9c31-0d9e4a6f1b20/fechamentos?mes=2026-09";
+    window.history.replaceState(null, "", `/login?voltar=${encodeURIComponent(tela)}`);
+    render(<LoginPage />);
+    await preencherEEntrar("financeiro@telhacerta.com.br", "ledgr2026");
+    await waitFor(() => expect(push).toHaveBeenCalledWith(tela));
+  });
+
+  it("a demonstração não vai à empresa do link, que não é da conta dela (#714)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_DEMO_ABERTA", "1");
+    window.history.replaceState(null, "", "/login?voltar=%2Fe%2F3f1c0d5e-8a42-4b77-9c31-0d9e4a6f1b20%2Fextratos");
+    render(<LoginPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Entrar com Google" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/visao-geral"));
+  });
+
   it("um voltar para fora do site leva à visão geral", async () => {
     window.history.replaceState(null, "", "/login?voltar=https%3A%2F%2Foutro.site");
     try {

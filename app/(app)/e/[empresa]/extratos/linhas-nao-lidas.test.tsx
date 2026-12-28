@@ -14,7 +14,7 @@ vi.mock("../conciliacoes/acoes", () => ({
 }));
 const push = vi.fn();
 const router = { push, refresh: vi.fn() };
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams() }));
 
 function arquivo(id: string, naoLidas = 0): ArquivoExtrato {
   return {

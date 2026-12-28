@@ -1,4 +1,5 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
+import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { listarPromocoes } from "../acoes";
 import { NavDoAdmin, Paginacao } from "../navegacao";
 import { POR_PAGINA } from "../situacao";
@@ -9,7 +10,7 @@ export default async function PromocoesPage({ searchParams }: { searchParams: Pr
   const n = Number((await searchParams).pagina);
   const pagina = Number.isSafeInteger(n) && n > 0 ? n : 1;
   const r = await listarPromocoes(pagina);
-  if (!r.ok && r.status === 401) redirect("/login");
+  if (!r.ok && r.status === 401) await redirecionarNoApp("/login");
   if (!r.ok && r.status === 403) notFound();
   return (
     <div className="adm-pilha">

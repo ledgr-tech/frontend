@@ -15,6 +15,14 @@ describe("caminhoDaConciliacao", () => {
     );
   });
 
+  it("leva o filtro e a ordem da tabela, para voltar da linha ao mesmo recorte, e mais nada do endereço (#714)", () => {
+    const endereco = new URLSearchParams("sistema=outro&status=revisao&direcao=saidas&ordem=-valorBanco&busca=Boleto");
+    expect(caminhoDaConciliacao(BANCO, SISTEMA, "c-1", endereco)).toBe(
+      `/conciliacoes/${BANCO}/c-1?sistema=${SISTEMA}&status=revisao&direcao=saidas&ordem=-valorBanco`,
+    );
+    expect(caminhoDaConciliacao("conc-1", undefined, undefined, new URLSearchParams("ordem=status"))).toBe("/conciliacoes/conc-1?ordem=status");
+  });
+
   it("codifica os ids, que vêm do backend, para não mudarem o caminho", () => {
     expect(caminhoDaConciliacao("a/b", undefined, "c#d")).toBe("/conciliacoes/a%2Fb/c%23d");
     expect(caminhoDaCategoria("a/b", undefined, "duplicado")).toBe("/conciliacoes/a%2Fb?status=duplicado");

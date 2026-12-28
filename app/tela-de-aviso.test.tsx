@@ -1,8 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import Erro from "./error";
 import NaoEncontrada from "./not-found";
 import { ErroInesperado } from "./tela-de-aviso";
+
+vi.mock("@/lib/avisar-erro", () => ({ useAvisarErro: () => {} }));
 
 describe("NaoEncontrada (404)", () => {
   it("says the page does not exist and offers the app and the site", () => {
@@ -13,6 +16,17 @@ describe("NaoEncontrada (404)", () => {
     expect(screen.getByRole("link", { name: "Ver o site" })).toHaveAttribute("href", "/");
     // o que não foi achado, o mascote procura de lupa
     expect(document.querySelector("img")?.getAttribute("src")).toContain("mascote-lupa");
+  });
+});
+
+describe("o nome da aba quando a tela pedida não aparece (#714)", () => {
+  // o layout do app não dá título (é o TituloDaAba, que some junto com o Shell): sem estes, a aba ficaria sem nome
+  it("no 404 e no erro inesperado", () => {
+    const { unmount } = render(<NaoEncontrada />);
+    expect(document.title).toBe("Página não encontrada · Ledgr");
+    unmount();
+    render(<Erro error={new Error("falhou")} retry={() => {}} />);
+    expect(document.title).toBe("Algo deu errado · Ledgr");
   });
 });
 

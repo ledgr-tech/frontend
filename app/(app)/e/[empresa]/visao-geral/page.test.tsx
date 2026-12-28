@@ -348,7 +348,8 @@ describe("VisaoGeralPage", () => {
     expect(within(atalhos).getByRole("link", { name: /Fechamentos/ })).not.toHaveTextContent("Pronto para fechar");
     expect(screen.queryByText("Nenhuma pendência agora.")).not.toBeInTheDocument();
     // as pendências que carregaram continuam; a leitura que falhou vira mais um item
-    expect(screen.getByRole("link", { name: /Leitura não conferida.*Ver extratos/ })).toBeInTheDocument();
+    // sem a conferência, o filtro diria "nenhum problema" sem saber: a lista abre inteira
+    expect(screen.getByRole("link", { name: /Leitura não conferida.*Ver extratos/ })).toHaveAttribute("href", "/extratos");
   });
 
   it("com fechamentosIndisponiveis, a Visão geral avisa que o estado do mês não carregou", async () => {
@@ -438,6 +439,28 @@ describe("VisaoGeralPage", () => {
     expect(itens[1]).toHaveTextContent("1 lançamento · R$ 4.180");
   });
 
+  it.each([
+    [["2026-08"], "Agosto também está aberto."],
+    [["2026-08", "2025-12"], "Agosto e dezembro de 2025 também estão abertos."],
+    [["2026-08", "2026-07", "2026-06"], "Agosto, julho e junho também estão abertos."],
+    [["2026-08", "2026-07", "2026-06", "2026-05", "2026-04"], "Agosto, julho, junho e mais 2 meses também estão abertos."],
+  ])("com %j ainda abertos, diz %s, com o link de cada mês (#714)", async (outrosMesesAbertos, frase) => {
+    com({ outrosMesesAbertos });
+    await renderizar();
+
+    const aviso = screen.getByText(/também est(á|ão) abertos?\./);
+    expect(aviso).toHaveTextContent(frase);
+    const links = within(aviso).getAllByRole("link").map((link) => link.getAttribute("href"));
+    expect(links.slice(0, 3)).toEqual(outrosMesesAbertos.slice(0, 3).map((mes) => `/fechamentos?mes=${mes}`));
+    expect(links.slice(3)).toEqual(outrosMesesAbertos.length > 3 ? ["/fechamentos"] : []);
+  });
+
+  it("sem outro mês aberto, não fala em nenhum", async () => {
+    com();
+    await renderizar();
+    expect(screen.queryByText(/também est(á|ão) abertos?/)).not.toBeInTheDocument();
+  });
+
   it("adds the files with lines the parser could not read", async () => {
     com({ arquivosComLinhasNaoLidas: [{ nome: "erp-e7.csv", linhas: 2 }] });
     await renderizar();
@@ -445,7 +468,7 @@ describe("VisaoGeralPage", () => {
     const lista = screen.getByRole("list", { name: "Pendências" });
     const arquivo = within(lista).getByRole("link", { name: /Linhas não lidas/ });
     expect(arquivo).toHaveTextContent("2 linhas em erp-e7.csv");
-    expect(arquivo).toHaveAttribute("href", "/extratos");
+    expect(arquivo).toHaveAttribute("href", "/extratos?filtro=problema");
   });
 
   it("says so when nothing is pending", async () => {

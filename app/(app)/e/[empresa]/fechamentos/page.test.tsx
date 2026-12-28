@@ -186,6 +186,8 @@ describe("FechamentosPage", () => {
       expect(screen.getByRole("button", { name: "Prontos para fechar (0)" })).toBeInTheDocument();
       expect(within(painel()).getByText("Fechamento · em aberto")).toBeInTheDocument();
       expect(leituraCompleta).not.toBeInTheDocument();
+      // sem a conferência, "Com problema" diria que não há nenhum: a lista abre inteira
+      expect(within(painel()).getByRole("link", { name: "Ver extratos" })).toHaveAttribute("href", "/extratos");
     } else {
       expect(aviso).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Prontos para fechar (1)" })).toBeInTheDocument();
@@ -767,7 +769,9 @@ describe("FechamentosPage", () => {
 
     const aberto = painel();
     expect(within(aberto).getByText("2 linhas não lidas em erp-x.csv")).toBeInTheDocument();
-    expect(within(aberto).getByRole("link", { name: "Ver extratos" })).toHaveAttribute("href", "/extratos");
+    // os dois caminhos já abrem Extratos em "Com problema" (#714)
+    expect(within(aberto).getByRole("link", { name: "Ver extratos" })).toHaveAttribute("href", "/extratos?filtro=problema");
+    expect(within(aberto).getByRole("link", { name: "Ver nos extratos" })).toHaveAttribute("href", "/extratos?filtro=problema");
     expect(screen.getByRole("button", { name: /Setembro de 2026/ })).toHaveTextContent("Linhas não lidas");
   });
 

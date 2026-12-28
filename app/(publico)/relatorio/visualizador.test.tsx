@@ -5,11 +5,36 @@ import { act, render, screen, fireEvent, waitFor } from "@testing-library/react"
 const consultar = vi.fn();
 vi.mock("./acoes", () => ({ consultarRelatorioPublico: (token: string) => consultar(token) }));
 
+import { adaptarRelatorioPublico } from "./publico";
 import { Visualizador } from "./visualizador";
 
 beforeEach(() => {
   consultar.mockReset();
   window.history.replaceState(null, "", "/relatorio");
+});
+
+// é o nome com que o navegador salva o PDF: doze relatórios não podem ter o mesmo (#714)
+describe("o nome da aba do relatório", () => {
+  it("leva o mês e a empresa quando o relatório abre", async () => {
+    window.history.replaceState(null, "", "/relatorio#abc");
+    const relatorio = adaptarRelatorioPublico({
+      empresa: { razao_social: "Telha Certa Ltda", cnpj: "11222333000181" },
+      competencia: "2026-03", situacao: "fechado", ressalva: null, fechado_por: "Ana", fechado_em: "2026-04-05T12:00:00Z",
+      resumo: { total: 1, conciliadas: 1, justificadas: 0, pendentes: 0, linhas_nao_lidas: 0, valor_em_aberto: "0", categorias: {} },
+      pares: [], link: { expira_em: "2026-05-05T00:00:00Z" },
+    });
+    consultar.mockResolvedValue({ ok: true, relatorio, expiraEm: "2026-05-05T00:00:00Z" });
+    render(<Visualizador />);
+    expect(document.title).toBe("Relatório do fechamento · Ledgr");
+    expect(await screen.findByRole("heading", { name: "Março de 2026" })).toBeInTheDocument();
+    expect(document.title).toBe("Relatório de março de 2026 · Telha Certa Ltda");
+  });
+
+  it("num link que não abre, não promete mês nenhum", async () => {
+    render(<Visualizador />);
+    await screen.findByRole("heading", { name: "Abra de novo o link que você recebeu." });
+    expect(document.title).toBe("Relatório do fechamento · Ledgr");
+  });
 });
 
 describe("Visualizador, link que não abre", () => {

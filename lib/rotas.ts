@@ -141,11 +141,35 @@ export function caminhoDoConsentimento(pedido: string): string {
   return `/autorizar-conexao?pedido=${pedido}`;
 }
 
+/** As telas com login que ficam fora da empresa: a Central de ajuda, as Novidades e o painel interno. */
+const SECOES_SEM_EMPRESA: readonly string[] = ["ajuda", "novidades", "admin"];
+
+/** A tela do Ledgr daquele endereço, montada de novo só com partes conferidas; null se não é uma tela. */
+function telaPedida(endereco: string): string | null {
+  const partes = /^\/([^?#]+)(?:\?([^#]*))?$/.exec(endereco);
+  const segmentos = partes?.[1].split("/") ?? [];
+  if (!partes || !segmentos.every((segmento) => SEGMENTO_SEGURO.test(segmento))) return null;
+  const [raiz, empresa, secao] = segmentos;
+  const existe =
+    raiz === "e" ? ehUuid(empresa ?? "") && SECOES.includes(secao) : SECOES.includes(raiz) || SECOES_SEM_EMPRESA.includes(raiz);
+  if (!existe) return null;
+  const query = new URLSearchParams(partes[2]).toString();
+  return `/${segmentos.join("/")}${query ? `?${query}` : ""}`;
+}
+
 /**
- * Para onde o login leva: a Visão geral, ou de volta ao consentimento que mandou entrar. Só esse destino
- * é aceito, montado de novo a partir do id: o `voltar` vem da URL e não pode levar a outro site.
+ * Para onde o login leva: a Visão geral, ou de volta à tela que mandou entrar (#714) e ao consentimento de uma
+ * conexão. O `voltar` vem da URL e não pode levar a outro site: só passa o que é tela do Ledgr, refeita aqui.
  */
 export function destinoDepoisDoLogin(voltar: string | null | undefined): string {
-  const pedido = typeof voltar === "string" ? voltar.match(/^\/autorizar-conexao\?pedido=([^&#]+)$/)?.[1] : undefined;
-  return pedido && ehPedidoDeConexao(pedido) ? caminhoDoConsentimento(pedido) : "/visao-geral";
+  const endereco = typeof voltar === "string" ? voltar : "";
+  const pedido = endereco.match(/^\/autorizar-conexao\?pedido=([^&#]+)$/)?.[1];
+  if (pedido && ehPedidoDeConexao(pedido)) return caminhoDoConsentimento(pedido);
+  return telaPedida(endereco) ?? "/visao-geral";
+}
+
+/** O login que volta à tela pedida depois de entrar; sem tela para voltar, só `/login`. */
+export function caminhoDoLogin(pedida: string | null | undefined): string {
+  const destino = destinoDepoisDoLogin(pedida);
+  return destino === "/visao-geral" ? "/login" : `/login?voltar=${encodeURIComponent(destino)}`;
 }

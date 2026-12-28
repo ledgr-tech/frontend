@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FocusEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { demoAberta } from "@/lib/demo";
-import { destinoDepoisDoLogin } from "@/lib/rotas";
+import { destinoDepoisDoLogin, empresaDoCaminho } from "@/lib/rotas";
 import { MENSAGEM_GOOGLE, ehErroGoogle, ehIdaAoGoogle, erroEhDoGoogle, googleLigado } from "@/lib/google";
 import { estaBloqueado, limparTentativas, registrarSenhaErrada } from "@/lib/tentativas";
 import {
@@ -113,7 +113,7 @@ export default function LoginPage() {
         .catch(() => {});
     }
     // o motivo vale para esta volta do Google: recarregar a página não mostra de novo. O `voltar` fica: é
-    // ele que leva de volta ao consentimento de uma conexão depois de entrar com a senha
+    // ele que leva de volta à tela pedida depois de entrar com a senha
     parametros.delete("google");
     parametros.delete("error");
     const resto = parametros.toString();
@@ -207,7 +207,7 @@ export default function LoginPage() {
     falhar(pausou ? "muitas_tentativas" : resultado.erro);
   }
 
-  // quem chegou por um pedido de conexão (front #195) volta a ele depois de entrar
+  // quem chegou por um link do Ledgr (#714) ou por um pedido de conexão (front #195) volta a ele depois de entrar
   function voltar(): string | null {
     return new URLSearchParams(window.location.search).get("voltar");
   }
@@ -250,7 +250,8 @@ export default function LoginPage() {
     const abriu = await entrarNaDemonstracao(manterSessao).catch(() => false);
     if (abriu) {
       setEntrou(true);
-      router.push(destino());
+      // a empresa do link não é da conta de demonstração: a tela dela seria um 404
+      router.push(empresaDoCaminho(destino()) ? "/visao-geral" : destino());
       return;
     }
     falhar("falha_sessao");

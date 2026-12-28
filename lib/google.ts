@@ -27,8 +27,8 @@ export const VALIDADE_ID_TOKEN_SEGUNDOS = 60 * 60;
 export const COOKIE_VINCULO_GOOGLE = "ledgr-vinculo-google";
 
 /**
- * O consentimento de uma conexão (o `voltar` do login) enquanto a pessoa está no Google: se ele recusar,
- * o `/login?google=<erro>` volta com ele, e entrar com a senha em seguida ainda leva ao pedido.
+ * A tela pedida (o `voltar` do login) enquanto a pessoa está no Google: se ele recusar, o
+ * `/login?google=<erro>` volta com ela, e entrar com a senha em seguida ainda leva até lá.
  */
 export const COOKIE_VOLTAR_GOOGLE = "ledgr-voltar-google";
 

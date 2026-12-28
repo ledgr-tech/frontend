@@ -1,6 +1,7 @@
 import "@/app/estilos/telas.css";
 import "@/app/estilos/app.css";
 import type { ReactNode } from "react";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { auth } from "@/auth";
@@ -10,6 +11,9 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { contaDaSessao } from "../../../(auth)/acoes";
 import { carregarAvisos } from "./conciliacoes/acoes";
 import { Shell } from "./shell";
+
+// quem dá nome à aba é o TituloDaAba, do Shell; com o do layout raiz a página teria dois <title>
+export const metadata: Metadata = { title: null };
 
 /**
  * Porta de entrada do app: sem sessão, ninguém passa daqui.
