@@ -86,7 +86,10 @@ describe("agruparPorMes", () => {
 
     expect(setembro.fechamento?.estado).toBe("reaberto");
     expect(agosto.fechamento?.estado).toBe("fechado");
-    expect(agruparPorMes([par("set")])[0].fechamento).toBeNull();
+    // e os registros de antes não se perdem: são a linha do tempo do painel
+    expect(agosto.registros.map((registro) => registro.estado)).toEqual(["fechado", "reaberto"]);
+    expect(setembro.registros).toHaveLength(1);
+    expect(agruparPorMes([par("set")])[0]).toMatchObject({ fechamento: null, registros: [] });
   });
 
   it("lista as pendências da mais grave para a mais leve, e na mesma cor a maior antes", () => {

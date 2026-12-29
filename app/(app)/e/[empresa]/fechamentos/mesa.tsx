@@ -14,6 +14,7 @@ import { useAvisoDeRolagem } from "../conciliacoes/aviso-de-rolagem";
 import { ExportarCsv } from "../conciliacoes/[id]/exportar-csv";
 import { formatarDataHora, formatarInteiro, formatarPercentual } from "../dashboard/resumo";
 import { paraRevisar } from "../historico/execucoes";
+import { LinhaDoTempo } from "./linha-do-tempo";
 import { LinkPublico } from "./link-publico";
 import { ConfirmarReabertura } from "./confirmar-reabertura";
 import { chegarNaRolagem } from "@/lib/chegada-na-rolagem";
@@ -436,25 +437,8 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
         )}
       </div>
 
-      {fechado && (
-        <div className="fech-encerrado">
-          <p className="fech-passo-texto" style={{ margin: 0 }}>
-            {`Fechado em ${formatarDataHora(fechado.fechadoEm)} por ${fechado.fechadoPor}.`}
-          </p>
-          {fechado.ressalva && (
-            <blockquote className="fech-ressalva">
-              <span className="fech-ressalva-rotulo">Ressalva</span>
-              <span>{fechado.ressalva}</span>
-            </blockquote>
-          )}
-        </div>
-      )}
-      {/* reaberto: foi fechado e alguém abriu de novo; fechar outra vez cria outro registro */}
-      {mes.fechamento?.estado === "reaberto" && mes.fechamento.reabertoEm && (
-        <p className="fech-passo-texto" style={{ margin: 0 }}>
-          {`Reaberto em ${formatarDataHora(mes.fechamento.reabertoEm)} por ${mes.fechamento.reabertoPor}.`}
-        </p>
-      )}
+      {/* a chave: os mais antigos, abertos num mês, não ficam abertos no seguinte */}
+      <LinhaDoTempo key={mes.chave} registros={mes.registros} />
 
       {avisoDoLink && <p role="alert" className="fech-passo-texto">{avisoDoLink}</p>}
 

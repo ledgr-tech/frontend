@@ -1,0 +1,21 @@
+/* A linha do tempo do mês (linha-do-tempo.tsx), o mais recente em cima. Neutra: o dourado é só dos usos que o
+   DESIGN.md lista. */
+.fech-eventos { --vao: 10px; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--vao); }
+.fech-evento { position: relative; display: flex; flex-direction: column; gap: 8px; }
+/* um evento só lê como uma frase, sem ponto nem recuo */
+.fech-evento:not(:only-child) { padding-left: 20px; }
+/* o ponto, no meio da primeira linha: cheio para o fechamento, vazado para a reabertura */
+.fech-evento:not(:only-child)::before {
+  content: ""; position: absolute; left: 0; top: calc(0.75em - 4.5px); box-sizing: border-box; width: 9px; height: 9px;
+  border: 1.5px solid; border-radius: 50%; background: currentColor;
+}
+.fech-evento[data-reaberto]:not(:only-child)::before { background: none; }
+/* o traço até o evento anterior */
+.fech-evento:not(:last-child)::after {
+  content: ""; position: absolute; left: 4px; top: calc(0.75em + 8px); bottom: calc(8px - 0.75em - var(--vao)); width: 1px;
+  background: var(--color-divider);
+}
+/* os mais antigos: o anel do foco passa 6px do título, e com a folga não cobre o texto de cima nem o de baixo */
+.fech-encerrado > .recolhivel { margin-top: 4px; }
+.fech-encerrado > .recolhivel > .recolhivel-titulo { padding-bottom: 0; }
+.fech-encerrado > .recolhivel > .fech-eventos { margin-top: 12px; }
