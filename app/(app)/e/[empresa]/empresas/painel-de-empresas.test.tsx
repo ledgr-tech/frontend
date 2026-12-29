@@ -722,6 +722,7 @@ describe("Empresas e Equipe na faixa dos filtros", () => {
     const empresas = pilula(/^Empresas \(2\)/);
     expect(empresas).toHaveAttribute("aria-pressed", "true");
     expect(await screen.findByRole("button", { name: "Equipe (3)" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("table", { name: "Pessoas com acesso", hidden: true })).not.toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "CNPJ" })).toBeInTheDocument();
     expect(screen.queryByRole("table", { name: "Pessoas com acesso" })).not.toBeInTheDocument();
   });
