@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect } from "vitest";
-import { PASSOS, lembrarPlano, passoDoPlano, planoDoVolume, planoLembrado, rotuloDoVolume, ULTIMO_PASSO, unidade, volumeDoPasso } from "./medidor-de-planos";
+import { DETALHES, PASSOS, lembrarPlano, passoDoPlano, planoDoVolume, planoLembrado, rotuloDoVolume, ULTIMO_PASSO, unidade, volumeDoPasso } from "./medidor-de-planos";
 
 afterEach(() => sessionStorage.clear());
 
@@ -42,5 +42,16 @@ describe("o medidor de planos", () => {
     expect(planoLembrado()).toBe("avancado");
     sessionStorage.setItem("ledgr:plano-escolhido", "escala");
     expect(planoLembrado()).toBeNull();
+  });
+
+  it("lists team invites on every plan, without pinning the user limits the API already gives", () => {
+    expect(DETALHES.essencial.itens.map(([item]) => item)).toContain("Convites para a equipe");
+    expect(DETALHES.padrao.itens.map(([item]) => item)).toContain("Tudo do Essencial");
+    expect(DETALHES.avancado.itens.map(([item]) => item)).toEqual([
+      "Tudo do Padrão",
+      "Assistente de IA no Ledgr",
+      "Conexão com o ChatGPT e o Claude",
+    ]);
+    expect(JSON.stringify(DETALHES)).not.toMatch(/\b(2|5|10) usuários\b/);
   });
 });

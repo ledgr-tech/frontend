@@ -61,7 +61,7 @@ export function rotuloDoVolume(passo: number): string {
 export const DETALHES: Record<Indicado, { para: string; itens: [texto: string, emBreve?: true][]; tag?: string }> = {
   essencial: {
     para: "Para a empresa que concilia o próprio banco.",
-    itens: [["Conciliação banco × sistema"], ["Fechamento do mês com relatório em PDF"], ["Histórico das conciliações"]],
+    itens: [["Conciliação banco × sistema"], ["Fechamento do mês com relatório em PDF"], ["Histórico das conciliações"], ["Convites para a equipe"]],
   },
   padrao: {
     para: "Para o escritório que concilia os clientes.",
@@ -70,7 +70,7 @@ export const DETALHES: Record<Indicado, { para: string; itens: [texto: string, e
   },
   avancado: {
     para: "Para o escritório com equipe.",
-    itens: [["Tudo do Padrão"], ["Convites para a equipe"], ["Assistente de IA no Ledgr", true], ["Conexão com o ChatGPT e o Claude", true]],
+    itens: [["Tudo do Padrão"], ["Assistente de IA no Ledgr", true], ["Conexão com o ChatGPT e o Claude", true]],
   },
   volume: {
     para: "Acima de 125 conciliações por mês, para a indústria e quem concilia muitos bancos, o plano e o preço são combinados com a gente.",

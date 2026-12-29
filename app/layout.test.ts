@@ -8,4 +8,9 @@ describe("site metadata", () => {
     expect(metadata.description).toMatch(/aponta só o que não bate/);
     expect(metadata.openGraph?.description).toBe(metadata.description);
   });
+
+  it("keeps the default document title and the current Open Graph title", () => {
+    expect(metadata.title).toBe("Ledgr · Conciliação bancária");
+    expect(metadata.openGraph?.title).toBe("Ledgr · Pare de conciliar extrato à mão.");
+  });
 });
