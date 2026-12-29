@@ -1,6 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { readFileSync } from "node:fs";
 import { fonteDestaque } from "./fonte-destaque";
 import LandingPage from "./page";
 

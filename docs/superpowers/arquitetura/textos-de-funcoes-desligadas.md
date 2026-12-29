@@ -14,7 +14,7 @@ Chaves: `STRIPE_HABILITADO` no backend (o app segue o `cobranca_habilitada` do `
 
 | Onde | Trecho de hoje | Ao ligar |
 |---|---|---|
-| `app/(marketing)/page.tsx`, "Posso cancelar quando quiser?" | "é só pedir por e-mail. E por enquanto ninguém paga nada, porque a cobrança ainda não está no ar." | cancela em Assinatura, no portal da Stripe; a segunda frase sai |
+| `app/(marketing)/page.tsx`, "Posso cancelar quando quiser?" | "é só pedir por e-mail" | conferir se a resposta já segue `cobrancaNoSite()` (#736) e indica o portal da Stripe quando há cobrança |
 | `app/(marketing)/termos/page.tsx`, A fase atual | "Nenhuma cobrança é feita pelo app hoje." | sai; no fim da página, "plano e cobrança" deixa a lista do que está em definição |
 | `app/(marketing)/privacidade/page.tsx`, Onde os dados ficam | "O Ledgr usa cinco fornecedores" e "Os cinco processam dados fora do Brasil" | entra a Stripe, e a conta muda |
 | `app/(marketing)/privacidade/page.tsx`, Que dados tratamos | não fala de pagamento | entram os dados da assinatura e o que fica só com a Stripe |
@@ -77,7 +77,7 @@ Chave: `APROVACAO_JUSTIFICATIVAS_HABILITADA`, no backend.
 |---|---|---|
 | `app/(ajuda)/ajuda/paginas.ts` | os blocos `aprovar-em-lote`, `aprovacao` e `aprovar-justificativas` estão em comentário; "Uma linha que já tinha justificativa recebe a nova.", "quantas foram justificadas e quanto somam" e "com o selo da situação" | descomentar os blocos; o texto novo das três frases está no comentário ao lado de cada uma |
 | `app/(ajuda)/ajuda/ajuda-contextual.ts`, Fechar o mês | "o mês aparece como **Fechado com ressalva**" | volta a frase do comentário: a ressalva não libera o que espera aprovação |
-| `app/(marketing)/page.tsx`, "O contador consegue acessar?" | "como gestor, também fecha o mês" | o gestor também aprova |
+| `app/(marketing)/page.tsx`, "O contador consegue acessar?" | "Como gestor, também fecha o mês" | o gestor também aprova |
 | `app/(marketing)/para-quem.tsx`, Escritório contábil | "O analista justifica; o gestor fecha o mês" | o mesmo |
 | `app/(marketing)/por-dentro.tsx`, etapa V | "Com tudo decidido, o mês fecha num clique" | antes de fechar, falta aprovar |
 | `app/(marketing)/cenas/index.ts` | a justificativa vale na hora e o mês fecha em seguida | gravar as cenas de novo |
