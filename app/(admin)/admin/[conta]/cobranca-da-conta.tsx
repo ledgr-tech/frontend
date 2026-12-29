@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { BotaoFecharJanela, ModalDaTela } from "../../../(app)/e/[empresa]/empresas/modal-da-tela";
 import { formatarDataHora } from "../../../(app)/e/[empresa]/dashboard/resumo";
 import { cancelarAssinatura, darCupom, listarCupons, manterAssinatura, type CupomDado, type CupomDaStripe } from "../acoes";
+import { copiarOuSelecionar } from "@/lib/copiar";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 /** Uma chamada por vez (a trava é um `ref`, antes do primeiro `await`), com o erro e o "enviando" da janela. */
@@ -149,7 +150,8 @@ export function DarCupom({ id, nome, assinaturaViva }: { id: string; nome: strin
   const [cupomId, setCupomId] = useState("");
   const [validade, setValidade] = useState(30);
   const [dado, setDado] = useState<CupomDado | null>(null);
-  const [copiado, setCopiado] = useState(false);
+  const [copiado, setCopiado] = useState<boolean | null>(null);
+  const codigoMostrado = useRef<HTMLElement>(null);
   const { erro, setErro, enviando, enviar } = useEnvio();
 
   async function abrir() {
@@ -167,7 +169,7 @@ export function DarCupom({ id, nome, assinaturaViva }: { id: string; nome: strin
     setCupomId("");
     setValidade(30);
     setErro(null);
-    setCopiado(false);
+    setCopiado(null);
     // o histórico de cupons da conta só muda depois de um dado
     if (dado) roteador.refresh();
     setDado(null);
@@ -180,15 +182,6 @@ export function DarCupom({ id, nome, assinaturaViva }: { id: string; nome: strin
       if (r.ok) setDado(r.dados);
       return r;
     });
-  }
-
-  async function copiar(codigo: string) {
-    try {
-      await navigator.clipboard.writeText(codigo);
-      setCopiado(true);
-    } catch {
-      setCopiado(false);
-    }
   }
 
   return (
@@ -206,12 +199,13 @@ export function DarCupom({ id, nome, assinaturaViva }: { id: string; nome: strin
               </p>
               {dado.codigo && (
                 <div className="adm-linha">
-                  <code className="adm-codigo">{dado.codigo}</code>
-                  <button type="button" className="btn btn-ghost" onClick={() => copiar(dado.codigo!)}>
+                  <code ref={codigoMostrado} className="adm-codigo">{dado.codigo}</code>
+                  <button type="button" className="btn btn-ghost" onClick={async () => setCopiado(await copiarOuSelecionar(dado.codigo!, codigoMostrado.current))}>
                     {copiado ? "Copiado" : "Copiar código"}
                   </button>
                 </div>
               )}
+              {copiado === false && <Erro texto="O navegador não deixou copiar: o código está selecionado, use Ctrl+C." />}
               {dado.expiraEm && <p className="adm-texto">{`Vale até ${formatarDataHora(dado.expiraEm).slice(0, 10)}.`}</p>}
               <p className="adm-texto">
                 {dado.emailEnviado ? "O admin da conta recebeu um e-mail com o desconto." : "O e-mail não saiu: mande o código ao cliente por fora."}

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { gravarNoEndereco } from "./gravar-no-endereco";
 
 /**
  * Uma escolha da tela (o filtro, a ordem) guardada no endereço (#714): voltar, recarregar ou mandar o link abre no
@@ -25,11 +26,7 @@ export function useFiltroNaUrl<T extends string>(nome: string, opcoes: readonly 
 
   function escolher(proxima: T) {
     setEscolhida(proxima);
-    const busca = new URLSearchParams(window.location.search);
-    if (proxima === padrao) busca.delete(nome);
-    else busca.set(nome, proxima);
-    const query = busca.toString();
-    window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
+    gravarNoEndereco(nome, proxima === padrao ? null : proxima);
   }
 
   return [escolhida, escolher] as const;

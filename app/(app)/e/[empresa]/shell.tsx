@@ -1,8 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { LucideProvider } from "lucide-react";
 import { sair } from "../../../(auth)/acoes";
+import { MensagemErro } from "../../../(auth)/_compartilhado/mensagem-erro";
 import { ehRedirectDoNext } from "@/lib/redirect-do-next";
 import { AvisoDeAcesso } from "./aviso-de-acesso";
 import { MenuLateral } from "./menu-lateral";
@@ -11,20 +12,13 @@ import { EmpresaDaSessao } from "./cabecalho";
 import { TituloDaAba } from "./titulo-da-aba";
 import { TRACO_ICONE } from "./traco-icone";
 import { ProvedorDaConta } from "./conta";
+import { BotaoFecharJanela, ModalDaTela } from "./empresas/modal-da-tela";
 import { TutorialDaRota } from "./tutorial/tutorial-da-rota";
 import { PainelDaRota } from "./ajuda/painel-de-ajuda";
 import type { Preferencias } from "@/lib/preferencias";
 import type { Assinatura } from "@/lib/assinatura";
 import type { LimitesDaConta } from "@/lib/limites";
 import type { Papel } from "@/lib/papel";
-
-// sem rede, ou com um deploy novo no meio, a sessão continua aberta: quem clicou em Sair precisa saber. O alerta do
-// navegador aparece também por cima da janela de Configurações, que tem o mesmo botão
-function sairDaConta() {
-  sair().catch((erro: unknown) => {
-    if (!ehRedirectDoNext(erro)) window.alert("Não foi possível sair agora: a sua sessão continua aberta. Recarregue a página e tente de novo.");
-  });
-}
 
 export function Shell({
   avisos,
@@ -80,6 +74,15 @@ export function Shell({
   indisponivel?: boolean;
   children: ReactNode;
 }) {
+  const [naoSaiu, setNaoSaiu] = useState(false);
+
+  // sem rede, ou com um deploy novo no meio, a sessão continua aberta: quem clicou em Sair precisa saber
+  function sairDaConta() {
+    sair().catch((erro: unknown) => {
+      if (!ehRedirectDoNext(erro)) setNaoSaiu(true);
+    });
+  }
+
   return (
     <EmpresaDaSessao value={empresa}>
       <TituloDaAba empresa={empresa} />
@@ -121,6 +124,17 @@ export function Shell({
               </div>
               <TutorialDaRota />
               <PainelDaRota />
+              {/* uma janela, para aparecer também por cima da de Configurações, que tem o mesmo botão */}
+              {naoSaiu && (
+                <ModalDaTela titulo="Não foi possível sair agora" aoFechar={() => setNaoSaiu(false)}>
+                  <MensagemErro id="nao-saiu">A sua sessão continua aberta. Recarregue a página e tente de novo.</MensagemErro>
+                  <div className="dialog-actions">
+                    <BotaoFecharJanela aoFechar={() => setNaoSaiu(false)} className="btn btn-secondary">
+                      Fechar
+                    </BotaoFecharJanela>
+                  </div>
+                </ModalDaTela>
+              )}
             </main>
           </div>
         </LucideProvider>

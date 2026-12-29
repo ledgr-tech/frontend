@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { Star } from "lucide-react";
@@ -12,7 +13,7 @@ import { comEmpresa } from "@/lib/rotas";
 import { useRoteador } from "@/lib/roteador";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
-import { formatarCnpj } from "../../../../(auth)/cadastro/passos";
+import { formatarCnpj } from "@/lib/cnpj";
 import { Cabecalho } from "../cabecalho";
 import type { Resultado } from "../conciliacoes/acoes";
 import { NotaDePapel } from "./nota-de-papel";
@@ -27,9 +28,14 @@ import type { EmpresaRemovida } from "./remocao-acoes";
 import { CadastrarEmpresa } from "./cadastrar-empresa";
 import { ModalDaTela } from "./modal-da-tela";
 import { FaixaDoPlano } from "./faixa-do-plano";
-import { PainelDaEquipe, useEquipe } from "./painel-da-equipe";
+import { useEquipe } from "./use-equipe";
 import { useTrocaSuave } from "@/lib/troca-suave";
 import { ListaVazia } from "../lista-vazia";
+
+// A contagem já vem com useEquipe. Os formulários só são necessários ao abrir a aba pela primeira vez.
+const PainelDaEquipe = dynamic(() => import("./painel-da-equipe").then((modulo) => modulo.PainelDaEquipe), {
+  loading: () => <p role="status" className="empresas-nota">Carregando a equipe…</p>,
+});
 
 /**
  * A tela Empresas no padrão das outras (revisão de 29/10, versão A do artefato "Histórico e Empresas no
@@ -85,6 +91,7 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
   // (`replaceState`), e o voltar do navegador devolve a tela do cache com a URL de agora
   const busca = useSearchParams();
   const [aba, setAba] = useState<AbaDaTela>(busca.get("aba") === "equipe" ? "equipe" : "empresas");
+  const [equipeVisitada, setEquipeVisitada] = useState(aba === "equipe");
   const [cadastroAberto, setCadastroAberto] = useState(false);
   const [conviteAberto, setConviteAberto] = useState(false);
   const [removendo, setRemovendo] = useState<EmpresaCliente | null>(null);
@@ -138,6 +145,7 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
   }, [atual?.id]);
 
   function trocarDeAba(nova: AbaDaTela) {
+    if (nova === "equipe") setEquipeVisitada(true);
     setAba(nova);
     // a URL acompanha, sem recarregar a tela: dá para mandar o link da aba e o voltar não se perde
     window.history.replaceState(window.history.state, "", nova === "equipe" ? "?aba=equipe" : window.location.pathname);
@@ -371,13 +379,15 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
           )}
         </div>
         <div ref={aba === "equipe" ? visao : undefined} hidden={aba !== "equipe"}>
-          <PainelDaEquipe
-            estado={equipe.estado}
-            recarregar={equipe.recarregar}
-            aplicar={equipe.aplicar}
-            conviteAberto={conviteAberto}
-            aoFecharConvite={fecharConvite}
-          />
+          {equipeVisitada && (
+            <PainelDaEquipe
+              estado={equipe.estado}
+              recarregar={equipe.recarregar}
+              aplicar={equipe.aplicar}
+              conviteAberto={conviteAberto}
+              aoFecharConvite={fecharConvite}
+            />
+          )}
         </div>
       </div>
     </div>
@@ -520,8 +530,13 @@ function DetalhesDaPrevia({
         />
         <dt>CNPJ</dt>
         <dd>{formatarCnpj(empresa.cnpj)}</dd>
-        <dt>Na Receita</dt>
-        <dd>{empresa.cnpjVerificado ? "CNPJ verificado" : "Ainda não verificado"}</dd>
+        {/* quem confere na Receita é o backend, no cadastro: sem isso não há o que a pessoa fazer, e a linha some */}
+        {empresa.cnpjVerificado && (
+          <>
+            <dt>Na Receita</dt>
+            <dd>CNPJ verificado</dd>
+          </>
+        )}
         {/* só o dia: os dez primeiros caracteres de "dd/mm/aaaa hh:mm", no fuso de Brasília */}
         <dt>Cadastrada em</dt>
         <dd>{formatarDataHora(empresa.criadaEm).slice(0, 10)}</dd>

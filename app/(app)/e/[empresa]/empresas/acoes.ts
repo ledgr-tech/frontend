@@ -6,7 +6,7 @@ import { RECUSA_DEMONSTRACAO, ehContaDeDemonstracao } from "@/lib/demo";
 import { podeFecharMes, recusaPorPapel } from "@/lib/papel";
 import { ehUuid } from "@/lib/rotas";
 import { contaDaSessao } from "../../../../(auth)/acoes";
-import { caracteresCnpj, validarCnpj } from "../../../../(auth)/cadastro/passos";
+import { caracteresCnpj, validarCnpj } from "@/lib/cnpj";
 import type { Falha, Resultado } from "../conciliacoes/acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 

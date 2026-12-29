@@ -126,6 +126,35 @@ describe("AceitarConvite", () => {
     expect(aceitarConvite).not.toHaveBeenCalled();
   });
 
+  it("diz a regra da senha antes do envio e marca quando ela é atendida, como no cadastro", async () => {
+    render(<AceitarConvite conectadoComo={null} google={SEM_GOOGLE} />);
+    const senha = await screen.findByLabelText("Senha");
+    expect(senha).toHaveAccessibleDescription("Pelo menos 8 caracteres");
+
+    await userEvent.setup().type(senha, "12345678");
+    expect(senha).toHaveAccessibleDescription("Pelo menos 8 caracteres (atendido)");
+  });
+
+  it.each([
+    ["o nome que falta", " ", "senha-boa-1", "senha-boa-1", "Seu nome"],
+    ["a senha curta", "Ana", "curta", "curta", "Senha"],
+    ["a repetição que não bate", "Ana", "senha-boa-1", "outra-senha-1", "Repita a senha"],
+  ])("leva o foco ao campo com erro: %s", async (_caso, nome, senha, confirmacao, campo) => {
+    render(<AceitarConvite conectadoComo={null} google={SEM_GOOGLE} />);
+    await preencher(nome, senha, confirmacao);
+    expect(screen.getByLabelText(campo)).toHaveFocus();
+  });
+
+  it.each([
+    ["nome_invalido", "Seu nome"],
+    ["senha_invalida", "Senha"],
+  ])("leva o foco ao campo que o backend recusou (%s), com ele ligado de novo", async (erro, campo) => {
+    aceitarConvite.mockResolvedValue({ ok: false, erro });
+    render(<AceitarConvite conectadoComo={null} google={SEM_GOOGLE} />);
+    await preencher("Ana", "senha-boa-1");
+    await waitFor(() => expect(screen.getByLabelText(campo)).toHaveFocus());
+  });
+
   it("pede o nome", async () => {
     render(<AceitarConvite conectadoComo={null} google={SEM_GOOGLE} />);
     const user = userEvent.setup();

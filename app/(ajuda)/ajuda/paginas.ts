@@ -711,7 +711,8 @@ export const PAGINAS: PaginaDeAjuda[] = [
         passos: [
           "Abra **Empresas** no menu lateral.",
           "Procure a empresa pela busca, pela razão social ou pelo CNPJ, ou filtre pela situação do mês.",
-          "Clique numa empresa para ver ao lado o CNPJ, se ele foi verificado na Receita e quando ela foi cadastrada.",
+          // com CNPJ_CONSULTA_HABILITADA ligada no backend, o painel diz também que o CNPJ foi verificado na Receita
+          "Clique numa empresa para ver ao lado o CNPJ e quando ela foi cadastrada.",
           "Clique na estrela para marcar a empresa como favorita: ela passa a vir primeiro aqui e na janela de trocar de empresa.",
         ],
       },
@@ -801,6 +802,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Para mudar o papel, clique no botão do papel, no painel, e escolha **Gestor** ou **Analista**. A troca vale na hora.",
           "Para passar a administração, abra o mesmo menu e escolha **Tornar administrador**, digite a sua senha atual e confirme. A outra pessoa vira administradora e você vira **Gestor**.",
           "Para tirar alguém, clique em **Remover** no painel e confirme. O acesso é cortado na hora.",
+          "Se o convite não chegou, clique nele em **Convites pendentes** e depois em **Reenviar**. O link anterior deixa de funcionar.",
           "Para desistir de um convite, clique nele em **Convites pendentes** e depois em **Cancelar convite**.",
         ],
         nota: "Só o administrador troca papéis e passa a administração, e remove pessoas. Quem acabou de receber a administração vê os controles na hora. O analista vê a lista, concilia e justifica, mas não fecha o mês nem convida ninguém. Os convites pendentes contam no limite de pessoas do plano.",
@@ -828,6 +830,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         passos: [
           "Clique no seu nome no menu lateral e em **Configurações**, ou aperte **Ctrl** e **,**.",
           "Escolha a seção, ou digite em **Procurar** o que quer mudar, por exemplo “senha”.",
+          "Para voltar direto a uma seção, copie o endereço da página com ela aberta.",
         ],
       },
       {
@@ -868,7 +871,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Dê um nome que diga quem vai usar a chave e escolha a empresa que ela lê, ou **Todas as empresas do escritório**.",
           "O guia no alto da seção mostra os três passos (criar, guardar e usar no seu sistema) e marca os que já foram feitos.",
           "Clique em **Criar chave**, depois em **Copiar chave**, e guarde a chave no sistema que vai usá-la.",
-          "Para cortar o acesso, clique em **Revogar** na chave e confirme.",
+          "Para cortar o acesso, clique em **Revogar** na chave e confirme. Ela passa para as chaves revogadas, recolhidas no fim da lista.",
         ],
         nota: "A chave aparece uma vez só. Se perder, revogue e crie outra. A conta tem no máximo 10 chaves ativas, e os links de documentação (OpenAPI e llms.txt) ficam no alto da seção.",
       },

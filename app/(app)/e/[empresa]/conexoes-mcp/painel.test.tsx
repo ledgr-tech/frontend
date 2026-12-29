@@ -140,6 +140,32 @@ describe("PainelDeConexoes", () => {
     expect(writeText).toHaveBeenCalledWith(comando);
   });
 
+  it("quando o navegador não deixa copiar, avisa e deixa o texto selecionado", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockRejectedValue(new Error("negado"));
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<PainelDeConexoes itens={[]} endereco="https://api.ledgr.test/mcp" />);
+
+    const copiarEndereco = screen.getByRole("button", { name: "Copiar o endereço do conector" });
+    await user.click(copiarEndereco);
+    const recusaDoEndereco = "O navegador não deixou copiar: o endereço está selecionado, use Ctrl+C.";
+    expect(await screen.findByRole("alert")).toHaveTextContent(recusaDoEndereco);
+    expect(copiarEndereco).toHaveAccessibleDescription(recusaDoEndereco);
+    expect(window.getSelection()?.toString()).toBe("https://api.ledgr.test/mcp");
+
+    // um aviso só, o da última tentativa
+    await user.click(screen.getByRole("button", { name: "Claude" }));
+    await user.click(screen.getByText("Usa o Claude Code, no terminal?"));
+    await user.click(screen.getByRole("button", { name: "Copiar o comando" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("O navegador não deixou copiar: o comando está selecionado, use Ctrl+C.");
+    expect(window.getSelection()?.toString()).toBe("claude mcp add --transport http ledgr https://api.ledgr.test/mcp");
+
+    writeText.mockResolvedValue(undefined);
+    await user.click(copiarEndereco);
+    expect(screen.getByRole("button", { name: "Endereço do conector copiado" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   // conexão pausada pelo plano mostra o selo e o aviso de volta, mantém Revogar e esconde as perguntas sugeridas (#393)
   it("marca a conexão pausada pelo plano, mantém o revogar e oculta as perguntas sugeridas", () => {
     render(

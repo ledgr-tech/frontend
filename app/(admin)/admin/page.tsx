@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { cookies } from "next/headers";
-import { formatarCnpj } from "../../(auth)/cadastro/passos";
+import { formatarCnpj } from "@/lib/cnpj";
 import { formatarDataBrasilia } from "../../(app)/e/[empresa]/dashboard/resumo";
 import { buscarContas, listarContas } from "./acoes";
 import { FalhaDoPainel } from "./falha";

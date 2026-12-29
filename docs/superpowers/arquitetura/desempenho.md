@@ -38,6 +38,8 @@ Os limites ficam no próprio teste. Para revisá-los, compare três aberturas em
 
 Em 22/12 a junção com o refino visual da `develop` levou o CSS inicial da landing a 226 mil bytes e o do app a 336 mil, e os limites subiram com a margem de 5%. O login passava do limite dele sem usar nada disso: `.selo-ok`, repetida no fim do `globals.css`, empatava com `.ajd-tela` e arrastava 34 regras do app para a folha comum. Uma classe usada em todo o site redefinida no fim do arquivo faz isso; escreva-a mais específica (`.selo.selo-ok`) ou mude a definição original.
 
+Em 28/12 o mesmo aconteceu por import, que traz o arquivo inteiro por causa de uma função. Configurações pegava o botão de ver a senha do arquivo dos campos do login, e 2 KB de estilo que só o login usa foram para a folha comum. O menu pegava uma função do arquivo dos filtros e levava o `useFiltroNaUrl`; e o seletor de empresa, a máscara do CNPJ do arquivo dos passos do cadastro, com os textos dos três passos indo para toda tela. Função que o menu usa, ou que mais de um grupo de rotas usa, vai em arquivo próprio (`gravar-no-endereco.ts`, `botao-ver-senha.tsx`, `lib/cnpj.ts`).
+
 `LEDGR_FAKE_PORT` escolhe a porta do simulador no Playwright e nas chamadas diretas dos testes. Sem a variável, continua sendo 8000. Use uma porta local livre por worktree, com o mesmo simulador no build e na execução. `E2E_URL` identifica o frontend. As chamadas que criam dados de teste usam apenas localhost. Guarde medições temporárias fora da pasta de saída da execução atual, pois o Playwright limpa essa pasta ao iniciar. O ESLint e o Vitest ignoram os diretórios de relatórios gerados.
 
 ## Custo dos filtros e do menu em listas grandes

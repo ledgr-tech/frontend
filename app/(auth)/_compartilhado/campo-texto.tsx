@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useEffectEvent, useState, type ReactNode, type Ref } from "react";
+import { BotaoVerSenha } from "./botao-ver-senha";
 import { MensagemErro } from "./mensagem-erro";
-import { OlhoMascote } from "./olho-mascote";
 
 type PropsCampoTexto = {
   id: string;
@@ -91,22 +91,14 @@ export function CampoTexto({
           {rotulo}
         </label>
         {comOlho && (
-          <button
-            type="button"
-            className="login-ver-senha"
-            aria-controls={id}
-            aria-pressed={verSenha}
-            aria-label={verSenha ? "Ocultar senha" : "Mostrar senha"}
-            title={verSenha ? "Ocultar senha" : "Mostrar senha"}
-            onClick={() => {
+          <BotaoVerSenha
+            campoId={id}
+            visivel={verSenha}
+            onAlternar={() => {
               setVerSenha(!verSenha);
               aoAlternarSenha?.(!verSenha);
             }}
-          >
-            {/* o olho mostra o que o mascote vê: fechado com a senha escondida, aberto com ela à mostra;
-                o rótulo continua dizendo a ação, como pede o aria-pressed */}
-            <OlhoMascote fechado={!verSenha} />
-          </button>
+          />
         )}
       </div>
       {erro ? <MensagemErro id={erroId}>{erro}</MensagemErro> : children}
