@@ -5,6 +5,8 @@ import { data, SEM_SALDO, temTextoDaDiferenca } from "../saldo";
 import { formatarDataBrasilia, formatarDataHora, formatarInteiro, plural } from "../dashboard/resumo";
 import { textoDosLotes } from "../conciliacoes/[id]/grupos";
 import type { LinhaDoRelatorio, ParDoRelatorio, RelatorioDoFechamento } from "./relatorio";
+import { RolagemDaTabela } from "./rolagem-da-tabela";
+import "./folha.css";
 
 /** A folha do relatório do fechamento: a da página do app (#117) e a do link público (#229). */
 export function Folha({ relatorio }: { relatorio: RelatorioDoFechamento }) {
@@ -40,24 +42,26 @@ export function Folha({ relatorio }: { relatorio: RelatorioDoFechamento }) {
             {`${plural(relatorio.valoresAceitos, "linha", "linhas")} com o valor do banco aceito: a do banco e a do sistema do mesmo lançamento contam como 1 conciliado.`}
           </p>
         )}
-        <table className="table rel-tabela rel-categorias" aria-label="Divergências por categoria">
-          <thead>
-            <tr>
-              <th scope="col">Divergência</th>
-              <th scope="col" className="rel-num">
-                Linhas
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {relatorio.categorias.map((categoria) => (
-              <tr key={categoria.status}>
-                <td>{categoria.rotulo}</td>
-                <td className="rel-num">{formatarInteiro(categoria.quantidade)}</td>
+        <RolagemDaTabela rotulo="Divergências por categoria">
+          <table className="table rel-tabela rel-categorias" aria-label="Divergências por categoria">
+            <thead>
+              <tr>
+                <th scope="col">Divergência</th>
+                <th scope="col" className="rel-num">
+                  Linhas
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {relatorio.categorias.map((categoria) => (
+                <tr key={categoria.status}>
+                  <td>{categoria.rotulo}</td>
+                  <td className="rel-num">{formatarInteiro(categoria.quantidade)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </RolagemDaTabela>
         <p className="rel-nota">
           Números gravados no fechamento: não mudam se o mês for reaberto depois.
         </p>
@@ -95,9 +99,10 @@ function valor(numero: number | null): string {
 }
 
 function Par({ par }: { par: ParDoRelatorio }) {
+  const arquivos = `${par.arquivoBanco} × ${par.arquivoSistema}`;
   return (
     <section className="rel-secao rel-par">
-      <h2>{`${par.arquivoBanco} × ${par.arquivoSistema}`}</h2>
+      <h2>{arquivos}</h2>
       <p className="rel-nota">{`Extrato do banco × extrato do sistema · rodada ${par.rodada}`}</p>
       <SaldosDoPar par={par} />
       {par.justificadas === null || par.pendentes === null ? (
@@ -115,12 +120,12 @@ function Par({ par }: { par: ParDoRelatorio }) {
           {par.justificadas.length === 0 ? (
             <p className="rel-nota">Nenhuma linha justificada.</p>
           ) : (
-            <TabelaDeLinhas rotulo="Linhas justificadas" linhas={par.justificadas} comJustificativa />
+            <TabelaDeLinhas rotulo="Linhas justificadas" arquivos={arquivos} linhas={par.justificadas} comJustificativa />
           )}
           {par.pendentes.length > 0 && (
             <>
               <h3>Pendentes</h3>
-              <TabelaDeLinhas rotulo="Linhas pendentes" linhas={par.pendentes} />
+              <TabelaDeLinhas rotulo="Linhas pendentes" arquivos={arquivos} linhas={par.pendentes} />
             </>
           )}
         </>
@@ -168,52 +173,57 @@ function SaldosDoPar({ par }: { par: ParDoRelatorio }) {
 
 function TabelaDeLinhas({
   rotulo,
+  arquivos,
   linhas,
   comJustificativa = false,
 }: {
   rotulo: string;
+  /** Os dois arquivos do par: cada par tem as suas tabelas, e o nome da área que rola as separa. */
+  arquivos: string;
   linhas: LinhaDoRelatorio[];
   comJustificativa?: boolean;
 }) {
   return (
-    <table className="table rel-tabela" aria-label={rotulo}>
-      <thead>
-        <tr>
-          <th scope="col">Data</th>
-          <th scope="col">Descrição</th>
-          <th scope="col" className="rel-num">
-            Banco
-          </th>
-          <th scope="col" className="rel-num">
-            Sistema
-          </th>
-          <th scope="col">{comJustificativa ? "Justificativa" : "Situação"}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {linhas.map((linha, indice) => (
-          <tr key={indice}>
-            <td className="rel-data">{linha.data}</td>
-            <td>{linha.descricao}</td>
-            <td className="rel-num">{valor(linha.valorBanco)}</td>
-            <td className="rel-num">{valor(linha.valorSistema)}</td>
-            <td>
-              {comJustificativa ? (
-                <>
-                  <span>{linha.justificativa}</span>
-                  {linha.decididoPor && (
-                    <span className="rel-quem">
-                      {`${linha.decididoPor}${linha.decididoEm ? ` · ${formatarDataBrasilia(linha.decididoEm)}` : ""}`}
-                    </span>
-                  )}
-                </>
-              ) : (
-                linha.status
-              )}
-            </td>
+    <RolagemDaTabela rotulo={`${rotulo}: ${arquivos}`}>
+      <table className="table rel-tabela" aria-label={rotulo}>
+        <thead>
+          <tr>
+            <th scope="col">Data</th>
+            <th scope="col">Descrição</th>
+            <th scope="col" className="rel-num">
+              Banco
+            </th>
+            <th scope="col" className="rel-num">
+              Sistema
+            </th>
+            <th scope="col">{comJustificativa ? "Justificativa" : "Situação"}</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {linhas.map((linha, indice) => (
+            <tr key={indice}>
+              <td className="rel-data">{linha.data}</td>
+              <td>{linha.descricao}</td>
+              <td className="rel-num">{valor(linha.valorBanco)}</td>
+              <td className="rel-num">{valor(linha.valorSistema)}</td>
+              <td>
+                {comJustificativa ? (
+                  <>
+                    <span>{linha.justificativa}</span>
+                    {linha.decididoPor && (
+                      <span className="rel-quem">
+                        {`${linha.decididoPor}${linha.decididoEm ? ` · ${formatarDataBrasilia(linha.decididoEm)}` : ""}`}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  linha.status
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </RolagemDaTabela>
   );
 }

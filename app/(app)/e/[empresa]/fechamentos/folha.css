@@ -1,0 +1,8 @@
+/* As tabelas do relatório (folha.tsx), no app e no link público. O globals.css rola a própria <table> no celular
+   (`display: block`), e as linhas ficavam mais estreitas que a caixa, com o fundo dela à mostra. Aqui rola a caixa em
+   volta (rolagem-da-tabela.tsx), e só na tela: no papel, a coluna que ficasse para fora se perderia. Sem fundo
+   próprio: a tabela está sobre o papel da folha, que na impressão é branco também no tema escuro. */
+.rel-folha .rel-rolagem .rel-tabela { display: table; background: none; }
+@media screen {
+  .rel-rolagem { overflow-x: auto; }
+}
