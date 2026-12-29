@@ -439,6 +439,37 @@ describe("VisaoGeralPage", () => {
     expect(itens[1]).toHaveTextContent("1 lançamento · R$ 4.180");
   });
 
+  it("com mais de uma conciliação pendente, Revisar leva a Conciliações em Com pendência", async () => {
+    com({
+      mes: {
+        competencia: "2026-09",
+        fechado: false,
+        conciliacoes: [
+          {
+            id: "banco-e7",
+            extratoSistemaId: "sistema-e7",
+            mes: "Setembro/2026",
+            status: "em_andamento",
+            linhas: LINHAS,
+          },
+          {
+            id: "banco-e5",
+            extratoSistemaId: "sistema-e5",
+            mes: "Setembro/2026",
+            status: "em_andamento",
+            linhas: [linha("outra", "tarifa_bancaria", -20, null)],
+          },
+        ],
+      },
+    });
+    await renderizar();
+
+    const lista = screen.getByRole("list", { name: "Pendências" });
+    const itens = within(lista).getAllByRole("link");
+    expect(itens.length).toBeGreaterThan(1);
+    expect(itens.every((item) => item.getAttribute("href") === "/dashboard?filtro=pendentes")).toBe(true);
+  });
+
   it.each([
     [["2026-08"], "Agosto também está aberto."],
     [["2025-12"], "Dezembro de 2025 também está aberto."],

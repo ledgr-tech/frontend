@@ -48,10 +48,14 @@ export function pendencias(conciliacao: Conciliacao): Pendencia[] {
     .sort((a, b) => PESO[a.tom] - PESO[b.tom] || b.valor - a.valor);
 }
 
+/** A lista de Conciliações, já no recorte do que ainda pede decisão. */
+const CONCILIACOES_COM_PENDENCIA = "/dashboard?filtro=pendentes";
+
 /**
  * As pendências do mês inteiro (revisão de 15/10): as categorias de todas as conciliações do mês,
- * somadas. Cada grupo abre a conciliação onde ele tem mais lançamentos; a régua de cor e a ordem
- * são as de `pendencias`.
+ * somadas. Com uma só conciliação pendente, cada grupo abre essa conciliação na categoria; com mais
+ * de uma, o número é do mês e "Revisar" leva a Conciliações em "Com pendência". A régua de cor e a
+ * ordem são as de `pendencias`.
  */
 export function pendenciasDoMes(conciliacoes: Conciliacao[]): Pendencia[] {
   const grupos = new Map<string, Pendencia & { maior: number }>();
@@ -67,7 +71,14 @@ export function pendenciasDoMes(conciliacoes: Conciliacao[]): Pendencia[] {
       if (grupo.quantidade > atual.maior) Object.assign(atual, { maior: grupo.quantidade, href: grupo.href });
     }
   }
+  const varias = conciliacoes.filter((conciliacao) => pendencias(conciliacao).length > 0).length > 1;
   return [...grupos.values()]
-    .map(({ rotulo, tom, quantidade, valor, href }) => ({ rotulo, tom, quantidade, valor, href }))
+    .map(({ rotulo, tom, quantidade, valor, href }) => ({
+      rotulo,
+      tom,
+      quantidade,
+      valor,
+      href: varias ? CONCILIACOES_COM_PENDENCIA : href,
+    }))
     .sort((a, b) => PESO[a.tom] - PESO[b.tom] || b.valor - a.valor);
 }
