@@ -1840,7 +1840,14 @@ const servidor = createServer(async (req, res) => {
 
   if (rota("GET", "/execucoes")) {
     const banco = q.get("extrato_banco_id");
-    return json(res, 200, pagina(b.execucoes.filter((e) => !banco || e.extrato_banco_id === banco).map((e) => comDecisoes(b, e))));
+    const competencia = q.get("competencia");
+    if (competencia !== null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(competencia)) {
+      return json(res, 422, { detail: "A competência deve estar no formato AAAA-MM, com mês de 01 a 12." });
+    }
+    return json(res, 200, pagina(b.execucoes.filter((e) =>
+      (!banco || e.extrato_banco_id === banco) &&
+      (!competencia || (e.periodo_inicio && e.periodo_inicio.startsWith(competencia)))
+    ).map((e) => comDecisoes(b, e))));
   }
 
   if (rota("GET", "/fechamentos")) {

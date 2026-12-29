@@ -28,6 +28,8 @@ import {
   carregarDetalhesDaDivergencia,
   fecharMes,
   listarExecucoes,
+  buscarNoHistorico,
+  listarMesesDoHistorico,
   listarExtratos,
   listarMesesFechados,
   reabrirMes,
@@ -232,6 +234,64 @@ describe("listarExecucoes", () => {
       ok: false,
       status: 401,
       erro: "Sua sessão expirou. Entre de novo para continuar.",
+    });
+  });
+
+  it("pede o mês pelo filtro competencia do backend e recusa competência inválida", async () => {
+    backendCom([]);
+    await listarExecucoes(0, "2026-08");
+    expect(chamarBackend).toHaveBeenLastCalledWith("/execucoes?limit=50&offset=0&competencia=2026-08");
+
+    expect(await listarExecucoes(0, "agosto")).toEqual({
+      ok: false,
+      status: 422,
+      erro: "A competência deve estar no formato AAAA-MM, com mês de 01 a 12.",
+    });
+  });
+});
+
+describe("buscarNoHistorico", () => {
+  beforeEach(() => {
+    chamarBackend.mockReset();
+  });
+
+  it("lê as páginas e devolve a conciliação cujo arquivo casa, sem ir ao endereço", async () => {
+    backendCom([
+      { ...execucao("e-2", BANCO_RECENTE), nome_arquivo_banco: "sicredi-setembro.ofx" },
+      { ...execucao("e-1", BANCO_ANTERIOR), nome_arquivo_banco: "itau-agosto.ofx" },
+    ]);
+
+    const resultado = await buscarNoHistorico("itau");
+    expect(chamarBackend).toHaveBeenCalledWith("/execucoes?limit=100&offset=0");
+    expect(resultado).toMatchObject({
+      ok: true,
+      dados: { incompleto: false, execucoes: [{ arquivoBanco: "itau-agosto.ofx" }] },
+    });
+  });
+
+  it("recusa termo que não é texto", async () => {
+    expect(await buscarNoHistorico(12)).toEqual({
+      ok: false,
+      status: 422,
+      erro: "Não foi possível buscar no histórico.",
+    });
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+});
+
+describe("listarMesesDoHistorico", () => {
+  beforeEach(() => {
+    chamarBackend.mockReset();
+  });
+
+  it("junta os meses das execuções, do mais recente ao mais antigo", async () => {
+    backendCom([
+      execucao("e-2", BANCO_RECENTE),
+      { ...execucao("e-1", BANCO_ANTERIOR), periodo_inicio: "2026-08-01", executada_em: "2026-08-02T19:20:00Z" },
+    ]);
+    expect(await listarMesesDoHistorico()).toEqual({
+      ok: true,
+      dados: { meses: ["2026-09", "2026-08"], incompleto: false },
     });
   });
 });

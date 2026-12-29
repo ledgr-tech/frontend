@@ -1,18 +1,20 @@
 "use client";
 
-import { Fragment, memo, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
 import type { Execucao } from "@/lib/adaptadores";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
 import { salvar } from "../conciliacoes/[id]/exportar-csv";
-import { seloDaConciliacao } from "../dashboard/lista";
+import { buscarNoHistorico } from "../conciliacoes/acoes";
+import { passaNoFiltro, seloDaConciliacao } from "../dashboard/lista";
 import { formatarDataHora, formatarInteiro, plural } from "../dashboard/resumo";
 import { competencia, tituloDaCompetencia } from "../fechamentos/fechamento";
 import { planilha, serialDoExcel, TIPO_XLSX, type Coluna, type Valor } from "@/lib/planilha";
 import { FaixaFiltros } from "../faixa-filtros";
 import { useFiltroNaUrl } from "../filtro-na-url";
+import { mostrarPreviaDoEscolhido } from "../grupo";
 import { IconeOrigem } from "../icone-origem";
 import { NomeDoArquivo } from "../nome-do-arquivo";
 import { chegarNaRolagem } from "@/lib/chegada-na-rolagem";
@@ -44,14 +46,19 @@ type Filtro = "todas" | "pendentes";
 
 const FILTROS: { id: Filtro; rotulo: string; vazio: string; dica?: string }[] = [
   { id: "todas", rotulo: "Todas", vazio: "Nenhuma conciliação nesta página." },
-  { id: "pendentes", rotulo: "Com pendência", vazio: "Nenhuma conciliação com pendência nesta página.", dica: "O que está nela bateu ou já tem decisão." },
+  { id: "pendentes", rotulo: "Com pendência", vazio: "Nenhuma conciliação com pendência nesta página.", dica: "Nos meses abertos, o que está nela bateu ou já tem decisão." },
 ];
 
 // abaixo disso a prévia sobe para antes das folhas (o mesmo corte do .conc-mesa em globals.css)
 const PREVIA_AO_LADO = "(min-width: 1100px)";
 
-function comPendencia(conciliacao: ConciliacaoNoHistorico): boolean {
-  return paraRevisar(conciliacao.principal.execucao) > 0;
+function mesFechado(conciliacao: ConciliacaoNoHistorico, fechados: string[] | null): boolean | null {
+  if (fechados === null) return null;
+  return fechados.includes(conciliacao.competencia);
+}
+
+function comPendencia(conciliacao: ConciliacaoNoHistorico, fechados: string[] | null): boolean {
+  return passaNoFiltro({ execucao: conciliacao.principal.execucao }, mesFechado(conciliacao, fechados), "pendentes");
 }
 
 /**
@@ -81,12 +88,17 @@ const SELO: Record<ReturnType<typeof situacaoVisivel>, { rotulo: string; classe:
   substituida: { rotulo: "Substituída", classe: "selo hist-selo-substituida" },
 };
 
-function metaDoMes(mes: MesDoHistorico): string {
-  const pendentes = mes.conciliacoes.filter(comPendencia).length;
+function metaDoMes(mes: MesDoHistorico, fechados: string[] | null): string {
+  const pendentes = mes.conciliacoes.filter((conciliacao) => comPendencia(conciliacao, fechados)).length;
   return [
     plural(mes.conciliacoes.length, "conciliação", "conciliações"),
     pendentes > 0 ? `${formatarInteiro(pendentes)} com pendência` : "sem pendência",
   ].join(" · ");
+}
+
+function caminhoDoHistorico(busca: URLSearchParams): string {
+  const query = busca.toString();
+  return query ? `/historico?${query}` : "/historico";
 }
 
 /** O link de outra página do histórico. Leva o filtro junto, que muda no endereço sem passar pelo servidor (#714). */
@@ -102,35 +114,95 @@ export function LinkDaPagina({ pagina, children }: { pagina: number; children: R
   );
 }
 
-export function HistoricoPorConciliacao({ execucoes, parcial = false }: { execucoes: Execucao[]; parcial?: boolean }) {
-  const [filtro, setFiltro] = useFiltroNaUrl("filtro", FILTROS.map((item) => item.id), "todas");
+export function HistoricoPorConciliacao({
+  execucoes,
+  parcial = false,
+  mesesFechados = [],
+  mesesDisponiveis = [],
+  mesesIncompletos = false,
+  mes = null,
+  paginacao,
+}: {
+  execucoes: Execucao[];
+  parcial?: boolean;
+  mesesFechados?: string[] | null;
+  mesesDisponiveis?: string[];
+  mesesIncompletos?: boolean;
+  mes?: string | null;
+  paginacao?: { pagina: number; total: number; porPagina: number; naPagina: number };
+}) {
+  const router = useRoteador();
+  const situacaoConhecida = mesesFechados !== null;
+  const fechados = mesesFechados;
+  const [filtroEscolhido, setFiltro] = useFiltroNaUrl("filtro", FILTROS.map((item) => item.id), "todas");
+  const filtro = situacaoConhecida ? filtroEscolhido : "todas";
   const filtroAtual = FILTROS.find((item) => item.id === filtro);
+  const [termo, setTermo] = useState("");
+  const termoLimpo = termo.trim();
+  const campoBusca = useRef<HTMLInputElement>(null);
+  const [busca, setBusca] = useState<{ termo: string; execucoes: Execucao[]; incompleto: boolean } | null>(null);
+  const [buscaFalhou, setBuscaFalhou] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
   const [escolhida, setEscolhida] = useState<string | null>(null);
   const previa = useRef<HTMLElement>(null);
+  const daBusca = termoLimpo !== "" && busca?.termo === termoLimpo ? busca.execucoes : null;
+  const listaAtual = daBusca ?? execucoes;
   const grupos = useMemo(() => {
-    const todas = porConciliacao(execucoes);
-    return { todas, pendentes: todas.filter(comPendencia) };
-  }, [execucoes]);
+    const todas = porConciliacao(listaAtual);
+    return { todas, pendentes: todas.filter((conciliacao) => comPendencia(conciliacao, fechados)) };
+  }, [listaAtual, fechados]);
   const { meses, emVista } = useMemo(() => {
     const meses = porMes(grupos[filtro]);
-    const emVista = meses.flatMap((mes) => mes.conciliacoes.map((conciliacao) => ({ conciliacao, mes })));
+    const emVista = meses.flatMap((item) => item.conciliacoes.map((conciliacao) => ({ conciliacao, mes: item })));
     return { meses, emVista };
   }, [grupos, filtro]);
   // a escolhida que o filtro escondeu dá lugar à primeira à vista
   const atual = emVista.find((item) => item.conciliacao.extratoBancoId === escolhida) ?? emVista[0] ?? null;
   useTrocaSuave(previa, atual?.conciliacao.extratoBancoId);
   const lista = useRef<HTMLDivElement>(null);
-  useTrocaSuave(lista, filtro);
+  useTrocaSuave(lista, `${filtro}:${mes ?? ""}:${termoLimpo}`);
 
-  const escolher = useCallback((id: string) => {
+  useEffect(() => {
+    if (termoLimpo === "") return;
+    let viva = true;
+    const espera = window.setTimeout(() => {
+      buscarNoHistorico(termoLimpo, mes ?? undefined).then((resposta) => {
+        if (!viva) return;
+        if (!resposta.ok) {
+          setBuscaFalhou(true);
+          setBusca(null);
+          return;
+        }
+        setBuscaFalhou(false);
+        setBusca({ termo: termoLimpo, execucoes: resposta.dados.execucoes, incompleto: resposta.dados.incompleto });
+      });
+    }, 250);
+    return () => {
+      viva = false;
+      window.clearTimeout(espera);
+    };
+  }, [termoLimpo, mes, tentativa]);
+
+  const escolher = useCallback((id: string, peloTeclado: boolean) => {
     setEscolhida(id);
     // com a prévia acima das folhas, escolher sem ver o que mudou não diria nada
-    if (!window.matchMedia?.(PREVIA_AO_LADO).matches) previa.current?.scrollIntoView?.({ block: "start" });
+    if (!window.matchMedia?.(PREVIA_AO_LADO).matches) mostrarPreviaDoEscolhido(previa.current, peloTeclado);
   }, []);
+
+  function escolherMes(proximo: string) {
+    const endereco = new URLSearchParams(window.location.search);
+    if (proximo) endereco.set("mes", proximo);
+    else endereco.delete("mes");
+    endereco.delete("pagina");
+    router.push(caminhoDoHistorico(endereco));
+  }
+
+  const buscando = termoLimpo !== "" && busca?.termo !== termoLimpo && !buscaFalhou;
 
   return (
     <div className="extratos-corpo">
       <FaixaFiltros tutorial="filtros">
+        {situacaoConhecida && (
         <div className="pills segmentado" role="group" aria-label="Filtrar conciliações">
           {FILTROS.map((item) => (
             <button
@@ -144,6 +216,32 @@ export function HistoricoPorConciliacao({ execucoes, parcial = false }: { execuc
             </button>
           ))}
         </div>
+        )}
+        <div className="empresas-filtros">
+          <input
+            ref={campoBusca}
+            type="search"
+            className="input empresas-busca"
+            aria-label="Buscar por arquivo"
+            placeholder="Buscar por arquivo"
+            autoComplete="off"
+            value={termo}
+            onChange={(evento) => setTermo(evento.target.value)}
+          />
+          <select
+            className="input hist-mes"
+            aria-label="Mês"
+            value={mes ?? ""}
+            onChange={(evento) => escolherMes(evento.target.value)}
+          >
+            <option value="">Todos os meses</option>
+            {mesesDisponiveis.map((chave) => (
+              <option key={chave} value={chave}>
+                {tituloDaCompetencia(chave)}
+              </option>
+            ))}
+          </select>
+        </div>
         <ul className="hist-legenda" aria-label="Legenda das barras">
           {LEGENDA_DOS_TONS.map((item) => (
             <li key={item.tom}>
@@ -154,7 +252,61 @@ export function HistoricoPorConciliacao({ execucoes, parcial = false }: { execuc
         </ul>
       </FaixaFiltros>
 
+      {parcial && termoLimpo === "" && (
+        <p className="vg-nota" role="note">
+          O histórico e a planilha incluem apenas esta página. Outras páginas podem conter mais rodadas
+          da mesma conciliação. Abra a comparação para conferir a rodada vigente.
+        </p>
+      )}
+
+      {mesesFechados === null && (
+        <p role="status" className="vg-nota">
+          Não deu para saber quais meses estão fechados.{" "}
+          <button type="button" className="btn btn-secondary" onClick={() => router.refresh()}>
+            Tentar de novo
+          </button>
+        </p>
+      )}
+
+      {mesesIncompletos && (
+        <p role="status" className="vg-nota">
+          Não deu para listar todos os meses.{" "}
+          <button type="button" className="btn btn-secondary" onClick={() => router.refresh()}>
+            Tentar de novo
+          </button>
+        </p>
+      )}
+
+      {buscaFalhou && termoLimpo !== "" && (
+        <p role="status" className="vg-nota">
+          Não deu para buscar no histórico.{" "}
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              setBuscaFalhou(false);
+              setTentativa((n) => n + 1);
+            }}
+          >
+            Tentar de novo
+          </button>
+        </p>
+      )}
+
+      {buscando && (
+        <p role="status" className="vg-nota">
+          Buscando…
+        </p>
+      )}
+
+      {busca?.incompleto && termoLimpo !== "" && (
+        <p className="vg-nota" role="note">
+          A busca leu só uma parte do histórico. Pode haver outra conciliação com esse arquivo.
+        </p>
+      )}
+
       {!atual ? (
+        termoLimpo === "" ? (
         <ListaVazia titulo={filtroAtual?.vazio ?? ""} texto={filtroAtual?.dica}>
           {filtro !== "todas" && (
             <button type="button" className="btn btn-secondary" onClick={() => setFiltro("todas")}>
@@ -162,6 +314,25 @@ export function HistoricoPorConciliacao({ execucoes, parcial = false }: { execuc
             </button>
           )}
         </ListaVazia>
+        ) : (
+          <div className="tabela-vazia">
+            <p>
+              {filtro === "todas"
+                ? `Nenhuma conciliação bate com “${termoLimpo}”.`
+                : `Nenhuma conciliação em “${filtroAtual?.rotulo}” bate com “${termoLimpo}”.`}
+            </p>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                setTermo("");
+                campoBusca.current?.focus();
+              }}
+            >
+              Limpar busca
+            </button>
+          </div>
+        )
       ) : (
         <div className="conc-mesa">
           <div ref={lista} className="conc-meses" data-tutorial="lista">
@@ -171,7 +342,7 @@ export function HistoricoPorConciliacao({ execucoes, parcial = false }: { execuc
                   <h2 id={`hist-mes-${mes.chave}`} className="conc-mes-titulo">
                     {mes.titulo}
                   </h2>
-                  <span className="conc-mes-meta">{metaDoMes(mes)}</span>
+                  <span className="conc-mes-meta">{metaDoMes(mes, fechados)}</span>
                 </div>
                 <ul className="conc-folhas">
                   {mes.conciliacoes.map((conciliacao) => (
@@ -181,7 +352,7 @@ export function HistoricoPorConciliacao({ execucoes, parcial = false }: { execuc
                         ano={mes.chave.slice(0, 4)}
                         escolhida={conciliacao.extratoBancoId === atual.conciliacao.extratoBancoId}
                         parcial={parcial}
-                        onEscolher={escolher}
+                        onEscolher={(peloTeclado) => escolher(conciliacao.extratoBancoId, peloTeclado)}
                       />
                     </li>
                   ))}
@@ -191,6 +362,19 @@ export function HistoricoPorConciliacao({ execucoes, parcial = false }: { execuc
           </div>
           <Previa ref={previa} parcial={parcial} conciliacao={atual.conciliacao} mes={atual.mes} />
         </div>
+      )}
+      {paginacao && termoLimpo === "" && (paginacao.pagina > 0 || paginacao.pagina * paginacao.porPagina + paginacao.naPagina < paginacao.total) && (
+        <nav className="paginacao" aria-label="Páginas do histórico">
+          <span className="paginacao-conta">
+            {`${formatarInteiro(paginacao.pagina * paginacao.porPagina + 1)}–${formatarInteiro(paginacao.pagina * paginacao.porPagina + paginacao.naPagina)} de ${formatarInteiro(paginacao.total)}`}
+          </span>
+          <div className="paginacao-botoes">
+            {paginacao.pagina > 0 && <LinkDaPagina pagina={paginacao.pagina - 1}>Mais recentes</LinkDaPagina>}
+            {paginacao.pagina * paginacao.porPagina + paginacao.naPagina < paginacao.total && (
+              <LinkDaPagina pagina={paginacao.pagina + 1}>Mais antigas</LinkDaPagina>
+            )}
+          </div>
+        </nav>
       )}
     </div>
   );
@@ -209,7 +393,7 @@ const Folha = memo(function Folha({
   ano: string;
   escolhida: boolean;
   parcial: boolean;
-  onEscolher: (id: string) => void;
+  onEscolher: (peloTeclado: boolean) => void;
 }) {
   const router = useRoteador();
   const { extratoBancoId, arquivoBanco, principal, rodadas } = conciliacao;
@@ -220,7 +404,7 @@ const Folha = memo(function Folha({
       type="button"
       className="conc-folha"
       aria-pressed={escolhida}
-      onClick={() => onEscolher(extratoBancoId)}
+      onClick={(evento) => onEscolher(evento.detail === 0)}
       // atalho para a comparação, como em Conciliações; o clique simples só escolhe
       onDoubleClick={() => router.push(caminhoDaConciliacao(extratoBancoId))}
     >
@@ -281,7 +465,7 @@ function Previa({
   return (
     <aside ref={ref} className="conc-previa" aria-label="Conciliação escolhida" aria-live="polite" data-tutorial="previa">
       <span className="rotulo">{mes.titulo}</span>
-      <h2 className="conc-previa-titulo">{textoDaRodada(conciliacao, parcial)}</h2>
+      <h2 className="conc-previa-titulo" tabIndex={-1}>{textoDaRodada(conciliacao, parcial)}</h2>
       <div className="conc-previa-arquivos">
         <span className="hist-arquivo">
           <IconeOrigem origem="banco" tamanho={14} />

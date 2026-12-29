@@ -39,6 +39,7 @@ import { avisosDoMes, type Aviso } from "../avisos";
 import { montarContexto, type Contexto } from "../assistente/respostas";
 import { decisoesLigadas, situacaoDaLinha } from "./[id]/situacao";
 import { competencia } from "../fechamentos/fechamento";
+import { execucoesDoArquivo } from "../historico/busca";
 import type { ConciliacaoDoPar } from "../fechamentos/relatorio";
 import type { DadosDoRoteiro } from "../visao-geral/roteiro";
 import { contaDaSessao } from "../../../../(auth)/acoes";
@@ -587,14 +588,32 @@ export type ListaExecucoes = {
   porPagina: number;
 };
 
+/** AAAA-MM com mês de 01 a 12, o formato que o backend aceita. Vai no caminho do DELETE. */
+const COMPETENCIA = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+const COMPETENCIA_INVALIDA: Falha = {
+  ok: false,
+  status: 422,
+  erro: "A competência deve estar no formato AAAA-MM, com mês de 01 a 12.",
+};
+
+function competenciaPedida(valor: unknown): string | undefined | null {
+  if (valor === undefined || valor === null || valor === "") return undefined;
+  if (typeof valor !== "string" || !COMPETENCIA.test(valor)) return null;
+  return valor;
+}
+
 /** Mais recente primeiro, incluindo as rodadas que foram refeitas depois. */
-export async function listarExecucoes(pagina = 0): Promise<Resultado<ListaExecucoes>> {
+export async function listarExecucoes(pagina = 0, competencia?: string): Promise<Resultado<ListaExecucoes>> {
   // Server Action é endpoint público: a página vira offset na URL do backend,
   // então só entra inteiro não negativo
   const offset = Number.isSafeInteger(pagina) && pagina > 0 ? pagina * EXECUCOES_POR_PAGINA : 0;
+  const mes = competenciaPedida(competencia);
+  if (mes === null) return COMPETENCIA_INVALIDA;
+  const filtro = mes ? `&competencia=${encodeURIComponent(mes)}` : "";
   try {
     const lista = await chamarBackend<ListaExecucoesAPI>(
-      `/execucoes?limit=${EXECUCOES_POR_PAGINA}&offset=${offset}`,
+      `/execucoes?limit=${EXECUCOES_POR_PAGINA}&offset=${offset}${filtro}`,
     );
     return {
       ok: true,
@@ -604,6 +623,60 @@ export async function listarExecucoes(pagina = 0): Promise<Resultado<ListaExecuc
         porPagina: EXECUCOES_POR_PAGINA,
       },
     };
+  } catch (erro) {
+    return traduzir(erro);
+  }
+}
+
+export type MesesDoHistorico = {
+  meses: string[];
+  incompleto: boolean;
+};
+
+/**
+ * Os meses (AAAA-MM) que o Histórico pode escolher, do mais recente ao mais antigo. Lê as páginas de
+ * `/execucoes` (até o teto) e usa a mesma competência das telas.
+ */
+export async function listarMesesDoHistorico(): Promise<Resultado<MesesDoHistorico>> {
+  const porPagina = 100;
+  const pagina = (numero: number) => `/execucoes?limit=${porPagina}&offset=${numero * porPagina}`;
+  try {
+    const { itens, total } = await todasAsPaginas<ListaExecucoesAPI>(pagina);
+    const meses = [
+      ...new Set(itens.map((item) => competencia(item.periodo_inicio ?? null, item.executada_em))),
+    ].sort((a, b) => b.localeCompare(a));
+    return { ok: true, dados: { meses, incompleto: itens.length < total } };
+  } catch (erro) {
+    return traduzir(erro);
+  }
+}
+
+export type BuscaDoHistorico = {
+  execucoes: Execucao[];
+  incompleto: boolean;
+};
+
+const BUSCA_ATE = 100;
+
+/**
+ * Busca do Histórico pelo nome do arquivo. O backend não filtra por arquivo: a action lê as páginas
+ * de `/execucoes` (e `?competencia=` quando há mês) e devolve as execuções das conciliações cujo
+ * arquivo do banco ou do sistema contém o termo. O termo não vai ao endereço.
+ */
+export async function buscarNoHistorico(termo: unknown, competencia?: unknown): Promise<Resultado<BuscaDoHistorico>> {
+  if (typeof termo !== "string") return { ok: false, status: 422, erro: "Não foi possível buscar no histórico." };
+  const busca = termo.trim().slice(0, BUSCA_ATE);
+  const mes = competenciaPedida(competencia);
+  if (mes === null) return COMPETENCIA_INVALIDA;
+  if (!busca) return { ok: true, dados: { execucoes: [], incompleto: false } };
+
+  const porPagina = 100;
+  const filtro = mes ? `&competencia=${encodeURIComponent(mes)}` : "";
+  const pagina = (numero: number) => `/execucoes?limit=${porPagina}&offset=${numero * porPagina}${filtro}`;
+  try {
+    const { itens, total } = await todasAsPaginas<ListaExecucoesAPI>(pagina);
+    const execucoes = itens.map(adaptarExecucao);
+    return { ok: true, dados: { execucoes: execucoesDoArquivo(execucoes, busca), incompleto: itens.length < total } };
   } catch (erro) {
     return traduzir(erro);
   }
@@ -1359,15 +1432,6 @@ async function listarFechamentos(): Promise<Fechamento[] | null> {
     return null;
   }
 }
-
-/** AAAA-MM com mês de 01 a 12, o formato que o backend aceita. Vai no caminho do DELETE. */
-const COMPETENCIA = /^\d{4}-(0[1-9]|1[0-2])$/;
-
-const COMPETENCIA_INVALIDA: Falha = {
-  ok: false,
-  status: 422,
-  erro: "A competência deve estar no formato AAAA-MM, com mês de 01 a 12.",
-};
 
 /**
  * Fecha o mês (`POST /fechamentos`). Com pendências e sem ressalva, o backend responde 409 com o

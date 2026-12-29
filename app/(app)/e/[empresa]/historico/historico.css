@@ -1,0 +1,5 @@
+/* Busca e mês do Histórico: o campo e a faixa já existem; só o seletor de mês ganha largura. */
+.hist-mes {
+  min-height: 34px;
+  min-width: 12rem;
+}
