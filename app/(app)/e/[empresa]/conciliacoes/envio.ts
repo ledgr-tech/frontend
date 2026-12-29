@@ -62,6 +62,20 @@ export function segurarEtapa(inicio: { current: number }) {
 
 export type Origem = "banco" | "sistema";
 
+/** PDF no envio padrão: o relatório do sistema entra por Importar via IA, não pela folha. */
+export function ehPdf(arquivo: File): boolean {
+  return arquivo.name.toLowerCase().endsWith(".pdf") || arquivo.type === "application/pdf";
+}
+
+/**
+ * O mesmo arquivo escolhido nos dois lados. Nome, tamanho e data de modificação
+ * identificam o arquivo que a pessoa pegou de novo; o conteúdo igual de dois
+ * exports diferentes (banco e sistema) continua sendo uma conciliação válida.
+ */
+export function mesmoArquivo(a: File, b: File): boolean {
+  return a === b || (a.name === b.name && a.size === b.size && a.lastModified === b.lastModified);
+}
+
 /** Um CSV que o backend não lê como está, esperando a pessoa apontar as colunas. */
 export type Pendente = {
   origem: Origem;

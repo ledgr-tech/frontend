@@ -6,6 +6,7 @@ import { RECUSA_DEMONSTRACAO, ehContaDeDemonstracao } from "@/lib/demo";
 import { ARQUIVO_GRANDE_DEMAIS, TAMANHO_MAXIMO_UPLOAD_BYTES } from "@/lib/limite-de-upload";
 import { conciliar, situacaoDoExtrato, verificarNovaVersao, type Falha, type Resultado } from "../../acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { VALOR_INVALIDO, valorParaOBackend } from "./[id]/valor-da-linha";
 
 /**
  * Importação do relatório de lançamentos via IA (backend #158/#159, PRs #172 e #173; front #224 e #225): o
@@ -244,6 +245,14 @@ function soOsCampos(campos: CamposDaLinha): CamposDaLinha | null {
 }
 
 const CAMPOS_INVALIDOS: Falha = { ok: false, status: 422, erro: "Preencha a data, o valor e a descrição." };
+const VALOR_RECUSADO: Falha = { ok: false, status: 422, erro: VALOR_INVALIDO };
+
+/** Converte o valor para o ponto do backend. Sem isso, "120,50" chega como texto e o backend recusa. */
+function camposComValorDoBackend(campos: CamposDaLinha): CamposDaLinha | Falha {
+  const valor = valorParaOBackend(campos.valor);
+  if (valor === null) return VALOR_RECUSADO;
+  return { ...campos, valor };
+}
 
 /** Falha de uma linha: o backend manda cada campo em `erros`; aqui vira uma frase só. */
 function falhaDeLinha(erro: unknown): Falha {
@@ -261,10 +270,12 @@ export async function corrigirLinhaDoRascunho(
   if (!ehUuid(id) || !ehUuid(linhaId)) return { ok: false, status: 404, erro: "Lançamento não encontrado." };
   const corpo = soOsCampos(campos);
   if (!corpo) return CAMPOS_INVALIDOS;
+  const enviado = camposComValorDoBackend(corpo);
+  if ("ok" in enviado) return enviado;
   try {
     const r = await chamarBackend<{ lancamento: LinhaAPI; resumo: ResumoAPI }>(`/importacoes-ia/${id}/lancamentos/${linhaId}`, {
       method: "PATCH",
-      corpo,
+      corpo: enviado,
     });
     return { ok: true, dados: { linha: linha(r.lancamento), resumo: resumo(r.resumo) } };
   } catch (erro) {
@@ -289,10 +300,12 @@ export async function acrescentarLinhaAoRascunho(
   if (!ehUuid(id)) return { ok: false, status: 404, erro: "Importação não encontrada." };
   const corpo = soOsCampos(campos);
   if (!corpo) return CAMPOS_INVALIDOS;
+  const enviado = camposComValorDoBackend(corpo);
+  if ("ok" in enviado) return enviado;
   try {
     const r = await chamarBackend<{ lancamento: LinhaAPI; resumo: ResumoAPI }>(`/importacoes-ia/${id}/lancamentos`, {
       method: "POST",
-      corpo,
+      corpo: enviado,
     });
     return { ok: true, dados: { linha: linha(r.lancamento), resumo: resumo(r.resumo) } };
   } catch (erro) {

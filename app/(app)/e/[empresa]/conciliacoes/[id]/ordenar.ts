@@ -1,12 +1,22 @@
-import type { Divergencia } from "@/lib/adaptadores";
+import { DIVERGENCIAS } from "@/lib/adaptadores";
 import { formatarMoeda, type LinhaComparacao } from "@/lib/mock-data";
 import { divergenciaEmCentavos, pedeDecisao, statusDaLinha } from "../../dashboard/resumo";
+import { juntarGrupos } from "./grupos";
 import { situacaoDaLinha } from "./situacao";
 
 /** `valorEmAberto` não é coluna da tabela: é o quanto a linha pesa no fechamento, maior primeiro (#558). */
-export type Coluna = "data" | "descricao" | "valorBanco" | "valorSistema" | "status" | "valorEmAberto";
+const COLUNAS = ["data", "descricao", "valorBanco", "valorSistema", "status", "valorEmAberto"] as const;
+export type Coluna = (typeof COLUNAS)[number];
 
 export type Ordem = { coluna: Coluna; crescente: boolean };
+
+/** A ordem como vai no endereço (`?ordem=`): a coluna, com "-" na frente quando é decrescente. */
+export const ORDENS = COLUNAS.flatMap((coluna) => [coluna, `-${coluna}`] as const);
+
+export function lerOrdem(ordem: (typeof ORDENS)[number]): Ordem {
+  const crescente = !ordem.startsWith("-");
+  return { coluna: (crescente ? ordem : ordem.slice(1)) as Coluna, crescente };
+}
 
 /**
  * Chave de ordenação por data.
@@ -67,9 +77,11 @@ export function ordenarLinhas(
  * Todas; só as que pedem revisão (o "só revisão" do design), que é o que ainda
  * impede o fechamento; as justificadas; as com o valor do banco aceito; ou uma categoria do relatório.
  */
-export type Filtro = "todos" | "revisao" | "justificadas" | "aceitas" | "aguardando" | Divergencia;
+export const FILTROS = ["todos", "revisao", "justificadas", "aceitas", "aguardando", ...DIVERGENCIAS] as const;
+export type Filtro = (typeof FILTROS)[number];
 
-export type Direcao = "todas" | "entradas" | "saidas";
+export const DIRECOES = ["todas", "entradas", "saidas"] as const;
+export type Direcao = (typeof DIRECOES)[number];
 
 /**
  * O sinal que decide a direção: o valor do banco, ou do sistema quando só ele existe. Num lote conciliado por soma
@@ -115,6 +127,36 @@ function valorCasa(valor: number | null, termoEspacos: string, termoValor: strin
   if (!termoValor) return false;
   const semMoeda = formatado.replace(/r\$\s*/g, "").replace(/\s+/g, "");
   return semMoeda.includes(termoValor);
+}
+
+/**
+ * A lista da comparação no recorte do endereço (`?status=`, `?direcao=`, `?ordem=`): o mesmo filtro,
+ * a mesma direção e a mesma ordem da tabela, com os lotes juntos. A busca e o "Ocultar conferidas"
+ * não entram: a busca leva descrição e valor, que não vão ao endereço.
+ */
+export function linhasNaOrdemDaComparacao(
+  linhas: LinhaComparacao[],
+  recorte: { filtro: Filtro; direcao: Direcao; ordem: Ordem },
+  rodada = 1,
+): LinhaComparacao[] {
+  const visiveis = filtrarDirecao(filtrarLinhas(linhas, recorte.filtro, rodada), recorte.direcao);
+  return juntarGrupos(ordenarLinhas(visiveis, recorte.ordem));
+}
+
+/** Lê o recorte da comparação a partir da busca do endereço; valor estranho cai no padrão da tela. */
+export function recorteDaComparacao(busca: { get(nome: string): string | null }): {
+  filtro: Filtro;
+  direcao: Direcao;
+  ordem: Ordem;
+} {
+  const status = busca.get("status");
+  const direcao = busca.get("direcao");
+  const ordem = busca.get("ordem");
+  return {
+    filtro: FILTROS.find((opcao) => opcao === status) ?? "todos",
+    direcao: DIRECOES.find((opcao) => opcao === direcao) ?? "todas",
+    ordem: lerOrdem(ORDENS.find((opcao) => opcao === ordem) ?? "data"),
+  };
 }
 
 /**

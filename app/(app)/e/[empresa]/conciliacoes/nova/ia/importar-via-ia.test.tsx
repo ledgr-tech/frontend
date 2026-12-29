@@ -67,6 +67,12 @@ describe("ImportarViaIa", () => {
     expect(importarViaIa).not.toHaveBeenCalled();
   });
 
+  // o app usa IA nas explicações das divergências: a frase vale só para esta importação
+  it("diz que nesta importação o Ledgr não usa IA", () => {
+    render(<ImportarViaIa prompt={PROMPT} />);
+    expect(within(painel()).getByText(/^Nesta importação, o Ledgr não usa IA:/)).toBeInTheDocument();
+  });
+
   it("envia arquivo de exatamente 4 MB", async () => {
     importarViaIa.mockResolvedValue({ ok: true, dados: { importacaoId: "rascunho" } });
     const arquivo = new File(["{}"], "resposta.json", { type: "application/json" });
@@ -186,6 +192,56 @@ describe("ImportarViaIa", () => {
     expect(alerta).not.toHaveTextContent("primeiros");
   });
 
+  it("soltar dois arquivos avisa e não fica com o primeiro", () => {
+    render(<ImportarViaIa prompt={PROMPT} />);
+    const folha = screen.getByLabelText("Arquivo da IA").closest("label")!;
+
+    fireEvent.drop(folha, {
+      dataTransfer: {
+        files: [
+          new File(["{}"], "um.json", { type: "application/json" }),
+          new File(["{}"], "dois.json", { type: "application/json" }),
+        ],
+      },
+    });
+
+    expect(within(painel()).getByRole("alert")).toHaveTextContent("Solte um arquivo por vez.");
+    expect(folha).not.toHaveAttribute("data-pronto");
+    expect(screen.queryByText("um.json")).not.toBeInTheDocument();
+  });
+
+  it("na falha do envio, Tentar de novo reenvia o mesmo arquivo", async () => {
+    importarViaIa
+      .mockResolvedValueOnce({ ok: false, status: 0, erro: "O Ledgr não conseguiu falar com o servidor agora.", erros: [], totalErros: 0 })
+      .mockResolvedValueOnce({ ok: true, dados: { importacaoId: "rascunho" } });
+    const arquivo = new File(["{}"], "resposta.json", { type: "application/json" });
+    const user = userEvent.setup();
+    render(<ImportarViaIa prompt={PROMPT} />);
+
+    await user.upload(screen.getByLabelText("Arquivo da IA"), arquivo);
+    await user.click(within(painel()).getByRole("button", { name: /Importar e conferir/ }));
+
+    expect(await within(painel()).findByRole("alert")).toHaveTextContent("O Ledgr não conseguiu falar com o servidor agora.");
+    expect(screen.getByText("resposta.json")).toBeInTheDocument();
+    await user.click(within(painel()).getByRole("button", { name: "Tentar de novo" }));
+
+    await vi.waitFor(() => expect(importarViaIa).toHaveBeenCalledTimes(2));
+    expect((importarViaIa.mock.calls[1][0] as FormData).get("arquivo")).toBe(arquivo);
+    await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/conciliacoes/nova/ia/rascunho"));
+  });
+
+  it("sessão expirada no envio vai ao login, sem texto de falha", async () => {
+    importarViaIa.mockResolvedValue({ ok: false, status: 401, erro: "Sua sessão expirou. Entre de novo para continuar.", erros: [], totalErros: 0 });
+    const user = userEvent.setup();
+    render(<ImportarViaIa prompt={PROMPT} />);
+
+    await user.upload(screen.getByLabelText("Arquivo da IA"), new File(["{}"], "resposta.json", { type: "application/json" }));
+    await user.click(within(painel()).getByRole("button", { name: /Importar e conferir/ }));
+
+    await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/login"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("diz por que recusou o arquivo solto, mesmo com o grande demais ainda escolhido", async () => {
     const grande = new File(["{}"], "resposta.json", { type: "application/json" });
     Object.defineProperty(grande, "size", { value: Math.round(4.8 * 1024 * 1024) });
@@ -198,6 +254,7 @@ describe("ImportarViaIa", () => {
 
     expect(within(painel()).getByRole("alert")).toHaveTextContent("O arquivo da IA precisa ser JSON ou TXT.");
     expect(within(painel()).getByRole("button", { name: /Importar e conferir/ })).toBeDisabled();
+    expect(within(painel()).queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
   });
 
   it("aceita escolher o mesmo arquivo de novo depois de corrigir", async () => {

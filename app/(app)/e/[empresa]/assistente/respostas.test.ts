@@ -337,6 +337,13 @@ describe("concordância", () => {
     );
   });
 
+  it("só com linha não lida, leva a Extratos já em \"Com problema\" (#714)", () => {
+    expect(responder("O que falta para fechar?", contexto([casada("l1")], umaNaoLida))?.link).toEqual({
+      href: "/extratos?filtro=problema",
+      rotulo: "Ver os extratos",
+    });
+  });
+
   it("avisa de duas linhas não lidas no que falta para fechar", () => {
     expect(texto("O que falta para fechar?", contexto([casada("l1")], duasNaoLidas))).toBe(
       "Nenhuma pendência. Atenção: 2 linhas de erp.csv não foram lidas e ficaram fora da conta.",

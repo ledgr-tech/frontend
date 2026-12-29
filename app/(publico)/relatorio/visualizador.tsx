@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { TelaDeAviso } from "@/app/tela-de-aviso";
+import { tituloDoRelatorio } from "../../(app)/e/[empresa]/fechamentos/fechamento";
 import { Folha } from "../../(app)/e/[empresa]/fechamentos/folha";
 import { Imprimir } from "../../(app)/e/[empresa]/fechamentos/[competencia]/relatorio/imprimir";
 import { formatarDataBrasilia } from "../../(app)/e/[empresa]/dashboard/resumo";
@@ -82,13 +83,30 @@ export function Visualizador() {
     };
   }, [tentativa]);
 
-  if (!resultado) return <p className="rel-pagina" aria-busy="true">Abrindo o relatório…</p>;
+  // o nome da aba, que o navegador dá ao PDF (#714); o React o leva ao <head> de onde ele estiver
+  const titulo = (
+    <title>
+      {resultado?.ok
+        ? `${tituloDoRelatorio(resultado.relatorio.competencia)} · ${resultado.relatorio.empresa}`
+        : "Relatório do fechamento · Ledgr"}
+    </title>
+  );
+
+  if (!resultado) {
+    return (
+      <p className="rel-pagina" aria-busy="true">
+        {titulo}
+        Abrindo o relatório…
+      </p>
+    );
+  }
   if (!resultado.ok) {
     const aviso = AVISOS[resultado.motivo];
     // tentar outra vez não muda nada: o link não vale, ou não há token para consultar
     const semNovaTentativa = resultado.motivo === "invalido" || resultado.motivo === "sem_token";
     return (
       <main className="aviso-pagina">
+        {titulo}
         {/* o alerta fica dentro do main, que segue sendo o marco da página */}
         <div role="alert">
           <TelaDeAviso titulo={aviso.titulo} texto={aviso.texto} mascote={aviso.mascote}>
@@ -114,6 +132,7 @@ export function Visualizador() {
   }
   return (
     <div className="rel-pagina">
+      {titulo}
       <div className="rel-barra">
         <span>{`Link válido até ${formatarDataBrasilia(resultado.expiraEm)}`}</span>
         <Imprimir automatico={false} />

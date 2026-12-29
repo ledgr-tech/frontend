@@ -1,4 +1,4 @@
-import { caminhoDaConciliacao } from "@/lib/caminhos";
+import { caminhoDaConciliacao, EXTRATOS_COM_PROBLEMA } from "@/lib/caminhos";
 import type { Tom } from "@/lib/mock-data";
 import type { ConciliacaoRecente } from "./conciliacoes/acoes";
 import { formatarDataHora, formatarMoedaCurta, pedeDecisao, plural, valorEmAberto } from "./dashboard/resumo";
@@ -74,7 +74,7 @@ export function avisosDoMes(visao: ConciliacaoRecente): Aviso[] {
       texto: "Ficaram fora da conciliação. Confira o arquivo antes de fechar o mês.",
       quando,
       tom: "atencao",
-      href: "/extratos",
+      href: EXTRATOS_COM_PROBLEMA,
     });
   }
 

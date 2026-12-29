@@ -8,6 +8,7 @@ import { AvisoDeAcesso } from "./aviso-de-acesso";
 import { MenuLateral } from "./menu-lateral";
 import { BarraSuperior, type LeituraDosAvisos } from "./barra-superior";
 import { EmpresaDaSessao } from "./cabecalho";
+import { TituloDaAba } from "./titulo-da-aba";
 import { TRACO_ICONE } from "./traco-icone";
 import { ProvedorDaConta } from "./conta";
 import { TutorialDaRota } from "./tutorial/tutorial-da-rota";
@@ -81,6 +82,7 @@ export function Shell({
 }) {
   return (
     <EmpresaDaSessao value={empresa}>
+      <TituloDaAba empresa={empresa} />
       <ProvedorDaConta
         preferencias={preferencias}
         assinatura={assinatura}

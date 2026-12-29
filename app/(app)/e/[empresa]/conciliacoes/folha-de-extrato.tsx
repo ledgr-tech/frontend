@@ -3,13 +3,15 @@
 import { useState, type DragEvent } from "react";
 import { Check } from "lucide-react";
 import { IconeOrigem } from "../icone-origem";
-import type { Origem } from "./envio";
+import { ehPdf, type Origem } from "./envio";
 
 function tamanho(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;
 }
+
+const UM_ARQUIVO_POR_VEZ = "Solte um arquivo por vez.";
 
 /**
  * Uma área de soltar em forma de folha: a folha é o rótulo de um input de arquivo invisível, então
@@ -25,6 +27,7 @@ export function FolhaDeExtrato({
   arquivo,
   onArquivo,
   onRecusado,
+  onPdf,
 }: {
   origem: Origem;
   titulo: string;
@@ -35,20 +38,39 @@ export function FolhaDeExtrato({
   arquivo: File | null;
   onArquivo: (arquivo: File) => void;
   onRecusado: (recado: string) => void;
+  /** PDF no envio padrão: a tela aponta Importar via IA, em vez do recado genérico de formato. */
+  onPdf?: () => void;
 }) {
   const [arrastando, setArrastando] = useState(false);
 
-  function aoSoltar(event: DragEvent<HTMLLabelElement>) {
-    event.preventDefault();
-    setArrastando(false);
-    const solto = event.dataTransfer.files[0];
-    if (!solto) return;
-    const nome = solto.name.toLowerCase();
+  function receber(escolhido: File) {
+    if (onPdf && ehPdf(escolhido)) {
+      onPdf();
+      return;
+    }
+    const nome = escolhido.name.toLowerCase();
     if (!accept.split(",").some((extensao) => nome.endsWith(extensao))) {
       onRecusado(`O ${titulo.toLowerCase()} precisa ser um arquivo ${formatos}.`);
       return;
     }
-    onArquivo(solto);
+    onArquivo(escolhido);
+  }
+
+  function receberLista(lista: ArrayLike<File> | null | undefined) {
+    // copiar antes de limpar o input: no Chrome, zerar o value esvazia a FileList
+    const arquivos = lista ? Array.from(lista) : [];
+    if (arquivos.length > 1) {
+      onRecusado(UM_ARQUIVO_POR_VEZ);
+      return;
+    }
+    const escolhido = arquivos[0];
+    if (escolhido) receber(escolhido);
+  }
+
+  function aoSoltar(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    setArrastando(false);
+    receberLista(event.dataTransfer.files);
   }
 
   return (
@@ -95,9 +117,9 @@ export function FolhaDeExtrato({
         accept={accept}
         onChange={(event) => {
           // cancelar a janela de escolha não apaga o arquivo que já estava
-          const escolhido = event.target.files?.[0];
+          const lista = event.target.files ? Array.from(event.target.files) : [];
           event.target.value = "";
-          if (escolhido) onArquivo(escolhido);
+          receberLista(lista);
         }}
       />
     </label>

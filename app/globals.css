@@ -1391,7 +1391,7 @@ html[data-abrindo="topo"]:not(:has(:target)) .landing > :is(section:nth-of-type(
 }
 /* logo acima da largura do menu completo, marca, slogan e navegação não cabem numa linha: o slogan,
    que é o item secundário, sai até sobrar espaço, para o cabeçalho não quebrar em duas */
-@media (min-width: 961px) and (max-width: 1080px) {
+@media (min-width: 961px) and (max-width: 1180px) {
   .site-slogan { display: none; }
 }
 @media (max-width: 380px) {
@@ -1725,6 +1725,9 @@ html[data-abrindo="topo"]:not(:has(:target)) .landing > :is(section:nth-of-type(
 .kin-fim-mascote.mascote-vivo { position: absolute; right: 40px; bottom: 6%; width: clamp(200px, min(21vw, 40vh), 320px); margin: 0; }
 /* na borda de baixo da janela do vídeo, com o controle remoto: os pés ficam a 1,029 da largura dele */
 .por-dentro-janela { position: relative; }
+/* "Ver o sistema por dentro", em Preços, chega aqui, abaixo do cabeçalho fixo (78px). Num salto direto a entrada
+   da janela (Reveal) ainda sobe 16px depois da rolagem: ela para entre 88 e 104px, e cabe inteira nos dois casos */
+.mockup-demo { scroll-margin-top: 104px; }
 .mascote-do-controle {
   --controle: clamp(150px, 17vw, 250px); position: absolute; z-index: 2; right: -10px; bottom: 6px;
   width: var(--controle); height: calc(var(--controle) * 1.04); pointer-events: none;
@@ -2643,6 +2646,8 @@ html:has(.app-shell):has(.painel-lateral) { overflow: hidden; scrollbar-gutter: 
 .grafico-fio-ponto[data-atual]::before { left: -5.5px; top: -5.5px; width: 11px; height: 11px; background: var(--fio-cor); }
 .grafico-fio-valor {
   position: absolute; bottom: 10px; left: 0; transform: translateX(-50%); white-space: nowrap;
+  /* O fundo da página ou do cartão cobre o tracejado dos 100% e o fio atrás do número. */
+  padding-inline: 3px; border-radius: var(--radius-xs); background: var(--color-bg);
   font-size: var(--texto-nota); font-variant-numeric: tabular-nums;
   color: color-mix(in srgb, var(--color-text) 70%, transparent);
 }
@@ -3638,8 +3643,7 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 /* o gráfico cresce até o pé do cartão, que tem a altura dos Atalhos ao lado */
 .vg-tendencia .grafico-fio { flex: 1; display: flex; flex-direction: column; }
 .vg-tendencia .grafico-fio-area { flex: 1 0 120px; height: auto; }
-/* mais alto, o fio sobe mais inclinado e cruzava o número do mês anterior */
-.vg-tendencia .grafico-fio-valor { padding-inline: 3px; border-radius: var(--radius-xs); background: var(--folha-banco); }
+.vg-tendencia .grafico-fio-valor { background: var(--folha-banco); }
 
 .vg-lista { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--color-divider); }
 .vg-item {
@@ -3727,6 +3731,7 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 /* o 404 e o erro inesperado (app/tela-de-aviso.tsx): a tela vazia do mascote, com as ações lado a lado;
    fora do app, centralizada na página inteira */
 .aviso-pagina { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
+.site-cabecalho + .aviso-pagina { min-height: auto; flex: 1; }
 .aviso-acoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .aviso-codigo { font-family: var(--font-mono); font-size: var(--texto-nota); overflow-wrap: anywhere; }
 
@@ -4497,8 +4502,19 @@ html:not([data-menu="recolhido"]) .app-assistente .mini-mascote { order: 1; marg
   flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--color-accent);
 }
 @keyframes asst-pulso { 50% { opacity: 0.35; } }
+.asst-acoes {
+  margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none;
+}
+.asst-nova {
+  flex: none; padding: 4px 8px; cursor: pointer;
+  border: 1px solid var(--color-divider); border-radius: var(--radius-sm);
+  background: transparent; color: color-mix(in srgb, var(--color-text) 78%, transparent);
+  font: inherit; font-size: var(--texto-legenda); line-height: 1.2; white-space: nowrap;
+}
+.asst-nova:hover { background: var(--tinta-hover); color: var(--color-text); }
+.asst-nova:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .asst-fechar {
-  margin-left: auto; align-self: flex-start; flex: none; width: 28px; height: 28px;
+  align-self: flex-start; flex: none; width: 28px; height: 28px;
   display: flex; align-items: center; justify-content: center; cursor: pointer;
   border: 1px solid var(--color-divider); border-radius: var(--radius-sm);
   background: transparent; color: color-mix(in srgb, var(--color-text) 70%, transparent);
@@ -4945,9 +4961,9 @@ html:not([data-menu="recolhido"]) .app-assistente .mini-mascote { order: 1; marg
    direita; abaixo disso vale o recuo de sempre. A barra de busca segue a mesma
    coluna, para as bordas baterem com as do conteúdo. O 100% é resolvido em quem
    usa a variável: a largura do <main>, pai dos dois. */
-/* a barra de rolagem do Windows ocupa ~16px e some em tela curta: sem o espaço
-   reservado, a coluna centralizada pulava 8px ao trocar de tela */
-html:has(.app-shell) { scrollbar-gutter: stable; }
+/* A calha do Windows fica reservada para a coluna não pular ao trocar de tela.
+   É o html que pinta esse espaço, por isso o fundo do app já acompanha o tema na raiz. */
+html:has(.app-shell) { scrollbar-gutter: stable; background-color: var(--color-bg); }
 .app-principal {
   min-width: 0; position: relative;
   --recuo-lateral: max(clamp(16px, 3.5vw, 40px), calc((100% - 1240px) / 2));
@@ -4957,7 +4973,7 @@ html:has(.app-shell) { scrollbar-gutter: stable; }
 }
 .app-topo {
   position: sticky; top: 0; z-index: 45;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px;
+  display: flex; align-items: center; gap: 12px 16px;
   padding: 12px var(--recuo-lateral);
   border-bottom: 1px solid var(--color-divider);
   /* opaca: o guia deixa de fora a superfície de vidro (o desfoque fica só atrás de janela modal) */
@@ -4973,8 +4989,8 @@ html:has(.app-shell) { scrollbar-gutter: stable; }
   scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px);
 }
 
-/* 240px: com 320 os Avisos caíam para outra linha em 1024px */
-.app-busca-envelope { position: relative; flex: 1 1 240px; min-width: 0; }
+/* A busca cede espaço até o mínimo legível. Depois o nome da empresa encolhe com reticências. */
+.app-busca-envelope { position: relative; flex: 1; min-width: 160px; }
 .app-busca {
   display: flex; align-items: center; gap: 10px;
   padding: 8px 12px; border-radius: var(--radius-md);
@@ -4987,7 +5003,7 @@ html:has(.app-shell) { scrollbar-gutter: stable; }
 }
 .app-busca-campo {
   flex: 1; min-width: 0; border: none; background: transparent;
-  padding: 0; font-size: var(--texto-destaque); height: auto;
+  padding: 0; font-size: var(--texto-destaque); height: auto; text-overflow: ellipsis;
 }
 .app-busca-campo:hover, .app-busca-campo:focus-visible { border: none; outline: none; }
 .app-busca-atalho {
@@ -5257,7 +5273,8 @@ html:not([data-densidade="padrao"]) .app-shell .selo { padding-block: 1px; }
   .app-shell > .app-aside:not([data-secoes="abertas"]) ~ :where(.app-principal) .app-topo { display: none; }
   /* dentro do menu, os painéis de Avisos e Ajuda ocupam a largura da barra, abaixo dela: presos ao
      botão (que fica à esquerda no celular) eles vazavam da tela */
-  .app-topo { position: relative; }
+  .app-topo { position: relative; flex-wrap: wrap; }
+  .app-busca-envelope { flex-basis: 240px; min-width: 0; }
   .app-topo :is(.app-avisos-envelope, .ajd-menu-envelope) { position: static; }
   .app-topo :is(.app-avisos-painel, .ajd-menu) {
     left: var(--recuo-lateral); right: var(--recuo-lateral); width: auto; max-width: none;
@@ -5285,7 +5302,21 @@ html:not([data-densidade="padrao"]) .app-shell .selo { padding-block: 1px; }
   .app-dica::after { display: none; }
 }
 
-@media (max-width: 560px) {
+@media (min-width: 901px) {
+  /* Mesmo com o campo estreito, a lista de resultados continua legível. */
+  .app-busca-painel { min-width: 320px; }
+  /* Quando há dois selos (conta e assinatura), eles dividem uma coluna. */
+  .app-topo:has(.app-teste + .app-teste) {
+    display: grid; grid-auto-flow: column; grid-template-columns: minmax(160px, 1fr) repeat(4, auto); row-gap: 2px;
+  }
+  .app-topo > :is(.app-busca-envelope, .ajd-menu-envelope, .seletor-topo-botao, .app-avisos-envelope) { grid-row: span 2; }
+  .app-topo:has(.app-teste + .app-teste) .app-teste { padding-block: 1px; justify-self: center; }
+}
+@media (min-width: 901px) and (max-width: 1099px) {
+  .app-topo { column-gap: 8px; }
+  .app-teste ~ .ajd-menu-envelope .ajd-botao-rotulo { display: none; }
+}
+@media (max-width: 560px), (min-width: 901px) and (max-width: 1099px) {
   .app-busca-atalho { display: none; }
 }
 
@@ -5425,6 +5456,12 @@ a.pill { text-decoration: none; }
   border-color: color-mix(in srgb, var(--color-text) 30%, transparent);
   background: var(--tinta-ativa); font-weight: 500;
 }
+/* os motivos prontos da justificativa: menores que um filtro, porque são só um atalho para o campo logo abaixo */
+.motivos-prontos { gap: 6px; margin-bottom: 6px; }
+/* no painel, o espaço entre os campos já separa, e a altura é pouca */
+.comp-form .motivos-prontos { margin-bottom: 0; }
+.motivos-prontos .pill { font-size: var(--texto-legenda); padding: 5px 10px; }
+.motivos-prontos .pill:disabled { opacity: 0.5; cursor: default; }
 
 /* Controle segmentado, como o da Apple: um trilho com a opção escolhida
    levantada, no lugar de pílulas soltas, nos filtros de duas a quatro opções. */
@@ -5621,8 +5658,8 @@ th:is([aria-sort="ascending"], [aria-sort="descending"]) .th-ordena-seta { opaci
    sistema operacional e nao forcou claro, outra para quem escolheu escuro no
    proprio app. Os dois sao gerados juntos, entao nao divergem. */
 @media (prefers-color-scheme: dark) {
+  html:not([data-tema="claro"]):has(.app-shell) { --color-bg: #1c1a18; }
   html:not([data-tema="claro"]) .app-shell {
-    --color-bg: #1c1a18;
     --color-surface: #272522;
     --color-text: #e9e8e5;
     --color-divider: color-mix(in srgb, #e9e8e5 18%, transparent);
@@ -5673,8 +5710,8 @@ th:is([aria-sort="ascending"], [aria-sort="descending"]) .th-ordena-seta { opaci
   }
 }
 
+html[data-tema="escuro"]:has(.app-shell) { --color-bg: #1c1a18; }
 html[data-tema="escuro"] .app-shell {
-  --color-bg: #1c1a18;
   --color-surface: #272522;
   --color-text: #e9e8e5;
   --color-divider: color-mix(in srgb, #e9e8e5 18%, transparent);
@@ -6025,14 +6062,6 @@ html[data-tema="escuro"] .app-shell {
 
 /* Termos de uso e Política de privacidade (app/(marketing)/documento-legal.tsx):
    texto corrido na largura de leitura, títulos na Newsreader como os do app */
-.legal-topo {
-  max-width: 72ch; margin: 0 auto; padding: 20px 20px 0;
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-}
-.legal-marca {
-  font-family: var(--font-heading); font-size: 20px; font-weight: 700;
-  color: var(--color-text); text-decoration: none;
-}
 .legal {
   max-width: 72ch; margin: 0 auto; padding: 28px 20px 88px;
   /* fora do .app-shell, onde o token nasce: o .aviso-demonstracao e a data usam */
@@ -6040,7 +6069,7 @@ html[data-tema="escuro"] .app-shell {
 }
 .legal :is(h1, h2) { font-family: var(--font-titulo); font-variant-numeric: lining-nums; }
 .legal h1 { margin: 0 0 6px; font-size: 40px; font-weight: 500; line-height: 1.1; text-wrap: balance; }
-.legal h2 { margin: 36px 0 10px; font-size: 22px; font-weight: 600; scroll-margin-top: 24px; }
+.legal h2 { margin: 36px 0 10px; font-size: 22px; font-weight: 600; scroll-margin-top: 96px; }
 .legal-data { margin: 0 0 20px; font-size: var(--texto-corpo); color: var(--texto-apagado); }
 .legal :is(p, li) { font-size: var(--texto-grande); line-height: 1.75; }
 .legal p { margin: 0 0 12px; }
@@ -6912,7 +6941,7 @@ html[data-tema="escuro"] .ajd-barra-menu {
 .app-teste-curto {
   display: none;
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (min-width: 901px) and (max-width: 1199px) {
   .app-teste-longo {
     display: none;
   }
@@ -7780,6 +7809,7 @@ html[data-tema="escuro"] .ajd-barra-menu {
 .nov-linha-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; border-left: 2px solid var(--color-divider); }
 .nov-mes {
   display: block; margin-left: -2px; padding: 2px 0 2px 14px; border-left: 2px solid transparent;
+  white-space: nowrap;
   font-size: var(--texto-destaque); text-decoration: none; color: color-mix(in srgb, var(--color-text) 68%, transparent);
   transition: color var(--dur-padrao) ease, border-color var(--dur-padrao) ease;
 }

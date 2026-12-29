@@ -10,6 +10,7 @@ import { useTrocaSuave } from "@/lib/troca-suave";
 import type { ArquivoExtrato } from "../conciliacoes/acoes";
 import { formatarDataHora, formatarInteiro, formatarPercentual } from "../dashboard/resumo";
 import { FaixaFiltros } from "../faixa-filtros";
+import { useFiltroNaUrl } from "../filtro-na-url";
 import { Grupo, alternarNoConjunto, mostrarPainelDoEscolhido } from "../grupo";
 import { IconeOrigem } from "../icone-origem";
 import { NomeDoArquivo } from "../nome-do-arquivo";
@@ -240,7 +241,7 @@ export function Galeria({
   const ladoVazio = (c: Conciliacao) => (!semPares ? "não enviado" : parNaoLido(c) ? "não carregado" : "não conciliado");
   // aqui, e não no painel, que é outro a cada arquivo: reabrir um já lido não volta ao servidor
   const [lerMotivos] = useState(criarLeitorDeMotivos);
-  const [filtro, setFiltro] = useState<Filtro>("todos");
+  const [filtro, setFiltro] = useFiltroNaUrl("filtro", FILTROS.map((item) => item.id), "todos");
   const filtroAtual = FILTROS.find((item) => item.id === filtro);
   const [agrupamento, escolherAgrupamento] = useAgrupamento("extratos", AGRUPAMENTOS, "ano");
   const [fechados, setFechados] = useState<ReadonlySet<string>>(new Set());

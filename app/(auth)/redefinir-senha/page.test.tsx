@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import RedefinirSenhaPage from "./page";
 
@@ -27,6 +27,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   abrirLink("/");
 });
 
@@ -35,7 +36,7 @@ describe("RedefinirSenhaPage", () => {
     render(<RedefinirSenhaPage />);
 
     expect(await screen.findByLabelText("Senha nova")).toBeInTheDocument();
-    expect(window.location.hash).toBe("");
+    await waitFor(() => expect(window.location.hash).toBe(""));
     expect(window.location.pathname).toBe("/redefinir-senha");
   });
 
@@ -112,12 +113,19 @@ describe("RedefinirSenhaPage", () => {
     expect(screen.getByRole("button", { name: "Salvar senha nova" })).toBeEnabled();
   });
 
-  it("sem token no endereço, não mostra o formulário", async () => {
+  // recarregar a página cai aqui: o token já saiu do endereço, e o link pode continuar valendo
+  it("sem token no endereço, manda abrir de novo o link e não mostra o formulário", async () => {
     abrirLink("/redefinir-senha");
     render(<RedefinirSenhaPage />);
 
-    expect(await screen.findByRole("heading", { name: "Este link está incompleto." })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Abra de novo o link do e-mail." })).toBeInTheDocument();
     expect(screen.queryByLabelText("Senha nova")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ir para o login" })).toHaveAttribute("href", "/login");
+
+    // colado na mesma aba, o link só troca o fragmento: a página precisa recarregar sozinha
+    const reload = vi.fn();
+    vi.stubGlobal("location", { hash: "#token=token-do-link", reload });
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(reload).toHaveBeenCalledOnce();
   });
 });

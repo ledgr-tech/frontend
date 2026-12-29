@@ -1,8 +1,13 @@
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { contaDaSessao } from "@/app/(auth)/acoes";
 import { COOKIE_DA_EMPRESA_RECENTE, SECOES, destinoDaUrlAntiga, ehUuid, escolherEmpresa } from "@/lib/rotas";
+import { redirecionarNoApp } from "@/lib/rotas-servidor";
+
+// esta rota só redireciona, ou mostra o 404 ou o erro, que têm o próprio <title>
+export const metadata: Metadata = { title: null };
 
 /**
  * As URLs de antes da empresa na URL (`/visao-geral`, `/conciliacoes/<id>?sistema=...`, favoritos e o
@@ -23,7 +28,7 @@ export default async function UrlSemEmpresa({
   if (!SECOES.includes(secao)) notFound();
 
   const sessao = await auth();
-  if (!sessao?.user?.email) redirect("/login");
+  if (!sessao?.user?.email) return redirecionarNoApp("/login");
 
   const conta = await contaDaSessao();
   // sem a lista por falha do /me (não por backend antigo), a empresa da sessão pode não ser a da pessoa: a tela de erro deixa tentar de novo

@@ -18,7 +18,7 @@ import { DetalhesDaLinha, ListaDeDetalhes, useDetalhesDaDivergencia } from "./[l
 import { seloDaLinha, situacaoDaLinha } from "./situacao";
 import { semMovimento, useAvisoDeRolagem } from "../aviso-de-rolagem";
 import { BotaoDeExplicar } from "./botao-de-explicar";
-import { DicaDoMotivo } from "./dica-do-motivo";
+import { ContadorDoLimite, DicaDoMotivo, LIMITE_DA_JUSTIFICATIVA, MotivosProntos } from "./dica-do-motivo";
 import { TextoDigitado } from "./texto-digitado";
 import { SomaDasSelecionadas } from "./soma-das-selecionadas";
 import type { SomaDasLinhas } from "./selecao";
@@ -132,6 +132,7 @@ function QuadroDoLancamento({
   const idCampo = useId();
   const idErro = useId();
   const idDica = useId();
+  const idContador = useId();
   const idForm = useId();
   const onde = linha && { linha, rodada, podeAprovar, nome, real };
   const acoes = onde && acoesDoPainel({ ...onde, podeDecidir });
@@ -378,21 +379,24 @@ function QuadroDoLancamento({
           <form id={idForm} className="comp-form" onSubmit={modo === "justificar" ? justificar : rejeitar} noValidate>
             <div className="field">
               <label htmlFor={idCampo}>{modo === "justificar" ? "Justificativa" : "Motivo da rejeição (opcional)"}</label>
+              {modo === "justificar" && <MotivosProntos campo={idCampo} desligado={enviando} />}
               <textarea
                 ref={campoTexto}
                 id={idCampo}
                 className="input"
                 rows={modo === "justificar" ? 5 : 4}
+                maxLength={modo === "justificar" ? LIMITE_DA_JUSTIFICATIVA : undefined}
                 value={texto}
                 disabled={enviando}
                 aria-invalid={emBranco || undefined}
-                aria-describedby={[modo === "justificar" && idDica, mensagem && idErro].filter(Boolean).join(" ") || undefined}
+                aria-describedby={[modo === "justificar" && idDica, modo === "justificar" && idContador, mensagem && idErro].filter(Boolean).join(" ") || undefined}
                 onChange={(evento) => {
                   rascunho.escrever(modo, evento.target.value);
                   if (evento.target.value.trim()) setEmBranco(false);
                 }}
               />
             </div>
+            {modo === "justificar" && <ContadorDoLimite id={idContador} texto={texto} />}
             {modo === "justificar" && <DicaDoMotivo id={idDica} texto={texto} />}
             {modo === "justificar" && (
               <p className="espia-aviso">Fica no registro com o seu nome e o horário. Desfazer depois gera um novo registro.</p>

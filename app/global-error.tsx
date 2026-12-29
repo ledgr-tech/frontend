@@ -10,6 +10,7 @@ export default function ErroGlobal({ error, retry }: { error: Error & { digest?:
   return (
     <html lang="pt-BR">
       <body>
+        <title>Algo deu errado · Ledgr</title>
         <main className="aviso-pagina">
           <ErroInesperado error={error} retry={retry} voltar={{ href: "/", rotulo: "Voltar ao início" }} />
         </main>

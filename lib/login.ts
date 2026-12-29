@@ -151,7 +151,7 @@ export async function aoVoltarDoGoogle(usuario: User, idToken: string | undefine
   const pote = await cookies();
   const convite = pote.get(COOKIE_CONVITE_GOOGLE)?.value;
   if (convite) return aceitarConviteNaVolta(usuario, convite, idToken);
-  // o consentimento de uma conexão que levou ao Google: a recusa volta ao login com ele
+  // a tela pedida que levou ao Google: a recusa volta ao login com ela
   const voltar = pote.get(COOKIE_VOLTAR_GOOGLE)?.value;
   pote.delete(COOKIE_VOLTAR_GOOGLE);
   const aoLogin = (motivo: string) =>

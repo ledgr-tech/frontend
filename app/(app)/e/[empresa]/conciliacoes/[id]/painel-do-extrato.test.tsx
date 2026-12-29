@@ -354,6 +354,8 @@ describe("PainelDoExtrato", () => {
       const { user, onJustificar, onOcupar } = montar();
       await user.click(screen.getByRole("button", { name: "Justificar" }));
       expect(screen.getByLabelText("Justificativa")).toBeInTheDocument();
+      expect(screen.getByLabelText("Justificativa")).toHaveAttribute("maxlength", "1000");
+      expect(screen.getByText("0 de 1.000 caracteres")).toBeInTheDocument();
       expect(screen.getByText(/Fica no registro com o seu nome e o horário/)).toBeInTheDocument();
       expect(onOcupar).toHaveBeenLastCalledWith(true);
       // aberto o campo, o Justificar vira o envio e o Voltar solta
@@ -386,13 +388,33 @@ describe("PainelDoExtrato", () => {
       expect(onOcupar).toHaveBeenLastCalledWith(false);
     });
 
+    it("um motivo pronto preenche o campo, tira o aviso de vazio e é gravado", async () => {
+      const { user, onJustificar } = montar();
+      await user.click(screen.getByRole("button", { name: "Justificar" }));
+      await user.click(screen.getByRole("button", { name: "Justificar" }));
+      expect(screen.getByRole("alert")).toHaveTextContent("Escreva o motivo da justificativa.");
+
+      await user.click(screen.getByRole("button", { name: "Juros ou multa" }));
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Justificativa")).toHaveFocus();
+      await user.click(screen.getByRole("button", { name: "Justificar" }));
+      expect(onJustificar).toHaveBeenCalledWith("Juros ou multa por atraso");
+    });
+
+    it("ao rejeitar, os motivos prontos não aparecem: são de justificar", async () => {
+      const { user } = montar({ linha: { ...DIVERGENTE, decisao: justificada("pendente") } });
+      await user.click(screen.getByRole("button", { name: "Rejeitar" }));
+      expect(screen.getByLabelText("Motivo da rejeição (opcional)")).toBeInTheDocument();
+      expect(screen.queryByRole("group", { name: "Motivos prontos" })).not.toBeInTheDocument();
+    });
+
     it("com a dica do motivo vago à vista, Justificar grava do mesmo jeito", async () => {
       const { user, onJustificar } = montar();
       await user.click(screen.getByRole("button", { name: "Justificar" }));
       const campo = screen.getByLabelText("Justificativa");
       await user.type(campo, "ok");
       await screen.findByText(DICA);
-      expect(campo).toHaveAccessibleDescription(DICA);
+      expect(campo).toHaveAccessibleDescription(expect.stringContaining(DICA));
       await user.click(screen.getByRole("button", { name: "Justificar" }));
       expect(onJustificar).toHaveBeenCalledWith("ok");
     });

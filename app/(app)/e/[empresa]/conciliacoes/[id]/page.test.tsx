@@ -851,6 +851,25 @@ describe("ConciliacaoPage", () => {
         expect(within(linha).queryByRole("link", { name: /^Rodada 3/ })).not.toBeInTheDocument();
       });
 
+      it("a outra rodada abre no mesmo filtro e na mesma ordem, e em Todas na direção (#559, #714)", async () => {
+        doBackend({ rodada: RODADAS[2], rodadas: RODADAS });
+        rota.busca = `sistema=${SISTEMA}&status=revisao&direcao=saidas&ordem=-valorBanco`;
+        const { unmount } = render(<ConciliacaoPage />);
+        const linha = await screen.findByRole("navigation", { name: nomeDaLinha });
+        expect(within(linha).getByRole("link", { name: /^Rodada 1/ })).toHaveAttribute(
+          "href",
+          `/conciliacoes/${BANCO}?sistema=sis-1&status=revisao&ordem=-valorBanco`,
+        );
+        unmount();
+
+        doBackend({ rodada: RODADAS[0], rodadas: RODADAS });
+        rota.busca = "sistema=sis-1&status=revisao&direcao=saidas&ordem=-valorBanco";
+        render(<ConciliacaoPage />);
+        const mesmoRecorte = `/conciliacoes/${BANCO}?status=revisao&ordem=-valorBanco`;
+        expect(await screen.findByRole("link", { name: "ver a mais recente" })).toHaveAttribute("href", mesmoRecorte);
+        expect(screen.getByRole("link", { name: /^Rodada 3/ })).toHaveAttribute("href", mesmoRecorte);
+      });
+
       it("ends at the month's closing, saying how much is left", async () => {
         // conciliacaoMista: uma linha batida e uma que pede revisão
         doBackend({ rodada: RODADAS[2], rodadas: RODADAS });
@@ -1211,7 +1230,7 @@ describe("ConciliacaoPage", () => {
       await user.click(tarifas);
       expect(screen.getByRole("button", { name: "Só revisão (3)" })).toHaveAttribute("aria-pressed", "true");
       expect(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
-      expect(window.location.search).toBe(`?sistema=${SISTEMA}`);
+      expect(window.location.search).toBe(`?sistema=${SISTEMA}&status=revisao`);
     });
 
     it("opens on the category named in the URL, and ignores one that is not a divergence", async () => {
@@ -1375,6 +1394,8 @@ describe("ConciliacaoPage", () => {
         await user.click(await screen.findByRole("button", { name: primeira.descricao }));
         expect(revisao()).not.toBeInTheDocument();
         const janela = screen.getByRole("dialog", { name: primeira.descricao });
+        expect(within(janela).getByLabelText("Justificativa")).toHaveAttribute("maxlength", "1000");
+        expect(within(janela).getByText("0 de 1.000 caracteres")).toBeInTheDocument();
         await user.type(within(janela).getByLabelText("Justificativa"), "Juros de dois dias de atraso.");
         await user.click(within(janela).getByRole("button", { name: "Justificar" }));
         await waitFor(() => expect(revisao()).toBeInTheDocument());
@@ -2582,6 +2603,20 @@ describe("ConciliacaoPage", () => {
         await user.click(within(janela).getByRole("button", { name: "Justificar" }));
         expect(registrarDecisao).toHaveBeenCalled();
         expect(registrarDecisao.mock.calls[0]).toContain("ok");
+      });
+
+      it("um motivo pronto preenche o campo da janela e é gravado", async () => {
+        doBackend(comCampo);
+        registrarDecisao.mockResolvedValue({ ok: true, dados: decisao("justificada") });
+        const user = userEvent.setup();
+        render(<ConciliacaoPage />);
+
+        await user.click(await screen.findByRole("button", { name: "Tarifa TED" }));
+        const janela = screen.getByRole("dialog", { name: "Tarifa TED" });
+        await user.click(within(janela).getByRole("button", { name: "Tarifa" }));
+        expect(within(janela).getByLabelText("Justificativa")).toHaveFocus();
+        await user.click(within(janela).getByRole("button", { name: "Justificar" }));
+        expect(registrarDecisao).toHaveBeenCalledWith(BANCO, "b:lc-4", "justificada", "Tarifa bancária do período");
       });
 
       it("does not justify with a blank text", async () => {
@@ -4087,6 +4122,54 @@ describe("ConciliacaoPage", () => {
     expect(cabecalho.closest("th")).toHaveAttribute("aria-sort", "descending");
   });
 
+  describe("o recorte no endereço (#714)", () => {
+    it("o filtro, a direção e a ordem vão ao endereço, o padrão sai dele, e a busca nunca vai", async () => {
+      buscarConciliacao.mockReturnValue(conciliacaoMista);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      await user.click(await screen.findByRole("button", { name: "Só revisão (1)" }));
+      await user.click(screen.getByRole("button", { name: "Entradas" }));
+      const cabecalho = screen.getByRole("button", { name: /Banco/ });
+      await user.click(cabecalho);
+      await user.click(cabecalho);
+      await user.type(screen.getByRole("searchbox", { name: "Buscar nesta conciliação" }), "boleto");
+      expect(window.location.search).toBe("?status=revisao&direcao=entradas&ordem=-valorBanco");
+
+      await user.click(screen.getByRole("button", { name: "Todos (2)" }));
+      await user.click(screen.getByRole("button", { name: "Todas" }));
+      await user.click(screen.getByRole("button", { name: /^Data/ }));
+      expect(window.location.search).toBe("");
+    });
+
+    it("abre no recorte do endereço, e no padrão quando ele pede o que não existe", async () => {
+      buscarConciliacao.mockReturnValue(conciliacaoMista);
+      rota.busca = "status=revisao&direcao=entradas&ordem=-valorBanco";
+      const { unmount } = render(<ConciliacaoPage />);
+      expect(await screen.findByRole("button", { name: "Só revisão (1)" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: "Entradas" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: /Banco/ }).closest("th")).toHaveAttribute("aria-sort", "descending");
+      unmount();
+
+      rota.busca = "status=x&direcao=x&ordem=-x";
+      render(<ConciliacaoPage />);
+      expect(await screen.findByRole("button", { name: "Todos (2)" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: "Todas" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: /^Data/ }).closest("th")).toHaveAttribute("aria-sort", "ascending");
+    });
+
+    it("a linha aberta leva o recorte, para voltar a ele", async () => {
+      buscarConciliacao.mockReturnValue(conciliacaoMista);
+      rota.busca = "status=revisao&direcao=entradas&ordem=-valorBanco";
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      const tr = (await screen.findByRole("button", { name: "Boleto Aço Norte Bobinas" })).closest("tr")!;
+      await user.dblClick(within(tr).getAllByRole("cell")[0]);
+      expect(navegar.push).toHaveBeenCalledWith("/conciliacoes/conc-1/lc-2?status=revisao&direcao=entradas&ordem=-valorBanco");
+    });
+  });
+
   it("switches the table density and remembers it", async () => {
     buscarConciliacao.mockReturnValue(conciliacaoMista);
     const user = userEvent.setup();
@@ -4514,6 +4597,9 @@ describe("ConciliacaoPage", () => {
 
       await user.click(await screen.findByRole("button", { name: "Saídas" }));
       expect(screen.getByRole("button", { name: "Saídas" })).toHaveAttribute("aria-pressed", "true");
+      // o Next traz ao useSearchParams o endereço que o clique mudou; o link da outra rodada não leva a direção
+      rota.busca = window.location.search;
+      rerender(<ConciliacaoPage />);
 
       carregar({ ...comBusca, rodada: 1 });
       rota.busca = `sistema=${SISTEMA}`;
@@ -5052,6 +5138,45 @@ describe("ConciliacaoPage", () => {
 
       await user.click(screen.getByRole("button", { name: "Todos (4)" }));
       expect(screen.queryByRole("button", { name: /Valor aceito/ })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("atalhos de teclado na tabela", () => {
+    it("setas e J/K andam entre as linhas, e Enter abre", async () => {
+      buscarConciliacao.mockReturnValue(conciliacaoMista);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      const primeira = await screen.findByRole("button", { name: "Pagamento batido" });
+      primeira.focus();
+      expect(screen.getByText("Setas ou J e K andam entre as linhas. Enter abre a linha.")).toBeInTheDocument();
+
+      await user.keyboard("{ArrowDown}");
+      expect(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" })).toHaveFocus();
+      await user.keyboard("k");
+      expect(primeira).toHaveFocus();
+      await user.keyboard("j");
+      expect(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" })).toHaveFocus();
+
+      await user.keyboard("{Enter}");
+      expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    });
+
+    it("não anda com o foco na busca, nem com a janela da linha aberta", async () => {
+      buscarConciliacao.mockReturnValue(conciliacaoMista);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      const busca = await screen.findByRole("searchbox", { name: "Buscar nesta conciliação" });
+      await user.click(busca);
+      await user.keyboard("{ArrowDown}");
+      expect(busca).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Pagamento batido" })).not.toHaveFocus();
+
+      await user.click(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+      expect(await screen.findByRole("dialog")).toBeInTheDocument();
+      await user.keyboard("{ArrowDown}");
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
     });
   });
 });

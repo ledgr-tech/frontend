@@ -1,5 +1,5 @@
 import { mesPorExtenso } from "@/lib/adaptadores";
-import { caminhoDaConciliacao } from "@/lib/caminhos";
+import { caminhoDaConciliacao, EXTRATOS_COM_PROBLEMA } from "@/lib/caminhos";
 import type { ConciliacaoRecente } from "../conciliacoes/acoes";
 import {
   formatarInteiro,
@@ -282,7 +282,7 @@ export function responder(pergunta: string, contexto: Contexto, assunto = assunt
       return { texto: `Nada: ${mes} está pronto para fechar.`, link: FECHAMENTOS };
     }
     if (contexto.divergentes === 0) {
-      return { texto: `Nenhuma pendência.${naoLidas(contexto)}`, link: { href: "/extratos", rotulo: "Ver os extratos" } };
+      return { texto: `Nenhuma pendência.${naoLidas(contexto)}`, link: { href: EXTRATOS_COM_PROBLEMA, rotulo: "Ver os extratos" } };
     }
     const maisCaro = [...contexto.grupos].sort((a, b) => b.valor - a.valor || b.quantidade - a.quantidade)[0];
     const peso =

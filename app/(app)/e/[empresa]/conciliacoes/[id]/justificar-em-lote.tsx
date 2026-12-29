@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
-import { DicaDoMotivo } from "./dica-do-motivo";
+import { ContadorDoLimite, DicaDoMotivo, MotivosProntos } from "./dica-do-motivo";
 
 const VAZIO = "Escreva o motivo da justificativa.";
 
@@ -33,6 +33,7 @@ export function JustificarEmLote({
   const idTexto = useId();
   const idNota = useId();
   const idDica = useId();
+  const idContador = useId();
   const campo = useRef<HTMLTextAreaElement>(null);
   const botao = useRef<HTMLButtonElement>(null);
   const cancelou = useRef(false);
@@ -90,6 +91,7 @@ export function JustificarEmLote({
         >
           <div className="field">
             <label htmlFor={idTexto}>Motivo da justificativa</label>
+            <MotivosProntos campo={idTexto} desligado={enviando} />
             <textarea
               id={idTexto}
               ref={campo}
@@ -97,12 +99,16 @@ export function JustificarEmLote({
               rows={2}
               maxLength={1000}
               required
-              aria-describedby={`${idDica} ${idNota}`}
+              aria-describedby={`${idDica} ${idContador} ${idNota}`}
               value={texto}
               disabled={enviando}
-              onChange={(evento) => setTexto(evento.target.value)}
+              onChange={(evento) => {
+                setTexto(evento.target.value);
+                if (evento.target.value.trim()) setErro((atual) => (atual === VAZIO ? null : atual));
+              }}
             />
           </div>
+          <ContadorDoLimite id={idContador} texto={texto} />
           <DicaDoMotivo id={idDica} texto={texto} />
           <p id={idNota} className="vg-nota">
             Fica no registro com o seu nome e o horário. Desfazer depois gera um novo registro.
