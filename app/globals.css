@@ -5950,6 +5950,30 @@ html[data-tema="escuro"] .app-shell {
 .comp-painel .soma-das-selecionadas .selo { align-self: flex-start; }
 .fech-campo { display: flex; flex-direction: column; gap: 6px; font-size: var(--texto-corpo); }
 .fech-campo textarea { resize: vertical; min-height: 72px; }
+/* A linha do tempo do mês (linha-do-tempo.tsx), o mais recente em cima. Neutra: o dourado é só dos usos que o
+   DESIGN.md lista. */
+.fech-eventos { --vao: 10px; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--vao); }
+.fech-evento { position: relative; display: flex; flex-direction: column; gap: 8px; }
+/* um evento só lê como uma frase, sem ponto nem recuo */
+.fech-evento:not(:only-child) { padding-left: 20px; }
+/* o ponto, no meio da primeira linha: cheio para o fechamento, vazado para a reabertura */
+.fech-evento:not(:only-child)::before {
+  content: ""; position: absolute; left: 0; top: calc(0.75em - 4.5px); box-sizing: border-box; width: 9px; height: 9px;
+  border: 1.5px solid; border-radius: 50%; background: currentColor;
+}
+.fech-evento[data-reaberto]:not(:only-child)::before { background: none; }
+/* o traço até o evento anterior */
+.fech-evento:not(:last-child)::after {
+  content: ""; position: absolute; left: 4px; top: calc(0.75em + 8px); bottom: calc(8px - 0.75em - var(--vao)); width: 1px;
+  background: var(--color-divider);
+}
+/* a ressalva na cor cheia do painel: dentro do evento ela herdava o tom apagado dele */
+.fech-evento > .fech-ressalva { color: var(--color-text); }
+/* os mais antigos: o anel do foco passa 6px do título, e com a folga não cobre o texto de cima nem o de baixo */
+.fech-encerrado > .recolhivel { margin-top: 4px; }
+.fech-encerrado > .recolhivel > .recolhivel-titulo { padding-bottom: 0; }
+.fech-encerrado > .recolhivel > .fech-eventos { margin-top: 12px; }
+
 .fech-encerrado { display: flex; flex-direction: column; gap: 8px; }
 /* a ressalva que vai com o fechamento: um filete à esquerda, como citação */
 .fech-ressalva {
@@ -5999,7 +6023,11 @@ html[data-tema="escuro"] .app-shell {
 .rel-numeros dd { margin: 0; font-size: 20px; font-variant-numeric: tabular-nums lining-nums; }
 /* os saldos finais do par (#606): uma coluna por saldo que veio, sem célula vazia; empilham no celular */
 .rel-numeros.rel-saldos { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-.rel-tabela { font-size: var(--texto-nota); }
+/* A caixa rola na tela. No papel todas as colunas precisam ficar visíveis. */
+@media screen {
+  .rel-rolagem { overflow-x: auto; }
+}
+.rel-tabela { display: table; background: none; font-size: var(--texto-nota); }
 .rel-tabela td { vertical-align: top; }
 .rel-tabela tbody tr:hover { background: none; }
 .rel-categorias { max-width: 420px; }
@@ -6012,7 +6040,6 @@ html[data-tema="escuro"] .app-shell {
   .rel-folha { padding: 24px 18px; }
   .rel-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rel-numeros.rel-saldos { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
-  .rel-tabela { display: block; overflow-x: auto; }
 }
 
 @media print {

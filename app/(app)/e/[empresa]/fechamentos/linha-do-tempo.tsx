@@ -1,7 +1,6 @@
 import { Fragment } from "react";
 import type { Fechamento } from "@/lib/adaptadores";
 import { formatarDataHora } from "../dashboard/resumo";
-import "./linha-do-tempo.css";
 
 /** Quantos fechamentos ficam à vista: dois já contam "fechado, reaberto e fechado de novo". */
 const A_VISTA = 2;
@@ -9,7 +8,7 @@ const A_VISTA = 2;
 /**
  * Quem fechou e reabriu o mês, e quando, do mais recente ao mais antigo, cada fechamento com a ressalva dele. Fica
  * no alto do painel, acima das ações (#505), por isso é curta: os mais antigos abrem num clique. O mês fechado uma
- * vez só lê como uma frase, sem ponto nem recuo (linha-do-tempo.css).
+ * vez só lê como uma frase, sem ponto nem recuo.
  */
 export function LinhaDoTempo({ registros }: { registros: Fechamento[] }) {
   if (registros.length === 0) return null;

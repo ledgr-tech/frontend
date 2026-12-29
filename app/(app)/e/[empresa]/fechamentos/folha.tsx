@@ -6,7 +6,6 @@ import { formatarDataBrasilia, formatarDataHora, formatarInteiro, plural } from 
 import { textoDosLotes } from "../conciliacoes/[id]/grupos";
 import type { LinhaDoRelatorio, ParDoRelatorio, RelatorioDoFechamento } from "./relatorio";
 import { RolagemDaTabela } from "./rolagem-da-tabela";
-import "./folha.css";
 
 /** A folha do relatório do fechamento: a da página do app (#117) e a do link público (#229). */
 export function Folha({ relatorio }: { relatorio: RelatorioDoFechamento }) {

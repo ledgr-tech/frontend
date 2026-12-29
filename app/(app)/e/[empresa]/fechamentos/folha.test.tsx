@@ -92,9 +92,10 @@ describe("as tabelas do relatório no celular", () => {
 
   // o jsdom não aplica @media nem calcula largura: a prova de verdade é o navegador e o PDF; aqui, as regras que seguram os dois
   it("a rolagem é só da tela, e a tabela ocupa a folha sem fundo próprio", () => {
-    const css = postcss.parse(readFileSync(join(process.cwd(), "app/(app)/e/[empresa]/fechamentos/folha.css"), "utf8"));
+    const css = postcss.parse(readFileSync(join(process.cwd(), "app/globals.css"), "utf8"));
     const regras: { seletor: string; midia: string | null; decl: Record<string, string> }[] = [];
     css.walkRules((regra: Rule) => {
+      if (![".rel-rolagem", ".rel-tabela"].includes(regra.selector)) return;
       const pai = regra.parent as AtRule | undefined;
       const decl: Record<string, string> = {};
       regra.walkDecls((d) => void (decl[d.prop] = d.value));
