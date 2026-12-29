@@ -238,7 +238,7 @@ p.eyebrow {
 /* o aperto responde ao clique na hora, antes de a página reagir */
 .btn:active:not(:disabled) { transform: scale(0.97); }
 /* desligado, mas legível: a 45% o rótulo sumia no tema claro ("Baixar PDF", os planos da Assinatura) */
-.btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn:disabled, button.btn[aria-disabled="true"] { opacity: 0.6; cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {
   .btn { transition: none; }
   .faq-item::details-content { transition: none; }

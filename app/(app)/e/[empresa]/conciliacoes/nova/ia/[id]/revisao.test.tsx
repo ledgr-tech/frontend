@@ -422,6 +422,11 @@ describe("Revisao em páginas (#730)", () => {
   const paginas = () => within(screen.getByRole("navigation", { name: "Páginas do rascunho" }));
   const irPara = (nome: "Anterior" | "Próxima") => fireEvent.click(paginas().getByRole("button", { name: nome }));
   const linhasNaTela = () => within(screen.getByRole("table", { name: "Linhas importadas" })).getAllByRole("row").length - 1;
+  /** Desligado com aria-disabled: o disabled de verdade tiraria o foco do botão no navegador. */
+  function esperaDesligado(botao: HTMLElement) {
+    expect(botao).toHaveAttribute("aria-disabled", "true");
+    expect(botao).toBeEnabled();
+  }
 
   beforeEach(() => {
     vi.resetAllMocks();
@@ -440,7 +445,7 @@ describe("Revisao em páginas (#730)", () => {
     expect(acoes.carregar).toHaveBeenCalledExactlyOnceWith(INICIAL.id, 2);
     expect(linhasNaTela()).toBe(250);
     expect(screen.queryByText("Lançamento 1000")).not.toBeInTheDocument();
-    expect(paginas().getByRole("button", { name: "Próxima" })).toBeDisabled();
+    esperaDesligado(paginas().getByRole("button", { name: "Próxima" }));
 
     fireEvent.click(screen.getByLabelText("Corrigir linha 1250"));
     fireEvent.change(screen.getByLabelText("Descrição (linha 1250)"), { target: { value: "Corrigida no fim" } });
@@ -485,14 +490,57 @@ describe("Revisao em páginas (#730)", () => {
     await user.type(screen.getByLabelText(campo), " pela metade");
 
     const proxima = paginas().getByRole("button", { name: "Próxima" });
-    expect(proxima).toBeDisabled();
+    esperaDesligado(proxima);
     expect(proxima).toHaveAccessibleDescription("Salve ou cancele a edição da linha antes de trocar de página.");
     await user.click(proxima);
     expect(acoes.carregar).not.toHaveBeenCalled();
     expect((screen.getByLabelText(campo) as HTMLInputElement).value).toContain("pela metade");
 
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
-    expect(proxima).toBeEnabled();
+    expect(proxima).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("na última página o foco continua no botão, e o clique nele não pede página que não existe", async () => {
+    const user = userEvent.setup();
+    render(<Revisao inicial={rascunhoCom(5, 3)} />);
+    const proxima = paginas().getByRole("button", { name: "Próxima" });
+    esperaDesligado(paginas().getByRole("button", { name: "Anterior" }));
+    await user.click(proxima);
+    await screen.findByText("Lançamento 5");
+
+    expect(proxima).toHaveFocus();
+    esperaDesligado(proxima);
+    await user.keyboard("{Enter}");
+    expect(acoes.carregar).toHaveBeenCalledOnce();
+  });
+
+  it("com uma remoção em andamento, os botões das páginas mostram que esperam", async () => {
+    render(<Revisao inicial={rascunhoCom(5, 3)} />);
+    const remover = acoes.remover.getMockImplementation()!;
+    let terminar!: () => void;
+    acoes.remover.mockImplementationOnce((id: string, linha: string) => new Promise((resolve) => { terminar = () => resolve(remover(id, linha)); }));
+    fireEvent.click(screen.getByLabelText("Remover linha 1"));
+    fireEvent.click(screen.getByLabelText("Remover de vez a linha 1"));
+
+    const proxima = paginas().getByRole("button", { name: "Próxima" });
+    esperaDesligado(proxima);
+    await act(async () => terminar());
+
+    expect(await paginas().findByText("Linhas 1 a 3 de 4")).toBeVisible();
+    expect(proxima).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("se outra aba encurtou o rascunho para uma página, ainda dá para voltar à primeira", async () => {
+    render(<Revisao inicial={rascunhoCom(5, 3)} />);
+    irPara("Próxima");
+    await screen.findByText("Lançamento 5");
+    acoes.corrigir.mockResolvedValueOnce({ ok: true, dados: { linha: { ...LINHA, id: "l-5", numero: 2 }, resumo: { ...INICIAL.resumo, quantidade: 2 } } });
+    fireEvent.click(screen.getByLabelText("Corrigir linha 5"));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(confirmar()).toHaveAccessibleName("Confirmar 2 lançamentos"));
+
+    irPara("Anterior");
+    expect(await screen.findByText("Lançamento 1")).toBeVisible();
   });
 
   it("acrescentar leva à página em que a linha entrou, que é a última", async () => {
@@ -550,7 +598,7 @@ describe("Revisao em páginas (#730)", () => {
 
     expect(await screen.findByText("Lançamento 6")).toBeVisible();
     expect(paginas().getByText("Linhas 4 a 6 de 6")).toBeVisible();
-    expect(paginas().getByRole("button", { name: "Próxima" })).toBeDisabled();
+    esperaDesligado(paginas().getByRole("button", { name: "Próxima" }));
     expect(confirmar()).toHaveAccessibleName("Confirmar 6 lançamentos");
   });
 

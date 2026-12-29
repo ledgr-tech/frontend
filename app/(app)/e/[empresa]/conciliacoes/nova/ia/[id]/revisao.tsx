@@ -130,15 +130,20 @@ export function Revisao({
   const atualizarResumo = () =>
     abrir(pagina).then((falha) => falha && FALHA_AO_ATUALIZAR_RESUMO, () => FALHA_AO_ATUALIZAR_RESUMO);
 
-  const irPara = (pedida: number) =>
-    executar(async () => {
-      if (edicaoPendente) return null;
+  // a página atual conta mesmo que outra aba tenha encurtado o rascunho: sem ela a faixa sumiria, e a volta junto
+  const paginas = Math.max(pagina, Math.ceil(resumo.quantidade / inicial.porPagina));
+  const podeIrPara = (pedida: number) => !ocupado && !edicaoPendente && !saindo && pedida >= 1 && pedida <= paginas;
+
+  function irPara(pedida: number) {
+    if (!podeIrPara(pedida)) return;
+    void executar(async () => {
       setRemovendo(null);
       setAbrindo(true);
       const falha = await abrir(pedida).finally(() => setAbrindo(false));
       if (!falha) comeco.current?.scrollIntoView?.({ block: "nearest" });
       return falha;
     });
+  }
 
   const remover = (linha: LinhaDoRascunho) =>
     executar(async () => {
@@ -219,7 +224,6 @@ export function Revisao({
     setNova(false);
   }
 
-  const paginas = Math.ceil(resumo.quantidade / inicial.porPagina);
   const primeira = (pagina - 1) * inicial.porPagina + 1;
   const lancamentos = plural(resumo.quantidade, "lançamento", "lançamentos");
   const avisoDeErro = erro && <MensagemErro id="erro-revisao-ia">{erro}</MensagemErro>;
@@ -252,11 +256,11 @@ export function Revisao({
                   `Linhas ${formatarInteiro(primeira)} a ${formatarInteiro(primeira + linhas.length - 1)} de ${formatarInteiro(resumo.quantidade)}`}
             </span>
             <div className="paginacao-botoes">
-              {/* enquanto a página não chega, quem segura o segundo clique é a trava: desligar o botão tiraria o foco dele */}
-              <button type="button" className="btn btn-secondary" onClick={() => irPara(pagina - 1)} disabled={edicaoPendente || saindo || pagina === 1} aria-describedby={edicaoPendente ? "ia-pagina-parada" : undefined}>
+              {/* aria-disabled, e não disabled: desligado, o botão perderia o foco na espera e na última página */}
+              <button type="button" className="btn btn-secondary" onClick={() => irPara(pagina - 1)} aria-disabled={!podeIrPara(pagina - 1) || undefined} aria-describedby={edicaoPendente ? "ia-pagina-parada" : undefined}>
                 Anterior
               </button>
-              <button type="button" className="btn btn-secondary" onClick={() => irPara(pagina + 1)} disabled={edicaoPendente || saindo || pagina >= paginas} aria-describedby={edicaoPendente ? "ia-pagina-parada" : undefined}>
+              <button type="button" className="btn btn-secondary" onClick={() => irPara(pagina + 1)} aria-disabled={!podeIrPara(pagina + 1) || undefined} aria-describedby={edicaoPendente ? "ia-pagina-parada" : undefined}>
                 Próxima
               </button>
             </div>
