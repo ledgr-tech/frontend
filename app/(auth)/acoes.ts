@@ -574,6 +574,8 @@ export type ContaDaSessao = {
   integracaoSistemaHabilitada?: boolean;
   /** `conta_inativa` do `GET /me` (backend #214): o operador inativou a conta e as escritas são recusadas; false sem o campo. */
   contaInativa?: boolean;
+  /** Só na conta de demonstração. */
+  demonstracao?: true;
   /** Só quando o `GET /me` falhou: `empresas` vazia então não quer dizer "backend anterior", e ninguém deve adivinhar a empresa. */
   indisponivel?: true;
 };
@@ -688,6 +690,7 @@ export async function contaDaSessao(aoExpirar?: string): Promise<ContaDaSessao> 
       guardaArquivoOriginal: eu.guarda_arquivo_original === true,
       integracaoSistemaHabilitada: !demonstracao && integracaoSistemaLigada(eu),
       contaInativa: eu.conta_inativa === true,
+      ...(demonstracao && { demonstracao: true }),
     };
   } catch (erro) {
     // Server Action é endpoint público: só o próprio login, nunca um endereço vindo de fora

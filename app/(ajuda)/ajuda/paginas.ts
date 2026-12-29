@@ -314,7 +314,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Confira a prévia **Como o Ledgr vai ler**: as 4 primeiras linhas, quantas estão prontas para conciliar e quantas ficam de fora, cada uma com o motivo. **Copiar lista** leva todas, para você corrigir no arquivo.",
           "Clique em **Confirmar mapeamento**. A conciliação continua de onde parou.",
         ],
-        nota: "As linhas que ficam de fora contam como não lidas, e o mês só fecha com ressalva. Linha de saldo ou total só conta se vier com data e valor. O Ledgr ainda não lembra o formato: você aponta as colunas a cada arquivo fora do padrão.",
+        nota: "As linhas que ficam de fora contam como não lidas, e o mês só fecha com ressalva. Linha de saldo ou total só conta se vier com data e valor. No próximo arquivo com o mesmo cabeçalho, as colunas já vêm com a sua última escolha: confira e, se precisar, mude antes de confirmar. Isso vale só neste navegador; em outro, você aponta as colunas de novo.",
       },
     ],
   },

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { analisarCsv, type Analise } from "@/lib/csv-extrato";
+import type { EscolhaDeColunas } from "@/lib/colunas-do-csv";
 import { ImportacaoInterrompida } from "./importacao-interrompida";
 import { lerBytes } from "./ler-arquivo";
 
@@ -25,14 +26,15 @@ function analise(csv: string): Parada {
   return resultado;
 }
 
-function montar(csv = CIGAM, origem: "banco" | "sistema" = "sistema") {
-  const onPronto = vi.fn<(arquivo: File) => void>();
+function montar(csv = CIGAM, origem: "banco" | "sistema" = "sistema", lembradas: EscolhaDeColunas | null = null) {
+  const onPronto = vi.fn<(arquivo: File, escolha: EscolhaDeColunas) => void>();
   const onOutroArquivo = vi.fn();
   render(
     <ImportacaoInterrompida
       nome="razao-092026.csv"
       origem={origem}
       analise={analise(csv)}
+      lembradas={lembradas}
       onPronto={onPronto}
       onOutroArquivo={onOutroArquivo}
     />,
@@ -250,4 +252,63 @@ it("status com um D no meio não vira débito/crédito fixo, e as duas linhas en
   expect(screen.queryByText(/fica de fora/)).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Confirmar mapeamento" }));
   expect(await texto(onPronto.mock.calls[0][0])).toBe("data;valor;descricao\n2026-09-01;100.00;PIX\n2026-09-02;20.00;TED\n");
+});
+
+describe("com as colunas da última vez (#730)", () => {
+  const LEMBRADAS: EscolhaDeColunas = {
+    mapa: ["data", "historico", "ignorar", "valor", "valor", "ignorar"],
+    inverterDebito: null,
+  };
+
+  it("abre no mapa já preenchido, diz de onde veio e espera a pessoa confirmar", () => {
+    const { onPronto } = montar(CIGAM, "sistema", LEMBRADAS);
+
+    const titulo = screen.getByRole("heading", { name: "De quais colunas o Ledgr precisa" });
+    expect(titulo).toHaveFocus();
+    expect(screen.getByText(/já vêm preenchidas com a sua última escolha/)).toBeInTheDocument();
+    expect(screen.queryByText(/Reconhecemos o que deu para reconhecer sozinhos/)).not.toBeInTheDocument();
+    expect(coluna("DEB").getByRole("button", { name: "Valor" })).toHaveAttribute("aria-pressed", "true");
+    expect(coluna("CRED").getByRole("button", { name: "Valor" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(screen.getByRole("table", { name: "Como o Ledgr vai ler" })).getByText("-R$ 12.604,00")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirmar mapeamento" })).toBeEnabled();
+    expect(onPronto).not.toHaveBeenCalled();
+  });
+
+  it("deixa mudar antes de confirmar, e entrega a escolha que valeu", async () => {
+    const { onPronto, user } = montar(CIGAM, "sistema", LEMBRADAS);
+    await user.click(coluna("DEB").getByRole("button", { name: "Ignorar" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar mapeamento" }));
+
+    expect(onPronto.mock.calls[0][1]).toEqual({
+      mapa: ["data", "historico", "ignorar", "ignorar", "valor", "ignorar"],
+      inverterDebito: null,
+    });
+  });
+
+  it("sem escolha anterior, começa pelo diagnóstico, como sempre", () => {
+    montar();
+    expect(screen.getByRole("heading", { name: "Não deu para conciliar" })).toBeInTheDocument();
+    expect(screen.queryByText(/última escolha/)).not.toBeInTheDocument();
+  });
+
+  it("só leva o sinal do débito quando a pessoa contrariou a sugestão do arquivo", async () => {
+    const { onPronto, user } = montar();
+    await apontarDebitoECredito(user);
+    const opcao = screen.getByRole("checkbox", { name: /Débito negativo, crédito positivo/ });
+    // mexeu e voltou ao que o arquivo sugere: no mês que vem, quem diz é o arquivo de lá
+    await user.click(opcao);
+    await user.click(opcao);
+    await user.click(screen.getByRole("button", { name: "Confirmar mapeamento" }));
+    expect(onPronto.mock.calls[0][1].inverterDebito).toBeNull();
+
+    await user.click(opcao);
+    await user.click(screen.getByRole("button", { name: "Confirmar mapeamento" }));
+    expect(onPronto.mock.calls[1][1].inverterDebito).toBe(false);
+  });
+
+  it("traz o sinal que a pessoa tinha escolhido", () => {
+    montar(CIGAM, "sistema", { ...LEMBRADAS, inverterDebito: false });
+    expect(screen.getByRole("checkbox", { name: /Débito negativo, crédito positivo/ })).not.toBeChecked();
+    expect(within(screen.getByRole("table", { name: "Como o Ledgr vai ler" })).getByText("R$ 12.604,00")).toBeInTheDocument();
+  });
 });

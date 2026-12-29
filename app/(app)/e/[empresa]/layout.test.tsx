@@ -119,6 +119,15 @@ describe("AppLayout", () => {
     expect(shell(await AppLayout({ children: "conteúdo", params })).indisponivel).toBe(true);
   });
 
+  it("a conta de demonstração chega ao shell; sem o GET /me não dá para saber, e vale como se fosse (#730)", async () => {
+    auth.mockResolvedValue({ user: { email: "financeiro@telhacerta.com.br" } });
+    const conta = { empresa: "", temSenha: true, empresas: [], preferencias: null, assinatura: null };
+    for (const [doMe, esperado] of [[{}, false], [{ demonstracao: true }, true], [{ indisponivel: true }, true]] as const) {
+      contaDaSessao.mockResolvedValue({ ...conta, ...doMe });
+      expect(shell(await AppLayout({ children: "conteúdo", params })).demonstracao).toBe(esperado);
+    }
+  });
+
   it("manda para o login quando não há sessão", async () => {
     auth.mockResolvedValue(null);
     // a checagem é no servidor: a página protegida nem chega a ser montada

@@ -58,6 +58,8 @@ const ContextoDaContaInativa = createContext(false);
 const ContextoDoMcp = createContext(true);
 /** Se o `GET /me` falhou: papel, plano e cobrança são o palpite menor, e a tela não os afirma. */
 const ContextoIndisponivel = createContext(false);
+/** Se a conta é a de demonstração, de todo visitante (quem sabe é o servidor): nada da pessoa fica no navegador. */
+const ContextoDaDemonstracao = createContext(false);
 
 /**
  * O texto curto de cada escrita desligada na conta inativa (backend #156): o resumo do `detail` do 403
@@ -85,6 +87,7 @@ export function ProvedorDaConta({
   contaInativa = false,
   mcpLiberado = true,
   indisponivel = false,
+  demonstracao = false,
   children,
 }: {
   preferencias: Preferencias | null;
@@ -112,6 +115,8 @@ export function ProvedorDaConta({
   mcpLiberado?: boolean;
   /** O `GET /me` falhou: o resto aqui é o palpite menor. */
   indisponivel?: boolean;
+  /** A conta de demonstração, ou uma que o `GET /me` não deixou identificar. */
+  demonstracao?: boolean;
   children: ReactNode;
 }) {
   const dono = email.toLowerCase();
@@ -183,7 +188,9 @@ export function ProvedorDaConta({
                         <ContextoIntegracaoConfigurada.Provider value={integracaoSistemaConfigurada}>
                           <ContextoDaContaInativa.Provider value={contaInativa}>
                             <ContextoDoMcp.Provider value={mcpLiberado}>
-                              <ContextoIndisponivel.Provider value={indisponivel}>{children}</ContextoIndisponivel.Provider>
+                              <ContextoIndisponivel.Provider value={indisponivel}>
+                                <ContextoDaDemonstracao.Provider value={demonstracao}>{children}</ContextoDaDemonstracao.Provider>
+                              </ContextoIndisponivel.Provider>
                             </ContextoDoMcp.Provider>
                           </ContextoDaContaInativa.Provider>
                         </ContextoIntegracaoConfigurada.Provider>
@@ -274,6 +281,10 @@ export function useContaInativa(): boolean {
 /** Se o `GET /me` falhou: a tela diz que não carregou, em vez de afirmar papel, plano ou cobrança. */
 export function useContaIndisponivel(): boolean {
   return useContext(ContextoIndisponivel);
+}
+
+export function useDemonstracao(): boolean {
+  return useContext(ContextoDaDemonstracao);
 }
 
 /** A conexão com assistentes de IA está fora do plano: só com a cobrança ligada e o `mcp_liberado` falso. */

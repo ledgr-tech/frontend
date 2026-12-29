@@ -13,6 +13,7 @@ import { caminhoDaConciliacao } from "@/lib/caminhos";
 import { abrirConfiguracoes, avisarConciliacaoMudou, avisarMascote, TOLERANCIA_SALVA } from "@/lib/eventos";
 import { comEmpresa, ehUuid } from "@/lib/rotas";
 import { extratoGrandeDemais, TAMANHO_MAXIMO_UPLOAD_BYTES } from "@/lib/limite-de-upload";
+import { colunasLembradas, lembrarColunas, type EscolhaDeColunas } from "@/lib/colunas-do-csv";
 import {
   carregarContextoDoReenvio,
   carregarRegras,
@@ -43,7 +44,7 @@ import {
 import { ImportacaoInterrompida } from "./importacao-interrompida";
 import { LinhasNaoLidas } from "../linhas-nao-lidas";
 import { PlanosBloqueados } from "./planos-bloqueados";
-import { AvisoDeContaInativa, useAssinatura, useCobranca, useContaInativa } from "../../conta";
+import { AvisoDeContaInativa, useAssinatura, useCobranca, useContaInativa, useDemonstracao, useEmail } from "../../conta";
 import { bloqueiaConciliacao, type PrecoDoPlano } from "@/lib/assinatura";
 import { carregarPrecos } from "../../assinatura/acoes";
 import { Cabecalho } from "../../cabecalho";
@@ -99,7 +100,10 @@ function NovaConciliacao() {
   // o backend recusou a conciliação pelo plano (402): o texto dele vai no lugar do envio
   const [recusa, setRecusa] = useState<string | null>(null);
   const [precos, setPrecos] = useState<PrecoDoPlano[] | null>(null);
-  const [pendente, setPendente] = useState<Pendente | null>(null);
+  const [pendente, setPendente] = useState<(Pendente & { lembradas: EscolhaDeColunas | null }) | null>(null);
+  // a conta de demonstração é de todo visitante: sem dono, as colunas do CSV não são guardadas nem lidas
+  const email = useEmail();
+  const dono = useDemonstracao() ? "" : email;
   // os dois extratos estão lidos, mas algum veio em parte ou eles não têm nenhum dia em comum (`periodos`,
   // #676): a conciliação espera a pessoa decidir.
   // `enviados` são os que esta tentativa subiu (nunca o banco mantido da nova versão nem o sistema da IA)
@@ -208,7 +212,10 @@ function NovaConciliacao() {
       return true;
     }
     if ("erro" in conferido) setErro(conferido.erro);
-    else setPendente(conferido.pendente);
+    else {
+      const lembradas = await colunasLembradas(dono, empresaAtiva?.id ?? "", conferido.pendente.analise);
+      if (vivo.current) setPendente({ ...conferido.pendente, lembradas });
+    }
     return false;
   }
 
@@ -284,8 +291,9 @@ function NovaConciliacao() {
   }
 
   /** Mapeamento confirmado: troca o arquivo pelo reescrito e continua de onde parou. */
-  function retomar(reescrito: File) {
+  function retomar(reescrito: File, escolha: EscolhaDeColunas) {
     if (!pendente) return;
+    void lembrarColunas(dono, empresaAtiva?.id ?? "", pendente.analise, escolha);
     const banco = pendente.origem === "banco" ? reescrito : arquivoBanco;
     const sistema = pendente.origem === "sistema" ? reescrito : arquivoSistema;
     // as linhas não lidas vão no fim dele: conferido de novo, voltaria ao mapeamento
@@ -468,6 +476,7 @@ function NovaConciliacao() {
           nome={pendente.arquivo.name}
           origem={pendente.origem}
           analise={pendente.analise}
+          lembradas={pendente.lembradas}
           onPronto={retomar}
           onOutroArquivo={subirOutro}
         />
