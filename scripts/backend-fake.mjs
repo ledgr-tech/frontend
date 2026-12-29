@@ -761,7 +761,9 @@ const servidor = createServer(async (req, res) => {
   const metodo = req.method;
   const rota = (m, r) => metodo === m && (typeof r === "string" ? caminho === r : caminho.match(r));
 
-  // ----- publicas: onde a sessao nasce, links de e-mail e o atalho de dev -----
+  // ----- publicas: saude, sessao, links de e-mail e o atalho de dev -----
+
+  if (rota("GET", "/health")) return json(res, 200, { status: "ok" });
 
   if (rota("POST", "/login")) {
     const corpo = await corpoJson(req);

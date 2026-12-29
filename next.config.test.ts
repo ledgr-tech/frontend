@@ -54,9 +54,13 @@ describe("cabeçalhos de segurança", () => {
     expect(config.poweredByHeader).toBe(false);
   });
 
-  it("não deixa source map do navegador no build de produção", async () => {
+  it("permite ao Sentry gerar os mapas para upload com Turbopack e credenciais", async () => {
+    vi.stubEnv("TURBOPACK", "1");
+    vi.stubEnv("SENTRY_AUTH_TOKEN", "token-de-teste");
+    vi.stubEnv("SENTRY_ORG", "org-de-teste");
+    vi.stubEnv("SENTRY_PROJECT", "projeto-de-teste");
     const { default: config } = await import("./next.config");
-    expect(config.productionBrowserSourceMaps).not.toBe(true);
+    expect(config.productionBrowserSourceMaps).toBe(true);
   });
 });
 

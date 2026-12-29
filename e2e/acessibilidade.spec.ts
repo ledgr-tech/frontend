@@ -57,7 +57,11 @@ test("a Visão geral não ganha violação nova de acessibilidade", async ({ pag
   }
   const empresa = new URL(page.url()).pathname.split("/")[2];
   const tela = `/e/${empresa}/visao-geral`;
-  await page.goto(tela);
+  const resposta = await page.goto(tela);
+  expect(resposta?.ok()).toBe(true);
+  await expect(page).toHaveURL(tela);
   await pularTutorial(page);
+  // A tela de falha também tem o título "Visão geral". A tabela exige os dados da empresa.
+  await expect(page.getByRole("table", { name: "Atividade recente" })).toBeVisible();
   expect(await violacoesNovas(page, "visao-geral")).toEqual([]);
 });

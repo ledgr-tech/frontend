@@ -25,6 +25,12 @@ async function pularTutorial(page: Page) {
   }
 }
 
+test("a saúde do site e do simulador responde sem sessão", async ({ request }) => {
+  const resposta = await request.get("/api/saude", { maxRedirects: 0 });
+  expect(resposta.status()).toBe(200);
+  expect(await resposta.json()).toEqual({ ok: true });
+});
+
 test("F16 senha errada e e-mail inexistente dão a mesma mensagem", async ({ page }) => {
   await page.goto("/login");
   const senha = page.getByLabel(/^senha$/i);
