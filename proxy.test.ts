@@ -152,6 +152,7 @@ describe("proxy: onde ele roda (S1-09)", async () => {
       "/_next/image",
       "/_vercel/insights/script.js",
       "/api/auth/session",
+      "/api/saude",
     ];
     for (const url of estaticos) expect(roda(url), url).toBe(false);
   });
