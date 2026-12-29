@@ -31,7 +31,8 @@ describe("Reveal", () => {
     );
 
     const alvo = screen.getByText("conteúdo").parentElement as HTMLElement;
-    expect(alvo).toHaveStyle({ opacity: "0" });
+    // o motion 15 monta o opacity 0 como 0.001: invisível, mas já pintado
+    expect(alvo).toHaveStyle({ opacity: "0.001" });
     // escala borra o texto de blocos grandes durante a entrada; o deslocamento não
     expect(alvo.style.transform).toContain("translateY(16px)");
     expect(alvo.style.transform).not.toContain("scale");

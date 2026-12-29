@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { fonteDestaque } from "./fonte-destaque";
 import LandingPage from "./page";
 
@@ -141,18 +141,20 @@ describe("LandingPage", () => {
     for (const link of links) expect(link).toHaveAttribute("href", "#preco");
     const regua = () => container.querySelector<HTMLElement>(".regua-mede")!;
     regua().scrollIntoView = vi.fn();
+    // async: o aviso de "visível" do observador chega num microtask
+    const clicar = (link: HTMLElement) => act(async () => void fireEvent.click(link));
     const plano = () => regua().querySelector("#regua-mede-plano")!.textContent;
 
     // o Escritório contábil vai ao Avançado, o plano "para o escritório com equipe"
-    fireEvent.click(links[3]);
+    await clicar(links[3]);
     expect(plano()).toBe("O seu plano é o Avançado.");
     expect(regua().scrollIntoView).toHaveBeenCalled();
     // o Usuário único e a Empresa, ao Essencial; o Consultor contábil, ao Padrão
-    fireEvent.click(links[0]);
+    await clicar(links[0]);
     expect(plano()).toBe("O seu plano é o Essencial.");
-    fireEvent.click(links[1]);
+    await clicar(links[1]);
     expect(plano()).toBe("O seu plano é o Padrão.");
-    fireEvent.click(links[2]);
+    await clicar(links[2]);
     expect(plano()).toBe("O seu plano é o Essencial.");
   });
 

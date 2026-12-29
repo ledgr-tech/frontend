@@ -20,9 +20,10 @@ afterEach(() => {
 });
 
 // jsdom não implementa IntersectionObserver; motion usa para whileInView.
-// ponytail: dispara "visível" na hora — testes de landing só checam conteúdo, não animação.
+// Como no navegador, o useInView do Motion 15 recebe o aviso só depois de observe() retornar.
 if (!("IntersectionObserver" in globalThis)) {
   globalThis.IntersectionObserver = class {
+    private alvos = new Set<Element>();
     readonly root = null;
     readonly rootMargin = "";
     readonly thresholds: readonly number[] = [];
@@ -32,13 +33,21 @@ if (!("IntersectionObserver" in globalThis)) {
       readonly options?: IntersectionObserverInit,
     ) {}
     observe(el: Element) {
-      this.cb(
-        [{ target: el, isIntersecting: true } as IntersectionObserverEntry],
-        this as unknown as IntersectionObserver,
-      );
+      this.alvos.add(el);
+      queueMicrotask(() => {
+        if (!this.alvos.has(el)) return;
+        this.cb(
+          [{ target: el, isIntersecting: true } as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver,
+        );
+      });
     }
-    unobserve() {}
-    disconnect() {}
+    unobserve(el: Element) {
+      this.alvos.delete(el);
+    }
+    disconnect() {
+      this.alvos.clear();
+    }
     takeRecords(): IntersectionObserverEntry[] {
       return [];
     }
