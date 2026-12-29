@@ -299,6 +299,26 @@ describe("Conversa", () => {
     expect(onFechar).toHaveBeenCalledOnce();
   });
 
+  it("Nova conversa limpa o histórico, o rascunho e a resposta que ainda vinha", async () => {
+    const user = userEvent.setup();
+    let responder: (resposta: unknown) => void = () => {};
+    perguntarAoAssistente.mockImplementation(() => new Promise((ok) => (responder = ok)));
+    render(<Conversa contexto={CONTEXTO} onFechar={vi.fn()} />);
+
+    await user.type(screen.getByRole("textbox", { name: "Sua pergunta" }), "como convido alguém?{Enter}");
+    expect(conversa()).toHaveTextContent("como convido alguém?");
+    await user.type(screen.getByRole("textbox", { name: "Sua pergunta" }), "rascunho");
+
+    await user.click(screen.getByRole("button", { name: "Nova conversa" }));
+
+    expect(conversa()).toHaveTextContent("Setembro está 70,0% conciliado");
+    expect(conversa()).not.toHaveTextContent("como convido alguém?");
+    expect(screen.getByRole("textbox", { name: "Sua pergunta" })).toHaveValue("");
+
+    await act(async () => responder({ ok: true, dados: { resposta: "Em Equipe.", respondida: true, links: [] } }));
+    expect(conversa()).not.toHaveTextContent("Em Equipe.");
+  });
+
   it("pausa o texto animado com o painel fechado e mantém a resposta no histórico", async () => {
     vi.useFakeTimers();
     try {

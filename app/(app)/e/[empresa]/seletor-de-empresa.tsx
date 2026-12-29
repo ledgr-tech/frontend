@@ -184,9 +184,12 @@ function JanelaDeEmpresas({ ativa, aoFechar }: { ativa: EmpresaDaConta; aoFechar
 
   useEffect(() => {
     let vale = true;
-    carregarEmpresas().then((resposta) => {
-      if (vale && resposta.ok) setCarregadas(resposta.dados);
-    });
+    carregarEmpresas()
+      .then((resposta) => {
+        if (vale && resposta.ok) setCarregadas(resposta.dados);
+      })
+      // sem resposta, a lista do `GET /me` continua valendo
+      .catch(() => {});
     return () => {
       vale = false;
     };

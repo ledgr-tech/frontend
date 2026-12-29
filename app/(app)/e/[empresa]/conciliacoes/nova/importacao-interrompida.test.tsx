@@ -165,7 +165,23 @@ describe("ImportacaoInterrompida", () => {
       expect(screen.getByText('Linha 5: Data que não dá para ler: "ontem".')).toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: "Confirmar mapeamento" }));
-      expect(await texto(onPronto.mock.calls[0][0])).not.toContain("Linha estragada");
+      const enviado = await texto(onPronto.mock.calls[0][0]);
+      expect(enviado).not.toContain("Linha estragada");
+      // o backend conta a linha, e o fechamento cobra a ressalva
+      expect(enviado).toMatch(/\n;Linha 5: Data que não dá para ler\.;\n$/);
+    });
+
+    it("lists every line that stays out, outside the live region", async () => {
+      const ruins = Array.from({ length: 12 }, (_, i) => `ontem;Linha ${i};0;1,00;0,00;0`).join("\n");
+      const { user } = montar(`${CIGAM}\n${ruins}`);
+      await apontarDebitoECredito(user);
+
+      const lista = screen.getByRole("region", { name: "Linhas não lidas do extrato do sistema" });
+      expect(within(lista).getAllByRole("listitem")).toHaveLength(12);
+      expect(within(lista).getByText('Linha 16: Data que não dá para ler: "ontem".')).toBeInTheDocument();
+      // o leitor de tela anuncia a contagem, não as doze linhas
+      expect(lista.closest("[aria-live]")).toBeNull();
+      expect(screen.getByText("3 linhas prontas para conciliar. 12 ficam de fora.").closest("[aria-live]")).not.toBeNull();
     });
 
     it("does not let every line stay out", async () => {
@@ -193,7 +209,24 @@ it("a prévia não mostra valor na linha com coluna a mais, e diz por que ela fi
   expect(previa.getByRole("row", { name: "01/09/2026 PIX —" })).toBeInTheDocument();
   expect(screen.getByText(/^Linha 2: A linha tem 4 colunas e o cabeçalho tem 3\./)).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Confirmar mapeamento" }));
-  expect(await texto(onPronto.mock.calls[0][0])).toBe("data;valor;descricao\n2026-09-02;20.00;TED\n");
+  expect(await texto(onPronto.mock.calls[0][0])).toBe(
+    "data;valor;descricao\n2026-09-02;20.00;TED\n;Linha 2: A linha tem 4 colunas e o cabeçalho tem 3. Confira se há separador sobrando.;\n",
+  );
+});
+
+it("a linha sem a coluna do meio aparece como problema e não leva o saldo no lugar do valor (#687)", async () => {
+  const { user, onPronto } = montar(
+    "data;historico;referencia;valor;saldo\n01/09/2026;PIX;REF1;1,00;501,00\n02/09/2026;TED;20,00;521,00",
+  );
+  await user.click(screen.getByRole("button", { name: "Apontar as colunas" }));
+  const previa = within(screen.getByRole("table", { name: "Como o Ledgr vai ler" }));
+  expect(previa.getByRole("row", { name: "02/09/2026 TED —" })).toBeInTheDocument();
+  expect(screen.getByText(/1 linha pronta para conciliar\. 1 fica de fora\./)).toBeInTheDocument();
+  expect(screen.getByText(/^Linha 3: A linha tem 4 colunas e o cabeçalho tem 5: não dá para saber qual falta\./)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Confirmar mapeamento" }));
+  expect(await texto(onPronto.mock.calls[0][0])).toMatch(
+    /^data;valor;descricao\n2026-09-01;1\.00;PIX\n;Linha 3: A linha tem 4 colunas e o cabeçalho tem 5: não dá para saber qual falta\.[^;]*;\n$/,
+  );
 });
 
 it("débito que já vem negativo chega com a opção de inverter desligada, e a pessoa pode ligar (#683)", async () => {
@@ -206,4 +239,15 @@ it("débito que já vem negativo chega com a opção de inverter desligada, e a 
   await user.click(opcao);
   expect(opcao).toBeChecked();
   expect(previa.getByText("R$ 12.604,00")).toBeInTheDocument();
+});
+
+it("status com um D no meio não vira débito/crédito fixo, e as duas linhas entram positivas (#687)", async () => {
+  const { user, onPronto } = montar("data;historico;valor;situacao;obs\n01/09/2026;PIX;100,00;D;ok\n02/09/2026;TED;20,00;P;");
+  await user.click(screen.getByRole("button", { name: "Apontar as colunas" }));
+  expect(coluna("situacao").queryByText("Débito/crédito")).not.toBeInTheDocument();
+  // a pessoa segue podendo dizer o que a coluna é
+  expect(coluna("situacao").getAllByRole("button").length).toBeGreaterThan(0);
+  expect(screen.queryByText(/fica de fora/)).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Confirmar mapeamento" }));
+  expect(await texto(onPronto.mock.calls[0][0])).toBe("data;valor;descricao\n2026-09-01;100.00;PIX\n2026-09-02;20.00;TED\n");
 });

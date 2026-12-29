@@ -166,8 +166,9 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
   const fecharConvite = useCallback(() => setConviteAberto(false), []);
 
   function atualizarEmpresa(atualizada: EmpresaCliente) {
-    // fixa a escolhida: se o novo nome a tirou do primeiro lugar da ordem, o painel continua nela
-    setEscolhida(atualizada.id);
+    // fixa a escolhida: se o novo nome a tirou do primeiro lugar da ordem, o painel continua nela. Quem já
+    // escolheu outra durante a espera fica na outra; a que o filtro escondeu não conta, porque não era a do painel
+    setEscolhida((anterior) => (anterior && visiveis.some((empresa) => empresa.id === anterior) ? anterior : atualizada.id));
     // o PATCH devolve o cadastro sem `favorita` nem `situacao`; mesclar mantém os campos da lista
     setEmpresas((atuais) => atuais.map((outra) => (outra.id === atualizada.id ? { ...outra, ...atualizada } : outra)));
   }

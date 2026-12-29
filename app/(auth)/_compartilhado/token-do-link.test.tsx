@@ -1,6 +1,6 @@
 import { StrictMode, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AceitarConvite } from "../aceitar-convite/formulario";
 import ConfirmarEmailPage from "../confirmar-email/page";
@@ -39,7 +39,7 @@ const TELAS: Tela[] = [
       await user.click(screen.getByRole("button", { name: "Salvar senha nova" }));
       return acoes.redefinirSenha.mock.calls[0]?.[0];
     },
-    semToken: "Este link está incompleto.",
+    semToken: "Abra de novo o link do e-mail.",
   },
   {
     caminho: "/confirmar-email",
@@ -48,7 +48,7 @@ const TELAS: Tela[] = [
       await userEvent.setup().click(await screen.findByRole("button", { name: "Confirmar e-mail novo" }));
       return acoes.confirmarEmail.mock.calls[0]?.[0];
     },
-    semToken: "Este link está incompleto.",
+    semToken: "Abra de novo o link do e-mail.",
   },
   {
     caminho: "/aceitar-convite",
@@ -57,7 +57,7 @@ const TELAS: Tela[] = [
       await screen.findByRole("heading", { name: "Entrar na Padaria Ltda" });
       return acoes.consultarConvite.mock.calls[0]?.[0];
     },
-    semToken: "Convite indisponível.",
+    semToken: "Abra de novo o link do e-mail.",
   },
 ];
 
@@ -88,7 +88,7 @@ describe.each(TELAS)("o token do link de e-mail em $caminho", ({ caminho, tela, 
     const entradas = window.history.length;
     render(tela);
 
-    expect(enderecoAtual()).toBe(`${caminho}?origem=email`);
+    await waitFor(() => expect(enderecoAtual()).toBe(`${caminho}?origem=email`));
     expect(window.history.length).toBe(entradas);
     expect(await tokenMandado()).toBe("ab+c.d-e_f");
   });
@@ -98,7 +98,7 @@ describe.each(TELAS)("o token do link de e-mail em $caminho", ({ caminho, tela, 
     render(<StrictMode>{tela}</StrictMode>);
 
     expect(await tokenMandado()).toBe("tok");
-    expect(enderecoAtual()).toBe(caminho);
+    await waitFor(() => expect(enderecoAtual()).toBe(caminho));
   });
 
   it.each(["#token=", "#outra-coisa", "?token=na-query"])("com %s não há token: nada é chamado e o fragmento sai", async (resto) => {
@@ -106,7 +106,7 @@ describe.each(TELAS)("o token do link de e-mail em $caminho", ({ caminho, tela, 
     render(tela);
 
     expect(await screen.findByRole("heading", { name: semToken })).toBeInTheDocument();
-    expect(window.location.hash).toBe("");
+    await waitFor(() => expect(window.location.hash).toBe(""));
     for (const acao of Object.values(acoes)) expect(acao).not.toHaveBeenCalled();
   });
 

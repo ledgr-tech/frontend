@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { comEmpresa, ehUuid } from "./rotas";
+import { caminhoDoLogin, comEmpresa, ehUuid } from "./rotas";
 
 /**
  * A empresa da aba, vista do servidor: o `proxy.ts` leu o `/e/<uuid>/` da URL e deixou no pedido o
@@ -23,7 +23,19 @@ export async function caminhoDoApp(caminho: string): Promise<string> {
   return empresa ? comEmpresa(empresa, caminho) : caminho;
 }
 
-/** O `redirect` do Next para dentro do app: leva à tela na empresa em que a pessoa está. */
+/** O endereço que o navegador pediu, com a busca (o `proxy.ts` o deixou no pedido); null fora de uma requisição. */
+async function enderecoPedido(): Promise<string | null> {
+  try {
+    return (await headers()).get("x-ledgr-caminho");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * O `redirect` do Next para dentro do app: leva à tela na empresa em que a pessoa está. Ao login, leva junto a
+ * tela pedida, e entrar volta a ela (#714); por isso ninguém usa um `redirect("/login")` cru.
+ */
 export async function redirecionarNoApp(caminho: string): Promise<never> {
-  redirect(await caminhoDoApp(caminho));
+  redirect(caminho === "/login" ? caminhoDoLogin(await enderecoPedido()) : await caminhoDoApp(caminho));
 }

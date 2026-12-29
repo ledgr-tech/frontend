@@ -33,7 +33,7 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 // abaixo disso o painel sobe para antes da lista (o mesmo corte do .conc-mesa em globals.css)
 const PAINEL_AO_LADO = "(min-width: 1100px)";
 
-type EstadoDaEquipe = Equipe | "carregando" | "sem-rota" | "falhou";
+export type EstadoDaEquipe = Equipe | "carregando" | "sem-rota" | "falhou";
 
 /** Carrega a equipe ao montar; `recarregar` volta a "carregando" e busca de novo. */
 export function useEquipe(): {
@@ -46,14 +46,20 @@ export function useEquipe(): {
   // undefined até a primeira busca (e de novo no "Tentar de novo")
   const [estado, setEstado] = useState<EstadoDaEquipe | undefined>(undefined);
 
+  // só a última busca vale: a de antes, que responde depois, traria a lista velha
+  const busca = useRef(0);
   const carregar = useCallback(() => {
+    const esta = ++busca.current;
     carregarEquipe(papel).then(
       (resposta) => {
+        if (esta !== busca.current) return;
         if (resposta.ok) setEstado(resposta.dados);
         else if (resposta.status === 401) router.push("/login");
         else setEstado(resposta.status === 404 ? "sem-rota" : "falhou");
       },
-      () => setEstado("falhou"),
+      () => {
+        if (esta === busca.current) setEstado("falhou");
+      },
     );
   }, [papel, router]);
 

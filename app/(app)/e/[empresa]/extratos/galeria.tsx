@@ -1,10 +1,10 @@
 "use client";
 
-import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
-import { caminhoDaConciliacao, caminhoDoOriginal } from "@/lib/caminhos";
+import { caminhoDaConciliacao, caminhoDoFechamento, caminhoDoOriginal } from "@/lib/caminhos";
 import { avisarConciliacaoMudou } from "@/lib/eventos";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { useCobranca, useGuardaArquivoOriginal, usePodeFechar } from "../conta";
@@ -16,7 +16,8 @@ import { formatarDataHora, formatarInteiro, formatarPercentual } from "../dashbo
 import { tituloDaCompetencia } from "../fechamentos/fechamento";
 import { IconeOrigem } from "../icone-origem";
 import { formatarMoeda } from "@/lib/mock-data";
-import { data, periodo } from "../saldo";
+import { data, periodo, periodosSemDiaEmComum } from "../saldo";
+import { BotaoFecharJanela, ModalDaTela } from "../empresas/modal-da-tela";
 import { LinhasNaoLidas, type LeitorDeMotivos } from "./linhas-nao-lidas";
 
 /**
@@ -50,12 +51,14 @@ function primeiro(arquivos: ArquivoExtrato[], condicao: (arquivo: ArquivoExtrato
 export function Painel({
   arquivo,
   arquivos,
+  mesesFechados,
   lerMotivos,
   antes,
   aviso,
 }: {
   arquivo: ArquivoExtrato;
   arquivos: ArquivoExtrato[];
+  mesesFechados: string[] | null;
   lerMotivos: LeitorDeMotivos;
   antes?: ReactNode;
   aviso?: ReactNode;
@@ -150,7 +153,7 @@ export function Painel({
 
       {arquivo.naoLidas > 0 && <LinhasNaoLidas arquivo={arquivo} ler={lerMotivos} />}
 
-      {!arquivo.conciliado && lido(arquivo) && <ConciliarArquivo arquivo={arquivo} arquivos={arquivos} />}
+      {!arquivo.conciliado && lido(arquivo) && <ConciliarArquivo arquivo={arquivo} arquivos={arquivos} mesesFechados={mesesFechados} />}
 
       {arquivo.resultado && (
         <div className="extrato-abrir">
@@ -251,12 +254,32 @@ export function lido(arquivo: ArquivoExtrato): boolean {
   return arquivo.situacao === "concluido" || arquivo.situacao === "concluido_com_erros";
 }
 
+/** O período do arquivo nos campos de `GET /extratos/{id}`, para a conferência ser a mesma da Nova conciliação. */
+const comPeriodo = ({ periodo: dias }: ArquivoExtrato) => ({ periodo_inicio: dias?.inicio, periodo_fim: dias?.fim });
+
+/** Com o mês fechado o backend recusa a conciliação (409): o caminho é reabrir. */
+export function MesFechadoParaConciliar({ mes }: { mes: string }) {
+  return (
+    <p className="vg-nota maco-nota">
+      Mês fechado: para conciliar, reabra em <Link href={caminhoDoFechamento(mes)}>Fechamentos</Link>.
+    </p>
+  );
+}
+
 /**
  * Um arquivo enviado que nunca entrou numa conciliação (revisão de 15/10): em vez de só dizer "Não
  * conciliado", o painel oferece conciliá-lo com um arquivo do outro lado que já está no Ledgr
  * (`POST /conciliacoes` com os dois ids), o do mesmo mês primeiro, sem enviar nada de novo.
  */
-export function ConciliarArquivo({ arquivo, arquivos }: { arquivo: ArquivoExtrato; arquivos: ArquivoExtrato[] }) {
+export function ConciliarArquivo({
+  arquivo,
+  arquivos,
+  mesesFechados,
+}: {
+  arquivo: ArquivoExtrato;
+  arquivos: ArquivoExtrato[];
+  mesesFechados: string[] | null;
+}) {
   const router = useRoteador();
   const outroLado = arquivo.origem === "banco" ? "sistema" : "banco";
   // do mesmo mês primeiro; no resto, a ordem de chegada (o enviado por último antes)
@@ -270,34 +293,60 @@ export function ConciliarArquivo({ arquivo, arquivos }: { arquivo: ArquivoExtrat
   );
   // o painel abre com a sugerida, e as outras, que podem ser centenas, entram logo em seguida
   const naLista = useDeferredValue(opcoes, opcoes.slice(0, 1));
-  const [escolhido, setEscolhido] = useState(opcoes[0]?.id ?? "");
+  const [escolha, setEscolha] = useState<string | null>(null);
+  // derivado: as opções podem chegar depois ("Tentar de novo"), e vale sempre a que está à vista
+  const escolhido = opcoes.find((opcao) => opcao.id === escolha) ?? opcoes[0];
   const [enviando, setEnviando] = useState(false);
+  const [conferindo, setConferindo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   // 402: o teste acabou (spec 2026-10-15-primeiro-uso); o motivo vem com o caminho para os planos
   const [semPlano, setSemPlano] = useState(false);
   const cobranca = useCobranca();
   const emCurso = useRef(false);
+  // quem saiu daqui durante a espera não é puxado para a comparação
+  const vivo = useRef(true);
+  useEffect(() => {
+    vivo.current = true;
+    return () => {
+      vivo.current = false;
+    };
+  }, []);
+
+  // o mês da conciliação é o do extrato do banco, que aqui pode ser o escolhido no seletor (#701)
+  const doBanco = arquivo.origem === "banco" ? arquivo : escolhido;
+  const mes = (doBanco ?? arquivo).competencia;
+  const aviso = mes && mesesFechados?.includes(mes) && <MesFechadoParaConciliar mes={mes} />;
 
   if (opcoes.length === 0) {
-    return <p className="vg-nota">{`Envie um extrato do ${outroLado} para conciliar este.`}</p>;
+    return (
+      <>
+        <p className="vg-nota">{`Envie um extrato do ${outroLado} para conciliar este.`}</p>
+        {aviso}
+      </>
+    );
   }
+
+  const [banco, sistema] = arquivo.origem === "banco" ? [arquivo, escolhido] : [escolhido, arquivo];
+  // a conferência da Nova conciliação (#676): com o mês errado ou com linhas de fora, conciliar não tem volta
+  const periodos = periodosSemDiaEmComum(comPeriodo(banco), comPeriodo(sistema));
+  const lidosEmParte = [banco, sistema].filter((lado) => lado.situacao === "concluido_com_erros");
 
   async function enviar() {
     if (emCurso.current) return;
     emCurso.current = true;
-    const banco = arquivo.origem === "banco" ? arquivo.id : escolhido;
-    const sistema = arquivo.origem === "banco" ? escolhido : arquivo.id;
+    setConferindo(false);
     setEnviando(true);
     setErro(null);
     let resposta: Awaited<ReturnType<typeof conciliar>>;
     try {
-      resposta = await conciliar(banco, sistema);
+      resposta = await conciliar(banco.id, sistema.id);
     } catch {
       resposta = { ok: false, status: 0, erro: SEM_SERVIDOR };
     }
     if (resposta.ok) {
       avisarConciliacaoMudou();
-      router.push(caminhoDaConciliacao(banco, sistema));
+      if (vivo.current) router.push(caminhoDaConciliacao(banco.id, sistema.id));
+      else router.refresh();
       return;
     }
     emCurso.current = false;
@@ -312,7 +361,7 @@ export function ConciliarArquivo({ arquivo, arquivos }: { arquivo: ArquivoExtrat
       <h4>Conciliar este extrato</h4>
       <label className="extrato-conciliar-campo">
         <span>{`Com o extrato do ${outroLado}`}</span>
-        <select className="input" value={escolhido} onChange={(evento) => setEscolhido(evento.target.value)}>
+        <select className="input" value={escolhido.id} onChange={(evento) => setEscolha(evento.target.value)}>
           {naLista.map((opcao) => (
             <option key={opcao.id} value={opcao.id}>
               {opcao.competencia ? `${opcao.nome} · ${tituloDaCompetencia(opcao.competencia).toLowerCase()}` : opcao.nome}
@@ -320,9 +369,54 @@ export function ConciliarArquivo({ arquivo, arquivos }: { arquivo: ArquivoExtrat
           ))}
         </select>
       </label>
-      <button type="button" className="btn btn-primary" onClick={() => void enviar()} disabled={enviando} aria-busy={enviando || undefined}>
+      {aviso}
+      <button
+        type="button"
+        className="btn btn-primary"
+        onClick={() => (periodos || lidosEmParte.length > 0 ? setConferindo(true) : void enviar())}
+        disabled={enviando}
+        aria-busy={enviando || undefined}
+      >
         {enviando ? "Conciliando…" : "Conciliar"}
       </button>
+      {conferindo && (
+        <ModalDaTela
+          titulo={periodos ? "Os extratos são de períodos diferentes" : "Nem todas as linhas foram lidas"}
+          aoFechar={() => setConferindo(false)}
+        >
+          {periodos && (
+            <>
+              <p className="dialog-body">
+                Os períodos não têm nenhum dia em comum. Isso pode gerar divergências na conciliação.
+              </p>
+              <p className="dialog-body">
+                <strong>{`Banco: ${periodos.banco}. Sistema: ${periodos.sistema}.`}</strong>
+              </p>
+            </>
+          )}
+          {lidosEmParte.map((lado) => (
+            <p key={lado.id} className="dialog-body">
+              <strong>
+                {`Extrato do ${lado.origem}: ${formatarInteiro(lado.naoLidas)} ${lado.naoLidas === 1 ? "linha não lida" : "linhas não lidas"}.`}
+              </strong>
+            </p>
+          ))}
+          {lidosEmParte.length > 0 && (
+            <p className="dialog-body">
+              A conciliação usará somente as linhas válidas. O motivo de cada linha está no painel do arquivo.
+            </p>
+          )}
+          <div className="dialog-actions">
+            {/* o primeiro botão recebe o foco: um Enter a mais não concilia sem a pessoa ler */}
+            <BotaoFecharJanela aoFechar={() => setConferindo(false)} className="btn btn-secondary">
+              Voltar
+            </BotaoFecharJanela>
+            <button type="button" className="btn btn-primary" onClick={() => void enviar()}>
+              {periodos ? "Conciliar mesmo assim" : "Continuar com linhas válidas"}
+            </button>
+          </div>
+        </ModalDaTela>
+      )}
       {erro && (
         <p role="alert" className="extrato-conciliar-erro">
           {erro}

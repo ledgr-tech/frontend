@@ -3,6 +3,7 @@ import { aprovadaDepois, podeDesfazerAprovacao } from "@/lib/aprovacao";
 import { estaResolvida } from "../../dashboard/resumo";
 import { situacaoDaLinha } from "./situacao";
 import { podeAceitarValor } from "./aceite-do-valor";
+import type { Modo } from "./rascunhos";
 
 /** O que o painel oferece para decidir a linha em foco: as mesmas ações, com as mesmas regras, da janela da linha (#368). */
 type AcoesDoPainel = {
@@ -67,6 +68,14 @@ export function acoesDoPainel({
     avisoDeQuemAprovou: aprovada && !souQuemAprovou,
     aceitarValor: real && podeAceitarValor(linha, podeDecidir),
   };
+}
+
+/**
+ * Se aquele campo ainda cabe na linha. O mês fechado no meio não o tira da tela: o texto fica à vista, com o motivo da
+ * recusa, e vale se o mês reabrir. A linha decidida por outra pessoa tira: o texto espera guardado, e volta com ela.
+ */
+export function cabeNaLinha(modo: Modo, onde: Omit<Parameters<typeof acoesDoPainel>[0], "podeDecidir">): boolean {
+  return acoesDoPainel({ ...onde, podeDecidir: true })[modo === "rejeitar" ? "aprovar" : modo];
 }
 
 /**

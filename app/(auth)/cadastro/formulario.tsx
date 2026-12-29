@@ -12,6 +12,7 @@ import {
   type ResultadoCadastro,
   type ResultadoVerificacao,
 } from "../acoes";
+import { MENSAGEM_GOOGLE, ehIdaAoGoogle } from "@/lib/google";
 import { CampoLista, CampoTexto } from "../_compartilhado/campo-texto";
 import { MascoteNoCartao } from "../_compartilhado/mascote-no-cartao";
 import { MensagemErro } from "../_compartilhado/mensagem-erro";
@@ -294,6 +295,12 @@ export function FormularioCadastro({ google }: PropsCadastro) {
    * vindo da Receita, o passo para uma vez para a pessoa conferir.
    */
   function cobrarAposVerificar(preenchidos: Valores, chave: string): boolean {
+    // os campos seguem editáveis durante a espera: um apagado nela não passa
+    const mudados = errosDoPasso();
+    if (Object.keys(mudados).length > 0) {
+      voltarAoCampo(mudados);
+      return false;
+    }
     const atuais = { ...valoresAtuais.current, ...preenchidos };
     const novos: Erros = {};
     for (const campo of passo.campos) {
@@ -401,15 +408,6 @@ export function FormularioCadastro({ google }: PropsCadastro) {
     setSugestaoRazao(null);
     setAvisoReceita(null);
 
-    const proximoPasso = passos[indicePasso + 1];
-    // o e-mail do responsável começa igual ao e-mail de acesso
-    if (proximoPasso.id === "sistema" && !valores.emailResponsavel) {
-      setValores((atual) => {
-        const atualizados = { ...atual, emailResponsavel: (atual.email ?? "").trim() };
-        valoresAtuais.current = atualizados;
-        return atualizados;
-      });
-    }
     irPara(indicePasso + 1);
     setPassou(true);
     if (timerJoinha.current) clearTimeout(timerJoinha.current);
@@ -583,7 +581,14 @@ export function FormularioCadastro({ google }: PropsCadastro) {
                 type="button"
                 className="link-animado"
                 style={{ marginTop: 8, fontSize: 14.5 }}
-                onClick={() => void entrarComGoogle()}
+                onClick={() =>
+                  void entrarComGoogle().then(
+                    () => setErroGeral(ERRO_GERAL.google_indisponivel),
+                    (erro: unknown) => {
+                      if (!ehIdaAoGoogle(erro)) setErroGeral(MENSAGEM_GOOGLE.falha);
+                    },
+                  )
+                }
               >
                 Entrar com o Google de novo
               </button>

@@ -8,7 +8,7 @@ import { estiloBotao, estiloTexto, estiloTitulo } from "../_compartilhado/estilo
 import { MensagemErro } from "../_compartilhado/mensagem-erro";
 import { MolduraAuth } from "../_compartilhado/moldura-auth";
 import { MascoteDoRelogio } from "../_compartilhado/mascote-do-relogio";
-import { lerTokenDoLink } from "../_compartilhado/token-do-link";
+import { lerTokenDoLink, useLinkNaMesmaAba } from "../_compartilhado/link-do-email";
 
 /**
  * Onde cai o link da troca de e-mail (backend #149, ADR-012 com o adendo de 22/10):
@@ -51,8 +51,9 @@ export default function ConfirmarEmailPage() {
   const [erro, setErro] = useState("");
   const [emailNovo, setEmailNovo] = useState("");
   const token = useRef("");
-  // o StrictMode roda o efeito duas vezes em dev: na segunda o fragmento já foi apagado
+  // o StrictMode roda o efeito duas vezes em dev: o link é lido só na primeira
   const tokenLido = useRef(false);
+  useLinkNaMesmaAba();
 
   useEffect(() => {
     if (tokenLido.current) return;
@@ -90,8 +91,8 @@ export default function ConfirmarEmailPage() {
   if (etapa !== "pronto" && etapa !== "enviando") {
     const aviso = {
       sem_token: {
-        titulo: "Este link está incompleto.",
-        texto: "Abra o link direto do e-mail, sem cortar nenhuma parte, ou peça a troca de novo em Configurações › Conta.",
+        titulo: "Abra de novo o link do e-mail.",
+        texto: "Por segurança, o endereço desta página não guarda o código do link. Se ele não abrir, peça a troca de novo em Configurações › Conta.",
         acao: "Ir para o login",
       },
       link_invalido: {

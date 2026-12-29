@@ -42,6 +42,13 @@ describe("parDoOutroLado", () => {
     expect(parDoOutroLado(BANCO_GAMA, [BANCO_GAMA, longe, SISTEMA_GAMA])?.valor).toBe(-3020);
   });
 
+  it("1 centavo para cima e 1 para baixo empatam, e a descrição decide", () => {
+    const banco = linha({ id: "b", dataISO: "2026-07-06", valorBanco: 100.1 });
+    const alpha = linha({ id: "a", descricao: "Alpha", dataSistema: "06/07", valorSistema: 100.11 });
+    const zeta = linha({ id: "z", descricao: "Zeta", dataSistema: "06/07", valorSistema: 100.09 });
+    expect(parDoOutroLado(banco, [banco, zeta, alpha])?.descricao).toBe("Alpha");
+  });
+
   it("não sugere lançamento que já formou par numa linha que bateu", () => {
     const batida = linha({ id: "m", status: "match_exato", valorBanco: -3100, valorSistema: -3100, dataSistema: "06/07" });
     expect(parDoOutroLado(BANCO_GAMA, [BANCO_GAMA, batida])).toBeNull();

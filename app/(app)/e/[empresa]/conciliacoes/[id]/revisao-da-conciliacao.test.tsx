@@ -15,6 +15,7 @@ function montar(revisao: Partial<Revisao>) {
     <RevisaoDaConciliacao
       revisao={{ ...VAZIA, ...revisao }}
       conciliacao={{ id: "banco", extratoSistemaId: "sistema" }}
+      endereco={new URLSearchParams("status=revisao")}
       mes="2026-09"
       onRever={onRever}
     />,
@@ -98,7 +99,7 @@ describe("RevisaoDaConciliacao", () => {
     expect(itens[1]).toHaveTextContent("possível duplicidade justificada");
     expect(itens[1]).not.toHaveTextContent("motivo pouco claro");
     expect(itens[2]).toHaveTextContent("possível duplicidade justificada, motivo pouco claro");
-    expect(within(itens[0]).getByRole("link")).toHaveAttribute("href", "/conciliacoes/banco/l1?sistema=sistema");
+    expect(within(itens[0]).getByRole("link")).toHaveAttribute("href", "/conciliacoes/banco/l1?sistema=sistema&status=revisao");
   });
 
   it("motivo comprido aparece cortado: o texto inteiro está no detalhe da linha", () => {

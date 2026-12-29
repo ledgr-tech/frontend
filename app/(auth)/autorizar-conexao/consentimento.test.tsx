@@ -60,7 +60,9 @@ describe("Consentimento", () => {
     expect(screen.getByText(/não muda nada no Ledgr/)).toBeInTheDocument();
     // as duas listas resumem a Política (#361): o que a IA lê e o que nunca recebe
     const le = screen.getByRole("list", { name: "Claude lê" });
-    expect(within(le).getAllByRole("listitem")).toHaveLength(4);
+    expect(within(le).getByText(/Todos os lançamentos do mês, inclusive os conciliados/)).toBeInTheDocument();
+    expect(within(le).getByText(/as entradas, as saídas e o saldo final/)).toBeInTheDocument();
+    expect(within(le).getByText(/nome de exibição/)).toBeInTheDocument();
     expect(within(le).getByText(/A razão social e o CNPJ das empresas escolhidas/)).toBeInTheDocument();
     const nunca = screen.getByRole("list", { name: "Claude nunca recebe" });
     expect(within(nunca).getAllByRole("listitem")).toHaveLength(5);

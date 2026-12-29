@@ -727,9 +727,9 @@ export default async function LandingPage() {
             >
               Começar agora
             </Link>
-            <Link href="/login" className="btn btn-ghost" style={{ fontSize: 15, color: "var(--color-neutral-300)" }}>
+            <a href="#telas" className="btn btn-ghost" style={{ fontSize: 15, color: "var(--color-neutral-300)" }}>
               Ver o sistema por dentro
-            </Link>
+            </a>
           </div>
         </div>
       </section>
@@ -784,7 +784,7 @@ export default async function LandingPage() {
               color: "color-mix(in srgb, var(--color-text) 68%, transparent)",
             }}
           >
-            <span>© 2026 Ledgr · Passo Fundo, RS</span>
+            <span>© Ledgr · Passo Fundo, RS</span>
             <span>Lemos apenas os arquivos que você envia · nenhuma credencial bancária</span>
           </div>
         </div>

@@ -147,7 +147,8 @@ describe("CadastroPage", () => {
     expect(
       screen.getByText(/o CSV exportado dele também funciona\./),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("E-mail do responsável")).toHaveValue("financeiro@telhacerta.com.br");
+    // só o sistema: o e-mail de contato é o do acesso
+    expect(screen.getAllByRole("textbox")).toEqual([screen.getByLabelText("Sistema de gestão")]);
     expect(screen.getByLabelText("Sistema de gestão")).toHaveAttribute("placeholder", "Omie, Bling, Tiny, outro…");
     expect(screen.getByRole("button", { name: "Concluir cadastro" })).toBeInTheDocument();
   });
@@ -880,7 +881,6 @@ describe("CadastroPage", () => {
       await ateOFim(user);
 
       expect(verificarCadastro).toHaveBeenCalledWith({ email: "ana@gmail.com", cnpj: "12.345.678/0001-95" });
-      // o e-mail do responsável começa igual ao da conta Google
       expect(await screen.findByText(/Criando sua conta/)).toBeInTheDocument();
       await waitFor(() =>
         expect(cadastrarComGoogle).toHaveBeenCalledWith({
@@ -909,6 +909,7 @@ describe("CadastroPage", () => {
 
     it("offers Google again when its confirmation expired", async () => {
       cadastrarComGoogle.mockResolvedValue({ ok: false, erro: "google_expirado" });
+      entrarComGoogle.mockRejectedValueOnce(new Error("rede"));
       const user = userEvent.setup();
       render(<FormularioCadastro google={GOOGLE} />);
 
@@ -917,6 +918,7 @@ describe("CadastroPage", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent("A confirmação do Google venceu.");
       await user.click(screen.getByRole("button", { name: "Entrar com o Google de novo" }));
       expect(entrarComGoogle).toHaveBeenCalledTimes(1);
+      expect(await screen.findByText("Não foi possível entrar com o Google. Tente de novo em instantes.")).toBeInTheDocument();
     });
   });
 });

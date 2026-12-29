@@ -3,10 +3,12 @@
 import type { ReactNode } from "react";
 import { LucideProvider } from "lucide-react";
 import { sair } from "../../../(auth)/acoes";
+import { ehRedirectDoNext } from "@/lib/redirect-do-next";
 import { AvisoDeAcesso } from "./aviso-de-acesso";
 import { MenuLateral } from "./menu-lateral";
 import { BarraSuperior, type LeituraDosAvisos } from "./barra-superior";
 import { EmpresaDaSessao } from "./cabecalho";
+import { TituloDaAba } from "./titulo-da-aba";
 import { TRACO_ICONE } from "./traco-icone";
 import { ProvedorDaConta } from "./conta";
 import { TutorialDaRota } from "./tutorial/tutorial-da-rota";
@@ -15,6 +17,14 @@ import type { Preferencias } from "@/lib/preferencias";
 import type { Assinatura } from "@/lib/assinatura";
 import type { LimitesDaConta } from "@/lib/limites";
 import type { Papel } from "@/lib/papel";
+
+// sem rede, ou com um deploy novo no meio, a sessão continua aberta: quem clicou em Sair precisa saber. O alerta do
+// navegador aparece também por cima da janela de Configurações, que tem o mesmo botão
+function sairDaConta() {
+  sair().catch((erro: unknown) => {
+    if (!ehRedirectDoNext(erro)) window.alert("Não foi possível sair agora: a sua sessão continua aberta. Recarregue a página e tente de novo.");
+  });
+}
 
 export function Shell({
   avisos,
@@ -72,6 +82,7 @@ export function Shell({
 }) {
   return (
     <EmpresaDaSessao value={empresa}>
+      <TituloDaAba empresa={empresa} />
       <ProvedorDaConta
         preferencias={preferencias}
         assinatura={assinatura}
@@ -100,7 +111,7 @@ export function Shell({
               empresa={nomeDaConta ?? empresa}
               temSenha={temSenha}
               papel={papel}
-              onSair={() => void sair()}
+              onSair={sairDaConta}
             />
             <main className="app-principal">
               <BarraSuperior avisosDaCarga={avisos} contaInativa={contaInativa} />

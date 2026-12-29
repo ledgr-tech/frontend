@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { naEmpresa, perguntaAoSair } from "@/tests/aviso-ao-sair";
 import { JustificarEmLote, textoDoLote } from "./justificar-em-lote";
 
 const DICA = "Diga o que aconteceu, por exemplo: tarifa cobrada pelo banco e não lançada.";
@@ -15,12 +16,33 @@ describe("JustificarEmLote", () => {
     const campo = screen.getByRole("textbox", { name: "Motivo da justificativa" });
     expect(campo).toHaveFocus();
     expect(campo).toHaveAttribute("maxlength", "1000");
+    expect(screen.getByText("0 de 1.000 caracteres")).toBeInTheDocument();
     expect(screen.getByText(/Fica no registro com o seu nome e o horário/)).toBeInTheDocument();
     await user.type(campo, "  Juros do mês.  ");
     await user.click(screen.getByRole("button", { name: "Justificar" }));
 
     expect(onJustificar).toHaveBeenCalledWith("Juros do mês.");
     expect(screen.getByRole("button", { name: "Justificar as 3 linhas selecionadas" })).toBeInTheDocument();
+  });
+
+  it("com o motivo escrito, o navegador pergunta antes de fechar a aba, até gravar ou cancelar", async () => {
+    const user = userEvent.setup();
+    render(naEmpresa(<JustificarEmLote quantidade={3} jaJustificadas={0} onJustificar={vi.fn().mockResolvedValue(null)} />));
+    const abrir = () => user.click(screen.getByRole("button", { name: "Justificar as 3 linhas selecionadas" }));
+    const campo = () => screen.getByRole("textbox", { name: "Motivo da justificativa" });
+
+    await abrir();
+    await user.type(campo(), "  ");
+    expect(perguntaAoSair()).toBe(false);
+    await user.type(campo(), "Juros do mês.");
+    expect(perguntaAoSair()).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(perguntaAoSair()).toBe(false);
+
+    await abrir();
+    expect(perguntaAoSair()).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Justificar" }));
+    expect(perguntaAoSair()).toBe(false);
   });
 
   it("com a dica do motivo vago à vista, Justificar grava do mesmo jeito", async () => {
@@ -35,6 +57,45 @@ describe("JustificarEmLote", () => {
     expect(campo).toHaveAccessibleDescription(expect.stringContaining(DICA));
     await user.click(screen.getByRole("button", { name: "Justificar" }));
     expect(onJustificar).toHaveBeenCalledWith("ok");
+  });
+
+  it("um motivo pronto preenche o campo, a pessoa completa, e o Tab segue do campo para o Justificar", async () => {
+    const onJustificar = vi.fn().mockResolvedValue(null);
+    const user = userEvent.setup();
+    render(<JustificarEmLote quantidade={2} jaJustificadas={0} onJustificar={onJustificar} />);
+
+    await user.click(screen.getByRole("button", { name: "Justificar as 2 linhas selecionadas" }));
+    await user.click(screen.getByRole("button", { name: "Tarifa" }));
+    await user.keyboard(", pacote de serviços");
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Justificar" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    expect(onJustificar).toHaveBeenCalledExactlyOnceWith("Tarifa bancária do período, pacote de serviços");
+  });
+
+  it("o aviso de campo vazio some quando o motivo pronto preenche o campo", async () => {
+    const user = userEvent.setup();
+    render(<JustificarEmLote quantidade={2} jaJustificadas={0} onJustificar={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: "Justificar as 2 linhas selecionadas" }));
+    await user.click(screen.getByRole("button", { name: "Justificar" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Escreva o motivo da justificativa.");
+
+    await user.click(screen.getByRole("button", { name: "Tarifa" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("enquanto grava, os motivos prontos ficam desligados com o campo", async () => {
+    const user = userEvent.setup();
+    render(<JustificarEmLote quantidade={2} jaJustificadas={0} onJustificar={() => new Promise(() => {})} />);
+
+    await user.click(screen.getByRole("button", { name: "Justificar as 2 linhas selecionadas" }));
+    await user.click(screen.getByRole("button", { name: "IOF" }));
+    await user.click(screen.getByRole("button", { name: "Justificar" }));
+
+    expect(screen.getByRole("textbox", { name: "Motivo da justificativa" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Tarifa" })).toBeDisabled();
   });
 
   it("uma linha tem o rótulo no singular", () => {

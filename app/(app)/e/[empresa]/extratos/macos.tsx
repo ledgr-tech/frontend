@@ -10,15 +10,17 @@ import { useTrocaSuave } from "@/lib/troca-suave";
 import type { ArquivoExtrato } from "../conciliacoes/acoes";
 import { formatarDataHora, formatarInteiro, formatarPercentual } from "../dashboard/resumo";
 import { FaixaFiltros } from "../faixa-filtros";
+import { useFiltroNaUrl } from "../filtro-na-url";
 import { Grupo, alternarNoConjunto, mostrarPainelDoEscolhido } from "../grupo";
 import { IconeOrigem } from "../icone-origem";
 import { NomeDoArquivo } from "../nome-do-arquivo";
 import { AgruparPor, useAgrupamento } from "../agrupar-por";
-import { ConciliarArquivo, extensao, lido, Painel, ResultadoDaRodada, semente, tolerancia } from "./galeria";
+import { ConciliarArquivo, extensao, lido, MesFechadoParaConciliar, Painel, ResultadoDaRodada, semente, tolerancia } from "./galeria";
 import { criarLeitorDeMotivos } from "./linhas-nao-lidas";
 import {
   FILTROS,
   SEM_PERIODO,
+  arquivoDeReferencia,
   arquivosDoMaco,
   numeroDaVersao,
   parNaoLido,
@@ -97,7 +99,7 @@ function FolhaDoArquivo({ arquivo, rotulo }: { arquivo: ArquivoExtrato; rotulo: 
  */
 /** Com mais de um maço no mês, o nome do arquivo do banco (sem a extensão) distingue cada um. */
 function varianteDoMaco(mes: Mes, c: Conciliacao): string | null {
-  return mes.conciliacoes.length > 1 ? (c.banco?.nome ?? c.sistema?.nome ?? "").replace(/\.[^.]+$/, "") : null;
+  return mes.conciliacoes.length > 1 ? (arquivoDeReferencia(c)?.nome ?? "").replace(/\.[^.]+$/, "") : null;
 }
 
 function CapaDoMaco({ mes, c, semPares }: { mes: Mes; c: Conciliacao; semPares: boolean }) {
@@ -137,10 +139,27 @@ function CapaDoMaco({ mes, c, semPares }: { mes: Mes; c: Conciliacao; semPares: 
 }
 
 /** O painel do maço: a conciliação do mês, com a ação que a pessoa mais quer, abrir a que vale. */
-function PainelDaConciliacao({ mes, c, fechado, arquivos, semPares }: { mes: Mes; c: Conciliacao; fechado: boolean | null; arquivos: ArquivoExtrato[]; semPares: boolean }) {
+function PainelDaConciliacao({
+  mes,
+  c,
+  fechado,
+  arquivos,
+  mesesFechados,
+  semPares,
+}: {
+  mes: Mes;
+  c: Conciliacao;
+  fechado: boolean | null;
+  arquivos: ArquivoExtrato[];
+  mesesFechados: string[] | null;
+  semPares: boolean;
+}) {
   const emUso = c.sistema;
   const rodada = emUso?.ultimaRodada ?? c.banco?.ultimaRodada;
   const completa = c.banco?.resultado && c.sistema;
+  // incompleto não é beco sem saída: concilia o arquivo que existe com o do outro lado
+  const semPar = c.banco && c.sistema ? null : (c.banco ?? c.sistema);
+  const conciliavel = semPar && !semPar.conciliado && lido(semPar) ? semPar : null;
   const vazio = !semPares ? "Não enviado" : parNaoLido(c) ? "Não carregado" : "Não conciliado";
   return (
     <section className="extrato-painel" aria-label="Conciliação selecionada" data-tutorial="painel">
@@ -164,7 +183,7 @@ function PainelDaConciliacao({ mes, c, fechado, arquivos, semPares }: { mes: Mes
             {emUso ? (c.anteriores.length > 0 ? `${emUso.nome} (R${numeroDaVersao(emUso)})` : emUso.nome) : vazio}
           </dd>
         </div>
-        {c.anteriores.length > 0 && (
+        {emUso && c.anteriores.length > 0 && !semPares && (
           <div>
             <dt>Versões do sistema</dt>
             <dd>{`${c.anteriores.length + 1} enviadas`}</dd>
@@ -177,9 +196,7 @@ function PainelDaConciliacao({ mes, c, fechado, arquivos, semPares }: { mes: Mes
           </div>
         )}
       </dl>
-      {/* incompleto não é beco sem saída: concilia o arquivo que existe com o do outro lado */}
-      {(!c.banco || !c.sistema) &&
-        [c.banco, c.sistema].map((a) => a && !a.conciliado && lido(a) && <ConciliarArquivo key={a.id} arquivo={a} arquivos={arquivos} />)}
+      {conciliavel && <ConciliarArquivo key={conciliavel.id} arquivo={conciliavel} arquivos={arquivos} mesesFechados={mesesFechados} />}
       <div className="extrato-abrir maco-acoes">
         {completa && (
           <Link href={c.banco!.resultado!} className="btn btn-primary">
@@ -197,6 +214,8 @@ function PainelDaConciliacao({ mes, c, fechado, arquivos, semPares }: { mes: Mes
             Mês fechado: para enviar nova versão, reabra em <Link href={caminhoDoFechamento(mes.chave)}>Fechamentos</Link>.
           </p>
         )}
+        {/* o conciliável já avisa pelo banco escolhido no seletor */}
+        {!completa && !conciliavel && !parNaoLido(c) && fechado && <MesFechadoParaConciliar mes={mes.chave} />}
         {completa && fechado === null && <p className="vg-nota maco-nota">Não deu para saber se o mês está fechado; enviar nova versão fica para depois.</p>}
         {completa && <span className="extrato-abrir-dica">Abre sempre a versão em uso. Clique duas vezes no maço para ir direto.</span>}
       </div>
@@ -211,23 +230,23 @@ export function Galeria({
 }: {
   arquivos: ArquivoExtrato[];
   mesesFechados?: string[] | null;
-  /** As conciliações (`/execucoes`) não vieram inteiras: um arquivo pode aparecer sem o par. */
+  /** As conciliações (`/execucoes`) ou a lista de arquivos não vieram inteiras: um arquivo pode aparecer sem o par. */
   paresIncompletos?: boolean;
 }) {
   const router = useRoteador();
-  const semPares = paresIncompletos;
-  // só com as conciliações lidas dá para dizer que o lado sem arquivo não foi enviado (#457)
+  // O histórico também denuncia uma lista incompleta quando não veio a versão em uso.
+  const meses = useMemo(() => porMes(arquivos), [arquivos]);
+  const semPares = paresIncompletos || meses.some((mes) => mes.conciliacoes.some((c) => !c.sistema && c.anteriores.length > 0));
+  // só com tudo lido dá para dizer que o lado sem arquivo não foi enviado (#457)
   const ladoVazio = (c: Conciliacao) => (!semPares ? "não enviado" : parNaoLido(c) ? "não carregado" : "não conciliado");
   // aqui, e não no painel, que é outro a cada arquivo: reabrir um já lido não volta ao servidor
   const [lerMotivos] = useState(criarLeitorDeMotivos);
-  const [filtro, setFiltro] = useState<Filtro>("todos");
+  const [filtro, setFiltro] = useFiltroNaUrl("filtro", FILTROS.map((item) => item.id), "todos");
   const filtroAtual = FILTROS.find((item) => item.id === filtro);
   const [agrupamento, escolherAgrupamento] = useAgrupamento("extratos", AGRUPAMENTOS, "ano");
   const [fechados, setFechados] = useState<ReadonlySet<string>>(new Set());
   const fechadoEm = (mes: Mes): boolean | null => (mesesFechados === null ? null : mesesFechados.includes(mes.chave));
 
-  // o mesmo objeto de arquivo entre um render e outro: é por ele que o leitor guarda os motivos já lidos
-  const meses = useMemo(() => porMes(arquivos), [arquivos]);
   const visiveis = meses.flatMap((mes) => mes.conciliacoes.filter((c) => passaNoFiltro(c, filtro, fechadoEm(mes))).map((c) => ({ mes, c })));
   const contar = (f: Filtro) => meses.reduce((soma, mes) => soma + mes.conciliacoes.filter((c) => passaNoFiltro(c, f, fechadoEm(mes))).length, 0);
 
@@ -346,8 +365,7 @@ export function Galeria({
           id={`maco-${c.chave}`}
           type="button"
           className="extrato-cartao maco"
-          // mês fechado é assunto resolvido: sem a borda de atenção, que contradiria o selo
-          data-tom={fechado ? "neutro" : seloDoMaco(c, fechado, semPares).tom}
+          data-tom={seloDoMaco(c, fechado, semPares).tom}
           aria-expanded={aberta}
           aria-controls={aberta ? `maco-${c.chave}-faixa` : undefined}
           onClick={() => aoClicarNoMaco(c.chave)}
@@ -386,7 +404,7 @@ export function Galeria({
                     )}
                   </div>
                   <div className="maco-coluna maco-coluna-sistema">
-                    <span className="rotulo">{versoes.length > 1 ? "Sistema · da primeira versão à em uso →" : "Sistema"}</span>
+                    <span className="rotulo">{versoes.length > 1 && !semPares && c.sistema ? "Sistema · da primeira versão à em uso →" : "Sistema"}</span>
                     {/* no celular a fila rola de lado: abre na ponta, com a versão em uso à vista */}
                     <div className="maco-versoes" ref={(fila) => {
                         // só ao abrir: a cada render, a fila voltaria à ponta quando a pessoa escolhe uma folha
@@ -409,6 +427,7 @@ export function Galeria({
                         </Fragment>
                       ))}
                       {versoes.length === 0 && <span className="maco-vazio">Extrato do sistema {ladoVazio(c)}</span>}
+                      {!c.sistema && versoes.length > 0 && <span className="maco-vazio">Versão em uso não carregada</span>}
                     </div>
                   </div>
                 </div>
@@ -426,8 +445,8 @@ export function Galeria({
     const grupo = anos.find((a) => a.ano === ano) ?? (anos.push({ ano, itens: [] }), anos[anos.length - 1]);
     grupo.itens.push(item);
   }
-  const resumo = (n: number) =>
-    `${formatarInteiro(n)} ${semPares ? (n === 1 ? "arquivo" : "arquivos") : n === 1 ? "conciliação" : "conciliações"}`;
+  // maços, e não conciliações: o incompleto também conta (#701)
+  const resumo = (n: number) => `${formatarInteiro(n)} ${n === 1 ? "maço" : "maços"}`;
 
   return (
     <div className="extratos-corpo">
@@ -447,7 +466,7 @@ export function Galeria({
 
       {semPares && (
         <p role="status" className="mes-aviso">
-          Não deu para ler todas as conciliações: alguns arquivos podem aparecer sem o par.{" "}
+          Nem tudo carregou: alguns arquivos podem aparecer sem o par.{" "}
           <button type="button" className="btn btn-secondary" onClick={() => router.refresh()}>
             Tentar de novo
           </button>
@@ -456,7 +475,7 @@ export function Galeria({
       {visiveis.length === 0 ? (
         <ListaVazia
           {...(semPares && filtro === "pendencia"
-            ? { titulo: "Sem todas as conciliações, não dá para dizer quais têm pendência." }
+            ? { titulo: "Nem tudo carregou: não dá para dizer quais têm pendência." }
             : { titulo: filtroAtual?.vazio ?? "", texto: filtroAtual?.dica })}
         >
           {filtro !== "todos" && (
@@ -483,6 +502,7 @@ export function Galeria({
               key={arquivoAberto.id}
               arquivo={arquivoAberto}
               arquivos={arquivos}
+              mesesFechados={mesesFechados}
               lerMotivos={lerMotivos}
               antes={
                 <button type="button" className="btn btn-ghost maco-voltar" onClick={() => mostrarMaco(doArquivo.c.chave)}>
@@ -491,13 +511,17 @@ export function Galeria({
               }
               aviso={(() => {
                 const { c } = doArquivo;
-                if (arquivoAberto.origem !== "sistema" || arquivoAberto === c.sistema || !c.sistema) return null;
+                if (arquivoAberto.origem !== "sistema" || arquivoAberto === c.sistema) return null;
+                if (!c.sistema) return <p className="maco-substituida">Esta versão foi substituída. A versão em uso não foi carregada.</p>;
                 const lista = versoesDoSistema(c);
                 const seguinte = lista[lista.indexOf(arquivoAberto) + 1];
                 return (
                   <p className="maco-substituida">
                     <span>
-                      Substituída pela R{numeroDaVersao(seguinte)} em {diaEMes(seguinte.enviadoEm)}. A conciliação usa a R{numeroDaVersao(c.sistema)}.
+                      {numeroDaVersao(seguinte) === numeroDaVersao(arquivoAberto) + 1
+                        ? `Substituída pela R${numeroDaVersao(seguinte)} em ${diaEMes(seguinte.enviadoEm)}. `
+                        : "Esta versão foi substituída. "}
+                      A conciliação usa a R{numeroDaVersao(c.sistema)}.
                     </span>
                     <button type="button" className="btn btn-ghost maco-ir" onClick={() => escolherArquivo(c.sistema!, c.chave)}>
                       Ver a versão em uso <ArrowRight size={14} aria-hidden />
@@ -507,7 +531,7 @@ export function Galeria({
               })()}
             />
           ) : (
-            macoNoPainel && <PainelDaConciliacao key={macoNoPainel.c.chave} mes={macoNoPainel.mes} c={macoNoPainel.c} fechado={fechadoEm(macoNoPainel.mes)} arquivos={arquivos} semPares={semPares} />
+            macoNoPainel && <PainelDaConciliacao key={macoNoPainel.c.chave} mes={macoNoPainel.mes} c={macoNoPainel.c} fechado={fechadoEm(macoNoPainel.mes)} arquivos={arquivos} mesesFechados={mesesFechados} semPares={semPares} />
           )}
         </div>
       )}

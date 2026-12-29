@@ -47,12 +47,15 @@ export function RevisaoDaConciliacao({
   ref,
   revisao,
   conciliacao,
+  endereco,
   mes,
   onRever,
 }: {
   ref?: Ref<HTMLElement>;
   revisao: Revisao;
   conciliacao: Pick<Conciliacao, "id" | "extratoSistemaId">;
+  /** O recorte da tabela, que o link da linha leva junto. */
+  endereco: URLSearchParams;
   /** AAAA-MM, para `/fechamentos?mes=`. */
   mes: string;
   onRever: (filtro: FiltroDaRevisao) => void;
@@ -95,7 +98,7 @@ export function RevisaoDaConciliacao({
           <ul className="revisao-itens" aria-labelledby={idRever}>
             {revisao.paraRever.slice(0, LIMITE).map(({ linha, duplicidade, motivoVago }) => (
               <li key={linha.id}>
-                <Link href={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linha.id)}>
+                <Link href={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linha.id, endereco)}>
                   {`${linha.data} · ${formatarMoeda(Math.abs(linha.valorBanco ?? linha.valorSistema ?? 0))} · “${cortar(linha.decisao?.texto ?? "")}”`}
                 </Link>{" "}
                 <span className="revisao-nota">

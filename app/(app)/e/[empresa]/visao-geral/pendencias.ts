@@ -63,7 +63,7 @@ export function pendenciasDoMes(conciliacoes: Conciliacao[]): Pendencia[] {
         continue;
       }
       atual.quantidade += grupo.quantidade;
-      atual.valor += grupo.valor;
+      atual.valor = Math.round((atual.valor + grupo.valor) * 100) / 100;
       if (grupo.quantidade > atual.maior) Object.assign(atual, { maior: grupo.quantidade, href: grupo.href });
     }
   }

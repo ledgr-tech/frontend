@@ -29,10 +29,11 @@ import { RECUSA_DEMONSTRACAO, ehContaDeDemonstracao } from "@/lib/demo";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
 import { empresaDaRequisicao } from "@/lib/rotas-servidor";
 import { criarFila } from "@/lib/em-paralelo";
+import { linhaDoArquivo } from "@/lib/csv-extrato";
 import { compararRodadas, execucoesVigentes, rodadasDoBanco, type Mudancas } from "@/lib/rodadas";
 import type { Conciliacao, Decisao, LinhaComparacao, TipoEvento } from "@/lib/mock-data";
 import { conciliados, paraRevisar, porConciliacao, taxaDeMatch } from "../historico/execucoes";
-import { ordemDeTrabalho, pedemDecisao, type ConciliacaoNaLista } from "../dashboard/lista";
+import { ordemDeTrabalho, pedemDecisao, tomDasPendencias, type ConciliacaoNaLista } from "../dashboard/lista";
 import { estaResolvida, pedeDecisao } from "../dashboard/resumo";
 import { avisosDoMes, type Aviso } from "../avisos";
 import { montarContexto, type Contexto } from "../assistente/respostas";
@@ -179,7 +180,8 @@ export async function situacaoDoExtrato(
   // com o token da sessão, e não entra lá sem ter formato de id
   if (!pareceUuid(extratoId)) return { ok: false, status: 404, erro: "Extrato não encontrado." };
   try {
-    return { ok: true, dados: await chamarBackend<SituacaoExtrato>(`/extratos/${extratoId}`) };
+    const dados = await chamarBackend<SituacaoExtrato>(`/extratos/${extratoId}`);
+    return { ok: true, dados: { ...dados, erros: dados.erros.map(linhaDoArquivo) } };
   } catch (erro) {
     return traduzir(erro);
   }
@@ -658,8 +660,8 @@ export async function carregarConciliacoes(): Promise<Resultado<ListaDeConciliac
     return { ok: true, dados: { conciliacoes, fechamentos, emAndamento: null, parcial } };
   }
   const aberta = await carregarConciliacao(primeira.extratoBancoId, primeira.extratoSistemaId);
-  // sem as linhas, a lista ainda serve: o cartão conta pelo que `/execucoes` sabe
-  const emAndamento = aberta.ok
+  // sem as linhas, ou só com parte delas, o cartão conta pelo que `/execucoes` sabe
+  const emAndamento = aberta.ok && !aberta.dados.truncada
     ? contarDecisoes(primeira, aberta.dados.conciliacao)
     : {
         extratoBancoId: primeira.extratoBancoId,
@@ -810,6 +812,8 @@ export type ResumoDaRodada = {
   /** Percentual de 0 a 100 do que bateu (exato e na tolerância); null sem lançamento. */
   acerto: number | null;
   divergencias: number;
+  /** Tom do selo do maço se ainda houver pendências, calculado antes de somar as categorias. */
+  tomPendencias: ReturnType<typeof tomDasPendencias>;
   justificadas: number;
   /** Linhas com o valor do banco aceito e valendo (backend #217): saem das pendências, como as justificadas. */
   valoresAceitos?: number;
@@ -833,6 +837,7 @@ function resumoDaRodada(execucao: Execucao, origem: "banco" | "sistema"): Resumo
     com: origem === "banco" ? execucao.arquivoSistema : execucao.arquivoBanco,
     acerto: taxaDeMatch(execucao),
     divergencias: Object.values(execucao.divergencias).reduce((soma, n) => soma + (n ?? 0), 0),
+    tomPendencias: tomDasPendencias(execucao),
     justificadas: execucao.justificadas,
     valoresAceitos: execucao.valoresAceitos ?? 0,
     toleranciaDias: execucao.toleranciaDias,
@@ -863,7 +868,7 @@ export type ListaDeExtratos = {
   /** Quantos o backend tem; mais que `arquivos` quando a lista passou do teto de páginas. */
   total: number;
   /**
-   * `/execucoes` não respondeu ou passou do teto de páginas: o par de alguns arquivos pode faltar, e a tela não
+   * `/execucoes` não respondeu, ou uma das duas listas passou do teto de páginas: o par de alguns arquivos pode faltar, e a tela não
    * pode dizer "Falta o banco" de um arquivo que só não teve o par lido (#457).
    */
   paresIncompletos?: true;
@@ -899,7 +904,7 @@ export async function listarExtratos(): Promise<Resultado<ListaDeExtratos>> {
   // sem as execuções a lista ainda serve: o extrato do sistema fica sem saber onde abre, e a tela avisa que os
   // pares podem faltar (paresIncompletos), em vez de mostrar meio maço como se faltasse um lado
   const doBackend = execucoes.ok ? execucoes.dados.execucoes : [];
-  const paresIncompletos = !execucoes.ok || execucoes.dados.historicoIncompleto;
+  const paresIncompletos = !execucoes.ok || execucoes.dados.historicoIncompleto || lista.itens.length < lista.total;
   const conciliacoes = new Map(extratosDasExecucoes(doBackend).map((arquivo) => [arquivo.id, arquivo]));
   // o mês de um extrato do sistema conciliado é o da conciliação, que é o do extrato do banco (o
   // período do sistema pode começar antes, numa linha que o banco não tem); vale a mais recente
@@ -986,12 +991,15 @@ export type VisaoGeral = {
    * soma um mês pela metade.
    */
   mes?: { competencia: string; fechado: boolean; conciliacoes: Conciliacao[] | null };
+  /** Os outros meses abertos (AAAA-MM), do mais recente ao mais antigo. Ausente quando não há, ou sem a lista de fechamentos. */
+  outrosMesesAbertos?: string[];
 };
 
 type MesEmFoco = {
   execucoes: Execucao[];
   total: number;
   fechamentosIndisponiveis: boolean;
+  outrosMesesAbertos?: string[];
   /** Null sem conciliação nenhuma. `doMes`: a rodada que vale de cada par, da mais recente à mais antiga. */
   mes: {
     competencia: string;
@@ -1029,6 +1037,8 @@ const mesEmFoco = cache(async (): Promise<Resultado<MesEmFoco>> => {
   }
   const meses = [...new Set(vigentes.map(mesDe))].sort((a, b) => b.localeCompare(a));
   const foco = meses.find((mes) => !fechados.has(mes)) ?? meses[0];
+  // shortcut: só os meses da última página de execuções (50); ler as outras se um mês esquecido mais antigo fizer falta
+  const outrosAbertos = fechamentosIndisponiveis ? [] : meses.filter((mes) => mes !== foco && !fechados.has(mes));
   const doMesNaPagina = vigentes.filter((execucao) => mesDe(execucao) === foco);
   // Com a página cortada, o mês pode seguir na próxima e a rodada que vale pode ter ficado fora dela:
   // o mês vem inteiro do filtro por competência, com todas as rodadas de cada extrato do banco.
@@ -1066,6 +1076,7 @@ const mesEmFoco = cache(async (): Promise<Resultado<MesEmFoco>> => {
       execucoes,
       total,
       fechamentosIndisponiveis,
+      ...(outrosAbertos.length > 0 && { outrosMesesAbertos: outrosAbertos }),
       mes: { competencia: foco, fechado: fechados.has(foco), inteiro: mesInteiro, doMes, leituras: iniciarLeituras(doMes) },
     },
   };
@@ -1148,7 +1159,7 @@ async function linhasNaoLidas(
 export async function carregarVisaoGeral(): Promise<Resultado<VisaoGeral>> {
   const base = await mesEmFoco();
   if (!base.ok) return base;
-  const { execucoes, total, fechamentosIndisponiveis, mes } = base.dados;
+  const { execucoes, total, fechamentosIndisponiveis, outrosMesesAbertos, mes } = base.dados;
   if (!mes) {
     return {
       ok: true,
@@ -1191,6 +1202,7 @@ export async function carregarVisaoGeral(): Promise<Resultado<VisaoGeral>> {
         fechado: mes.fechado,
         conciliacoes: mes.inteiro && inteiras.length === conciliacoes.length ? inteiras : null,
       },
+      ...(outrosMesesAbertos && { outrosMesesAbertos }),
     },
   };
 }

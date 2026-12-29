@@ -18,7 +18,7 @@ vi.mock("../conciliacoes/acoes", () => ({
 }));
 const push = vi.fn();
 const router = { push }; // o do Next é sempre o mesmo objeto
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams() }));
 
 function arquivo(parcial: Partial<ArquivoExtrato> & Pick<ArquivoExtrato, "id" | "nome">): ArquivoExtrato {
   return {
@@ -71,7 +71,7 @@ const por = (id: string, lista = ARQUIVOS) => lista.find((a) => a.id === id)!;
 
 /** O painel do arquivo, como a tela de Extratos o mostra ao escolher uma folha. */
 function mostrar(a: ArquivoExtrato, arquivos: ArquivoExtrato[] = ARQUIVOS) {
-  return render(<Painel lerMotivos={criarLeitorDeMotivos()} arquivo={a} arquivos={arquivos} />);
+  return render(<Painel mesesFechados={null} lerMotivos={criarLeitorDeMotivos()} arquivo={a} arquivos={arquivos} />);
 }
 
 function painel() {
@@ -141,7 +141,7 @@ describe("O painel do arquivo", () => {
         id: "b-set",
         nome: "sicredi-setembro.ofx",
         periodo: { inicio: "2026-09-01", fim: "2026-09-30" },
-        ultimaRodada: { com: "erp-setembro.csv", acerto: 85.4, divergencias: 3, justificadas: 1, toleranciaDias: 2 },
+        ultimaRodada: { com: "erp-setembro.csv", acerto: 85.4, divergencias: 3, tomPendencias: "atencao", justificadas: 1, toleranciaDias: 2 },
       }),
     );
     expect(painel().getByText("85,4%")).toBeInTheDocument();
@@ -152,13 +152,13 @@ describe("O painel do arquivo", () => {
   });
 
   it("diz que nada está pendente quando todas as divergências foram justificadas", () => {
-    mostrar(arquivo({ id: "b-set", nome: "sicredi-setembro.ofx", ultimaRodada: { com: "erp-setembro.csv", acerto: 90, divergencias: 2, justificadas: 2, toleranciaDias: 0 } }));
+    mostrar(arquivo({ id: "b-set", nome: "sicredi-setembro.ofx", ultimaRodada: { com: "erp-setembro.csv", acerto: 90, divergencias: 2, tomPendencias: "atencao", justificadas: 2, toleranciaDias: 0 } }));
     expect(painel().getByText(/Nenhuma pendência · 2 justificadas/)).toBeInTheDocument();
     expect(painel().getByText("Tolerância usada").nextSibling).toHaveTextContent("Mesmo dia");
   });
 
   it("não conta como pendência as linhas com o valor do banco aceito, como a mesa de fechamentos (backend #217)", () => {
-    mostrar(arquivo({ id: "b-set", nome: "sicredi-setembro.ofx", ultimaRodada: { com: "erp-setembro.csv", acerto: 80, divergencias: 5, justificadas: 1, valoresAceitos: 2, toleranciaDias: 0 } }));
+    mostrar(arquivo({ id: "b-set", nome: "sicredi-setembro.ofx", ultimaRodada: { com: "erp-setembro.csv", acerto: 80, divergencias: 5, tomPendencias: "risco", justificadas: 1, valoresAceitos: 2, toleranciaDias: 0 } }));
     expect(painel().getByText(/^2 pendências · 1 justificada/)).toBeInTheDocument();
   });
 
@@ -174,7 +174,7 @@ describe("O painel do arquivo", () => {
   });
 
   it("põe o caminho de volta antes do título e o aviso depois do nome", () => {
-    render(<Painel lerMotivos={criarLeitorDeMotivos()} arquivo={por("b-set")} arquivos={ARQUIVOS} antes={<button type="button">Voltar</button>} aviso={<p>Substituída</p>} />);
+    render(<Painel mesesFechados={null} lerMotivos={criarLeitorDeMotivos()} arquivo={por("b-set")} arquivos={ARQUIVOS} antes={<button type="button">Voltar</button>} aviso={<p>Substituída</p>} />);
     const regiao = screen.getByRole("region", { name: "Arquivo selecionado" });
     const ordem = [...regiao.querySelectorAll("button, h6, h3, p")].map((el) => el.textContent);
     expect(ordem.indexOf("Voltar")).toBeLessThan(ordem.findIndex((t) => t?.startsWith("Arquivo ·")));
@@ -202,6 +202,82 @@ describe("O painel do arquivo", () => {
       expect(push).toHaveBeenCalledWith("/conciliacoes/b-ago?sistema=s-ago");
     });
 
+    describe("a mesma conferência da Nova conciliação antes de conciliar", () => {
+      const AGOSTO = { inicio: "2026-08-01", fim: "2026-08-31" };
+      const SETEMBRO = { inicio: "2026-09-01", fim: "2026-09-30" };
+      const sistema = (parcial: Partial<ArquivoExtrato> = {}) => ({ ...por("s-ago"), periodo: AGOSTO, ...parcial });
+      const banco = (parcial: Partial<ArquivoExtrato> = {}) => ({ ...por("b-set"), periodo: SETEMBRO, ...parcial });
+      const abrir = (doSistema: ArquivoExtrato, doBanco: ArquivoExtrato) => mostrar(doSistema, [doBanco, doSistema]);
+
+      it("sem nenhum dia em comum, para e mostra os dois períodos; Voltar não concilia", async () => {
+        const user = userEvent.setup();
+        conciliar.mockResolvedValue({ ok: true, dados: {} });
+        abrir(sistema(), banco());
+        await user.click(painel().getByRole("button", { name: "Conciliar" }));
+
+        const janela = screen.getByRole("dialog", { name: "Os extratos são de períodos diferentes" });
+        expect(janela).toHaveTextContent("Os períodos não têm nenhum dia em comum. Isso pode gerar divergências na conciliação.");
+        expect(janela).toHaveTextContent("Banco: 01/09/2026 a 30/09/2026. Sistema: 01/08/2026 a 31/08/2026.");
+        expect(janela).not.toHaveTextContent("linhas válidas");
+        // um Enter a mais não concilia sem a pessoa ler
+        expect(within(janela).getByRole("button", { name: "Voltar" })).toHaveFocus();
+        await user.click(within(janela).getByRole("button", { name: "Voltar" }));
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+        expect(conciliar).not.toHaveBeenCalled();
+
+        await user.click(painel().getByRole("button", { name: "Conciliar" }));
+        await user.click(screen.getByRole("button", { name: "Conciliar mesmo assim" }));
+        expect(conciliar).toHaveBeenCalledTimes(1);
+        expect(conciliar).toHaveBeenCalledWith("b-set", "s-ago");
+        expect(push).toHaveBeenCalledWith("/conciliacoes/b-set?sistema=s-ago");
+      });
+
+      it("com linhas não lidas de um dos lados, diz de qual e quantas antes de seguir só com as válidas", async () => {
+        const user = userEvent.setup();
+        conciliar.mockResolvedValue({ ok: true, dados: {} });
+        abrir(sistema(), banco({ periodo: AGOSTO, situacao: "concluido_com_erros", naoLidas: 3 }));
+        await user.click(painel().getByRole("button", { name: "Conciliar" }));
+
+        const janela = screen.getByRole("dialog", { name: "Nem todas as linhas foram lidas" });
+        expect(janela).toHaveTextContent("Extrato do banco: 3 linhas não lidas.");
+        expect(janela).not.toHaveTextContent("Extrato do sistema");
+        expect(janela).toHaveTextContent("A conciliação usará somente as linhas válidas.");
+        expect(conciliar).not.toHaveBeenCalled();
+        await user.click(within(janela).getByRole("button", { name: "Continuar com linhas válidas" }));
+        expect(conciliar).toHaveBeenCalledWith("b-set", "s-ago");
+      });
+
+      it("com os dois problemas, diz os dois na mesma janela", async () => {
+        const user = userEvent.setup();
+        abrir(sistema({ situacao: "concluido_com_erros", naoLidas: 1 }), banco());
+        await user.click(painel().getByRole("button", { name: "Conciliar" }));
+
+        const janela = screen.getByRole("dialog", { name: "Os extratos são de períodos diferentes" });
+        expect(janela).toHaveTextContent("Banco: 01/09/2026 a 30/09/2026.");
+        expect(janela).toHaveTextContent("Extrato do sistema: 1 linha não lida.");
+        expect(within(janela).getByRole("button", { name: "Conciliar mesmo assim" })).toBeInTheDocument();
+      });
+
+      it("com períodos que se cruzam e tudo lido, concilia direto", async () => {
+        const user = userEvent.setup();
+        conciliar.mockResolvedValue({ ok: true, dados: {} });
+        abrir(sistema(), banco({ periodo: { inicio: "2026-08-31", fim: "2026-09-30" } }));
+        await user.click(painel().getByRole("button", { name: "Conciliar" }));
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+        expect(conciliar).toHaveBeenCalledTimes(1);
+      });
+
+      it("o motivo da recusa aparece no painel, com a janela já fechada", async () => {
+        const user = userEvent.setup();
+        conciliar.mockResolvedValue({ ok: false, status: 409, erro: "O mês de setembro está fechado." });
+        abrir(sistema(), banco());
+        await user.click(painel().getByRole("button", { name: "Conciliar" }));
+        await user.click(screen.getByRole("button", { name: "Conciliar mesmo assim" }));
+        expect(await painel().findByRole("alert")).toHaveTextContent("O mês de setembro está fechado.");
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      });
+    });
+
     it("as opções para conciliar chegam todas, na ordem: o mesmo mês, depois a ordem de chegada", () => {
       const doBanco = ["2026-07", "2026-08", "2026-07", "2026-08"].map((competencia, i) => arquivo({ id: `b-${i}`, nome: `banco-${i}.ofx`, competencia }));
       const novo = arquivo({ id: "s-novo", nome: "erp-novo.csv", origem: "sistema", conciliado: false, resultado: undefined, competencia: "2026-08" });
@@ -217,7 +293,7 @@ describe("O painel do arquivo", () => {
       conciliar.mockResolvedValue({ ok: false, status: 402, erro: "O teste acabou. Escolha um plano para conciliar." });
       render(
         <ProvedorDaConta cobrancaHabilitada preferencias={null}>
-          <Painel lerMotivos={criarLeitorDeMotivos()} arquivo={por("s-ago")} arquivos={ARQUIVOS} />
+          <Painel mesesFechados={null} lerMotivos={criarLeitorDeMotivos()} arquivo={por("s-ago")} arquivos={ARQUIVOS} />
         </ProvedorDaConta>,
       );
       await user.click(painel().getByRole("button", { name: "Conciliar" }));
@@ -293,7 +369,7 @@ describe("O painel do arquivo", () => {
     function comConta(a: ArquivoExtrato, { papel = "admin", guarda = true }: { papel?: Papel; guarda?: boolean } = {}) {
       return render(
         <ProvedorDaConta cobrancaHabilitada preferencias={null} papel={papel} guardaArquivoOriginal={guarda}>
-          <Painel lerMotivos={criarLeitorDeMotivos()} arquivo={a} arquivos={[a]} />
+          <Painel mesesFechados={null} lerMotivos={criarLeitorDeMotivos()} arquivo={a} arquivos={[a]} />
         </ProvedorDaConta>,
       );
     }

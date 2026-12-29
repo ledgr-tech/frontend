@@ -52,6 +52,33 @@ test("no /admin, a tabela rola dentro do cartão no celular, e os seletores fica
   expect(await topo("Ordem")).toBe(await topo("Estado"));
 });
 
+test("a busca cede espaço a Avisos e o fundo do app cobre a calha e os números do Histórico", async ({ page }) => {
+  const empresa = await entrar(page);
+  await page.goto(`/e/${empresa}/historico`);
+  const barra = page.locator(".app-topo:visible");
+  await barra.locator(".app-avisos-conta").waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await barra.locator(".seletor-topo-nome").evaluate((nome) => {
+    nome.textContent = "Empresa com nome longo para ocupar todo o seletor";
+  });
+  for (const largura of [940, 1024, 1099]) {
+    await page.setViewportSize({ width: largura, height: 800 });
+    const busca = await barra.locator(".app-busca-campo").boundingBox();
+    const avisos = await barra.locator(".app-avisos-envelope button").boundingBox();
+    expect(busca!.width).toBeGreaterThan(0);
+    expect((await barra.locator(".seletor-topo-nome").boundingBox())!.width).toBeGreaterThan(0);
+    await expect(barra.locator(".app-avisos-envelope")).toBeInViewport({ ratio: 1 });
+    expect(Math.abs(busca!.y + busca!.height / 2 - avisos!.y - avisos!.height / 2)).toBeLessThan(1);
+    expect(await sobraDeLado(page)).toBeLessThanOrEqual(0);
+  }
+  for (const tema of ["claro", "escuro"]) {
+    await page.evaluate((t) => document.documentElement.setAttribute("data-tema", t), tema);
+    const fundo = await page.locator(".app-shell:visible").evaluate((e) => getComputedStyle(e).backgroundColor);
+    await expect(page.locator("html")).toHaveCSS("background-color", fundo);
+    await expect(page.locator(".grafico-fio-valor:visible").first()).toHaveCSS("background-color", fundo);
+  }
+});
+
 for (const largura of [768, 820, 850, 900, 921]) {
   test(`Novidades em ${largura}px: a janela não cobre a frase da capa e os filtros cabem`, async ({ page }) => {
     await entrar(page);
@@ -96,27 +123,34 @@ test("o saldo da Visão geral cabe no cartão, também na casa do milhão", asyn
   }
 });
 
-test("o nome da categoria zerada cabe no cartão dela, sem cobrir o vizinho", async ({ page }) => {
+test("o nome de cada categoria cabe no cartão, e a zerada não fica mais larga que a com lançamentos", async ({ page }) => {
   const empresa = await entrar(page);
   await page.goto(`/e/${empresa}/dashboard`);
   const comparacao = page.locator(`a[href^="/e/${empresa}/conciliacoes/"]:not([href$="/nova"])`).first();
   await page.goto((await comparacao.getAttribute("href"))!);
   const categorias = page.locator(".relatorio-categoria:visible");
   await expect(categorias).toHaveCount(5);
-  // três zeradas, a de nome mais longo entre elas
-  await categorias.evaluateAll((lista) =>
-    lista.forEach((e) => ((e as HTMLButtonElement).disabled = /correspondência|duplicidade|outra data/i.test(e.textContent ?? ""))),
-  );
-  for (const largura of [375, 768, 1024, 1280, 1440, 1920]) {
-    await page.setViewportSize({ width: largura, height: 900 });
-    const sobras = await categorias.evaluateAll((lista) =>
-      lista.map((e) => {
-        const texto = document.createRange();
-        texto.selectNodeContents(e.querySelector(".relatorio-rotulo")!);
-        return texto.getBoundingClientRect().right - e.getBoundingClientRect().right;
-      }),
+  // o nome mais longo, "Sem correspondência", com lançamentos e depois zerado
+  for (const zeradas of ["valor diverge|duplicidade|outra data", "correspondência|duplicidade|outra data"]) {
+    await categorias.evaluateAll(
+      (lista, nomes) => lista.forEach((e) => ((e as HTMLButtonElement).disabled = new RegExp(nomes, "i").test(e.textContent ?? ""))),
+      zeradas,
     );
-    expect(Math.max(...sobras), `em ${largura}px`).toBeLessThanOrEqual(0);
+    for (const largura of [375, 768, 1024, 1280, 1440, 1920]) {
+      await page.setViewportSize({ width: largura, height: 900 });
+      const cartoes = await categorias.evaluateAll((lista) =>
+        lista.map((e) => {
+          const texto = document.createRange();
+          texto.selectNodeContents(e.querySelector(".relatorio-rotulo")!);
+          const cartao = e.getBoundingClientRect();
+          return { zerada: (e as HTMLButtonElement).disabled, largura: cartao.width, sobra: texto.getBoundingClientRect().right - cartao.right };
+        }),
+      );
+      expect(Math.max(...cartoes.map((c) => c.sobra)), `${zeradas} em ${largura}px`).toBeLessThanOrEqual(0);
+      if (largura < 1280) continue; // lado a lado; abaixo disso a grade é de colunas iguais
+      const larguras = (zerada: boolean) => cartoes.filter((c) => c.zerada === zerada).map((c) => c.largura);
+      expect(Math.max(...larguras(true)), `${zeradas} em ${largura}px`).toBeLessThanOrEqual(Math.min(...larguras(false)) + 1);
+    }
   }
 });
 

@@ -10,7 +10,9 @@ import { useEffect } from "react";
 export function PausaForaDaTela() {
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return;
-    const secoes = document.querySelectorAll<HTMLElement>(".landing section");
+    // só as de topo: a marca delas já pausa o que está dentro, e uma seção aninhada pode estar num Suspense
+    // que ainda não hidratou (a folha da régua de preços), onde o React acusaria o atributo a mais
+    const secoes = document.querySelectorAll<HTMLElement>(".landing > section");
     const observador = new IntersectionObserver(
       (entradas) => {
         for (const { target, isIntersecting } of entradas) {

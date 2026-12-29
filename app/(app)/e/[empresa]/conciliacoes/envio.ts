@@ -1,7 +1,6 @@
 import { analisarCsv, type Analise } from "@/lib/csv-extrato";
 import { enviarExtrato, situacaoDoExtrato, type Falha, type Resultado, type SituacaoExtrato } from "./acoes";
 import { lerBytes } from "./nova/ler-arquivo";
-import { periodo } from "../saldo";
 
 /**
  * O envio de um extrato, do arquivo escolhido até ele lido pelo backend. Mora fora
@@ -63,6 +62,20 @@ export function segurarEtapa(inicio: { current: number }) {
 
 export type Origem = "banco" | "sistema";
 
+/** PDF no envio padrão: o relatório do sistema entra por Importar via IA, não pela folha. */
+export function ehPdf(arquivo: File): boolean {
+  return arquivo.name.toLowerCase().endsWith(".pdf") || arquivo.type === "application/pdf";
+}
+
+/**
+ * O mesmo arquivo escolhido nos dois lados. Nome, tamanho e data de modificação
+ * identificam o arquivo que a pessoa pegou de novo; o conteúdo igual de dois
+ * exports diferentes (banco e sistema) continua sendo uma conciliação válida.
+ */
+export function mesmoArquivo(a: File, b: File): boolean {
+  return a === b || (a.name === b.name && a.size === b.size && a.lastModified === b.lastModified);
+}
+
 /** Um CSV que o backend não lê como está, esperando a pessoa apontar as colunas. */
 export type Pendente = {
   origem: Origem;
@@ -78,25 +91,11 @@ const FORMATOS: Record<Origem, string> = { banco: "OFX ou CSV", sistema: "CSV" }
 export function motivoDaRecusa(situacao: SituacaoExtrato): string {
   const [primeira] = situacao.erros;
   if (primeira) {
-    // nenhuma linha passou: a primeira recusada já diz o que há de errado com o arquivo
-    return `Nenhuma linha do extrato do ${situacao.origem} pôde ser lida (linha ${primeira.identificador}: ${primeira.motivo}).`;
+    // sem dizer quantas linhas passaram: no arquivo com erros demais, quase todas podem estar certas (#693)
+    return `O extrato do ${situacao.origem} não foi importado (linha ${primeira.identificador}: ${primeira.motivo}).`;
   }
   // erro do arquivo inteiro: o backend não grava o motivo, só o status
   return `O servidor não conseguiu ler o extrato do ${situacao.origem}. Confira se é o arquivo certo, exportado em ${FORMATOS[situacao.origem]}.`;
-}
-
-/**
- * O período de cada extrato, escrito para a tela, quando os dois não têm nenhum dia em comum: quase sempre é um
- * arquivo do mês errado (#676). Null se eles se cruzam ou se falta o período de um lado.
- */
-export function periodosSemDiaEmComum(banco: SituacaoExtrato, sistema: SituacaoExtrato): Record<Origem, string> | null {
-  if (!banco.periodo_inicio || !banco.periodo_fim || !sistema.periodo_inicio || !sistema.periodo_fim) return null;
-  // AAAA-MM-DD ordena como texto
-  if (banco.periodo_inicio <= sistema.periodo_fim && sistema.periodo_inicio <= banco.periodo_fim) return null;
-  return {
-    banco: periodo(banco.periodo_inicio, banco.periodo_fim),
-    sistema: periodo(sistema.periodo_inicio, sistema.periodo_fim),
-  };
 }
 
 export function subir(arquivo: File, origem: Origem) {

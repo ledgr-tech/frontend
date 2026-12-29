@@ -1,4 +1,5 @@
 import type { Fechamento } from "@/lib/adaptadores";
+import { EXTRATOS_COM_PROBLEMA } from "@/lib/caminhos";
 import type { StatusLinha, Tom } from "@/lib/mock-data";
 import type { ParDoFechamento } from "../conciliacoes/acoes";
 import { seloDoStatus } from "../dashboard/resumo";
@@ -91,6 +92,18 @@ function nomeDoMes(chave: string): string {
 /** "2026-09" → "Setembro de 2026", como o fechamento e a galeria de extratos chamam o mês. */
 export function tituloDaCompetencia(chave: string): string {
   return `${nomeDoMes(chave)} de ${chave.split("-")[0]}`;
+}
+
+/** Extratos só abre filtrado quando há linha não lida: sem a conferência, "Com problema" diria que não há nenhuma. */
+export function caminhoDosExtratos(mes: Pick<MesDeFechamento, "naoLidas">): string {
+  return mes.naoLidas.length > 0 ? EXTRATOS_COM_PROBLEMA : "/extratos";
+}
+
+/** "2026-03" → "Relatório de março de 2026": o nome da aba do relatório, que o navegador dá ao PDF. */
+export function tituloDoRelatorio(chave: string): string {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(chave)) return "Relatório do fechamento";
+  const mes = tituloDaCompetencia(chave);
+  return `Relatório de ${mes.charAt(0).toLowerCase()}${mes.slice(1)}`;
 }
 
 /** "2026-09" → "outubro": o mês seguinte, em minúsculas, como o "Começar outubro" do fechamento. */

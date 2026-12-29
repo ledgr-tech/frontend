@@ -18,6 +18,11 @@ describe("perguntaSoDoMes", () => {
   it("vira pergunta sobre os números só quando há um mês para conferir", () => {
     expect(assuntoDoMes("e agosto?", "setembro")).toBe("resumo");
     expect(assuntoDoMes("e agosto?")).toBeNull();
+    // o cedilha: a pergunta é comparada sem acento, e o mês também
+    expect(assuntoDoMes("Quanto bateu em março?", "março")).toBe("resumo");
+    expect(assuntoDoMes("Quanto bateu com o Marco?", "março")).toBeNull();
+    // com dois meses na pergunta continua sendo sobre os números, e a trava de dados do assistente vale
+    expect(assuntoDoMes("Paguei 12.604,00 em setembro, e em agosto?", "setembro")).toBe("resumo");
   });
 });
 
@@ -330,6 +335,13 @@ describe("concordância", () => {
     expect(texto("O que falta para fechar?", contexto([casada("l1"), semDinheiro("l2")], umaNaoLida))).toBe(
       "Falta 1 decisão sua. Comece por “Mesmo valor em outra data”: 1 linha. Atenção: 1 linha de erp.csv não foi lida e ficou fora da conta.",
     );
+  });
+
+  it("só com linha não lida, leva a Extratos já em \"Com problema\" (#714)", () => {
+    expect(responder("O que falta para fechar?", contexto([casada("l1")], umaNaoLida))?.link).toEqual({
+      href: "/extratos?filtro=problema",
+      rotulo: "Ver os extratos",
+    });
   });
 
   it("avisa de duas linhas não lidas no que falta para fechar", () => {

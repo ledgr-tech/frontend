@@ -72,14 +72,14 @@ describe("avisosDoMes", () => {
     expect(avisosDoMes(visao([linha("ok", "match_exato", 1, 1), justificada]))).toEqual([]);
   });
 
-  it("points each file with unread lines to the extratos screen", () => {
+  it("points each file with unread lines to the extratos screen, already filtered", () => {
     const avisos = avisosDoMes(visao([linha("ok", "match_exato", 1, 1)], [{ nome: "itau.ofx", linhas: 1 }]));
     expect(avisos).toEqual([
       expect.objectContaining({
         id: "nao-lidas-e7-itau.ofx",
         titulo: "1 linha não lida em itau.ofx",
         tom: "atencao",
-        href: "/extratos",
+        href: "/extratos?filtro=problema",
       }),
     ]);
   });

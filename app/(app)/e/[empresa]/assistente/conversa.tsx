@@ -94,7 +94,16 @@ function TextoDigitado({ texto, digitar, visivel }: { texto: string; digitar: bo
 }
 
 /** O topo do painel, no tom do cartão de lançamento: a chamada em ouro, o nome, fechar. */
-export function TopoDoLedgr({ status, onFechar }: { status?: string; onFechar: () => void }) {
+export function TopoDoLedgr({
+  status,
+  onFechar,
+  onNovaConversa,
+}: {
+  status?: string;
+  onFechar: () => void;
+  /** Limpa a conversa atual e recomeça pela saudação. Ausente enquanto o painel ainda lê o mês. */
+  onNovaConversa?: () => void;
+}) {
   return (
     <div className="asst-topo">
       {/* no celular; no computador, o do arco (mascote-no-arco.tsx) */}
@@ -106,9 +115,16 @@ export function TopoDoLedgr({ status, onFechar }: { status?: string; onFechar: (
         </h6>
         <span className="asst-nome">Fale com o Ledgr</span>
       </div>
-      <button type="button" className="asst-fechar" aria-label="Fechar conversa" onClick={onFechar}>
-        <X size={16} aria-hidden="true" />
-      </button>
+      <div className="asst-acoes">
+        {onNovaConversa && (
+          <button type="button" className="asst-nova" onClick={onNovaConversa}>
+            Nova conversa
+          </button>
+        )}
+        <button type="button" className="asst-fechar" aria-label="Fechar conversa" onClick={onFechar}>
+          <X size={16} aria-hidden="true" />
+        </button>
+      </div>
     </div>
   );
 }
@@ -196,9 +212,38 @@ export function Conversa({
   const campo = useRef<HTMLInputElement>(null);
   const acompanhar = useRef(true);
   const esperaDaResposta = useRef<number | undefined>(undefined);
+  // cada resposta em curso guarda a geração: Nova conversa ou troca de empresa incrementa e a antiga é ignorada
+  const geracao = useRef(0);
   const esperando = lendo !== null;
   const esperava = useRef(false);
   const falhou = mensagens[mensagens.length - 1].rosto === "preocupado";
+
+  function saudacaoInicial(): Mensagem {
+    return contexto
+      ? { id: 0, de: "ledgr", texto: saudacao(contexto) }
+      : {
+          id: 0,
+          de: "ledgr",
+          texto: saudacaoSemDados(semDados),
+          links: semDados === "vazio" ? [{ href: "/conciliacoes/nova", rotulo: "Nova conciliação" }] : undefined,
+          rosto: semDados === "falhou" ? "preocupado" : undefined,
+        };
+  }
+
+  function aindaNestaConversa(inicio: number) {
+    return geracao.current === inicio;
+  }
+
+  function novaConversa() {
+    geracao.current += 1;
+    window.clearTimeout(esperaDaResposta.current);
+    proximoId.current = 1;
+    acompanhar.current = true;
+    setTexto("");
+    setLendo(null);
+    setMensagens([saudacaoInicial()]);
+    campo.current?.focus({ preventScroll: true });
+  }
 
   useLayoutEffect(() => {
     const area = historico.current;
@@ -237,9 +282,11 @@ export function Conversa({
   }
 
   async function explicar(maior: NonNullable<Contexto["maior"]>) {
+    const inicio = geracao.current;
     setLendo("extrato");
     try {
       const resposta = await explicarDivergencia(maior.id);
+      if (!aindaNestaConversa(inicio)) return;
       if (!resposta.ok && resposta.status === 401) {
         router.push("/login");
         return;
@@ -256,9 +303,9 @@ export function Conversa({
           : { de: "ledgr", texto: resposta.erro, rosto: "preocupado" },
       );
     } catch {
-      acrescentar({ de: "ledgr", texto: FALHA_DE_REDE, rosto: "preocupado" });
+      if (aindaNestaConversa(inicio)) acrescentar({ de: "ledgr", texto: FALHA_DE_REDE, rosto: "preocupado" });
     } finally {
-      setLendo(null);
+      if (aindaNestaConversa(inicio)) setLendo(null);
     }
   }
 
@@ -268,6 +315,7 @@ export function Conversa({
     anteriores: Mensagem[],
     sobreOMes?: { assunto: NonNullable<ReturnType<typeof assuntoDoMes>>; inicio: number; idDaPergunta: number },
   ) {
+    const geracaoAtual = geracao.current;
     setLendo(sobreOMes ? "numeros" : "central");
     let usarRoteiro = false;
     const historico: TurnoDaConversa[] = anteriores
@@ -276,6 +324,7 @@ export function Conversa({
       .map((mensagem) => ({ papel: mensagem.de === "voce" ? "usuario" : "assistente", texto: mensagem.texto }));
     try {
       const resposta = await perguntarAoAssistente(pergunta, tela, historico, sobreOMes !== undefined);
+      if (!aindaNestaConversa(geracaoAtual)) return;
       if (!resposta.ok && resposta.status === 401) {
         router.push("/login");
         return;
@@ -309,11 +358,13 @@ export function Conversa({
         });
       }
     } catch {
+      if (!aindaNestaConversa(geracaoAtual)) return;
       if (sobreOMes) usarRoteiro = true;
       else acrescentar({ de: "ledgr", texto: FALHA_DE_REDE, links: [CENTRAL], rosto: "preocupado" });
     } finally {
-      setLendo(null);
+      if (aindaNestaConversa(geracaoAtual)) setLendo(null);
     }
+    if (!aindaNestaConversa(geracaoAtual)) return;
     if (usarRoteiro && sobreOMes) {
       // O roteiro não entra no histórico: a pergunta também sai, para não deixar
       // um turno sem resposta nem levar seus valores ao assistente de uso.
@@ -325,8 +376,10 @@ export function Conversa({
   }
 
   function mostrarResposta(mensagem: Omit<Mensagem, "id">, inicio: number) {
+    const geracaoAtual = geracao.current;
     const restante = INTERVALO_DA_RESPOSTA - (agora() - inicio);
     const publicar = () => {
+      if (!aindaNestaConversa(geracaoAtual)) return;
       acrescentar(mensagem);
       setLendo(null);
     };
@@ -339,9 +392,11 @@ export function Conversa({
   }
 
   async function responderSobreOMes(pergunta: string, assunto: NonNullable<ReturnType<typeof assuntoDoMes>>, inicio: number) {
+    const geracaoAtual = geracao.current;
     setLendo("resposta");
     try {
       const atual = await atualizarContexto();
+      if (!aindaNestaConversa(geracaoAtual)) return;
       if (!atual.ok) {
         if (atual.status === 401) {
           setLendo(null);
@@ -368,7 +423,9 @@ export function Conversa({
         }, inicio);
       }
     } catch {
-      mostrarResposta({ de: "ledgr", texto: saudacaoSemDados("falhou"), links: [CENTRAL], rosto: "preocupado" }, inicio);
+      if (aindaNestaConversa(geracaoAtual)) {
+        mostrarResposta({ de: "ledgr", texto: saudacaoSemDados("falhou"), links: [CENTRAL], rosto: "preocupado" }, inicio);
+      }
     }
   }
 
@@ -415,6 +472,7 @@ export function Conversa({
                   : undefined
         }
         onFechar={onFechar}
+        onNovaConversa={novaConversa}
       />
 
       {/* role="log": o leitor de tela anuncia cada mensagem nova, sem roubar o foco */}

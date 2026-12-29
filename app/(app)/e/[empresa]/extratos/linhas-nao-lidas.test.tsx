@@ -14,7 +14,7 @@ vi.mock("../conciliacoes/acoes", () => ({
 }));
 const push = vi.fn();
 const router = { push, refresh: vi.fn() };
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams() }));
 
 function arquivo(id: string, naoLidas = 0): ArquivoExtrato {
   return {
@@ -105,6 +105,15 @@ describe("Motivos das linhas não lidas", () => {
     // o motivo repetido não some: são duas linhas
     expect(painel().getAllByRole("listitem").map((li) => li.textContent)).toEqual(["14motivo de b", "15motivo de b"]);
     expect(painel().queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("o arquivo recusado inteiro mostra o motivo, sem dizer que só uma linha não foi lida", async () => {
+    const user = userEvent.setup();
+    render(<Galeria arquivos={[{ ...arquivo("ruim", 1), situacao: "erro", lancamentos: null, conciliado: false }]} />);
+    await escolher(user, "ruim");
+    expect(painel().getByRole("heading", { name: "Motivo da recusa" })).toBeInTheDocument();
+    expect(await painel().findByText("motivo de ruim")).toBeInTheDocument();
+    expect(painel().queryByText(/linha não lida/)).not.toBeInTheDocument();
   });
 
   it("não busca nada para o arquivo sem linha não lida", async () => {

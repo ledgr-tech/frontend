@@ -152,6 +152,8 @@ function AcaoDaConta({
   const [salvo, setSalvo] = useState(false);
   const botaoAbrir = useRef<HTMLButtonElement>(null);
   const erroId = useId();
+  // dois formulários abertos têm o mesmo campo (a senha atual): cada um com os seus ids
+  const formId = useId();
   const classeBotao = perigo ? "btn btn-perigo" : "btn btn-secondary";
 
   function fechar() {
@@ -221,9 +223,9 @@ function AcaoDaConta({
       {aviso && <p className="cfg-form-aviso">{aviso}</p>}
       {campos.map((campo, indice) => (
         <div key={campo.id} className="field">
-          <label htmlFor={`cfg-${campo.id}`}>{campo.rotulo}</label>
+          <label htmlFor={`${formId}-${campo.id}`}>{campo.rotulo}</label>
           <input
-            id={`cfg-${campo.id}`}
+            id={`${formId}-${campo.id}`}
             className="input"
             type={campo.tipo}
             autoComplete={campo.autoComplete}
@@ -266,6 +268,9 @@ function estadoDasRegras(resposta: Resultado<RegrasDaEmpresa>): EstadoDasRegras 
   if (resposta.ok) return { situacao: "prontas", regras: resposta.dados };
   return resposta.status === 404 || resposta.status === 405 ? { situacao: "sem-rota" } : { situacao: "falhou" };
 }
+
+/** O que a tolerância faz, sem o limite: enquanto as regras carregam, se falharam ou com o backend sem a rota. */
+const SOBRE_A_TOLERANCIA = "Até quantos dias de diferença, para mais ou para menos, dois lançamentos de mesmo valor ainda casam.";
 
 /** A frase da linha da tolerância: o que ela faz, o limite e quem mudou por último. */
 function descricaoDaTolerancia(regras: RegrasDaEmpresa): string {
@@ -333,6 +338,8 @@ export function Configuracoes({
   const gerencia = podeFecharMes(papel);
   const integracaoHabilitada = useIntegracaoSistemaHabilitada();
   const empresaAtiva = useEmpresaAtiva();
+  const empresaId = empresaAtiva?.id ?? "";
+  const empresaDasRegras = useRef(empresaId);
   const ctrl = useTeclaDeAtalho();
   const cobranca = useCobranca();
   const { mostrarTutoriaisDeNovo } = usePreferencias();
@@ -392,14 +399,27 @@ export function Configuracoes({
     return () => raiz.removeAttribute("data-configuracoes-abertas");
   }, [aberta]);
 
-  // as regras são do backend: busca na primeira vez que a janela abre
+  // as regras são da empresa ativa: busca na primeira vez que a janela abre, e de novo se a empresa mudar
+  if (empresaDasRegras.current !== empresaId) {
+    empresaDasRegras.current = empresaId;
+    setRegras(undefined);
+    setToleranciaDias(undefined);
+  }
+
   useEffect(() => {
     if (!aberta || regras !== undefined) return;
+    const pedido = empresaId;
     carregarRegras().then(
-      (resposta) => setRegras(estadoDasRegras(resposta)),
-      () => setRegras({ situacao: "falhou" }),
+      (resposta) => {
+        if (empresaDasRegras.current !== pedido) return;
+        setRegras(estadoDasRegras(resposta));
+      },
+      () => {
+        if (empresaDasRegras.current !== pedido) return;
+        setRegras({ situacao: "falhou" });
+      },
     );
-  }, [aberta, regras]);
+  }, [aberta, regras, empresaId]);
 
   useEffect(() => {
     if (!aberta || !gerencia || conexoesLidas) return;
@@ -414,10 +434,17 @@ export function Configuracoes({
   // sem a rota das configurações, a tolerância que se mostra é a da última conciliação
   useEffect(() => {
     if (regras?.situacao !== "sem-rota" || toleranciaDias !== undefined) return;
+    const pedido = empresaId;
     toleranciaDaUltimaConciliacao()
-      .then(setToleranciaDias)
-      .catch(() => setToleranciaDias(null));
-  }, [regras, toleranciaDias]);
+      .then((dias) => {
+        if (empresaDasRegras.current !== pedido) return;
+        setToleranciaDias(dias);
+      })
+      .catch(() => {
+        if (empresaDasRegras.current !== pedido) return;
+        setToleranciaDias(null);
+      });
+  }, [regras, toleranciaDias, empresaId]);
 
   function escolherTema(escolha: EscolhaDeTema) {
     if (escolha === "sistema") seguirSistema();
@@ -528,7 +555,7 @@ export function Configuracoes({
         },
         {
           titulo: "Sair desta conta",
-          descricao: "Encerra a sessão neste navegador.",
+          descricao: "Encerra a sessão em todos os seus aparelhos.",
           controle: (
             <button type="button" className="btn btn-secondary" onClick={onSair}>
               Sair
@@ -667,6 +694,7 @@ export function Configuracoes({
               descricao: descricaoDaTolerancia(regras.regras),
               controle: (
                 <ToleranciaEditavel
+                  key={empresaId}
                   regras={regras.regras}
                   onSalvas={(salvas) => setRegras({ situacao: "prontas", regras: salvas })}
                 />
@@ -675,11 +703,11 @@ export function Configuracoes({
           : regras?.situacao === "falhou"
             ? {
                 titulo: "Tolerância de data",
-                descricao: "Até quantos dias de diferença, para mais ou para menos, dois lançamentos de mesmo valor ainda casam.",
+                descricao: SOBRE_A_TOLERANCIA,
                 controle: (
                   <div className="cfg-acao">
                     <span className="cfg-valor">Não foi possível carregar agora.</span>
-                    <button type="button" className="btn btn-secondary" onClick={() => setRegras(undefined)}>
+                    <button type="button" className="btn btn-secondary" onClick={() => { setRegras(undefined); setToleranciaDias(undefined); }}>
                       Tentar de novo
                     </button>
                   </div>
@@ -687,8 +715,7 @@ export function Configuracoes({
               }
             : {
                 titulo: "Tolerância de data",
-                descricao:
-                  "Quantos dias de diferença, para mais ou para menos, o motor aceita para casar dois lançamentos de mesmo valor. É a da última conciliação; ajustar por aqui chega quando o backend tiver a rota das configurações da empresa.",
+                descricao: typeof toleranciaDias === "number" ? `${SOBRE_A_TOLERANCIA} É a da última conciliação.` : SOBRE_A_TOLERANCIA,
                 // carregando as regras, ou o backend sem a rota: a da última conciliação, para leitura
                 controle: (
                   <span className="cfg-valor">

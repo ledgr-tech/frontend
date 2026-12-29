@@ -8,7 +8,7 @@ import { estiloBotao, estiloTexto, estiloTitulo } from "../_compartilhado/estilo
 import { MensagemErro } from "../_compartilhado/mensagem-erro";
 import { MolduraAuth } from "../_compartilhado/moldura-auth";
 import { MascoteDoRelogio } from "../_compartilhado/mascote-do-relogio";
-import { lerTokenDoLink } from "../_compartilhado/token-do-link";
+import { lerTokenDoLink, useLinkNaMesmaAba } from "../_compartilhado/link-do-email";
 import {
   SENHA_MAXIMA_BYTES,
   SENHA_MINIMA,
@@ -45,8 +45,9 @@ export default function RedefinirSenhaPage() {
   const [confirmacao, setConfirmacao] = useState("");
   const [erros, setErros] = useState<Erros>({});
   const token = useRef("");
-  // o StrictMode roda o efeito duas vezes em dev: na segunda o fragmento já foi apagado
+  // o StrictMode roda o efeito duas vezes em dev: o link é lido só na primeira
   const tokenLido = useRef(false);
+  useLinkNaMesmaAba();
 
   useEffect(() => {
     if (tokenLido.current) return;
@@ -87,8 +88,8 @@ export default function RedefinirSenhaPage() {
   if (etapa === "sem_token" || etapa === "link_invalido" || etapa === "concluido") {
     const aviso = {
       sem_token: {
-        titulo: "Este link está incompleto.",
-        texto: "Abra o link direto do e-mail, sem cortar nenhuma parte, ou peça um novo em “Esqueci a senha”, na tela de login.",
+        titulo: "Abra de novo o link do e-mail.",
+        texto: "Por segurança, o endereço desta página não guarda o código do link. Se ele não abrir, peça um novo em “Esqueci a senha”, na tela de login.",
         acao: "Ir para o login",
       },
       link_invalido: {

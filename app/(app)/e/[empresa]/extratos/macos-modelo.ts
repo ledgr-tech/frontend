@@ -1,6 +1,6 @@
 import type { Tom } from "@/lib/mock-data";
 import type { ArquivoExtrato } from "../conciliacoes/acoes";
-import { formatarInteiro } from "../dashboard/resumo";
+import { formatarInteiro, plural } from "../dashboard/resumo";
 import { tituloDaCompetencia } from "../fechamentos/fechamento";
 
 /**
@@ -13,7 +13,7 @@ export type Conciliacao = {
   /** O id do extrato do banco; o do sistema quando o maço não tem banco. */
   chave: string;
   banco: ArquivoExtrato | null;
-  /** O do sistema que vale (a rodada em uso); null quando falta o lado do sistema. */
+  /** A versão em uso. Pode não ter vindo na página, mesmo quando há versões anteriores. */
   sistema: ArquivoExtrato | null;
   /** As versões substituídas do sistema, da mais antiga para a mais nova. */
   anteriores: ArquivoExtrato[];
@@ -73,21 +73,27 @@ export function conciliacoesDe(arquivos: ArquivoExtrato[]): Conciliacao[] {
     const sistemas = arquivos
       .filter((a) => a.origem === "sistema" && banco.ligados?.includes(a.id))
       .map((a) => (a.porBanco?.[banco.id] ? { ...a, ...a.porBanco[banco.id] } : a));
-    const vigente = sistemas.find((a) => versaoAnterior(a) === null) ?? sistemas[0] ?? null;
+    // A página pode terminar antes da versão em uso. Uma substituída continua no histórico.
+    const vigente = sistemas.find((a) => versaoAnterior(a) === null) ?? null;
     sistemas.forEach((a) => usados.add(a.id));
     const anteriores = sistemas.filter((a) => a !== vigente).sort((a, b) => numeroDaVersao(a) - numeroDaVersao(b));
     lista.push({ chave: banco.id, banco, sistema: vigente, anteriores });
   }
-  for (const sistema of arquivos.filter((a) => a.origem === "sistema" && !usados.has(a.id)))
-    lista.push({ chave: sistema.id, banco: null, sistema, anteriores: [] });
+  for (const sistema of arquivos.filter((a) => a.origem === "sistema" && !usados.has(a.id))) {
+    const anterior = versaoAnterior(sistema) !== null;
+    lista.push({ chave: sistema.id, banco: null, sistema: anterior ? null : sistema, anteriores: anterior ? [sistema] : [] });
+  }
   return lista;
 }
+
+/** Se a lista veio cortada, até o banco pode não ter vindo com a versão substituída. */
+export const arquivoDeReferencia = (c: Conciliacao) => c.banco ?? c.sistema ?? c.anteriores[0];
 
 /** Os maços por mês (o do extrato do banco, a regra do fechamento), do mais recente; sem período, no fim. */
 export function porMes(arquivos: ArquivoExtrato[]): Mes[] {
   const grupos = new Map<string, Conciliacao[]>();
   for (const c of conciliacoesDe(arquivos)) {
-    const chave = (c.banco ?? c.sistema)?.competencia ?? SEM_PERIODO;
+    const chave = arquivoDeReferencia(c)?.competencia ?? SEM_PERIODO;
     grupos.set(chave, [...(grupos.get(chave) ?? []), c]);
   }
   return [...grupos]
@@ -101,27 +107,34 @@ export const arquivosDoMaco = (c: Conciliacao) => [c.banco, c.sistema, ...c.ante
 /** Os extratos do sistema do maço, da primeira versão à que está em uso. */
 export const versoesDoSistema = (c: Conciliacao) => [...c.anteriores, ...(c.sistema ? [c.sistema] : [])];
 
+const rodadaEmUso = (c: Conciliacao) => c.sistema?.ultimaRodada ?? c.banco?.ultimaRodada;
+
 /** O que ainda pede decisão na rodada em uso, a mesma conta do painel do arquivo e da mesa de fechamentos. */
 export function pendencias(c: Conciliacao): number {
-  const rodada = c.sistema?.ultimaRodada ?? c.banco?.ultimaRodada;
+  const rodada = rodadaEmUso(c);
   return rodada ? Math.max(rodada.divergencias - rodada.justificadas - (rodada.valoresAceitos ?? 0), 0) : 0;
 }
 
-/** Falta um lado, ou o maço ainda não entrou em conciliação. */
-const incompleto = (c: Conciliacao) => !c.banco || !c.sistema || !c.banco.conciliado;
+/** Uma rodada anterior comprova que existe um par, mesmo se a versão atual não veio na página. */
+function incompleto(c: Conciliacao): boolean {
+  if (!c.sistema && c.anteriores.length > 0) return false;
+  return !c.banco?.conciliado || !c.sistema;
+}
 
 /** Sem as conciliações, `/extratos` ainda diz se o arquivo entrou em alguma: só esse tem um par que não carregou. */
-export const parNaoLido = (c: Conciliacao) => (c.banco ?? c.sistema)?.conciliado === true;
+export const parNaoLido = (c: Conciliacao) => arquivoDeReferencia(c)?.conciliado === true;
 
 /** O problema de leitura que conta: o do banco ou o do sistema em uso (o de uma versão substituída, não). */
 const problemaQueConta = (c: Conciliacao) => [c.banco, c.sistema].find((a): a is ArquivoExtrato => a !== null && temProblema(a)) ?? null;
 
 /**
  * O selo do maço. "Conciliado" com pendência em aberto fazia a pessoa achar o mês resolvido e não abrir; um
- * problema numa versão substituída acendia o maço sem que ele contasse. Mês fechado é assunto resolvido.
+ * problema numa versão substituída acendia o maço sem que ele contasse. Mês fechado é assunto resolvido, menos para o que ficou fora da
+ * conciliação (rejeitado, ou enviado sem par): o fechamento não o contou.
  */
 export function selo(c: Conciliacao, fechado: boolean | null, semPares = false): { rotulo: string; tom: Tom } {
-  if (fechado) return { rotulo: "Mês fechado", tom: "neutro" };
+  // o mês é o do banco: sem ele, o do sistema pode começar no anterior
+  if (fechado && parNaoLido(c) && (c.banco || !semPares)) return { rotulo: "Mês fechado", tom: "neutro" };
   const problema = problemaQueConta(c);
   if (problema) return situacao(problema);
   // sem as conciliações lidas, um lado sozinho pode ser só o par que não veio: a tela não afirma que falta (#457)
@@ -129,8 +142,9 @@ export function selo(c: Conciliacao, fechado: boolean | null, semPares = false):
   if (!c.banco) return { rotulo: "Falta o banco", tom: "neutro" };
   if (!c.sistema) return { rotulo: "Falta o sistema", tom: "neutro" };
   if (!c.banco.conciliado) return { rotulo: "Não conciliado", tom: "neutro" };
+  const rodada = rodadaEmUso(c);
   const n = pendencias(c);
-  if (n > 0) return { rotulo: `${formatarInteiro(n)} ${n === 1 ? "pendência" : "pendências"}`, tom: "atencao" };
+  if (rodada && n > 0) return { rotulo: plural(n, "pendência", "pendências"), tom: rodada.tomPendencias };
   return { rotulo: "Conciliado", tom: "ok" };
 }
 

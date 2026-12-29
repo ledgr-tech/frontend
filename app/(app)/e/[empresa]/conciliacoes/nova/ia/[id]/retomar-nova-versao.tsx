@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
@@ -28,6 +28,14 @@ export function RetomarNovaVersao({
   const [falha, setFalha] = useState(falhaInicial);
   const [ocupado, setOcupado] = useState(false);
   const trava = useRef(false);
+  // quem saiu da tela durante a espera não é puxado de volta
+  const vivo = useRef(true);
+  useEffect(() => {
+    vivo.current = true;
+    return () => {
+      vivo.current = false;
+    };
+  }, []);
 
   async function tentar() {
     if (inativa || trava.current) return;
@@ -39,10 +47,10 @@ export function RetomarNovaVersao({
       const r = await concluirNovaVersaoIa(contexto, importacaoId, true);
       if (r.ok) {
         avisarConciliacaoMudou();
-        roteador.replace(caminhoDaConciliacao(banco, r.dados.extratoId));
+        if (vivo.current) roteador.replace(caminhoDaConciliacao(banco, r.dados.extratoId));
         navegando = true;
       } else if (r.status === 401) {
-        roteador.push("/login");
+        if (vivo.current) roteador.push("/login");
         navegando = true;
       } else {
         setFalha(r);

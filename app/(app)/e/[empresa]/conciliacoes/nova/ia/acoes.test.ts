@@ -143,7 +143,7 @@ describe("nova versão da importação por IA", () => {
       .mockResolvedValueOnce({ total: 1, itens: [origem] })
       .mockResolvedValueOnce({ itens: [] })
       .mockRejectedValueOnce(new ErroBackend(409, "Importação já confirmada."))
-      .mockResolvedValueOnce({ extrato_id: novo, origem: "sistema", status: "concluido" })
+      .mockResolvedValueOnce({ extrato_id: novo, origem: "sistema", status: "concluido", erros: [] })
       .mockResolvedValueOnce({ total: 2 });
 
     expect(await concluirNovaVersaoIa(contexto, novo)).toMatchObject({ ok: false, status: 504, confirmada: true });
@@ -168,7 +168,7 @@ describe("nova versão da importação por IA", () => {
   it("recupera um extrato confirmado ao recarregar pelo ID do rascunho", async () => {
     chamarBackend
       .mockRejectedValueOnce(new ErroBackend(409, "Importação já confirmada."))
-      .mockResolvedValueOnce({ extrato_id: novo, origem: "sistema", status: "concluido" });
+      .mockResolvedValueOnce({ extrato_id: novo, origem: "sistema", status: "concluido", erros: [] });
 
     expect(await recuperarExtratoConfirmado(novo)).toEqual({ ok: true, dados: { extratoId: novo } });
     expect(chamarBackend.mock.calls).toEqual([[rascunho], [extrato]]);
@@ -263,6 +263,32 @@ describe("linhas do rascunho: só os três campos chegam ao backend (S1-04)", ()
 
     expect(await corrigirLinhaDoRascunho(id, linhaId, campos)).toMatchObject({ ok: false, status: 422 });
     expect(await acrescentarLinhaAoRascunho(id, campos)).toMatchObject({ ok: false, status: 422 });
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
+  it.each(["1234,56", "1.234,56", "-45,90"])("converte o valor brasileiro %s para o ponto do backend", async (valor) => {
+    chamarBackend.mockResolvedValue({ lancamento, resumo: resumoApi });
+    const esperado = valor === "1234,56" ? "1234.56" : valor === "1.234,56" ? "1234.56" : "-45.90";
+    const campos = { data: "2026-10-01", valor, descricao: "x" };
+
+    await corrigirLinhaDoRascunho(id, linhaId, campos);
+    await acrescentarLinhaAoRascunho(id, campos);
+
+    for (const [, opcoes] of chamarBackend.mock.calls) {
+      expect(opcoes.corpo).toEqual({ data: "2026-10-01", valor: esperado, descricao: "x" });
+    }
+  });
+
+  it("mantém o ponto que o backend já aceitava", async () => {
+    chamarBackend.mockResolvedValue({ lancamento, resumo: resumoApi });
+    await corrigirLinhaDoRascunho(id, linhaId, { data: "2026-10-01", valor: "120.50", descricao: "x" });
+    expect(chamarBackend.mock.calls[0][1].corpo).toEqual({ data: "2026-10-01", valor: "120.50", descricao: "x" });
+  });
+
+  it("valor ambíguo responde 422 sem chamar o backend e sem ecoar o número", async () => {
+    const resultado = await corrigirLinhaDoRascunho(id, linhaId, { data: "2026-10-01", valor: "1,234.56", descricao: "x" });
+    expect(resultado).toMatchObject({ ok: false, status: 422 });
+    expect(resultado.ok ? "" : resultado.erro).not.toMatch(/1,234/);
     expect(chamarBackend).not.toHaveBeenCalled();
   });
 });

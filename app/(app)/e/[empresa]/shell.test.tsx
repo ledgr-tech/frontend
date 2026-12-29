@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const sair = vi.fn();
+const sair = vi.fn(async () => {});
 vi.mock("../../../(auth)/acoes", () => ({
   sair: () => sair(),
   salvarPreferencias: async () => true,
@@ -49,6 +49,31 @@ describe("Shell", () => {
     expect(screen.getByRole("navigation", { name: "Seções do app" })).toBeInTheDocument();
     expect(screen.getByLabelText("Buscar lançamento")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Avisos 0" })).toBeInTheDocument();
+  });
+
+  it("a aba leva o nome da tela e o da empresa ativa (#714)", async () => {
+    render(
+      <Shell avisos={AVISOS} email={EMAIL} empresa="Telha Certa Ltda" nomeDaConta="Escritório Contábil Ltda" temSenha papel="admin" preferencias={null}>
+        conteúdo
+      </Shell>,
+    );
+    await screen.findByText("conteúdo");
+    expect(document.title).toBe("Conciliações · Telha Certa Ltda");
+  });
+
+  it("avisa quando não deu para sair, porque a sessão continua aberta", async () => {
+    const alerta = vi.spyOn(window, "alert").mockImplementation(() => {});
+    sair.mockRejectedValueOnce(new Error("Failed to fetch"));
+    const user = userEvent.setup();
+    render(
+      <Shell avisos={AVISOS} email={EMAIL} empresa="Telha Certa Ltda" temSenha papel="admin" preferencias={null}>
+        conteúdo
+      </Shell>,
+    );
+    await user.click(await screen.findByRole("button", { name: /Financeiro/ }));
+    await user.click(screen.getByRole("button", { name: "Sair" }));
+    await vi.waitFor(() => expect(alerta).toHaveBeenCalledWith(expect.stringContaining("a sua sessão continua aberta")));
+    alerta.mockRestore();
   });
 
   it("encerra a sessão pelo servidor", async () => {

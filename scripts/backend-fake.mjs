@@ -32,6 +32,7 @@ const PIOR_CASO = process.env.PIOR_CASO === "1";
 const CORTAR_DESFAZER = process.env.CORTAR_DESFAZER === "1";
 const lotesCortados = new Set();
 const releiturasCortadas = new Set();
+let fechamentosFora = false;
 const PASTA_EXEMPLOS = join(import.meta.dirname, "..", "exemplos-extratos");
 const TOLERANCIA_MAXIMA = 5;
 
@@ -882,6 +883,12 @@ const servidor = createServer(async (req, res) => {
   if (rota("POST", "/dev/vencimento-na-aba")) {
     naAba.acessos[0].expira_em = new Date(Date.now() + (q.get("vencido") === "1" ? -1000 : 60000)).toISOString();
     return json(res, 200, { ok: true });
+  }
+
+  // atalho so do fake: GET /fechamentos fora do ar, para o aviso "Situação do mês indisponível" (#457)
+  if (rota("POST", "/dev/fechamentos-fora")) {
+    fechamentosFora = q.get("ligado") === "1";
+    return json(res, 200, { fechamentosFora });
   }
 
   // atalho so do fake: um pedido de conexao MCP novo, para testar /autorizar-conexao
@@ -1837,6 +1844,7 @@ const servidor = createServer(async (req, res) => {
   }
 
   if (rota("GET", "/fechamentos")) {
+    if (fechamentosFora) return json(res, 503, { detail: "Fora do ar." });
     const competencia = q.get("competencia");
     const lista = [...b.fechamentos.entries()]
       .filter(([c]) => !competencia || c === competencia)

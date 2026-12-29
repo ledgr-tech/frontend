@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ArquivoExtrato } from "../conciliacoes/acoes";
+import { conciliar, type ArquivoExtrato } from "../conciliacoes/acoes";
 import { Galeria } from "./macos";
 
 vi.mock("../conciliacoes/acoes", () => ({
@@ -10,7 +10,11 @@ vi.mock("../conciliacoes/acoes", () => ({
   situacaoDoExtrato: vi.fn(async () => ({ ok: false, status: 503, erro: "sem o detalhe" })),
 }));
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+beforeEach(() => window.history.replaceState(null, "", "/extratos"));
 
 function arquivo(parcial: Partial<ArquivoExtrato> & Pick<ArquivoExtrato, "id" | "nome">): ArquivoExtrato {
   return {
@@ -25,7 +29,7 @@ function arquivo(parcial: Partial<ArquivoExtrato> & Pick<ArquivoExtrato, "id" | 
   };
 }
 
-const rodada = (divergencias: number, justificadas = 0) => ({ com: "x", acerto: 88.1, divergencias, justificadas, toleranciaDias: 2 });
+const rodada = (divergencias: number, justificadas = 0) => ({ com: "x", acerto: 88.1, divergencias, tomPendencias: "atencao" as const, justificadas, toleranciaDias: 2 });
 
 // outubro: o banco e duas versões do sistema (a R1, substituída, com linha não lida); setembro fechado; agosto só o sistema
 const ARQUIVOS: ArquivoExtrato[] = [
@@ -67,6 +71,20 @@ function tela(mesesFechados: string[] | null = ["2026-09"]) {
 }
 
 describe("Extratos em maços", () => {
+  it.each([true, false])("a versão substituída fica só para consulta se faltar a atual (paresIncompletos=%s)", async (paresIncompletos) => {
+    const user = userEvent.setup();
+    render(<Galeria arquivos={[ARQUIVOS[0], ARQUIVOS[2]]} mesesFechados={[]} paresIncompletos={paresIncompletos} />);
+    await user.click(maco(/^Outubro de 2026/));
+    expect(conciliacao().getByText("Não carregado")).toBeInTheDocument();
+    expect(conciliacao().queryByRole("link", { name: /Enviar nova versão/ })).not.toBeInTheDocument();
+    expect(conciliacao().queryByText(/enviadas/)).not.toBeInTheDocument();
+    const abertas = faixa("Outubro de 2026");
+    expect(abertas.queryByText("Em uso")).not.toBeInTheDocument();
+    await user.click(abertas.getByRole("button", { name: /erp-out\.csv/ }));
+    expect(arquivoNoPainel().getByRole("link", { name: "Ver a rodada 1" })).toHaveAttribute("href", ARQUIVOS[2].resultado);
+    expect(arquivoNoPainel().getByText(/versão em uso não foi carregada/i)).toBeInTheDocument();
+  });
+
   it("conta os maços atrás de cada filtro", () => {
     tela();
     const filtros = within(screen.getByRole("group", { name: "Filtrar extratos" }));
@@ -197,6 +215,26 @@ describe("Extratos em maços", () => {
     window.localStorage.removeItem("ledgr_extratos_agrupamento");
   });
 
+  it("o título do ano conta maços, inclusive os que não têm conciliação, e acompanha o filtro (#701)", async () => {
+    const user = userEvent.setup();
+    const { container } = tela();
+    const meta = () => container.querySelector(".grupo-meta");
+    expect(meta()).toHaveTextContent(/^4 maços$/);
+    await user.click(screen.getByRole("button", { name: "Incompletos (2)" }));
+    expect(meta()).toHaveTextContent(/^2 maços$/);
+    await user.click(screen.getByRole("button", { name: "Com pendência (1)" }));
+    expect(meta()).toHaveTextContent(/^1 maço$/);
+  });
+
+  it("abre no filtro do endereço, e a escolha vai para lá (#714)", async () => {
+    window.history.replaceState(null, "", "/extratos?filtro=problema");
+    tela();
+    expect(screen.getByRole("button", { name: "Com problema (0)" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Nenhum arquivo com problema na leitura.")).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Incompletos (2)" }));
+    expect(window.location.search).toBe("?filtro=incompletos");
+  });
+
   it("filtra o que pede decisão, e explica um filtro vazio", async () => {
     const user = userEvent.setup();
     tela();
@@ -218,8 +256,14 @@ describe("Extratos em maços", () => {
       falhou();
       const filtros = within(screen.getByRole("group", { name: "Filtrar extratos" }));
       expect(filtros.getAllByRole("button").map((b) => b.textContent)).toEqual(["Todos", "Com pendência", "Com problema", "Incompletos"]);
-      expect(screen.getByText("7 arquivos")).toBeInTheDocument();
+      // com o teto de arquivos os pares vieram, e dois arquivos fazem um maço: "7 arquivos" seria falso
+      expect(screen.getByText("7 maços")).toBeInTheDocument();
       expect(screen.queryByText(/\d conciliaç/)).not.toBeInTheDocument();
+    });
+
+    it("o aviso serve às duas causas: conciliações que falharam ou arquivos além do teto", () => {
+      falhou();
+      expect(screen.getByRole("status")).toHaveTextContent(/^Nem tudo carregou: alguns arquivos podem aparecer sem o par\./);
     });
 
     it("não diz que falta nem que não foi enviado o lado que só não carregou", async () => {
@@ -243,8 +287,98 @@ describe("Extratos em maços", () => {
       falhou();
       await userEvent.setup().click(screen.getByRole("button", { name: "Com pendência" }));
       expect(screen.queryByText("Nenhuma conciliação com pendência em mês aberto.")).not.toBeInTheDocument();
-      expect(screen.getByText("Sem todas as conciliações, não dá para dizer quais têm pendência.")).toBeInTheDocument();
+      expect(screen.getByText("Nem tudo carregou: não dá para dizer quais têm pendência.")).toBeInTheDocument();
     });
+  });
+});
+
+it("arquivo sem par num mês fechado: o painel diz que conciliar pede reabrir o mês", async () => {
+  window.localStorage.removeItem("ledgr_extratos_agrupamento");
+  render(<Galeria arquivos={ARQUIVOS} mesesFechados={["2026-08"]} />);
+  await userEvent.setup().click(screen.getByRole("button", { name: /^Agosto de 2026, erp-ago/ }));
+  expect(conciliacao().getByText(/Mês fechado: para conciliar, reabra em/)).toBeInTheDocument();
+});
+
+describe("o aviso de reabrir segue o banco que vai para a conciliação (#701)", () => {
+  const AVISO = /Mês fechado: para conciliar, reabra em/;
+  const seletor = () => conciliacao().getByRole("combobox", { name: "Com o extrato do banco" });
+
+  it("some ao escolher um banco de mês aberto, e volta com o do mês fechado", async () => {
+    const user = userEvent.setup();
+    tela(["2026-08"]);
+    await user.click(maco(/^Agosto de 2026, erp-ago/));
+    expect(seletor()).toHaveValue("b-ago-x");
+    expect(conciliacao().getByText(AVISO)).toBeInTheDocument();
+
+    await user.selectOptions(seletor(), "b-set");
+    expect(conciliacao().queryByText(AVISO)).not.toBeInTheDocument();
+    expect(conciliacao().queryByRole("link", { name: "Fechamentos" })).not.toBeInTheDocument();
+
+    await user.selectOptions(seletor(), "b-ago-x");
+    expect(conciliacao().getByRole("link", { name: "Fechamentos" })).toHaveAttribute("href", "/fechamentos?mes=2026-08");
+  });
+
+  it("aparece ao trocar um banco de mês aberto por um de mês fechado, com o link para o mês do banco", async () => {
+    const user = userEvent.setup();
+    tela(["2026-09"]);
+    await user.click(maco(/^Agosto de 2026, erp-ago/));
+    expect(conciliacao().queryByText(AVISO)).not.toBeInTheDocument();
+    await user.selectOptions(seletor(), "b-set");
+    expect(conciliacao().getByText(AVISO)).toBeInTheDocument();
+    expect(conciliacao().getByRole("link", { name: "Fechamentos" })).toHaveAttribute("href", "/fechamentos?mes=2026-09");
+  });
+
+  it("no maço que só tem o banco, trocar o sistema não muda o mês", async () => {
+    const user = userEvent.setup();
+    tela(["2026-08"]);
+    await user.click(maco(/^Agosto de 2026, banco-ago/));
+    await user.selectOptions(conciliacao().getByRole("combobox", { name: "Com o extrato do sistema" }), "s-set");
+    expect(conciliacao().getByRole("link", { name: "Fechamentos" })).toHaveAttribute("href", "/fechamentos?mes=2026-08");
+  });
+
+  it("vale também com o arquivo aberto no painel", async () => {
+    const user = userEvent.setup();
+    tela(["2026-08"]);
+    await user.click(maco(/^Agosto de 2026, erp-ago/));
+    await user.click(faixa("Agosto de 2026").getByRole("button", { name: /erp-ago\.csv/ }));
+    expect(arquivoNoPainel().getByText(AVISO)).toBeInTheDocument();
+    await user.selectOptions(arquivoNoPainel().getByRole("combobox", { name: "Com o extrato do banco" }), "b-set");
+    expect(arquivoNoPainel().queryByText(AVISO)).not.toBeInTheDocument();
+  });
+
+  it("segue no maço de um extrato rejeitado, que não tem o que conciliar", () => {
+    const rejeitado = arquivo({ id: "b-ruim", nome: "ruim.ofx", competencia: "2026-08", situacao: "erro", conciliado: false });
+    render(<Galeria arquivos={[rejeitado]} mesesFechados={["2026-08"]} />);
+    expect(conciliacao().queryByRole("combobox")).not.toBeInTheDocument();
+    expect(conciliacao().getByText(AVISO)).toBeInTheDocument();
+  });
+
+  it("aparece também sem nenhum extrato do outro lado para escolher", () => {
+    const so = arquivo({ id: "s-so", nome: "erp.csv", origem: "sistema", competencia: "2026-08", conciliado: false });
+    render(<Galeria arquivos={[so]} mesesFechados={["2026-08"]} />);
+    expect(conciliacao().getByText("Envie um extrato do banco para conciliar este.")).toBeInTheDocument();
+    expect(conciliacao().getByText(AVISO)).toBeInTheDocument();
+  });
+
+  it("os bancos que só chegam no Tentar de novo: vale o que está à vista, no aviso e no envio", async () => {
+    const user = userEvent.setup();
+    const so = arquivo({ id: "s-so", nome: "erp.csv", origem: "sistema", competencia: "2026-08", conciliado: false });
+    const banco = arquivo({ id: "b-novo", nome: "banco.ofx", competencia: "2026-07", conciliado: false });
+    const { rerender } = render(<Galeria arquivos={[so]} mesesFechados={["2026-08"]} paresIncompletos />);
+    rerender(<Galeria arquivos={[so, banco]} mesesFechados={["2026-08"]} />);
+    expect(seletor()).toHaveValue("b-novo");
+    expect(conciliacao().queryByText(AVISO)).not.toBeInTheDocument();
+    vi.mocked(conciliar).mockResolvedValueOnce({ ok: false, status: 503, erro: "fora do ar" });
+    await user.click(conciliacao().getByRole("button", { name: "Conciliar" }));
+    expect(conciliar).toHaveBeenLastCalledWith("b-novo", "s-so");
+  });
+
+  it("sem saber quais meses estão fechados, não afirma que está", async () => {
+    const user = userEvent.setup();
+    tela(null);
+    await user.click(maco(/^Agosto de 2026, erp-ago/));
+    await user.selectOptions(seletor(), "b-set");
+    expect(conciliacao().queryByText(AVISO)).not.toBeInTheDocument();
   });
 });
 
