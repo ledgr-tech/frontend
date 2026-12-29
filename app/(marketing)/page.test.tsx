@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { fonteDestaque } from "./fonte-destaque";
 import LandingPage from "./page";
@@ -11,8 +11,6 @@ vi.mock("@/lib/depoimentos", () => ({ depoimentosDaLanding: () => [] }));
 vi.mock("@/app/(app)/e/[empresa]/assinatura/acoes", () => ({ carregarPrecos: async () => null }));
 // a janela de "Na prática" usa o painel da comparação do app, que pede o roteador
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
-
-afterEach(() => vi.unstubAllEnvs());
 
 describe("LandingPage", () => {
   // o hero é a primeira seção; a faixa de números vem logo abaixo dele
@@ -549,7 +547,8 @@ describe("LandingPage", () => {
     expect(within(document.getElementById("preco")!).getByText("A cobrança ainda não está no ar.")).toBeInTheDocument();
   });
 
-  it("shows no price, only the free trial, until the final prices are in the live catalogue (#302)", async () => {
+  it("shows no price, only the free trial, until the final prices are in the live catalogue (#302)", async ({ onTestFinished }) => {
+    onTestFinished(() => vi.unstubAllEnvs());
     vi.stubEnv("NEXT_PUBLIC_LEDGR_COBRANCA", "1");
     render(await LandingPage());
     // só a régua: o resto da seção tem os exemplos da conciliação, com valores
@@ -723,7 +722,8 @@ describe("LandingPage", () => {
     expect(container.querySelector("footer")).toHaveClass("onda", "onda-papel");
   });
 
-  it("with billing on, describes cancellation as the app and the Terms do", async () => {
+  it("with billing on, describes cancellation as the app and the Terms do", async ({ onTestFinished }) => {
+    onTestFinished(() => vi.unstubAllEnvs());
     vi.stubEnv("NEXT_PUBLIC_LEDGR_COBRANCA", "1");
     render(await LandingPage());
     expect(screen.getByText(/O administrador cancela em Assinatura, no portal da Stripe/)).toBeInTheDocument();
