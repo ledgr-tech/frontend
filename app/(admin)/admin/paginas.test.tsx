@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Children, isValidElement } from "react";
 import { ErroBackend } from "@/lib/backend";
 import AdminPage from "./page";
@@ -13,8 +14,8 @@ import PagamentosDaContaPage from "./[conta]/pagamentos/page";
 import { buscarContas } from "./acoes";
 import { COOKIE_DA_BUSCA } from "./situacao";
 
-const { chamarBackend, lerCookie, redirecionar, naoEncontrado } = vi.hoisted(() => ({
-  chamarBackend: vi.fn(), lerCookie: vi.fn(), redirecionar: vi.fn(), naoEncontrado: vi.fn(),
+const { chamarBackend, lerCookie, redirecionar, naoEncontrado, reler } = vi.hoisted(() => ({
+  chamarBackend: vi.fn(), lerCookie: vi.fn(), redirecionar: vi.fn(), naoEncontrado: vi.fn(), reler: vi.fn(),
 }));
 vi.mock("@/lib/backend", async (original) => ({
   ...(await original<typeof import("@/lib/backend")>()),
@@ -22,6 +23,8 @@ vi.mock("@/lib/backend", async (original) => ({
 }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: lerCookie }) }));
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: reler }),
+  useParams: () => ({}),
   redirect: (destino: string) => {
     redirecionar(destino);
     throw new Error("NEXT_REDIRECT");
@@ -49,6 +52,7 @@ beforeEach(() => {
   lerCookie.mockReset();
   redirecionar.mockReset();
   naoEncontrado.mockReset();
+  reler.mockReset();
 });
 
 describe("acesso às páginas do painel", () => {
@@ -72,6 +76,33 @@ describe("acesso às páginas do painel", () => {
     expect(chamarBackend).toHaveBeenCalled();
     expect(redirecionar).toHaveBeenCalledExactlyOnceWith("/login");
     expect(naoEncontrado).not.toHaveBeenCalled();
+  });
+});
+
+describe("quando o painel não carrega", () => {
+  it.each(PAGINAS)("$nome diz o que falhou e tenta de novo, sem fingir uma lista vazia", async ({ abrir }) => {
+    chamarBackend.mockRejectedValue(new ErroBackend(503, "detalhe interno"));
+    render(await abrir());
+    const falha = await screen.findByRole("alert");
+    expect(within(falha).getByRole("heading", { name: /^Não foi possível carregar / })).toBeInTheDocument();
+    expect(falha).not.toHaveTextContent("detalhe interno");
+    expect(screen.queryByText(/^(Nenhum|Nada vence)/)).not.toBeInTheDocument();
+    await userEvent.click(within(falha).getByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(reler).toHaveBeenCalledOnce());
+  });
+
+  it("a conta que não carregou ainda tem o caminho de volta à lista", async () => {
+    chamarBackend.mockRejectedValue(new ErroBackend(503, "detalhe interno"));
+    render(await ContaPage({ params: Promise.resolve({ conta: ID }) }));
+    expect(screen.getByRole("link", { name: "← Contas" })).toHaveAttribute("href", "/admin");
+  });
+
+  it("no pedido recusado (422) mostra o motivo sem Tentar de novo, que repetiria a recusa", async () => {
+    render(await PagamentosPage({ searchParams: Promise.resolve({ desde: "2026-12-10", ate: "2026-12-01" }) }));
+    expect(screen.getByRole("alert")).toHaveTextContent("A data inicial é depois da final.");
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+    // o filtro continua na tela para corrigir
+    expect(screen.getByRole("button", { name: "Filtrar" })).toBeInTheDocument();
   });
 });
 

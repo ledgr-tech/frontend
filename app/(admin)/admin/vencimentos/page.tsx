@@ -4,6 +4,7 @@ import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { formatarDataBrasilia } from "../../../(app)/e/[empresa]/dashboard/resumo";
 import { listarVencimentos } from "../acoes";
 import { PRAZOS_DE_VENCIMENTO, ROTULO_DO_PERIODO, ROTULO_DO_STATUS, enderecoDaLista } from "../cobranca";
+import { FalhaDoPainel } from "../falha";
 import { NavDoAdmin, Paginacao } from "../navegacao";
 import { agoraEmMs, prazoDoTeste } from "../situacao";
 
@@ -43,7 +44,7 @@ export default async function VencimentosPage({ searchParams }: { searchParams: 
         </div>
 
         {!r.ok ? (
-          <p role="alert">{r.erro}</p>
+          <FalhaDoPainel oQue="os vencimentos" falha={r} />
         ) : r.dados.itens.length === 0 ? (
           <p>Nada vence nesse prazo.</p>
         ) : (

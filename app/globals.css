@@ -6147,12 +6147,14 @@ html[data-tema="escuro"] .app-shell {
 .ass-folhas { margin: 0; padding: 0; list-style: none; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .ass-folhas > li { display: flex; min-width: 0; scroll-margin-top: 96px; }
 .ass-folhas .extrato-cartao { width: 100%; }
+/* Com o selo do plano atual, a folha mais alta determina a altura das demais e alinha os preços. */
+.ass-folhas:has(.selo) :is(li, .extrato-cartao) { display: grid; grid-template-rows: subgrid; grid-row: span 2; align-items: stretch; justify-items: start; }
 /* o mesmo pé nas três: o preço fica na mesma altura; o período mais longo traz mais linhas */
 .ass-folha {
-  aspect-ratio: auto; height: 204px;
-  transition: height var(--dur-padrao) var(--ease-out), box-shadow var(--dur-rapida) ease, border-color var(--dur-rapida) ease, transform var(--dur-rapida) var(--ease-out);
+  aspect-ratio: auto; flex: 1; height: auto; min-height: 234px;
+  transition: min-height var(--dur-padrao) var(--ease-out), box-shadow var(--dur-rapida) ease, border-color var(--dur-rapida) ease, transform var(--dur-rapida) var(--ease-out);
 }
-[data-longo] .ass-folha { height: 246px; }
+[data-longo] .ass-folha { min-height: 276px; }
 .ass-folha .mes-folha-nome { font-weight: 600; }
 .ass-folha .vg-progresso { flex: none; margin-top: 8px; }
 .ass-folha-meio { margin-top: 8px; font-size: var(--texto-nota); line-height: 1.4; color: color-mix(in srgb, var(--color-text) 78%, transparent); }
@@ -6161,7 +6163,7 @@ html[data-tema="escuro"] .app-shell {
 .ass-folha-itens { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; font-size: var(--texto-nota); line-height: 1.4; color: color-mix(in srgb, var(--color-text) 78%, transparent); }
 .ass-folha-itens > span { display: flex; gap: 6px; }
 .ass-folha-itens svg { flex: none; width: 13px; height: 13px; margin-top: 3px; color: var(--color-ok-700); }
-.ass-folha-pe { display: flex; flex-direction: column; gap: 1px; margin-top: auto; min-height: 44px; }
+.ass-folha-pe { padding-top: 8px; display: flex; flex-direction: column; gap: 1px; margin-top: auto; min-height: 44px; }
 [data-longo] .ass-folha-pe { min-height: 74px; }
 .ass-folha .ass-folha-preco { margin: 0; font-size: 22px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .ass-folha-pe .mes-folha-rotulo { margin: 0; }
@@ -6224,7 +6226,7 @@ html[data-tema="escuro"] .app-shell {
 @media (max-width: 1200px) { .ass-volume { flex-direction: column; align-items: flex-start; padding: 20px 24px 130px; } }
 @media (max-width: 1000px) { .extratos-area.ass-mesa { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 560px) {
-  .ass-folha, [data-longo] .ass-folha { height: auto; min-height: 204px; }
+  .ass-folha, [data-longo] .ass-folha { min-height: 204px; }
   .ass-folha-selo { position: static; order: -1; align-self: flex-start; margin-bottom: 6px; transform: none; }
   .ass-mesa[data-mudou] .ass-folha-selo { animation: none; }
 }

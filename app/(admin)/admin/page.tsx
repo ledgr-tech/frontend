@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { formatarCnpj } from "../../(auth)/cadastro/passos";
 import { formatarDataBrasilia } from "../../(app)/e/[empresa]/dashboard/resumo";
 import { buscarContas, listarContas } from "./acoes";
+import { FalhaDoPainel } from "./falha";
 import { NavDoAdmin, Paginacao } from "./navegacao";
 import { enderecoDaLista } from "./cobranca";
 import { UFS } from "@/lib/uf";
@@ -83,7 +84,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         </div>
 
         {!r.ok ? (
-          <p role="alert">{r.erro}</p>
+          <FalhaDoPainel oQue="as contas" falha={r} />
         ) : r.dados.itens.length === 0 ? (
           <p>Nenhuma conta encontrada.</p>
         ) : (
