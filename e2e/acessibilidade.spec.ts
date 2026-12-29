@@ -2,8 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { ehViolacaoConhecida } from "./acessibilidade-conhecidas";
 
-// Conjunto pequeno e estável: landing, login, cadastro e a Visão geral depois de entrar.
-// As telas do app que o outro trabalho está mudando ficam de fora de propósito.
+// As regras da WCAG passam por um conjunto pequeno e estável: landing, login, cadastro e a Visão geral depois de
+// entrar. A ordem dos títulos (#734) passa pelas telas do app.
 
 const EMAIL = "financeiro@telhacerta.com.br";
 const SENHA = "ledgr2026";
@@ -76,11 +76,14 @@ test("a Visão geral não ganha violação nova de acessibilidade", async ({ pag
 // a tela inteira montada (menu, ajuda e painéis): os testes de cada tela só veem a parte deles (#734)
 test("nas telas do app, os títulos descem um nível de cada vez", async ({ page }) => {
   const empresa = await entrarSemJanelas(page);
+  await page.goto(`/e/${empresa}/dashboard`);
+  const comparacao = await page.getByRole("link", { name: /^Abrir a comparação/ }).first().getAttribute("href");
   for (const tela of [
-    "visao-geral", "extratos", "dashboard", "conciliacoes/nova", "conciliacoes/nova/ia",
-    "fechamentos", "historico", "empresas", "assinatura",
+    ...["visao-geral", "extratos", "dashboard", "conciliacoes/nova", "conciliacoes/nova/ia", "fechamentos", "historico", "empresas", "assinatura"]
+      .map((nome) => `/e/${empresa}/${nome}`),
+    comparacao!,
   ]) {
-    await page.goto(`/e/${empresa}/${tela}`);
+    await page.goto(tela);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await page.waitForLoadState("networkidle");
     const { violations } = await new AxeBuilder({ page }).withRules(["heading-order"]).analyze();

@@ -314,7 +314,7 @@ const ROTEIROS = {
       await page.keyboard.type("senha", { delay: 140 });
       await pausa(2800);
       await procurar.fill("");
-      await t.legenda("5", "**Conciliação**: a tolerância de data", "Até quantos dias de diferença ainda contam como conciliado. Vale a partir da próxima conciliação.");
+      await t.legenda("5", "**Conciliação**: a tolerância de data", "Até quantos dias de diferença dois lançamentos ainda são conciliados. Vale a partir da próxima conciliação.");
       await t.clicar(secao(/^Conciliação$/));
       await pausa(5200);
       await t.legenda("6", "**Aparência**: tema, densidade e menu lateral");

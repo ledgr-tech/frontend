@@ -250,7 +250,7 @@ export function responder(pergunta: string, contexto: Contexto, assunto = assunt
     const tarifas = grupo(contexto, "Tarifa bancária");
     if (!tarifas) return { texto: `Nenhuma tarifa bancária sobrou ${onde}.` };
     return {
-      texto: `${plural(tarifas.quantidade, "tarifa bancária", "tarifas bancárias")} ${onde}, somando ${formatarMoedaCurta(tarifas.valor)}. ${tarifas.quantidade === 1 ? "Está" : "Estão"} no extrato do banco e não no sistema de gestão. É a sobra que o Ledgr já sabe explicar, por isso tem categoria própria.`,
+      texto: `${plural(tarifas.quantidade, "tarifa bancária", "tarifas bancárias")} ${onde}, somando ${formatarMoedaCurta(tarifas.valor)}. ${tarifas.quantidade === 1 ? "Está" : "Estão"} no extrato do banco e não no extrato do sistema. É a sobra que o Ledgr já sabe explicar, por isso tem categoria própria.`,
       link: { href: tarifas.href, rotulo: "Ver as tarifas" },
     };
   }

@@ -41,7 +41,7 @@ import { ListaVazia } from "../lista-vazia";
  */
 
 const FILTROS: { id: FiltroDaLista; rotulo: string; vazio: string; dica?: string }[] = [
-  { id: "pendentes", rotulo: "Com pendência", vazio: "Nenhuma conciliação com pendência.", dica: "Nos meses abertos, todos os lançamentos foram conciliados ou já têm decisão." },
+  { id: "pendentes", rotulo: "Com pendência", vazio: "Nenhuma conciliação com pendência.", dica: "Nos meses abertos, nenhuma divergência espera decisão." },
   { id: "prontas", rotulo: "Sem pendência", vazio: "Toda conciliação de mês aberto ainda tem alguma pendência.", dica: "Quando você decidir as divergências de uma delas, ela aparece aqui." },
   { id: "fechadas", rotulo: "Mês fechado", vazio: "Nenhum mês fechado ainda.", dica: "Quando você fechar um mês em Fechamentos, as conciliações dele ficam aqui." },
   { id: "todas", rotulo: "Todas", vazio: "Nenhuma conciliação." },
@@ -364,7 +364,7 @@ const Folha = memo(function Folha({
       <span className="conc-progresso">
         {execucao.lancamentos > 0 && <BarraDoResultado execucao={execucao} />}
         <span className="conc-folha-pe">
-          <span>{`${formatarInteiro(conciliados(execucao))} de ${formatarInteiro(execucao.lancamentos)} conciliados`}</span>
+          <span>{`${formatarInteiro(conciliados(execucao))} de ${plural(execucao.lancamentos, "conciliado", "conciliados")}`}</span>
           <Selo selo={seloDaFolha(conciliacao, mesFechado)} />
         </span>
       </span>

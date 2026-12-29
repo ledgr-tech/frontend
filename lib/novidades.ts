@@ -99,7 +99,7 @@ export const EDICOES: Edicao[] = [
         data: "2026-12-25",
         titulo: "Veja os extratos de cada conciliação juntos",
         texto:
-          "Cada maço reúne o extrato do banco e as versões do sistema. A capa mostra quanto bateu e se há pendências. Ao abrir o maço, você vê qual versão está em uso e pode consultar as anteriores.",
+          "Cada maço reúne o extrato do banco e as versões do sistema. A capa mostra quanto foi conciliado automaticamente e se há pendências. Ao abrir o maço, você vê qual versão está em uso e pode consultar as anteriores.",
         passos: ["Em Extratos, clique no maço do mês.", "Escolha uma folha para ver os detalhes do arquivo."],
         tela: { nome: "Extratos", caminho: "/extratos" },
         figura: { central: "extratos#arquivos" },

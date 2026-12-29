@@ -408,7 +408,7 @@ export function JanelaDaConciliacao({
                     <ColunaOrdenavel coluna="valorSistema" ordem={ordem} onOrdenar={ordenar} folha="sistema" direita>
                       Sistema
                     </ColunaOrdenavel>
-                    <th className="th-conferir" title="Marque as divergências que você já olhou. As que bateram não precisam.">
+                    <th className="th-conferir" title="Marque as divergências que você já olhou. As conciliadas não precisam.">
                       Visto
                     </th>
                   </tr>
@@ -543,7 +543,7 @@ export function JanelaDaConciliacao({
               <p className="tabela-vazia">
                 {filtro === "justificadas"
                   ? "Nenhuma linha justificada nesta conciliação."
-                  : "Nada em revisão nesta competência: o que não bateu está justificado."}
+                  : "Nada em revisão nesta competência: o que não foi conciliado está justificado."}
               </p>
             )}
           </div>

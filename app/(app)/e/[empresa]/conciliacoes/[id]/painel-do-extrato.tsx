@@ -677,7 +677,7 @@ function VoltarAoTopo() {
 function FatosOuConvite({ linhaId }: { linhaId: string }) {
   const fatos = useDetalhesDaDivergencia(linhaId);
   if (!fatos?.texto) {
-    return <p>O Ledgr lê os dois lados desta linha e explica, em linguagem simples, por que ela não casou.</p>;
+    return <p>O Ledgr lê os dois lados desta linha e explica, em linguagem simples, por que ela não foi conciliada.</p>;
   }
   return (
     <>

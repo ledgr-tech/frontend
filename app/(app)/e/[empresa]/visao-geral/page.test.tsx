@@ -528,6 +528,7 @@ describe("VisaoGeralPage", () => {
     await renderizar();
 
     expect(screen.getByText("Nenhuma pendência agora.")).toBeInTheDocument();
+    expect(screen.getByText("Nenhuma divergência do mês espera decisão.")).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Pendências" })).not.toBeInTheDocument();
     expect(screen.getByText("Nenhum valor em aberto")).toBeInTheDocument();
     // tudo certo é um joinha; a festa fica para os momentos grandes
@@ -649,7 +650,7 @@ describe("VisaoGeralPage", () => {
     expect(screen.getByRole("link", { name: "Nova conciliação" })).toHaveAttribute("href", "/conciliacoes/nova");
     // sem a situação da conta no /me, o plano fica de fora: 5 passos
     expect(await screen.findByText("Primeiros passos 0 de 5")).toBeInTheDocument();
-    const tolerancia = screen.getByRole("heading", { name: "Quantos dias de diferença ainda contam como conciliado?" }).closest("section")!;
+    const tolerancia = screen.getByRole("heading", { name: "Até quantos dias de diferença dois lançamentos ainda são conciliados?" }).closest("section")!;
     expect(within(tolerancia).getByText("Próximo passo · 1 de 5")).toBeInTheDocument();
     // quem concorda com o padrão confirma ali mesmo (o passo 2 travava sem isso)
     expect(within(tolerancia).getByRole("button", { name: "Usar 2 dias" })).toBeInTheDocument();
@@ -741,7 +742,7 @@ describe("VisaoGeralPage", () => {
     await renderizar();
 
     expect(await screen.findByRole("button", { name: "Usar 2 dias" })).toBeInTheDocument();
-    expect(document.querySelector(".vg-blocos-lado")).toHaveTextContent("Quantos dias de diferença");
+    expect(document.querySelector(".vg-blocos-lado")).toHaveTextContent("Até quantos dias de diferença");
   });
 
   it("sem a pergunta (dispensada), saldo e aprovação sobem para a coluna ao lado", async () => {

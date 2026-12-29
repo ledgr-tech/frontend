@@ -6,6 +6,7 @@ import type { Conciliacao, Decisao } from "@/lib/mock-data";
 import ConciliacaoPage from "./page";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { naEmpresa, perguntaAoSair } from "@/tests/aviso-ao-sair";
+import { saltosDeTitulo } from "@/tests/titulos";
 
 // hoisted porque a fábrica do vi.mock roda antes das declarações do módulo
 const rota = vi.hoisted(() => ({ id: "conc-1", busca: "", empresa: "empresa-a" }));
@@ -195,6 +196,13 @@ describe("ConciliacaoPage", () => {
     render(<ConciliacaoPage />);
     expect(await screen.findByText("Comparação direta")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
+  });
+
+  it("os títulos descem um nível de cada vez (#734)", async () => {
+    buscarConciliacao.mockReturnValue(conciliacaoEmAndamento);
+    render(<ConciliacaoPage />);
+    await screen.findByRole("heading", { level: 1 });
+    expect(saltosDeTitulo()).toEqual([]);
   });
 
   it("splits the table into the bank sheet and the system sheet", async () => {
@@ -660,6 +668,7 @@ describe("ConciliacaoPage", () => {
 
     const espia = screen.getByRole("dialog", { name: "Boleto Aço Norte Bobinas" });
     expect(espia.tagName).toBe("DIALOG");
+    expect(within(espia).getByRole("heading", { level: 2, name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
     // o backend não registra eventos: sem evento, sem tabela "Quando / Evento" vazia
     expect(within(espia).queryByRole("columnheader", { name: "Quando" })).not.toBeInTheDocument();
 
@@ -679,7 +688,7 @@ describe("ConciliacaoPage", () => {
     buscarConciliacao.mockReturnValue(conciliacaoFechada);
     render(<ConciliacaoPage />);
     expect(
-      await screen.findByText("Setembro 2026 fechou sem divergência pendente.")
+      await screen.findByRole("heading", { level: 1, name: "Setembro 2026 fechou sem divergência pendente." })
     ).toBeInTheDocument();
     expect(screen.getByText("Conciliados automaticamente")).toBeInTheDocument();
   });
@@ -817,14 +826,14 @@ describe("ConciliacaoPage", () => {
       doBackend({ rodada: RODADA_2, mudancas: { passaramABater: 4, continuamDivergindo: 2, novas: 1 } });
       const { unmount } = render(<ConciliacaoPage />);
       expect(
-        await screen.findByText("Desde a rodada 1: 4 foram conciliados · 2 continuam divergindo · 1 nova divergência"),
+        await screen.findByText("Desde a rodada 1: 4 deixaram de divergir · 2 continuam divergindo · 1 nova divergência"),
       ).toBeInTheDocument();
       unmount();
 
       doBackend({ rodada: RODADA_2, mudancas: { passaramABater: 1, continuamDivergindo: 1, novas: 3 } });
       render(<ConciliacaoPage />);
       expect(
-        await screen.findByText("Desde a rodada 1: 1 foi conciliado · 1 continua divergindo · 3 novas divergências"),
+        await screen.findByText("Desde a rodada 1: 1 deixou de divergir · 1 continua divergindo · 3 novas divergências"),
       ).toBeInTheDocument();
     });
 

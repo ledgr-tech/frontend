@@ -111,7 +111,7 @@ export const TUTORIAIS: Record<TelaDoTutorial, TutorialDaTela> = {
     nome: "Configurações",
     mascote: "/mascotes/mascote-laptop.png",
     passos: [
-      { alvo: "tolerancia", titulo: "A sua regra da conciliação.", texto: "A tolerância diz quantos dias de diferença entre o banco e o sistema, para mais ou para menos, ainda contam como conciliado. Vale a partir da próxima conciliação.", mascote: "/mascotes/mascote-laptop.png" },
+      { alvo: "tolerancia", titulo: "A sua regra da conciliação.", texto: "A tolerância diz até quantos dias de diferença entre o banco e o sistema, para mais ou para menos, dois lançamentos ainda são conciliados. Vale a partir da próxima conciliação.", mascote: "/mascotes/mascote-laptop.png" },
       { alvo: "fonte-da-verdade", titulo: "O banco é a referência.", texto: "Toda divergência aparece como o sistema divergindo do banco. É no sistema que se corrige.", mascote: "/mascotes/mascote-explicando.png" },
     ],
   },

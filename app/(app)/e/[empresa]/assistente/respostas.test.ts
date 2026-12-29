@@ -352,10 +352,10 @@ describe("concordância", () => {
 
   it("fala de uma tarifa no singular e de duas no plural", () => {
     expect(texto("e as tarifas?", contexto([tarifa("l1")]))).toBe(
-      "1 tarifa bancária em setembro, somando R$ 45. Está no extrato do banco e não no sistema de gestão. É a sobra que o Ledgr já sabe explicar, por isso tem categoria própria.",
+      "1 tarifa bancária em setembro, somando R$ 45. Está no extrato do banco e não no extrato do sistema. É a sobra que o Ledgr já sabe explicar, por isso tem categoria própria.",
     );
     expect(texto("e as tarifas?", contexto([tarifa("l1"), tarifa("l2")]))).toBe(
-      "2 tarifas bancárias em setembro, somando R$ 90. Estão no extrato do banco e não no sistema de gestão. É a sobra que o Ledgr já sabe explicar, por isso tem categoria própria.",
+      "2 tarifas bancárias em setembro, somando R$ 90. Estão no extrato do banco e não no extrato do sistema. É a sobra que o Ledgr já sabe explicar, por isso tem categoria própria.",
     );
   });
 });

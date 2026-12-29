@@ -251,6 +251,14 @@ describe("Extratos em maços", () => {
     expect(screen.getByText("Nenhum arquivo com problema na leitura.")).toBeInTheDocument();
   });
 
+  it("com um extrato sem par, o vazio de Com pendência não diz que tudo foi conciliado (#734)", async () => {
+    window.localStorage.removeItem("ledgr_extratos_agrupamento");
+    render(<Galeria arquivos={[ARQUIVOS[5]]} mesesFechados={[]} />);
+    expect(screen.getByRole("button", { name: "Incompletos (1)" })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Com pendência (0)" }));
+    expect(screen.getByText("Nos meses abertos, nenhuma divergência espera decisão.")).toBeInTheDocument();
+  });
+
   describe("sem as conciliações lidas (paresIncompletos, F9)", () => {
     // /execucoes fora: nenhum arquivo traz `ligados` nem a rodada, e cada um vira um maço de um lado só
     const semRodadas = ARQUIVOS.map((a) => ({ ...a, ligados: undefined, ultimaRodada: undefined, rodada: undefined }));

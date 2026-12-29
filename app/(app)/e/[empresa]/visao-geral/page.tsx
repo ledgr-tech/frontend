@@ -544,7 +544,7 @@ function PedeAtencao({
           />
           <p style={{ margin: 0 }}>
             Nenhuma pendência agora.
-            <span className="vg-nota">Os lançamentos do mês foram conciliados ou já têm decisão.</span>
+            <span className="vg-nota">Nenhuma divergência do mês espera decisão.</span>
           </p>
         </div>
       ) : (

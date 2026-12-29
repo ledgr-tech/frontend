@@ -838,7 +838,8 @@ describe("AssinaturaPage", () => {
       it("assinando no teste: o plano, a primeira cobrança no fim dele e o que o plano libera", async () => {
         await voltar("?checkout=sucesso", conta({ ...ATIVO, cobranca: { ...ATIVO.cobranca!, status: "trialing", periodoAtualFim: "2026-11-17" } }));
         expect(janela().querySelector("picture source")).toHaveAttribute("srcset", "/mascotes/app-comemorar.webp");
-        expect(within(janela()).getByRole("heading", { name: "O plano Padrão é seu." })).toBeInTheDocument();
+        // o rótulo "Assinatura confirmada", acima dele, não conta como título (#734)
+        expect(within(janela()).getAllByRole("heading")[0]).toHaveTextContent("O plano Padrão é seu.");
         expect(within(janela()).getByText("Você só paga em 17/11, quando o teste acaba. Até lá, nada muda: siga conciliando como antes.")).toBeInTheDocument();
         expect(within(janela()).getByText("Primeira cobrança")).toBeInTheDocument();
         expect(within(janela()).getByText("Mensal")).toBeInTheDocument();

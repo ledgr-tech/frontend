@@ -317,7 +317,7 @@ describe("a ajuda diz o que a tela mostra (#610)", () => {
       funcao: "primeiros-passos",
       tela: [`${E}/visao-geral/primeiros-passos.tsx`, `${E}/visao-geral/page.tsx`],
       nomes: [
-        "Quantos dias de diferença ainda contam como conciliado?",
+        "Até quantos dias de diferença dois lançamentos ainda são conciliados?",
         "Nova conciliação",
         "Resolver as divergências",
         "Fechar o mês",

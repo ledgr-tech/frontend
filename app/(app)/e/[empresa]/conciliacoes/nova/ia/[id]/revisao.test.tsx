@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { Revisao } from "./revisao";
 import type { Rascunho } from "../acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { saltosDeTitulo } from "@/tests/titulos";
 import { ProvedorDaConta } from "../../../../conta";
 import { RetomarNovaVersao } from "./retomar-nova-versao";
 
@@ -70,6 +71,11 @@ async function removerLinha1(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("Revisao da importação via IA", () => {
+  it("os títulos descem a partir do h1, que é da página (#734)", () => {
+    render(<Revisao inicial={INICIAL} />);
+    expect(saltosDeTitulo(document.body, 1)).toEqual([]);
+  });
+
   it("digitar mantém o foco e não recalcula as outras linhas nem o resumo", async ({ onTestFinished }) => {
     const moeda = vi.spyOn(await import("@/lib/mock-data"), "formatarMoeda");
     onTestFinished(() => { moeda.mockRestore(); });

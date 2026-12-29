@@ -95,7 +95,7 @@ function FolhaDoArquivo({ arquivo, rotulo }: { arquivo: ArquivoExtrato; rotulo: 
 }
 
 /**
- * A capa do maço: a folha de calendário de Fechamentos (o mês grande, o ano, quanto bateu) com o sumário do que tem
+ * A capa do maço: a folha de calendário de Fechamentos (o mês grande, o ano, a taxa automática) com o sumário do que tem
  * dentro, para achar o mês e ver como ele está sem abrir. Com mais de um maço no mesmo mês (duas contas, ou o extrato
  * do banco reenviado), o nome do arquivo do banco ocupa o lugar do ano e separa as capas.
  */

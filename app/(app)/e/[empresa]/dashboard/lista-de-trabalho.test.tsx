@@ -127,6 +127,15 @@ it("carregar meses anteriores não troca o filtro, e recarregar a página abre n
   expect(window.location.search).toBe("?filtro=pendentes");
 });
 
+it("sem pendência, diz só que nenhuma divergência espera decisão: pode haver extrato sem par no mês (#734)", async () => {
+  const semPendencia = conciliacao("ok", { competencia: "2026-11", arquivoBanco: "b.ofx", arquivoSistema: "s.csv", executadaEm: "2026-12-01T12:00:00Z", divergencias: {} });
+  const umLancamento = { ...semPendencia, execucao: { ...semPendencia.execucao, lancamentos: 1 } };
+  render(<ListaDeTrabalho conciliacoes={[umLancamento]} fechamentos={[]} parcial={false} emAndamento={null} />);
+  expect(screen.getByText("1 de 1 conciliado")).toBeInTheDocument();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Com pendência (0)" }));
+  expect(screen.getByText("Nos meses abertos, nenhuma divergência espera decisão.")).toBeInTheDocument();
+});
+
 it("a cada tecla da busca, as folhas que continuam na tela não são redesenhadas: podem ser mil (#730)", async ({ onTestFinished }) => {
   const user = userEvent.setup();
   renderizar();

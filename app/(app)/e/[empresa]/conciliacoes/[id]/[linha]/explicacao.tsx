@@ -113,7 +113,7 @@ export function ExplicacaoDaDivergencia({
             ) : (
               <p className="det-causa-texto">
                 O Ledgr lê os dois lados desta linha e explica, em linguagem simples, por que ela não
-                casou.
+                foi conciliada.
               </p>
             )}
             {/* onde o texto vai chegar, enquanto o Ledgr lê os extratos */}

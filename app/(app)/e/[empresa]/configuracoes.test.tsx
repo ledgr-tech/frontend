@@ -6,6 +6,7 @@ import { ProvedorDaConta } from "./conta";
 import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import type { RegrasDaEmpresa, Resultado } from "./conciliacoes/acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { saltosDeTitulo } from "@/tests/titulos";
 
 // a tolerância é do backend; aqui as actions devolvem o que ele responderia
 const toleranciaDaUltimaConciliacao = vi.fn<() => Promise<number | null>>();
@@ -119,6 +120,17 @@ describe("Configuracoes", () => {
     expect(janela).toHaveAttribute("open");
     expect(within(janela).getByRole("heading", { name: "Aparência" })).toBeInTheDocument();
     expect(within(janela).getByRole("button", { name: "Aparência" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("em cada seção, os títulos descem um nível de cada vez (#734)", async () => {
+    const user = userEvent.setup();
+    abrir();
+    const janela = screen.getByRole("dialog", { name: "Configurações" });
+    for (const nome of ["Conta", "Aparência", "Conciliação", "Atalhos de teclado", "Privacidade", "Sobre"]) {
+      await user.click(secao(nome));
+      expect(within(janela).getByRole("heading", { level: 2, name: nome })).toBeInTheDocument();
+      expect(saltosDeTitulo(janela, 1), nome).toEqual([]);
+    }
   });
 
   it("o navegador fecha no meio da saída (dois Esc seguidos): ao reabrir, a janela aparece e volta a fechar", async () => {
@@ -367,7 +379,7 @@ describe("Configuracoes", () => {
       await user.click(secao("Conciliação"));
       const linha = (await screen.findByText("± 2 dias")).closest("li")!;
       expect(within(linha).getByText("Tolerância de data")).toBeInTheDocument();
-      expect(linha).toHaveTextContent("dois lançamentos de mesmo valor ainda casam. É a da última conciliação.");
+      expect(linha).toHaveTextContent("dois lançamentos de mesmo valor ainda são conciliados. É a da última conciliação.");
       expect(linha).not.toHaveTextContent(/backend/);
       expect(within(linha).queryByRole("button")).not.toBeInTheDocument();
       expect(within(linha).queryByRole("spinbutton")).not.toBeInTheDocument();
@@ -381,7 +393,7 @@ describe("Configuracoes", () => {
       await user.click(secao("Conciliação"));
       const linha = linhaDe("Tolerância de data");
       expect(within(linha).getByText("Carregando…")).toBeInTheDocument();
-      expect(linha).toHaveTextContent("dois lançamentos de mesmo valor ainda casam.");
+      expect(linha).toHaveTextContent("dois lançamentos de mesmo valor ainda são conciliados.");
       expect(linha).not.toHaveTextContent(/backend|última conciliação/);
     });
 

@@ -41,9 +41,10 @@ preenchimento**, filete carregando a estrutura, identidade tipográfica.
   suave das janelas.
 - **A tag do título segue a ordem da tela; a aparência vem da classe** (29/12, #734): `h1` da tela,
   `h2` de cada bloco, `h3` dentro dele, sem pular nível. Uma janela começa no `h2`, que é o título da
-  `ModalDaTela`. O rótulo em caixa alta logo acima de um título é `<p>`, não título; quando é ele que
-  nomeia o bloco, é `<h2 className="rotulo rotulo-secao">`. `saltosDeTitulo` (`tests/titulos.ts`) confere
-  cada tela, e `e2e/acessibilidade.spec.ts`, a página montada.
+  `ModalDaTela` (com `soRotulo`, ele é só o rótulo, e o `h2` vem nos filhos). O rótulo em caixa alta logo
+  acima de um título é `<p>`, não título; quando é ele que nomeia o bloco, é
+  `<h2 className="rotulo rotulo-secao">`. Tela nova entra nas duas conferências: `saltosDeTitulo`
+  (`tests/titulos.ts`), no teste dela, e a lista de `e2e/acessibilidade.spec.ts`, que abre a página montada.
 - **Banco e sistema são duas folhas** de canto arredondado: `--folha-banco` (papel
   claro) e `--folha-sistema` (cinza quente) — mesmo matiz, só a claridade muda;
   outra cor diria "outra coisa", não "outra folha". Com o ícone de origem

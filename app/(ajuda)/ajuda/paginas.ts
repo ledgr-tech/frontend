@@ -87,7 +87,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         titulo: "Primeiros passos",
         faz: "Um roteiro com o caminho até o primeiro mês fechado. Cada passo se marca sozinho quando você o faz.",
         passos: [
-          "Responda **Quantos dias de diferença ainda contam como conciliado?**: aceite o padrão em **Usar 2 dias** ou mude o número e salve.",
+          "Responda **Até quantos dias de diferença dois lançamentos ainda são conciliados?**: aceite o padrão em **Usar 2 dias** ou mude o número e salve.",
           "Clique em **Nova conciliação** e envie o extrato do banco e o do sistema.",
           "Clique em **Resolver as divergências** para conferir ou justificar o que não foi conciliado.",
           "Com o mês pronto, clique em **Fechar o mês** para ir a Fechamentos.",
@@ -446,7 +446,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "explicar",
         titulo: "Explicar esta divergência",
-        faz: "O Ledgr explica, em linguagem simples, por que a linha não casou.",
+        faz: "O Ledgr explica, em linguagem simples, por que a linha não foi conciliada.",
         passos: [
           "Escolha uma divergência e clique em **Explicar esta divergência** quando o botão aparecer. Em telas estreitas, abra o detalhe.",
           "Leia o provável motivo e confira no seu sistema de gestão antes de decidir.",
@@ -535,14 +535,14 @@ export const PAGINAS: PaginaDeAjuda[] = [
         titulo: "O provável motivo",
         // ponytail: o texto de hoje, com a IA desligada em produção (o "Explicar" devolve o texto padrão do Ledgr).
         // No dia em que ela ligar (backend #140, depois da política revisada em #190/#197), volta este:
-        //   faz: "Quando a conciliação roda, o Ledgr lê os dois lados de cada divergência e explica, em linguagem simples, por que a linha não casou.",
+        //   faz: "Quando a conciliação roda, o Ledgr lê os dois lados de cada divergência e explica, em linguagem simples, por que a linha não foi conciliada.",
         //   passos: [
         //     "Abra a linha e leia a explicação, marcada como “Gerada por IA”.",
         //     "Se a explicação ainda não estiver pronta, clique em **Explicar esta divergência**.",
         //     "Confira no seu sistema de gestão antes de decidir.",
         //   ],
         //   nota: "Dados resumidos de cada divergência são enviados à OpenAI ao conciliar; linhas conciliadas não são. A IA explica; quem decide é você.",
-        faz: "O Ledgr explica, em linguagem simples, por que a linha não casou.",
+        faz: "O Ledgr explica, em linguagem simples, por que a linha não foi conciliada.",
         passos: [
           "Abra a linha e clique em **Explicar esta divergência**.",
           "Leia o provável motivo e confira no seu sistema de gestão antes de decidir.",
@@ -854,14 +854,14 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "tolerancia",
         titulo: "Tolerância de data",
-        faz: "Até quantos dias de diferença, para mais ou para menos, dois lançamentos de mesmo valor ainda contam como conciliados. É a única regra da conciliação que você ajusta: o valor precisa bater. A mesma seção mostra a fonte da verdade (o extrato do banco) e como funcionam as explicações por IA.",
+        faz: "Até quantos dias de diferença, para mais ou para menos, dois lançamentos de mesmo valor ainda são conciliados. É a única regra da conciliação que você ajusta: o valor precisa bater. A mesma seção mostra a fonte da verdade (o extrato do banco) e como funcionam as explicações por IA.",
         passos: [
           "Abra **Conciliação**.",
           "Escolha os dias com − e +, de 0 até o limite da tela.",
           "Clique em **Salvar**, ou em **Descartar** para voltar ao valor salvo. Os dois só aparecem depois de mudar o valor.",
           "Se a tolerância nunca foi salva e você quer manter o padrão, clique em **Usar N dias**, com o número da tela.",
         ],
-        nota: "Vale a partir da próxima conciliação. Com 0, só casam lançamentos do mesmo dia.",
+        nota: "Vale a partir da próxima conciliação. Com 0, só lançamentos do mesmo dia são conciliados.",
         figura: { largura: 1120, altura: 736 },
       },
       {
