@@ -40,6 +40,7 @@ describe("LandingPage with testimonials", () => {
     render(await LandingPage());
     expect(document.getElementById("depoimentos")).toHaveClass("onda", "onda-papel");
     expect(document.getElementById("para-quem")).toHaveClass("onda", "onda-escura");
+    expect(document.getElementById("para-quem")).toHaveAttribute("style", expect.stringContaining("var(--color-surface)"));
     expect(document.getElementById("perguntas")).toHaveClass("onda", "onda-escura");
     expect(document.getElementById("perguntas")).not.toHaveClass("onda-papel");
   });
@@ -49,7 +50,9 @@ describe("LandingPage with testimonials", () => {
     expect(idsDasSecoes(container)).not.toContain("depoimentos");
     expect(within(container.querySelector("footer")!).queryByRole("link", { name: "Avaliações" })).toBeNull();
     expect(document.getElementById("para-quem")).toHaveClass("onda", "onda-papel");
+    expect(document.getElementById("para-quem")).toHaveAttribute("style", expect.stringContaining("var(--color-surface)"));
     expect(document.getElementById("perguntas")).toHaveClass("onda", "onda-escura");
-    expect(document.getElementById("perguntas")).not.toHaveClass("onda-papel");
+    expect(document.getElementById("perguntas")).toHaveAttribute("style", expect.stringContaining("var(--color-bg)"));
+    expect(document.querySelector("footer")).toHaveClass("onda", "onda-papel");
   });
 });

@@ -627,12 +627,12 @@ export default async function LandingPage() {
       <Depoimentos depoimentos={depoimentos} />
 
       {/* para quem é (#233): os perfis que o Ledgr atende, logo antes do preço e do "Começar agora".
-          Papel. A onda de cima é a cor da seção anterior: a faixa escura dos depoimentos, ou a
-          Regra de ouro, papel, enquanto não há depoimento */}
+          Superfície, no lugar que a FAQ ocupava entre a Regra de ouro (papel) e o preço. A onda de
+          cima é a cor da seção anterior: a faixa escura dos depoimentos, ou a Regra de ouro */}
       <section
         id="para-quem"
         className={depoimentos.length > 0 ? "onda onda-escura" : "onda onda-papel"}
-        style={{ background: "var(--color-bg)" }}
+        style={{ background: "var(--color-surface)" }}
       >
         <div style={{ maxWidth: 1600, margin: "0 auto", padding: "clamp(64px, 9vw, 96px) clamp(20px, 4.2vw, 56px)" }}>
           <ParaQuem />
@@ -644,7 +644,7 @@ export default async function LandingPage() {
           de rolagem do título parado (sticky), e ele deixaria de grudar */}
       <section
         id="preco"
-        className="onda onda-papel grao"
+        className="onda onda-superficie grao"
         style={{ position: "relative", overflow: "clip", backgroundColor: "var(--faixa-escura)" }}
       >
         {/* marca d'água atrás dos botões, saindo pela borda de baixo: no meio da seção ela ficaria
@@ -693,12 +693,12 @@ export default async function LandingPage() {
         </div>
       </section>
 
-      {/* perguntas, depois do preço: o mascote que lia o panfleto no antigo convite. Superfície, com
-          a onda da faixa escura do preço */}
+      {/* perguntas, depois do preço: o mascote que lia o panfleto no antigo convite. Papel, para
+          alternar com a faixa escura do preço e com a superfície do rodapé */}
       <section
         id="perguntas"
         className="onda onda-escura"
-        style={{ position: "relative", overflow: "hidden", background: "var(--color-surface)" }}
+        style={{ position: "relative", overflow: "hidden", background: "var(--color-bg)" }}
       >
         <Image
           src="/mascotes/mascote-sentado.png"
@@ -753,7 +753,7 @@ export default async function LandingPage() {
       </section>
 
       {/* rodapé */}
-      <footer className="onda onda-superficie" style={{ background: "var(--color-surface)" }}>
+      <footer className="onda onda-papel" style={{ background: "var(--color-surface)" }}>
         <div
           style={{
             maxWidth: 1600,

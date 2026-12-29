@@ -717,7 +717,10 @@ describe("LandingPage", () => {
     expect(document.getElementById("perguntas")!.nextElementSibling).toBe(container.querySelector("footer"));
     expect(within(container.querySelector("footer")!).getByRole("link", { name: "Perguntas" })).toHaveAttribute("href", "#perguntas");
     expect(document.getElementById("perguntas")).toHaveClass("onda", "onda-escura");
-    expect(container.querySelector("footer")).toHaveClass("onda", "onda-superficie");
+    expect(document.getElementById("perguntas")).toHaveAttribute("style", expect.stringContaining("var(--color-bg)"));
+    expect(document.getElementById("para-quem")).toHaveAttribute("style", expect.stringContaining("var(--color-surface)"));
+    expect(document.getElementById("preco")).toHaveClass("onda", "onda-superficie");
+    expect(container.querySelector("footer")).toHaveClass("onda", "onda-papel");
   });
 
   it("with billing on, describes cancellation as the app and the Terms do", async () => {
