@@ -53,6 +53,11 @@ describe("cabeçalhos de segurança", () => {
     const { default: config } = await import("./next.config");
     expect(config.poweredByHeader).toBe(false);
   });
+
+  it("não deixa source map do navegador no build de produção", async () => {
+    const { default: config } = await import("./next.config");
+    expect(config.productionBrowserSourceMaps).not.toBe(true);
+  });
 });
 
 describe("o painel interno (#333)", () => {

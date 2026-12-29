@@ -1,4 +1,6 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
+import { opcoesDoBuildDoSentry } from "./lib/sentry-build";
 
 const nextConfig: NextConfig = {
   // o indicador do next dev nasce no canto inferior esquerdo, em cima da conta
@@ -58,4 +60,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, opcoesDoBuildDoSentry());
