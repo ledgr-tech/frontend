@@ -245,6 +245,8 @@ describe("Precos", () => {
 
     it("lists the ChatGPT and Claude connection without 'em breve', and keeps the assistant as coming soon", () => {
       renderPrecos();
+      expect(within(folha()).getByRole("heading", { name: "O seu plano é o Padrão." })).toBeInTheDocument();
+      expect(within(folha()).getByText("Conexão com o ChatGPT e o Claude").closest("li")).not.toHaveTextContent("em breve");
       arrastarPara(13);
       expect(within(folha()).getByRole("heading", { name: "O seu plano é o Avançado." })).toBeInTheDocument();
       const conexao = within(folha()).getByText("Conexão com o ChatGPT e o Claude").closest("li")!;

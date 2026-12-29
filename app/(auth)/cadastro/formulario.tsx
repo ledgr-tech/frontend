@@ -131,6 +131,15 @@ export function FormularioCadastro({ google }: PropsCadastro) {
   const [indoAoGoogle, setIndoAoGoogle] = useState(false);
   const [erroGoogle, setErroGoogle] = useState<string>();
 
+  // Como no login, Voltar pode restaurar a página exatamente como estava ao sair para o Google.
+  useEffect(() => {
+    function aoVoltar(evento: PageTransitionEvent) {
+      if (evento.persisted) setIndoAoGoogle(false);
+    }
+    window.addEventListener("pageshow", aoVoltar);
+    return () => window.removeEventListener("pageshow", aoVoltar);
+  }, []);
+
   // o que o mascote precisa saber: onde a pessoa está, se a senha está à mostra e se acabou de passar de etapa
   const [campoEmUso, setCampoEmUso] = useState<string | null>(null);
   const [senhaAMostra, setSenhaAMostra] = useState(false);
@@ -389,7 +398,8 @@ export function FormularioCadastro({ google }: PropsCadastro) {
   }
 
   async function avancar() {
-    if (concluindo || verificando) return;
+    if (concluindo || verificando || indoAoGoogle) return;
+    setErroGoogle(undefined);
     const novos = errosDoPasso();
     const invalidos = passo.campos.filter((campo) => novos[campo.id]);
     if (invalidos.length > 0) {
@@ -614,7 +624,7 @@ export function FormularioCadastro({ google }: PropsCadastro) {
             ref={botaoEnviar}
             type="submit"
             className="btn btn-primary"
-            disabled={verificando}
+            disabled={verificando || indoAoGoogle}
             aria-busy={verificando || undefined}
             style={{ flex: 1, fontSize: 15.5, padding: "clamp(10px, 1.6vh, 13px) 22px" }}
           >
@@ -634,6 +644,7 @@ export function FormularioCadastro({ google }: PropsCadastro) {
               type="button"
               className="btn btn-secondary login-google"
               disabled={indoAoGoogle || verificando}
+              aria-busy={indoAoGoogle || undefined}
               onClick={() => {
                 if (indoAoGoogle) return;
                 setErroGoogle(undefined);

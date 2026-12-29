@@ -246,8 +246,7 @@ const PERGUNTAS = [
   },
   {
     pergunta: "Posso cancelar quando quiser?",
-    resposta:
-      "Sim, sem multa nem aviso prévio: é só pedir por e-mail. E por enquanto ninguém paga nada, porque a cobrança ainda não está no ar.",
+    resposta: respostaDoCancelamento,
   },
 ];
 
@@ -742,9 +741,7 @@ export default async function LandingPage() {
               <Reveal key={item.pergunta} delay={i * 0.05}>
                 <details className="faq-item">
                   <summary className="faq-question">{item.pergunta}</summary>
-                  <p className="faq-answer">
-                    {item.pergunta === "Posso cancelar quando quiser?" ? respostaDoCancelamento() : item.resposta}
-                  </p>
+                  <p className="faq-answer">{typeof item.resposta === "function" ? item.resposta() : item.resposta}</p>
                 </details>
               </Reveal>
             ))}
