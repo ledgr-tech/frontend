@@ -55,6 +55,7 @@ export function Painel({
   lerMotivos,
   antes,
   aviso,
+  excluir,
 }: {
   arquivo: ArquivoExtrato;
   arquivos: ArquivoExtrato[];
@@ -62,6 +63,7 @@ export function Painel({
   lerMotivos: LeitorDeMotivos;
   antes?: ReactNode;
   aviso?: ReactNode;
+  excluir?: ReactNode;
 }) {
   const selo = situacao(arquivo);
   const guardaOriginal = useGuardaArquivoOriginal();
@@ -154,6 +156,8 @@ export function Painel({
       {arquivo.naoLidas > 0 && <LinhasNaoLidas arquivo={arquivo} ler={lerMotivos} />}
 
       {!arquivo.conciliado && lido(arquivo) && <ConciliarArquivo arquivo={arquivo} arquivos={arquivos} mesesFechados={mesesFechados} />}
+
+      {excluir}
 
       {arquivo.resultado && (
         <div className="extrato-abrir">

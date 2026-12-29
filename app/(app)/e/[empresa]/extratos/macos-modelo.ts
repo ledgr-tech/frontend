@@ -1,5 +1,6 @@
 import type { Tom } from "@/lib/mock-data";
 import type { ArquivoExtrato } from "../conciliacoes/acoes";
+import { normalizarTexto } from "../conciliacoes/[id]/ordenar";
 import { formatarInteiro, plural } from "../dashboard/resumo";
 import { tituloDaCompetencia } from "../fechamentos/fechamento";
 
@@ -165,4 +166,11 @@ export function passaNoFiltro(c: Conciliacao, filtro: Filtro, fechado: boolean |
   if (filtro === "problema") return problemaQueConta(c) !== null;
   if (filtro === "incompletos") return incompleto(c);
   return true;
+}
+
+/** Busca em memória pelo nome de qualquer arquivo do maço, até de uma versão substituída, ou pelo mês, sem diferença de acento ou caixa. */
+export function buscarMacos<T extends { mes: Mes; c: Conciliacao }>(macos: T[], termo: string): T[] {
+  const busca = normalizarTexto(termo.trim());
+  if (!busca) return macos;
+  return macos.filter(({ mes, c }) => [mes.titulo, ...arquivosDoMaco(c).map((a) => a.nome)].some((texto) => normalizarTexto(texto).includes(busca)));
 }
