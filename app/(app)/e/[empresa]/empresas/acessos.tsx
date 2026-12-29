@@ -21,7 +21,7 @@ import { ModalDaTela, BotaoFecharJanela } from "./modal-da-tela";
 
 const PRAZOS = [5, 7, 14];
 
-export function PrazoDoAcesso({ valor, mudar }: { valor: Prazo; mudar: (p: Prazo) => void }) {
+function PrazoDoAcesso({ valor, mudar }: { valor: Prazo; mudar: (p: Prazo) => void }) {
   // o prazo digitado continua à vista quando o campo volta à tela
   const [personalizado, definir] = useState("prazo_dias" in valor && !PRAZOS.includes(valor.prazo_dias));
   return (

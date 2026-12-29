@@ -4685,6 +4685,7 @@ html:not([data-menu="recolhido"]) .app-assistente .mini-mascote { order: 1; marg
 .cfg-feito { font-size: var(--texto-corpo); color: var(--color-ok-700); }
 /* a resposta longa quebra em linhas curtas em vez de espremer o texto da linha */
 .cfg-acao > .cfg-feito:not(.cfg-numero-aviso) { max-width: 26ch; text-align: right; text-wrap: balance; }
+.cfg-form .login-senha-campo .input { padding-right: 54px; }
 .cfg-form { display: flex; flex-direction: column; gap: 12px; max-width: 380px; }
 .cfg-form-aviso { margin: 0; font-size: var(--texto-corpo); line-height: 1.55; color: var(--color-erro); }
 .cfg-form-botoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }

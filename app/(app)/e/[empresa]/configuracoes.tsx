@@ -112,6 +112,27 @@ function Segmentado<T extends string>({
 
 type CampoDaConta = { id: string; rotulo: string; tipo: "email" | "password"; autoComplete: string };
 
+/** O campo guarda se a senha está à mostra: fechar o formulário o desmonta, e ele reabre com ela escondida. */
+function CampoDaAcao({ campo, id, ...input }: { campo: CampoDaConta; id: string } & ComponentProps<"input">) {
+  const [visivel, setVisivel] = useState(false);
+  const comOlho = campo.tipo === "password";
+  return (
+    <div className="field">
+      <label htmlFor={id}>{campo.rotulo}</label>
+      <div className={comOlho ? "login-senha-campo" : undefined}>
+        <input
+          {...input}
+          id={id}
+          className="input"
+          type={visivel ? "text" : campo.tipo}
+          autoComplete={campo.autoComplete}
+        />
+        {comOlho && <BotaoVerSenha campoId={id} visivel={visivel} onAlternar={() => setVisivel(!visivel)} />}
+      </div>
+    </div>
+  );
+}
+
 const SENHA_ATUAL: CampoDaConta = {
   id: "senha_atual",
   rotulo: "Senha atual",
@@ -248,28 +269,6 @@ function AcaoDaConta({
         </button>
       </div>
     </form>
-  );
-}
-
-/** O campo guarda se a senha está à mostra: fechar o formulário o desmonta, e ele reabre com ela escondida. */
-function CampoDaAcao({ campo, id, ...input }: { campo: CampoDaConta; id: string } & ComponentProps<"input">) {
-  const [visivel, setVisivel] = useState(false);
-  const comOlho = campo.tipo === "password";
-  return (
-    <div className="field">
-      <label htmlFor={id}>{campo.rotulo}</label>
-      <div className={comOlho ? "login-senha-campo" : undefined}>
-        <input
-          {...input}
-          id={id}
-          className="input"
-          type={visivel ? "text" : campo.tipo}
-          autoComplete={campo.autoComplete}
-          style={comOlho ? { paddingRight: 54 } : undefined}
-        />
-        {comOlho && <BotaoVerSenha campoId={id} visivel={visivel} onAlternar={() => setVisivel(!visivel)} />}
-      </div>
-    </div>
   );
 }
 

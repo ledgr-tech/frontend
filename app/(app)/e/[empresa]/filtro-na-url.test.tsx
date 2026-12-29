@@ -44,6 +44,15 @@ describe("useFiltroNaUrl (#714)", () => {
 });
 
 describe("gravarNoEndereco", () => {
+  it("mantém o plano escolhido ao abrir e fechar Configurações", () => {
+    window.history.replaceState(null, "", "/assinatura#plano-padrao");
+    gravarNoEndereco("configuracoes", "conta");
+    expect(window.location.hash).toBe("#plano-padrao");
+    gravarNoEndereco("configuracoes", null);
+    expect(window.location.search).toBe("");
+    expect(window.location.hash).toBe("#plano-padrao");
+  });
+
   it("sem nada para mudar, não toca no histórico: o Next largaria uma navegação em curso", () => {
     window.history.replaceState(null, "", "/extratos?configuracoes=conta");
     const replaceState = vi.spyOn(window.history, "replaceState");

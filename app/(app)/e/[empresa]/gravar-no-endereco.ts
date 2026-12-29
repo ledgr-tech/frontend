@@ -11,5 +11,6 @@ export function gravarNoEndereco(nome: string, valor: string | null, estado: unk
   if (valor === null) busca.delete(nome);
   else busca.set(nome, valor);
   const query = busca.toString();
-  window.history.replaceState(estado, "", query ? `?${query}` : window.location.pathname);
+  const { pathname, hash } = window.location;
+  window.history.replaceState(estado, "", pathname + (query ? `?${query}` : "") + hash);
 }

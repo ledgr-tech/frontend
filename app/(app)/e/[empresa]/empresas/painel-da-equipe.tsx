@@ -37,7 +37,7 @@ const PAINEL_AO_LADO = "(min-width: 1100px)";
 // topo está fora da vista
 const focar = (aviso: HTMLElement | null) => aviso?.focus();
 
-export type EstadoDaEquipe = Equipe | "carregando" | "sem-rota" | "falhou";
+type EstadoDaEquipe = Equipe | "carregando" | "sem-rota" | "falhou";
 
 /** Carrega a equipe ao montar; `recarregar` volta a "carregando" e busca de novo. */
 export function useEquipe(): {
