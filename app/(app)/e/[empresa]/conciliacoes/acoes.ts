@@ -635,7 +635,8 @@ export type MesesDoHistorico = {
 
 /**
  * Os meses (AAAA-MM) que o Histórico pode escolher, do mais recente ao mais antigo. Lê as páginas de
- * `/execucoes` (até o teto) e usa a mesma competência das telas.
+ * `/execucoes` (até o teto). O filtro do backend exclui extratos sem período, mesmo que a tela
+ * sem filtro os agrupe pelo mês da execução.
  */
 export async function listarMesesDoHistorico(): Promise<Resultado<MesesDoHistorico>> {
   const porPagina = 100;
@@ -643,7 +644,7 @@ export async function listarMesesDoHistorico(): Promise<Resultado<MesesDoHistori
   try {
     const { itens, total } = await todasAsPaginas<ListaExecucoesAPI>(pagina);
     const meses = [
-      ...new Set(itens.map((item) => competencia(item.periodo_inicio ?? null, item.executada_em))),
+      ...new Set(itens.flatMap(({ periodo_inicio }) => (periodo_inicio ? [periodo_inicio.slice(0, 7)] : []))),
     ].sort((a, b) => b.localeCompare(a));
     return { ok: true, dados: { meses, incompleto: itens.length < total } };
   } catch (erro) {

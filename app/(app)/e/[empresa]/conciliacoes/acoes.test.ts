@@ -294,6 +294,14 @@ describe("listarMesesDoHistorico", () => {
       dados: { meses: ["2026-09", "2026-08"], incompleto: false },
     });
   });
+
+  it("não oferece o mês de execução de um extrato sem período, que o filtro do backend exclui", async () => {
+    backendCom([{ ...execucao("sem-periodo", BANCO_RECENTE), periodo_inicio: null }]);
+    expect(await listarMesesDoHistorico()).toEqual({
+      ok: true,
+      dados: { meses: [], incompleto: false },
+    });
+  });
 });
 
 describe("carregarMaisLinhas", () => {
