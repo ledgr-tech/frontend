@@ -134,18 +134,18 @@ describe("a busca em Extratos", () => {
     expect(macos()).toEqual([]);
   });
 
-  it("Esc no campo com texto é do campo: não fecha a faixa aberta nem tira o foco dele", async () => {
+  it("Esc no campo com texto limpa a busca: não fecha a faixa aberta nem tira o foco dele", async () => {
     const user = userEvent.setup();
     tela();
     await user.click(screen.getByRole("button", { name: /^Outubro de 2026/ }));
     expect(screen.getByRole("group", { name: "Arquivos de Outubro de 2026" })).toBeInTheDocument();
 
     await user.type(campo(), "sicredi{Escape}");
+    expect(campo()).toHaveValue("");
     expect(campo()).toHaveFocus();
     expect(screen.getByRole("group", { name: "Arquivos de Outubro de 2026" })).toBeInTheDocument();
 
     // com o campo vazio, o Esc volta a ser da faixa
-    await user.clear(campo());
     await user.keyboard("{Escape}");
     expect(screen.getByRole("button", { name: /^Outubro de 2026/ })).toHaveFocus();
   });

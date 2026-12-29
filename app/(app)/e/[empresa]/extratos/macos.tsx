@@ -148,7 +148,6 @@ function PainelDaConciliacao({
   arquivos,
   mesesFechados,
   semPares,
-  aoExcluir,
 }: {
   mes: Mes;
   c: Conciliacao;
@@ -156,7 +155,6 @@ function PainelDaConciliacao({
   arquivos: ArquivoExtrato[];
   mesesFechados: string[] | null;
   semPares: boolean;
-  aoExcluir: (nome: string) => void;
 }) {
   const emUso = c.sistema;
   const rodada = emUso?.ultimaRodada ?? c.banco?.ultimaRodada;
@@ -223,7 +221,7 @@ function PainelDaConciliacao({
         {completa && fechado === null && <p className="vg-nota maco-nota">Não deu para saber se o mês está fechado; enviar nova versão fica para depois.</p>}
         {completa && <span className="extrato-abrir-dica">Abre sempre a versão em uso. Clique duas vezes no maço para ir direto.</span>}
       </div>
-      {semPar && <ExcluirExtrato arquivo={semPar} aoExcluir={aoExcluir} />}
+      {semPar && <ExcluirExtrato arquivo={semPar} />}
     </section>
   );
 }
@@ -267,12 +265,6 @@ export function Galeria({
   // a faixa aberta (uma por vez) e a que está fechando, que fica 220ms marcada para o CSS encolher
   const [espalhado, setEspalhado] = useState<string | null>(null);
   const [fechando, setFechando] = useState<string | null>(null);
-  // um objeto a cada exclusão: dois arquivos de mesmo nome dão dois avisos
-  const [excluido, setExcluido] = useState<{ nome: string } | null>(null);
-  const avisoDaExclusao = useRef<HTMLParagraphElement>(null);
-  // o botão que tinha o foco saiu com o extrato
-  useEffect(() => avisoDaExclusao.current?.focus(), [excluido]);
-  const aoExcluir = (nome: string) => setExcluido({ nome });
 
   const daChave = (chave: string | null) => visiveis.find(({ c }) => c.chave === chave);
   // o maço clicado primeiro: o mesmo extrato do sistema pode estar em mais de um (#681)
@@ -492,23 +484,18 @@ export function Galeria({
               // um resultado dentro de um ano recolhido não apareceria
               setFechados(new Set());
             }}
-            // com texto, o Esc limpa o campo: não fecha também a faixa aberta, que levaria o foco ao maço
+            // com texto, o Esc limpa a busca (o Firefox não faz isso sozinho) e não fecha também a faixa aberta, que
+            // levaria o foco ao maço
             onKeyDown={(evento) => {
-              if (evento.key === "Escape" && termo) evento.stopPropagation();
+              if (evento.key !== "Escape" || !termo) return;
+              evento.stopPropagation();
+              setTermo("");
             }}
           />
           <AgruparPor id="extratos" opcoes={AGRUPAMENTOS} valor={agrupamento} onEscolher={escolherAgrupamento} />
         </div>
       </FaixaFiltros>
 
-      {excluido && (
-        // no <div>, o foco no aviso não para atrás da faixa grudada: a margem de rolagem vale para o que está dentro dos irmãos dela
-        <div>
-          <p ref={avisoDaExclusao} role="status" tabIndex={-1} className="mes-aviso">
-            {excluido.nome} foi excluído.
-          </p>
-        </div>
-      )}
       {semPares && (
         <p role="status" className="mes-aviso">
           Nem tudo carregou: alguns arquivos podem aparecer sem o par.{" "}
@@ -592,10 +579,10 @@ export function Galeria({
                   </p>
                 );
               })()}
-              excluir={<ExcluirExtrato arquivo={arquivoAberto} aoExcluir={aoExcluir} />}
+              excluir={<ExcluirExtrato arquivo={arquivoAberto} />}
             />
           ) : (
-            macoNoPainel && <PainelDaConciliacao key={macoNoPainel.c.chave} mes={macoNoPainel.mes} c={macoNoPainel.c} fechado={fechadoEm(macoNoPainel.mes)} arquivos={arquivos} mesesFechados={mesesFechados} semPares={semPares} aoExcluir={aoExcluir} />
+            macoNoPainel && <PainelDaConciliacao key={macoNoPainel.c.chave} mes={macoNoPainel.mes} c={macoNoPainel.c} fechado={fechadoEm(macoNoPainel.mes)} arquivos={arquivos} mesesFechados={mesesFechados} semPares={semPares} />
           )}
         </div>
       )}

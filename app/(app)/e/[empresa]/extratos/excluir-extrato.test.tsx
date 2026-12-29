@@ -1,14 +1,20 @@
+import { Suspense, use, useEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Papel } from "@/lib/papel";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
-import type { ArquivoExtrato } from "../conciliacoes/acoes";
+import type { ArquivoExtrato, ListaDeExtratos, Resultado } from "../conciliacoes/acoes";
 import { CONTA_INATIVA_SO_LEITURA, ProvedorDaConta } from "../conta";
+import { AvisoDaExclusao } from "./excluir-extrato";
 import { Galeria } from "./macos";
+import ExtratosPage from "./page";
 
 const descartarExtrato = vi.fn();
+const listarExtratos = vi.fn<() => Promise<Resultado<ListaDeExtratos>>>();
 vi.mock("../conciliacoes/acoes", () => ({
+  listarExtratos: () => listarExtratos(),
+  listarMesesFechados: async () => [],
   conciliar: vi.fn(),
   situacaoDoExtrato: vi.fn(async () => ({ ok: false, status: 503, erro: "sem o detalhe" })),
   descartarExtrato: (id: string) => descartarExtrato(id),
@@ -42,9 +48,18 @@ const ENGANO = arquivo({ id: "s-ago", nome: "erp-ago.csv", origem: "sistema", co
 function tela(arquivos: ArquivoExtrato[] = [...CONCILIADOS, ENGANO], { papel = "admin", contaInativa = false }: { papel?: Papel; contaInativa?: boolean } = {}) {
   return (
     <ProvedorDaConta preferencias={null} papel={papel} contaInativa={contaInativa}>
-      <Galeria arquivos={arquivos} mesesFechados={[]} />
+      <AvisoDaExclusao>
+        <Galeria arquivos={arquivos} mesesFechados={[]} />
+      </AvisoDaExclusao>
     </ProvedorDaConta>
   );
+}
+
+/** A tela como o Next a relê: o `refresh` troca a lista na transição de quem o chamou, e a nova demora a chegar. */
+function TelaQueRele({ antes, depois }: { antes: ArquivoExtrato[]; depois: Promise<ArquivoExtrato[]> }) {
+  const [relida, setRelida] = useState<Promise<ArquivoExtrato[]> | null>(null);
+  useEffect(() => void refresh.mockImplementationOnce(() => setRelida(depois)), [depois]);
+  return tela(relida ? use(relida) : antes);
 }
 
 const maco = (mes: RegExp) => screen.getByRole("button", { name: mes });
@@ -146,6 +161,45 @@ describe("excluir um extrato que nunca foi conciliado", () => {
     expect(screen.queryByRole("button", { name: /^Agosto de 2026/ })).not.toBeInTheDocument();
     expect(doMaco().getByRole("heading", { name: "Setembro de 2026" })).toBeInTheDocument();
     expect(screen.getByText("erp-ago.csv foi excluído.")).toBeInTheDocument();
+  });
+
+  it("a janela espera a lista chegar sem ele: fechada antes, o excluído ainda estaria na tela", async () => {
+    const user = userEvent.setup();
+    let chegar: (lista: ArquivoExtrato[]) => void = () => {};
+    const depois = new Promise<ArquivoExtrato[]>((resolve) => (chegar = resolve));
+    render(
+      <Suspense>
+        <TelaQueRele antes={[...CONCILIADOS, ENGANO]} depois={depois} />
+      </Suspense>,
+    );
+    await pedirParaExcluir(user);
+    await user.click(janela().getByRole("button", { name: "Excluir extrato" }));
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(janela().getByRole("button", { name: "Excluindo…" })).toBeDisabled();
+    expect(screen.queryByText(/foi excluído/)).not.toBeInTheDocument();
+
+    await act(async () => chegar(CONCILIADOS));
+    await janelaFechar();
+    expect(screen.queryByRole("button", { name: /^Agosto de 2026/ })).not.toBeInTheDocument();
+    expect(screen.getByText("erp-ago.csv foi excluído.")).toHaveFocus();
+  });
+
+  it.each<[string, Resultado<ListaDeExtratos>, string]>([
+    ["era o único extrato da empresa", { ok: true, dados: { arquivos: [], total: 0 } }, "Nenhum extrato enviado ainda."],
+    ["a releitura falhou", { ok: false, status: 503, erro: "Fora do ar." }, "Não foi possível carregar os extratos."],
+  ])("%s: a galeria sai da tela, e o aviso fica, com o foco", async (_, relida, titulo) => {
+    const user = userEvent.setup();
+    listarExtratos.mockResolvedValueOnce({ ok: true, dados: { arquivos: [ENGANO], total: 1 } });
+    const { rerender } = render(await ExtratosPage());
+    await pedirParaExcluir(user);
+    await user.click(janela().getByRole("button", { name: "Excluir extrato" }));
+    await janelaFechar();
+
+    listarExtratos.mockResolvedValueOnce(relida);
+    rerender(await ExtratosPage());
+    expect(screen.getByRole("heading", { name: titulo })).toBeInTheDocument();
+    expect(screen.getByText("erp-ago.csv foi excluído.")).toHaveFocus();
   });
 
   it("enquanto exclui, a janela não fecha nem envia de novo", async () => {

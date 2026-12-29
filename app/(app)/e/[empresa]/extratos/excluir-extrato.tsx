@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRoteador } from "@/lib/roteador";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
@@ -8,13 +8,37 @@ import { descartarExtrato, type ArquivoExtrato, type Resultado } from "../concil
 import { AvisoDeContaInativa, useContaInativa } from "../conta";
 import { BotaoFecharJanela, ModalDaTela } from "../empresas/modal-da-tela";
 
+const Avisar = createContext<(excluido: { nome: string }) => void>(() => {});
+
+/**
+ * "X foi excluído.", com o foco: o botão que o tinha saiu com o extrato. Fica em volta da tela, e não na galeria, que
+ * também sai quando era o último extrato da empresa ou quando a releitura falha.
+ */
+export function AvisoDaExclusao({ children }: { children: ReactNode }) {
+  // um objeto a cada exclusão: dois arquivos de mesmo nome dão dois avisos
+  const [excluido, setExcluido] = useState<{ nome: string } | null>(null);
+  const aviso = useRef<HTMLParagraphElement>(null);
+  useEffect(() => aviso.current?.focus(), [excluido]);
+  return (
+    <Avisar.Provider value={setExcluido}>
+      {excluido && (
+        <p ref={aviso} role="status" tabIndex={-1} className="mes-aviso" style={{ marginTop: 28 }}>
+          {excluido.nome} foi excluído.
+        </p>
+      )}
+      {children}
+    </Avisar.Provider>
+  );
+}
+
 /**
  * Excluir um extrato enviado por engano, enquanto ele não entrou em nenhuma conciliação (`DELETE /extratos/{id}`).
  * Conciliado ou ainda em importação, o backend recusa (409), e o botão nem aparece. Todos os papéis o veem, porque
  * o backend não separa papel aqui: escondê-lo do analista seria uma regra que só existe na tela.
  */
-export function ExcluirExtrato({ arquivo, aoExcluir }: { arquivo: ArquivoExtrato; aoExcluir: (nome: string) => void }) {
+export function ExcluirExtrato({ arquivo }: { arquivo: ArquivoExtrato }) {
   const router = useRoteador();
+  const avisar = useContext(Avisar);
   const inativa = useContaInativa();
   const idErro = useId();
   const [aberta, setAberta] = useState(false);
@@ -42,7 +66,7 @@ export function ExcluirExtrato({ arquivo, aoExcluir }: { arquivo: ArquivoExtrato
       reler(() => {
         router.refresh();
         setAberta(false);
-        aoExcluir(arquivo.nome);
+        avisar({ nome: arquivo.nome });
       });
     } else if (resposta.status === 401) router.push("/login");
     else setFalha(resposta);
