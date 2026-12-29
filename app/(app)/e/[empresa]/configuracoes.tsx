@@ -40,7 +40,7 @@ import { useTeclaDeAtalho } from "@/lib/plataforma";
 import { podeFecharMes, type Papel } from "@/lib/papel";
 import { sairComSuavidade } from "@/lib/troca-suave";
 import { useCobranca, useIntegracaoSistemaHabilitada, usePreferencias } from "./conta";
-import { gravarNoEndereco } from "./filtro-na-url";
+import { gravarNoEndereco } from "./gravar-no-endereco";
 import { EDICOES } from "@/lib/novidades";
 import { TROCA_DE_SISTEMA } from "../../../transicao-de-tela";
 import { lembrarDeOndeVeio } from "../../../(ajuda)/ajuda/voltar";

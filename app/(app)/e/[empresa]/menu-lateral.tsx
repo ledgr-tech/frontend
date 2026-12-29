@@ -38,7 +38,7 @@ import { SeletorDeEmpresa } from "./seletor-de-empresa";
 import { MascoteNoArco, type MascoteNoApp } from "./mascote-no-arco";
 import { RostoDoLedgr } from "./rosto-do-ledgr";
 import { useCobranca } from "./conta";
-import { gravarNoEndereco } from "./filtro-na-url";
+import { gravarNoEndereco } from "./gravar-no-endereco";
 import { LogoBarras } from "./logo-barras";
 import { alternarMenu, menuRecolhido } from "./menu";
 import { aplicarTema, temaAtual, type Tema } from "./tema";

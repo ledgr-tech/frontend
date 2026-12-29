@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import { gravarNoEndereco, useFiltroNaUrl } from "./filtro-na-url";
+import { useFiltroNaUrl } from "./filtro-na-url";
+import { gravarNoEndereco } from "./gravar-no-endereco";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
 
