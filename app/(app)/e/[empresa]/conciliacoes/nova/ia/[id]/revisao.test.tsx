@@ -101,7 +101,11 @@ describe("Revisao da importação via IA", () => {
     await user.click(screen.getByRole("button", { name: "Acrescentar linha" }));
     await user.type(screen.getByLabelText("Valor (nova linha)"), "999");
     await user.click(screen.getByRole("button", { name: "Corrigir linha 2" }));
+    expect(screen.getByLabelText("Valor (nova linha)")).toHaveValue("999");
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    await user.click(screen.getByRole("button", { name: "Corrigir linha 2" }));
     expect(screen.getByLabelText("Valor (linha 2)")).toHaveValue("100");
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
     await user.click(screen.getByRole("button", { name: "Corrigir linha 1" }));
     expect(screen.getByLabelText("Valor (linha 1)")).toHaveValue("200");
     expect(confirmar()).toBeDisabled();
@@ -310,6 +314,7 @@ describe("Revisao da importação via IA", () => {
     await user.click(screen.getByRole("button", { name: "Corrigir linha 1" }));
     await user.click(screen.getByRole("button", { name: "Salvar" }));
     expect(screen.getByRole("button", { name: "Cancelar" })).toBeDisabled();
+    expect(screen.getByLabelText("Valor (linha 1)")).toBeDisabled();
 
     terminar({ ok: true, dados: { linha: { ...LINHA, valor: "150" }, resumo: INICIAL.resumo } });
     expect(await screen.findByText(/R\$\s*150,00/)).toBeVisible();
@@ -494,6 +499,9 @@ describe("Revisao em páginas (#730)", () => {
     render(<Revisao inicial={rascunhoCom(5, 3)} />);
     await user.click(screen.getByRole("button", { name: abrir }));
     await user.type(screen.getByLabelText(campo), " pela metade");
+    const outraLinha = screen.getByRole("button", { name: "Corrigir linha 2" });
+    expect(outraLinha).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remover linha 2" })).toBeDisabled();
 
     const proxima = paginas().getByRole("button", { name: "Próxima" });
     esperaDesligado(proxima);
@@ -504,6 +512,7 @@ describe("Revisao em páginas (#730)", () => {
 
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(proxima).not.toHaveAttribute("aria-disabled");
+    expect(outraLinha).toBeEnabled();
   });
 
   it("na última página o foco continua no botão, e o clique nele não pede página que não existe", async () => {

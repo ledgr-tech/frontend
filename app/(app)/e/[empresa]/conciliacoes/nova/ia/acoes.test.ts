@@ -140,7 +140,7 @@ describe("carregarRascunho: páginas (#730)", () => {
   });
 
   it("não deixa página inválida chegar ao backend: Server Action é endpoint público", async () => {
-    for (const pagina of [0, -1, 1.5, Number.NaN, Number.MAX_VALUE, "2&x=1" as unknown as number]) {
+    for (const pagina of [0, -1, 1.5, Number.NaN, Number.MAX_VALUE, Number.MAX_SAFE_INTEGER, "2&x=1" as unknown as number]) {
       rascunhoCom(1250);
       expect(await carregarRascunho(id, pagina)).toMatchObject({ ok: true, dados: { pagina: 1 } });
       expect(chamarBackend.mock.calls).toEqual([[`/importacoes-ia/${id}?limit=1000`]]);

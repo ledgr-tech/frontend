@@ -241,7 +241,7 @@ export async function carregarRascunho(id: string, pedida = 1): Promise<Resultad
       `/importacoes-ia/${id}?limit=${LINHAS_POR_PAGINA}${pagina > 1 ? `&offset=${(pagina - 1) * LINHAS_POR_PAGINA}` : ""}`,
     );
   // Server Action é endpoint público: a página vira offset na URL do backend, então só entra inteiro positivo
-  let pagina = Number.isSafeInteger(pedida) && pedida > 1 ? pedida : 1;
+  let pagina = Number.isSafeInteger(pedida) && pedida > 1 && Number.isSafeInteger((pedida - 1) * LINHAS_POR_PAGINA) ? pedida : 1;
   try {
     let r = await ler(pagina);
     if (r.itens.length === 0 && pagina > 1) {

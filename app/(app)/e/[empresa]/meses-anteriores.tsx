@@ -19,7 +19,10 @@ export function useMesesAnteriores<T extends { corte: Corte | null }>(
 ) {
   const roteador = useRoteador();
   const [lidos, setLidos] = useState<Partial<T> | null>(null);
-  const [situacao, setSituacao] = useState<"parada" | "lendo" | "falhou">("parada");
+  const [estado, setEstado] = useState<"parada" | "lendo" | "falhou">("parada");
+  // Ao atualizar a tela, a lista anterior ainda está visível, mas a releitura já ocupa o botão.
+  const [aberturaLida, setAberturaLida] = useState<T | null>(null);
+  const situacao = aberturaLida && aberturaLida !== daAbertura ? "lendo" : estado;
   const alcance = useRef(alcanceDaAbertura);
   // só a última leitura vale: a que foi passada para trás, ou a de quem saiu da tela, não muda nada
   const ultima = useRef(0);
@@ -30,14 +33,15 @@ export function useMesesAnteriores<T extends { corte: Corte | null }>(
     if (esta !== ultima.current) return;
     if (r && !r.ok && r.status === 401) return roteador.push("/login");
     if (r?.ok) setLidos(r.dados);
-    setSituacao(r?.ok ? "parada" : "falhou");
+    setAberturaLida(daAbertura);
+    setEstado(r?.ok ? "parada" : "falhou");
   }
 
   function carregar() {
     if (situacao === "lendo") return;
     // depois de uma falha, o mesmo trecho de novo
     if (situacao === "parada") alcance.current += 1;
-    setSituacao("lendo");
+    setEstado("lendo");
     void buscar();
   }
 

@@ -436,9 +436,16 @@ describe("DashboardPage", () => {
       await user.click(botao());
       await screen.findByText("Todos os meses foram carregados.");
 
-      carregarConciliacoesAnteriores.mockRejectedValueOnce(new Error("rede"));
+      let falhar!: () => void;
+      carregarConciliacoesAnteriores.mockImplementationOnce(() => new Promise((_, reject) => {
+        falhar = () => reject(new Error("rede"));
+      }));
       com({ corte: CORTE });
       tela.rerender(await DashboardPage());
+      expect(screen.getByText("Atualizando os meses carregados…")).toBeInTheDocument();
+      await user.click(botao("Carregando…"));
+      expect(carregarConciliacoesAnteriores).toHaveBeenCalledTimes(2);
+      falhar();
 
       expect(await screen.findByText("Não foi possível atualizar os meses carregados.")).toBeInTheDocument();
       expect(screen.getByText("3 conciliações · 2 com pendência")).toBeInTheDocument();
