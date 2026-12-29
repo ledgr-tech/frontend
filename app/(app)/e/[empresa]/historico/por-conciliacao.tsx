@@ -150,10 +150,10 @@ export function HistoricoPorConciliacao({
   const [escolhida, setEscolhida] = useState<string | null>(null);
   const previa = useRef<HTMLElement>(null);
   const resultado = termoLimpo && busca?.termo === termoLimpo && busca.mes === mes ? busca : null;
-  const listaAtual = termoLimpo ? resultado?.dados?.execucoes ?? [] : execucoes;
+  const listaAtual = termoLimpo ? resultado?.dados?.execucoes : execucoes;
   const parcialNaLista = resultado?.dados?.incompleto ?? parcial;
   const grupos = useMemo(() => {
-    const todas = porConciliacao(listaAtual);
+    const todas = porConciliacao(listaAtual ?? []);
     return { todas, pendentes: todas.filter((conciliacao) => comPendencia(conciliacao, fechados)) };
   }, [listaAtual, fechados]);
   const { meses, emVista } = useMemo(() => {
