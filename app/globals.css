@@ -802,7 +802,7 @@ dialog::backdrop {
 .espia-decisao .btn { align-self: flex-start; }
 .espia-aviso { margin: 0; font-size: var(--texto-nota); color: color-mix(in srgb, var(--color-text) 70%, transparent); }
 
-.login-senha-campo { display: flex; align-items: center; }
+.login-senha-campo { position: relative; display: flex; align-items: center; }
 .login-ver-senha {
   position: absolute; right: 8px; cursor: pointer;
   display: grid; place-items: center; width: 36px; height: 36px; padding: 0;

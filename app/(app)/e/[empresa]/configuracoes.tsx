@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { desativarConta, trocarEmail, trocarSenha, type ResultadoConta } from "../../../(auth)/acoes";
 import { ehRedirectDoNext } from "@/lib/redirect-do-next";
-import { BotaoVerSenha } from "../../../(auth)/_compartilhado/campo-texto";
+import { BotaoVerSenha } from "../../../(auth)/_compartilhado/botao-ver-senha";
 import { MensagemErro } from "../../../(auth)/_compartilhado/mensagem-erro";
 import { EMAIL_VALIDO, MENSAGEM_EMAIL_INCOMPLETO } from "../../../(auth)/_compartilhado/validacao";
 import { SENHA_MINIMA } from "../../../(auth)/cadastro/passos";
@@ -258,7 +258,7 @@ function CampoDaAcao({ campo, id, ...input }: { campo: CampoDaConta; id: string 
   return (
     <div className="field">
       <label htmlFor={id}>{campo.rotulo}</label>
-      <div className={comOlho ? "campo-flutuante login-senha-campo" : undefined}>
+      <div className={comOlho ? "login-senha-campo" : undefined}>
         <input
           {...input}
           id={id}

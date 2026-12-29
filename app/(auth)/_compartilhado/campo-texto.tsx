@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useEffectEvent, useState, type ReactNode, type Ref } from "react";
+import { BotaoVerSenha } from "./botao-ver-senha";
 import { MensagemErro } from "./mensagem-erro";
-import { OlhoMascote } from "./olho-mascote";
 
 type PropsCampoTexto = {
   id: string;
@@ -103,25 +103,6 @@ export function CampoTexto({
       </div>
       {erro ? <MensagemErro id={erroId}>{erro}</MensagemErro> : children}
     </div>
-  );
-}
-
-/** O olho do mascote que mostra ou oculta a senha. Fica dentro de um `campo-flutuante login-senha-campo`, depois do input. */
-export function BotaoVerSenha({ campoId, visivel, onAlternar }: { campoId: string; visivel: boolean; onAlternar: () => void }) {
-  return (
-    <button
-      type="button"
-      className="login-ver-senha"
-      aria-controls={campoId}
-      aria-pressed={visivel}
-      aria-label={visivel ? "Ocultar senha" : "Mostrar senha"}
-      title={visivel ? "Ocultar senha" : "Mostrar senha"}
-      onClick={onAlternar}
-    >
-      {/* o olho mostra o que o mascote vê: fechado com a senha escondida, aberto com ela à mostra;
-          o rótulo continua dizendo a ação, como pede o aria-pressed */}
-      <OlhoMascote fechado={!visivel} />
-    </button>
   );
 }
 
