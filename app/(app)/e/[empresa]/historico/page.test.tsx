@@ -305,7 +305,7 @@ describe("HistoricoPage", () => {
     expect(setembro).toHaveAttribute("aria-pressed", "true");
     const painel = previa();
     expect(within(painel).getByRole("heading", { level: 2 })).toHaveTextContent("Rodada 2 de 2");
-    expect(painel).toHaveTextContent("12de 22 lançamentos conciliados");
+    expect(painel).toHaveTextContent("12 de 22 lançamentos conciliados");
     // pelo endereço só do banco, que abre a rodada mais recente
     expect(within(painel).getByRole("link", { name: "Abrir a comparação" })).toHaveAttribute("href", "/conciliacoes/B");
   });
@@ -315,7 +315,7 @@ describe("HistoricoPage", () => {
     await renderizar();
 
     expect(conciliacoes()[0]).toHaveTextContent("54,5% conciliado automaticamente");
-    expect(previa()).toHaveTextContent("13de 22 lançamentos conciliados");
+    expect(previa()).toHaveTextContent("13 de 22 lançamentos conciliados");
   });
 
   it("lists every execution of the chosen conciliation in the panel", async () => {
@@ -326,7 +326,7 @@ describe("HistoricoPage", () => {
     const [vale, refeita, anterior] = within(lista).getAllByRole("listitem");
     expect(vale).toHaveTextContent("Rodada 2 · erp-setembro-v2.csv");
     expect(within(vale).getByText("Vale")).toBeInTheDocument();
-    expect(refeita).toHaveTextContent("41,7%");
+    expect(refeita).toHaveTextContent("41,7% conciliado automaticamente");
     expect(within(refeita).getByText("Substituída")).toBeInTheDocument();
     // o backend só guarda o resultado mais novo do par: não há o que abrir da refeita
     expect(within(refeita).queryByRole("link")).toBeNull();

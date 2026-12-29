@@ -494,7 +494,7 @@ function Previa({
       <div className="extrato-resultado">
         <p className="conc-previa-numero">
           <strong>{formatarInteiro(conciliados(execucao))}</strong>
-          {`de ${plural(execucao.lancamentos, "lançamento conciliado", "lançamentos conciliados")}`}
+          {` de ${plural(execucao.lancamentos, "lançamento conciliado", "lançamentos conciliados")}`}
         </p>
         {execucao.lancamentos > 0 && (
           <>
@@ -534,7 +534,7 @@ function Previa({
                   <span className={selo.classe}>{selo.rotulo}</span>
                   <span className="hist-previa-execucao-numeros">
                     <time dateTime={item.executadaEm}>{quandoRodou(item.executadaEm, ano)}</time>
-                    {` · ${matchNaTela(item)} · ${plural(paraRevisar(item), "pendência", "pendências")}`}
+                    {` · ${matchNaTela(item)} conciliado automaticamente · ${plural(paraRevisar(item), "pendência", "pendências")}`}
                   </span>
                   {/* a rodada anterior ainda abre, com o aviso de que há uma mais recente; a refeita não:
                       o backend só guarda o resultado mais novo de cada par */}
@@ -623,7 +623,7 @@ export function linhasDoHistorico(execucoes: Execucao[], parcial = false): Valor
   );
   return execucoes.map((execucao) => {
     const item = porId.get(execucao.id)!;
-    // pelas contagens, como as telas: o mesmo número da coluna Conciliados
+    // A taxa é automática. A coluna Conciliados também soma os pares aceitos manualmente.
     const taxa = taxaDeMatch(execucao);
     return [
       tituloDaCompetencia(competencia(execucao.periodoInicio, execucao.executadaEm)),

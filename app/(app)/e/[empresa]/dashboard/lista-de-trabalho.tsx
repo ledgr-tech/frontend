@@ -417,7 +417,7 @@ function Previa({
       <div className="extrato-resultado">
         <p className="conc-previa-numero">
           <strong>{formatarInteiro(conciliados(execucao))}</strong>
-          {`de ${plural(execucao.lancamentos, "lançamento conciliado", "lançamentos conciliados")}`}
+          {` de ${plural(execucao.lancamentos, "lançamento conciliado", "lançamentos conciliados")}`}
         </p>
         {execucao.lancamentos > 0 && (
           <>
