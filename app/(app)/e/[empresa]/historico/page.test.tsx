@@ -539,6 +539,32 @@ describe("HistoricoPage", () => {
     expect(conciliacoes()[0]).toHaveTextContent("sicredi-setembro.ofx");
   });
 
+  it("omite a situação do mês quando os fechamentos falham", async () => {
+    listarMesesFechados.mockResolvedValue(null);
+    com(RODADAS);
+    await renderizar();
+    expect(screen.getByText(/Não deu para saber quais meses/)).toBeInTheDocument();
+    expect(document.querySelector(".conc-mes-meta")).toHaveTextContent(/^2 conciliações$/);
+    expect(screen.queryByRole("button", { name: /Com pendência/ })).not.toBeInTheDocument();
+  });
+
+  it("descarta a busca do outro mês e separa falha de busca de resultado vazio", async () => {
+    const user = userEvent.setup();
+    com(EXECUCOES);
+    buscarNoHistorico.mockResolvedValueOnce({ ok: true, dados: { execucoes: RODADAS, incompleto: false } })
+      .mockRejectedValueOnce(new Error("offline"));
+    const { rerender } = render(<MotionRoot revelar={false}>{await HistoricoPage(props())}</MotionRoot>);
+    await user.type(screen.getByRole("searchbox"), "sicredi");
+    await screen.findAllByText("sicredi-setembro.ofx");
+    listarMesesDoHistorico.mockResolvedValue({ ok: false, status: 500, erro: SEM_SERVIDOR });
+    rerender(<MotionRoot revelar={false}>{await HistoricoPage(props(undefined, "2026-08"))}</MotionRoot>);
+    expect(screen.getByRole("combobox", { name: "Mês" })).toHaveValue("2026-08");
+    expect(screen.queryByText("sicredi-setembro.ofx")).not.toBeInTheDocument();
+    expect(await screen.findByText(/Não deu para buscar no histórico/)).toBeInTheDocument();
+    expect(screen.queryByText(/Nenhuma conciliação bate/)).not.toBeInTheDocument();
+    expect(conciliacoes()).toHaveLength(0);
+  });
+
   it("pede o mês ao backend e o deixa no endereço, sem a busca", async () => {
     com([execucao({ id: "e1", periodoInicio: "2026-08-01" })]);
     await renderizar(undefined, "2026-08");

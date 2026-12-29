@@ -2666,6 +2666,11 @@ html:has(.app-shell):has(.painel-lateral) { overflow: hidden; scrollbar-gutter: 
 }
 
 /* a legenda das barras (Histórico, Conciliações) e as cores de cada tom */
+/* Busca e mês do Histórico: o campo e a faixa já existem; só o seletor de mês ganha largura. */
+.hist-mes {
+  min-height: 34px;
+  min-width: 12rem;
+}
 .hist-legenda {
   list-style: none; margin: 0; padding: 0;
   display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: var(--texto-nota);

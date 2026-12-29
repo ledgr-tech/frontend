@@ -11,7 +11,6 @@ import { TelaCarregada } from "../../../../transicao-de-tela";
 import { Cabecalho } from "../cabecalho";
 import { FalhaAoCarregar } from "../falha-ao-carregar";
 import { SemNada } from "../sem-nada";
-import "./historico.css";
 
 /**
  * O histórico lê `GET /execucoes` no servidor, uma página por vez, e junta as

@@ -13,8 +13,8 @@ import { formatarDataHora, formatarInteiro, plural } from "../dashboard/resumo";
 import { competencia, tituloDaCompetencia } from "../fechamentos/fechamento";
 import { planilha, serialDoExcel, TIPO_XLSX, type Coluna, type Valor } from "@/lib/planilha";
 import { FaixaFiltros } from "../faixa-filtros";
-import { useFiltroNaUrl } from "../filtro-na-url";
 import { mostrarPreviaDoEscolhido } from "../grupo";
+import { useFiltroNaUrl } from "../filtro-na-url";
 import { IconeOrigem } from "../icone-origem";
 import { NomeDoArquivo } from "../nome-do-arquivo";
 import { chegarNaRolagem } from "@/lib/chegada-na-rolagem";
@@ -89,6 +89,7 @@ const SELO: Record<ReturnType<typeof situacaoVisivel>, { rotulo: string; classe:
 };
 
 function metaDoMes(mes: MesDoHistorico, fechados: string[] | null): string {
+  if (fechados === null) return plural(mes.conciliacoes.length, "conciliação", "conciliações");
   const pendentes = mes.conciliacoes.filter((conciliacao) => comPendencia(conciliacao, fechados)).length;
   return [
     plural(mes.conciliacoes.length, "conciliação", "conciliações"),
@@ -140,13 +141,17 @@ export function HistoricoPorConciliacao({
   const [termo, setTermo] = useState("");
   const termoLimpo = termo.trim();
   const campoBusca = useRef<HTMLInputElement>(null);
-  const [busca, setBusca] = useState<{ termo: string; execucoes: Execucao[]; incompleto: boolean } | null>(null);
-  const [buscaFalhou, setBuscaFalhou] = useState(false);
+  const [busca, setBusca] = useState<{
+    termo: string;
+    mes: string | null;
+    dados: { execucoes: Execucao[]; incompleto: boolean } | null;
+  } | null>(null);
   const [tentativa, setTentativa] = useState(0);
   const [escolhida, setEscolhida] = useState<string | null>(null);
   const previa = useRef<HTMLElement>(null);
-  const daBusca = termoLimpo !== "" && busca?.termo === termoLimpo ? busca.execucoes : null;
-  const listaAtual = daBusca ?? execucoes;
+  const resultado = termoLimpo && busca?.termo === termoLimpo && busca.mes === mes ? busca : null;
+  const listaAtual = termoLimpo ? resultado?.dados?.execucoes ?? [] : execucoes;
+  const parcialNaLista = resultado?.dados?.incompleto ?? parcial;
   const grupos = useMemo(() => {
     const todas = porConciliacao(listaAtual);
     return { todas, pendentes: todas.filter((conciliacao) => comPendencia(conciliacao, fechados)) };
@@ -166,16 +171,15 @@ export function HistoricoPorConciliacao({
     if (termoLimpo === "") return;
     let viva = true;
     const espera = window.setTimeout(() => {
-      buscarNoHistorico(termoLimpo, mes ?? undefined).then((resposta) => {
-        if (!viva) return;
-        if (!resposta.ok) {
-          setBuscaFalhou(true);
-          setBusca(null);
-          return;
-        }
-        setBuscaFalhou(false);
-        setBusca({ termo: termoLimpo, execucoes: resposta.dados.execucoes, incompleto: resposta.dados.incompleto });
-      });
+      const pedido = { termo: termoLimpo, mes };
+      void buscarNoHistorico(termoLimpo, mes ?? undefined).then(
+        (resposta) => {
+          if (viva) setBusca({ ...pedido, dados: resposta.ok ? resposta.dados : null });
+        },
+        () => {
+          if (viva) setBusca({ ...pedido, dados: null });
+        },
+      );
     }, 250);
     return () => {
       viva = false;
@@ -197,7 +201,8 @@ export function HistoricoPorConciliacao({
     router.push(caminhoDoHistorico(endereco));
   }
 
-  const buscando = termoLimpo !== "" && busca?.termo !== termoLimpo && !buscaFalhou;
+  const buscando = termoLimpo !== "" && !resultado;
+  const buscaFalhou = resultado?.dados === null;
 
   return (
     <div className="extratos-corpo">
@@ -225,8 +230,12 @@ export function HistoricoPorConciliacao({
             aria-label="Buscar por arquivo"
             placeholder="Buscar por arquivo"
             autoComplete="off"
+            maxLength={100}
             value={termo}
-            onChange={(evento) => setTermo(evento.target.value)}
+            onChange={(evento) => {
+              setBusca(null);
+              setTermo(evento.target.value);
+            }}
           />
           <select
             className="input hist-mes"
@@ -235,6 +244,7 @@ export function HistoricoPorConciliacao({
             onChange={(evento) => escolherMes(evento.target.value)}
           >
             <option value="">Todos os meses</option>
+            {mes && !mesesDisponiveis.includes(mes) && <option value={mes}>{tituloDaCompetencia(mes)}</option>}
             {mesesDisponiveis.map((chave) => (
               <option key={chave} value={chave}>
                 {tituloDaCompetencia(chave)}
@@ -252,6 +262,11 @@ export function HistoricoPorConciliacao({
         </ul>
       </FaixaFiltros>
 
+      {termoLimpo && (
+        <p className="vg-nota" role="note">
+          A busca filtra a lista. O gráfico e a planilha continuam mostrando a página original.
+        </p>
+      )}
       {parcial && termoLimpo === "" && (
         <p className="vg-nota" role="note">
           O histórico e a planilha incluem apenas esta página. Outras páginas podem conter mais rodadas
@@ -277,14 +292,14 @@ export function HistoricoPorConciliacao({
         </p>
       )}
 
-      {buscaFalhou && termoLimpo !== "" && (
+      {buscaFalhou && (
         <p role="status" className="vg-nota">
           Não deu para buscar no histórico.{" "}
           <button
             type="button"
             className="btn btn-secondary"
             onClick={() => {
-              setBuscaFalhou(false);
+              setBusca(null);
               setTentativa((n) => n + 1);
             }}
           >
@@ -299,13 +314,13 @@ export function HistoricoPorConciliacao({
         </p>
       )}
 
-      {busca?.incompleto && termoLimpo !== "" && (
+      {resultado?.dados?.incompleto && (
         <p className="vg-nota" role="note">
           A busca leu só uma parte do histórico. Pode haver outra conciliação com esse arquivo.
         </p>
       )}
 
-      {!atual ? (
+      {buscando || buscaFalhou ? null : !atual ? (
         termoLimpo === "" ? (
         <ListaVazia titulo={filtroAtual?.vazio ?? ""} texto={filtroAtual?.dica}>
           {filtro !== "todas" && (
@@ -351,7 +366,7 @@ export function HistoricoPorConciliacao({
                         conciliacao={conciliacao}
                         ano={mes.chave.slice(0, 4)}
                         escolhida={conciliacao.extratoBancoId === atual.conciliacao.extratoBancoId}
-                        parcial={parcial}
+                        parcial={parcialNaLista}
                         onEscolher={(peloTeclado) => escolher(conciliacao.extratoBancoId, peloTeclado)}
                       />
                     </li>
@@ -360,7 +375,7 @@ export function HistoricoPorConciliacao({
               </section>
             ))}
           </div>
-          <Previa ref={previa} parcial={parcial} conciliacao={atual.conciliacao} mes={atual.mes} />
+          <Previa ref={previa} parcial={parcialNaLista} conciliacao={atual.conciliacao} mes={atual.mes} />
         </div>
       )}
       {paginacao && termoLimpo === "" && (paginacao.pagina > 0 || paginacao.pagina * paginacao.porPagina + paginacao.naPagina < paginacao.total) && (
