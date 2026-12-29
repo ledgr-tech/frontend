@@ -2,7 +2,7 @@ import type { CampoLancamento, LinhaComparacao } from "@/lib/mock-data";
 import { estaResolvida } from "../../dashboard/resumo";
 
 /** O lançamento do outro lado que o motor quase casou com a linha, para o cartão mostrar os dois. */
-export type ParDoOutroLado = {
+type ParDoOutroLado = {
   lado: "banco" | "sistema";
   data: string;
   descricao: string;

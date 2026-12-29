@@ -5,7 +5,7 @@ import { linhaDoOutroLado } from "./par";
 import { registrarDecisao } from "../acoes";
 
 /** As linhas que "Aceitar valor do banco" grava juntas (backend #217): o par do outro lado e as duas pontas. */
-export type PontasDoAceite = {
+type PontasDoAceite = {
   linhaDoPar: LinhaComparacao | null;
   pontaDoBanco: LinhaComparacao | null;
   pontaDoSistema: LinhaComparacao | null;

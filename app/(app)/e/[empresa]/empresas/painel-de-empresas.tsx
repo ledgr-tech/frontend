@@ -42,7 +42,7 @@ import { ListaVazia } from "../lista-vazia";
  * `?aba=equipe`.
  */
 
-export type AbaDaTela = "empresas" | "equipe";
+type AbaDaTela = "empresas" | "equipe";
 
 type FiltroDeSituacao = "todas" | SituacaoDaEmpresa;
 const FILTROS: { id: FiltroDeSituacao; rotulo: string }[] = [

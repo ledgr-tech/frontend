@@ -37,7 +37,7 @@ type LinkAPI = {
   ativo: boolean;
 };
 
-export type ResultadoCriacaoLink =
+type ResultadoCriacaoLink =
   | { ok: true; dados: { link: LinkDoRelatorio; endereco: string } }
   | { ok: false; status: number; erro: string; motivo?: "sem-rota" | "mes-reaberto" };
 

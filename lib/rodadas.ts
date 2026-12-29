@@ -13,7 +13,7 @@ export function chaveDaLinha(linha: LinhaComparacao): string {
 }
 
 /** Uma rodada: um extrato do sistema conciliado com o extrato do banco. */
-export type Rodada = {
+type Rodada = {
   numero: number;
   extratoSistemaId: string;
   arquivoSistema: string;

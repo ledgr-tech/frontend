@@ -6,7 +6,7 @@ const CABE_NO_PADRAO = 16;
 const CABE_NO_ESTREITO = 15;
 
 /** A largura da coluna de valor quando o padrão não basta, ou null: na tabela larga e na estreita. */
-export type LarguraDoValor = { larga: string | null; estreita: string | null };
+type LarguraDoValor = { larga: string | null; estreita: string | null };
 
 /**
  * A largura da coluna de valor quando o padrão (globals.css) não basta. Em conciliação o centavo

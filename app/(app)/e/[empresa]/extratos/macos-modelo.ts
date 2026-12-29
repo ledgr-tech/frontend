@@ -116,7 +116,7 @@ export function pendencias(c: Conciliacao): number {
 }
 
 /** Uma rodada anterior comprova que existe um par, mesmo se a versão atual não veio na página. */
-export function incompleto(c: Conciliacao): boolean {
+function incompleto(c: Conciliacao): boolean {
   if (!c.sistema && c.anteriores.length > 0) return false;
   return !c.banco?.conciliado || !c.sistema;
 }
@@ -125,7 +125,7 @@ export function incompleto(c: Conciliacao): boolean {
 export const parNaoLido = (c: Conciliacao) => arquivoDeReferencia(c)?.conciliado === true;
 
 /** O problema de leitura que conta: o do banco ou o do sistema em uso (o de uma versão substituída, não). */
-export const problemaQueConta = (c: Conciliacao) => [c.banco, c.sistema].find((a): a is ArquivoExtrato => a !== null && temProblema(a)) ?? null;
+const problemaQueConta = (c: Conciliacao) => [c.banco, c.sistema].find((a): a is ArquivoExtrato => a !== null && temProblema(a)) ?? null;
 
 /**
  * O selo do maço. "Conciliado" com pendência em aberto fazia a pessoa achar o mês resolvido e não abrir; um

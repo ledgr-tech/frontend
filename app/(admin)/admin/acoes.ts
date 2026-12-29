@@ -19,7 +19,7 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
  * vencimentos são a parte 2 (#236).
  */
 
-export type ContaDoPainel = {
+type ContaDoPainel = {
   id: string;
   razaoSocial: string;
   cnpj: string;
@@ -34,9 +34,9 @@ export type ContaDoPainel = {
   uf: string | null;
 };
 
-export type ListaDeContas = { total: number; limit: number; offset: number; itens: ContaDoPainel[] };
+type ListaDeContas = { total: number; limit: number; offset: number; itens: ContaDoPainel[] };
 
-export type DetalheDaConta = ContaDoPainel & {
+type DetalheDaConta = ContaDoPainel & {
   /** Ligado ou desligado pelo último evento de piloto; null quando nenhum aparece nos eventos recentes. */
   piloto: boolean | null;
   admin: { nome: string; email: string } | null;
@@ -61,7 +61,7 @@ export type DetalheDaConta = ContaDoPainel & {
   cupons: CupomEnviado[];
 };
 
-export type AssinaturaDaConta = {
+type AssinaturaDaConta = {
   status: string;
   plano: string;
   periodo: string;
@@ -72,7 +72,7 @@ export type AssinaturaDaConta = {
   origemCancelamento: string | null;
 };
 
-export type Pagamento = {
+type Pagamento = {
   id: string;
   valorCentavos: number;
   moeda: string;
@@ -82,7 +82,7 @@ export type Pagamento = {
   ocorridoEm: string;
 };
 
-export type CupomEnviado = {
+type CupomEnviado = {
   id: string;
   cupom: string;
   desconto: string;
@@ -338,7 +338,7 @@ function consultaDaLista(filtros: { desde?: string; ate?: string; pagina?: numbe
 
 export type Lista<T> = { total: number; limit: number; offset: number; itens: T[] };
 
-export type PagamentoDaLista = Pagamento & { contaId: string; razaoSocial: string };
+type PagamentoDaLista = Pagamento & { contaId: string; razaoSocial: string };
 
 /** Todos os pagamentos (#236): `status=falhou` é a inadimplência. Só o banco, sem chamar a Stripe. */
 export async function listarPagamentos(filtros: { status?: string; desde?: string; ate?: string; pagina?: number }): Promise<Resultado<Lista<PagamentoDaLista>>> {
@@ -365,8 +365,8 @@ export async function listarPagamentosDaConta(id: string, numero?: number): Prom
   }
 }
 
-export type ContasDoGrupo = { contas: number; assinando: number };
-export type ContasPorUf = ContasDoGrupo & { ufs: (ContasDoGrupo & { uf: string })[]; naoInformada: ContasDoGrupo };
+type ContasDoGrupo = { contas: number; assinando: number };
+type ContasPorUf = ContasDoGrupo & { ufs: (ContasDoGrupo & { uf: string })[]; naoInformada: ContasDoGrupo };
 
 /** Onde estão os clientes e onde estão assinando (backend #184). "Assinando" é a situação `ativo` do painel. */
 export async function contarContasPorUf(): Promise<Resultado<ContasPorUf>> {
@@ -380,7 +380,7 @@ export async function contarContasPorUf(): Promise<Resultado<ContasPorUf>> {
   }
 }
 
-export type Cancelamento = {
+type Cancelamento = {
   contaId: string;
   razaoSocial: string;
   situacao: "cancelada" | "agendada";
@@ -431,7 +431,7 @@ export async function listarCancelamentos(filtros: { situacao?: string; origem?:
   }
 }
 
-export type Vencimento = {
+type Vencimento = {
   tipo: "assinatura" | "teste";
   contaId: string;
   razaoSocial: string;

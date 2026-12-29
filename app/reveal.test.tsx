@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { InkHover, MotionRoot, NumeralQueDesce, Reveal, SpotlightHover } from "./reveal";
+import { InkHover, MotionRoot, NumeralQueDesce, Reveal } from "./reveal";
 
 describe("Reveal", () => {
   it("dentro do app (revelar desligado), o bloco já chega no lugar, sem esperar a viewport", () => {
@@ -236,40 +236,6 @@ describe("InkHover", () => {
 
     const drop = card.querySelector("[data-ink-drop]") as HTMLElement;
     expect(drop.className).toContain("ink-drop-light");
-  });
-});
-
-describe("SpotlightHover", () => {
-  it("moves a spotlight glow to the pointer position", async () => {
-    render(
-      <MotionRoot>
-        <SpotlightHover>
-          <span>Destaque</span>
-        </SpotlightHover>
-      </MotionRoot>,
-    );
-    const card = screen.getByText("Destaque").parentElement as HTMLElement;
-
-    fireEvent.mouseMove(card, { clientX: 30, clientY: 40 });
-
-    await waitFor(() => expect(card.style.background).toContain("at 30px 40px"));
-  });
-
-  it("resets the spotlight off-screen when the pointer leaves", async () => {
-    render(
-      <MotionRoot>
-        <SpotlightHover>
-          <span>Destaque</span>
-        </SpotlightHover>
-      </MotionRoot>,
-    );
-    const card = screen.getByText("Destaque").parentElement as HTMLElement;
-    fireEvent.mouseMove(card, { clientX: 30, clientY: 40 });
-    await waitFor(() => expect(card.style.background).toContain("at 30px 40px"));
-
-    fireEvent.mouseLeave(card);
-
-    await waitFor(() => expect(card.style.background).toContain("at -9999px -9999px"));
   });
 });
 

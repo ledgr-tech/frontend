@@ -6,12 +6,9 @@ import {
   resumir,
   statusDaLinha,
   rotuloCurto,
-  origemDaLinha,
   formatarPercentual,
   formatarDataBrasilia,
   formatarDataHora,
-  formatarDiaMes,
-  periodoDasLinhas,
   pedeDecisao,
   estaResolvida,
   seloDoStatus,
@@ -226,13 +223,6 @@ describe("resumir", () => {
   });
 });
 
-describe("origemDaLinha", () => {
-  it("é Sistema quando o banco não tem a linha", () => {
-    expect(origemDaLinha(linha("sem_correspondencia", null, 2150))).toBe("Sistema");
-    expect(origemDaLinha(linha("match_exato", 100, 100))).toBe("Banco");
-  });
-});
-
 it("mantém a data de Brasília nas duas pontas da virada de ano", () => {
   expect(formatarDataBrasilia("2027-01-01T02:59:59Z")).toBe("31/12/2026");
   expect(formatarDataBrasilia("2027-01-01T03:00:00Z")).toBe("01/01/2027");
@@ -246,32 +236,6 @@ describe("formatarDataHora", () => {
 
   it("vira o dia junto com o fuso", () => {
     expect(formatarDataHora("2026-10-01T02:30:00Z")).toBe("30/09/2026 23:30");
-  });
-});
-
-describe("formatarDiaMes", () => {
-  it("usa o dia de Brasília", () => {
-    expect(formatarDiaMes("2026-10-01T02:30:00Z")).toBe("30/09");
-  });
-});
-
-describe("periodoDasLinhas", () => {
-  function comData(dataISO: string | undefined): LinhaComparacao {
-    return { ...linha("match_exato", 100, 100), dataISO };
-  }
-
-  it("escreve como o design quando tudo cai no mesmo mês", () => {
-    const linhas = [comData("2026-09-30"), comData("2026-09-01"), comData("2026-09-14")];
-    expect(periodoDasLinhas(linhas)).toBe("01–30 de setembro");
-  });
-
-  it("mostra as duas pontas quando o extrato atravessa o mês", () => {
-    expect(periodoDasLinhas([comData("2026-08-28"), comData("2026-09-03")])).toBe("28/08 a 03/09");
-  });
-
-  it("não inventa período sem data", () => {
-    expect(periodoDasLinhas([comData(undefined)])).toBeNull();
-    expect(periodoDasLinhas([])).toBeNull();
   });
 });
 

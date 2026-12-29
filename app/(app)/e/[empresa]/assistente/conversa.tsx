@@ -46,7 +46,7 @@ type Mensagem = {
 };
 
 /** O que o painel tem quando não há conciliação para olhar: só as dúvidas de uso. */
-export type SemDados = "vazio" | "falhou";
+type SemDados = "vazio" | "falhou";
 
 const CENTRAL: LinkDaMensagem = { href: "/ajuda", rotulo: "Abrir a Central de ajuda" };
 const FALHA_DE_REDE = SEM_SERVIDOR;

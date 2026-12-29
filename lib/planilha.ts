@@ -7,7 +7,7 @@
  * Texto entra como `inlineStr`, que o Excel nunca lê como fórmula: o "=HYPERLINK" de um nome de arquivo fica texto.
  */
 
-export type Formato = "texto" | "inteiro" | "porcentagem" | "dataHora";
+type Formato = "texto" | "inteiro" | "porcentagem" | "dataHora";
 export type Coluna = { titulo: string; largura: number; formato?: Formato };
 /** Texto, número (a porcentagem vai de 0 a 1; a data, em `serialDoExcel`) ou vazio. */
 export type Valor = string | number | null;

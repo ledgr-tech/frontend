@@ -19,9 +19,9 @@ import type { Falha, Resultado } from "../conciliacoes/acoes";
  * (o backend devolve só um prefixo curto). Na conta de demonstração, nenhuma rota nova é chamada.
  */
 
-export type CampoIntegracao = "url" | "chave";
+type CampoIntegracao = "url" | "chave";
 
-export type FalhaDaIntegracao = Falha & {
+type FalhaDaIntegracao = Falha & {
   codigo?: string;
   campo?: CampoIntegracao;
 };

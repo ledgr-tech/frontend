@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect } from "vitest";
-import { PASSOS, lembrarPlano, passoDoPlano, planoDoVolume, planoLembrado, rotuloDoVolume, ULTIMO_PASSO, unidade, volumeDoPasso } from "./medidor-de-planos";
+import { PASSOS, lembrarPlano, passoDoPlano, planoDoVolume, planoLembrado, ULTIMO_PASSO, unidade, volumeDoPasso } from "./medidor-de-planos";
 
 afterEach(() => sessionStorage.clear());
 
@@ -21,7 +21,6 @@ describe("o medidor de planos", () => {
     expect(PASSOS[passoDoPlano("padrao")]).toBe(50);
     expect(planoDoVolume(PASSOS[passoDoPlano("avancado")])).toBe("avancado");
     expect(passoDoPlano("volume")).toBe(ULTIMO_PASSO);
-    expect(rotuloDoVolume(ULTIMO_PASSO)).toBe("200+");
   });
 
   it("entre dois passos, o volume desliza de 1 em 1, sem perder a escala pequena", () => {

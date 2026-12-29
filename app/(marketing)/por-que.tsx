@@ -29,7 +29,7 @@ type Motivo = {
 
 const HOJE = ["Conferir à mão", "Migrar para um sistema com conciliação"] as const;
 
-export const MOTIVOS: Motivo[] = [
+const MOTIVOS: Motivo[] = [
   {
     pergunta: "Trocar de sistema",
     ledgr: ["Não precisa.", "Funciona com o sistema que você já usa."],

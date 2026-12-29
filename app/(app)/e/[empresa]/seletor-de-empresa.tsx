@@ -15,7 +15,7 @@ import { carregarEmpresas, marcarFavorita } from "./empresas/acoes";
 import { ModalDaTela } from "./empresas/modal-da-tela";
 
 /** Quantas empresas cabem numa página da janela (mentoria de 26/10, #223). */
-export const POR_PAGINA = 20;
+const POR_PAGINA = 20;
 
 export const ordemDeEmpresas = new Intl.Collator("pt-BR", { sensitivity: "base" });
 

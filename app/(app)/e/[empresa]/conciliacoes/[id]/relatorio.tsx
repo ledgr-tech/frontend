@@ -3,7 +3,7 @@ import type { LinhaComparacao, Tom } from "@/lib/mock-data";
 import { formatarMoedaCurta, plural, seloDoStatus, valorEmAberto } from "../../dashboard/resumo";
 import { textoDosLotes } from "./grupos";
 
-export type Categoria = {
+type Categoria = {
   status: Divergencia;
   rotulo: string;
   tom: Tom;

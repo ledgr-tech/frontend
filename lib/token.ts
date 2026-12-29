@@ -17,9 +17,9 @@ import { SignJWT, jwtVerify } from "jose";
 /** ADR-003: 7 dias. O default do NextAuth é 30. */
 export const DURACAO_SESSAO_SEGUNDOS = 60 * 60 * 24 * 7;
 
-export const ALGORITMO = "HS256";
+const ALGORITMO = "HS256";
 
-export type ClaimsSessao = {
+type ClaimsSessao = {
   usuarioId: string;
   email: string;
   contaId: string;
