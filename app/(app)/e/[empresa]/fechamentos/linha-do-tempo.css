@@ -15,6 +15,8 @@
   content: ""; position: absolute; left: 4px; top: calc(0.75em + 8px); bottom: calc(8px - 0.75em - var(--vao)); width: 1px;
   background: var(--color-divider);
 }
+/* a ressalva na cor cheia do painel: dentro do evento ela herdava o tom apagado dele */
+.fech-evento > .fech-ressalva { color: var(--color-text); }
 /* os mais antigos: o anel do foco passa 6px do título, e com a folga não cobre o texto de cima nem o de baixo */
 .fech-encerrado > .recolhivel { margin-top: 4px; }
 .fech-encerrado > .recolhivel > .recolhivel-titulo { padding-bottom: 0; }

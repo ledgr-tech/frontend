@@ -21,20 +21,23 @@ const RELATORIO: RelatorioDoFechamento = {
   pares: [par("itau"), par("sicredi")],
 };
 
-// o jsdom não mede nada: a caixa e a tabela têm a largura que o teste diz, e `medir` avisa como o navegador avisaria
+// o jsdom não mede nada: a caixa e a tabela têm a largura que o teste diz, e `medir` avisa como o navegador avisaria,
+// só a quem observa o que mudou de largura
 let largura: { caixa: number; tabela: number };
-let avisos: (() => void)[];
+let observados: Map<Element, () => void>;
 function medir(caixa: number, tabela: number) {
+  const mudou = { DIV: caixa !== largura.caixa, TABLE: tabela !== largura.tabela };
   largura = { caixa, tabela };
-  act(() => avisos.forEach((avisar) => avisar()));
+  act(() => observados.forEach((avisar, alvo) => mudou[alvo.tagName as keyof typeof mudou] && avisar()));
 }
 beforeEach(() => {
-  avisos = [];
+  largura = { caixa: 0, tabela: 0 };
+  observados = new Map();
   vi.stubGlobal("ResizeObserver", class {
-    constructor(avisar: () => void) {
-      avisos.push(avisar);
+    constructor(private avisar: () => void) {}
+    observe(alvo: Element) {
+      observados.set(alvo, this.avisar);
     }
-    observe() {}
     disconnect() {}
   });
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => largura.caixa);
@@ -72,10 +75,19 @@ describe("as tabelas do relatório no celular", () => {
     expect(primeira).not.toHaveAttribute("tabindex");
     expect(primeira).not.toHaveAttribute("role");
 
-    medir(305, 420);
+    medir(305, 748);
     expect(primeira).toHaveAttribute("tabindex", "0");
     medir(748, 748);
     expect(primeira).not.toHaveAttribute("tabindex");
+  });
+
+  it("a fonte que chega depois alarga só a tabela, e a caixa passa a receber o foco", () => {
+    render(<Folha relatorio={RELATORIO} />);
+    const primeira = screen.getByRole("table", { name: TABELAS[0] }).parentElement!;
+    medir(305, 300);
+    expect(primeira).not.toHaveAttribute("tabindex");
+    medir(305, 420);
+    expect(primeira).toHaveAttribute("tabindex", "0");
   });
 
   // o jsdom não aplica @media nem calcula largura: a prova de verdade é o navegador e o PDF; aqui, as regras que seguram os dois
