@@ -57,7 +57,7 @@ export function rotuloDoVolume(passo: number): string {
   return volumeDoPasso(passo).toLocaleString("pt-BR") + (passo === ULTIMO_PASSO ? "+" : "");
 }
 
-/** O que cada plano é e inclui. A IA fica no plano mais caro (mentoria de 19/10, #172). */
+/** O que cada plano é e inclui. A conexão segue PLANOS_COM_MCP do backend. O assistente é um recurso separado. */
 export const DETALHES: Record<Indicado, { para: string; itens: [texto: string, emBreve?: true][]; tag?: string }> = {
   essencial: {
     para: "Para a empresa que concilia o próprio banco.",
@@ -65,16 +65,16 @@ export const DETALHES: Record<Indicado, { para: string; itens: [texto: string, e
   },
   padrao: {
     para: "Para o escritório que concilia os clientes.",
-    itens: [["Tudo do Essencial"], ["Empresas clientes, cada uma com os seus extratos"]],
+    itens: [["Tudo do Essencial"], ["Empresas clientes, cada uma com os seus extratos"], ["Conexão com o ChatGPT e o Claude"]],
     tag: "Para escritórios",
   },
   avancado: {
     para: "Para o escritório com equipe.",
-    itens: [["Tudo do Padrão"], ["Assistente de IA no Ledgr", true], ["Conexão com o ChatGPT e o Claude", true]],
+    itens: [["Tudo do Padrão"], ["Assistente de IA no Ledgr", true], ["Conexão com o ChatGPT e o Claude"]],
   },
   volume: {
     para: "Acima de 125 conciliações por mês, para a indústria e quem concilia muitos bancos, o plano e o preço são combinados com a gente.",
-    itens: [["Tudo do Avançado"], ["Assistente de IA e conexão com o ChatGPT e o Claude", true]],
+    itens: [["Tudo do Avançado"], ["Conexão com o ChatGPT e o Claude"], ["Assistente de IA no Ledgr", true]],
   },
 };
 

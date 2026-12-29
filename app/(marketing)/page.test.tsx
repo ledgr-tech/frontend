@@ -221,7 +221,7 @@ describe("LandingPage", () => {
 
   it("promises only what production does: the accountant joins the team, the search exists, and nobody approves yet", async () => {
     render(await LandingPage());
-    expect(screen.getByText(/^Sim, com convites para a equipe: como analista, o contador/)).toBeInTheDocument();
+    expect(screen.getByText(/^Sim, com convites para a equipe\. Em qualquer plano/)).toBeInTheDocument();
     expect(screen.queryByText(/plano Avançado, que tem convites/)).not.toBeInTheDocument();
     expect(screen.queryByText(/login só/)).not.toBeInTheDocument();
     expect(screen.getByText(/A busca do topo \(Ctrl K, ou ⌘K no Mac\) procura por valor, data ou palavras da descrição/)).toBeInTheDocument();
