@@ -74,7 +74,8 @@ test("Extratos: o selo da versão substituída fica na folha, sem rolagem latera
   // no sumário, e as folhas de trás acompanham (#734)
   await page.setViewportSize({ width: 390, height: 800 });
   await expect(page.locator(".maco-capa").first()).toBeVisible();
-  const macos = await page.locator(".maco-pilha").evaluateAll((pilhas) =>
+  // o maço de arquivos ainda não conciliados não tem taxa: os fluxos principais, que rodam antes, deixam um
+  const macos = await page.locator(".maco-pilha", { has: page.locator(".mes-folha-taxa") }).evaluateAll((pilhas) =>
     pilhas.map((pilha) => {
       const capa = pilha.querySelector<HTMLElement>(".maco-capa")!;
       const caixa = (seletor: string) => capa.querySelector(seletor)!.getBoundingClientRect();

@@ -122,7 +122,8 @@ describe("Configuracoes", () => {
     expect(within(janela).getByRole("button", { name: "Aparência" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("em cada seção, os títulos descem um nível de cada vez (#734)", async () => {
+  // Conexões, a única seção com títulos dentro, é conferida no teste do painel dela
+  it("nas seções que toda conta vê, o título é o h2 da janela (#734)", async () => {
     const user = userEvent.setup();
     abrir();
     const janela = screen.getByRole("dialog", { name: "Configurações" });
