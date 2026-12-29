@@ -58,6 +58,24 @@ export function useMesesAnteriores<T extends { corte: Corte | null }>(
   return { dados: lidos ? { ...daAbertura, ...lidos } : daAbertura, situacao, carregou: lidos !== null, carregar };
 }
 
+/** Desde quando valem as contagens do topo da tela; sem corte, elas são da empresa inteira. */
+export function desdeQuando(corte: Corte | null): string | false {
+  if (!corte) return false;
+  return corte.mesInteiro ? `desde ${tituloDaCompetencia(corte.mesInteiro).toLowerCase()}` : "lista incompleta";
+}
+
+function textoDoAviso(corte: Corte | null, situacao: "parada" | "lendo" | "falhou"): string {
+  if (!corte) {
+    // não falta carregar nada: o que falhou, ou recomeçou, foi a releitura
+    if (situacao === "falhou") return "Não foi possível atualizar os meses carregados.";
+    return situacao === "lendo" ? "Atualizando os meses carregados…" : "Todos os meses foram carregados.";
+  }
+  if (situacao === "falhou") return "Não foi possível carregar os meses anteriores.";
+  return corte.mesInteiro
+    ? `Os meses anteriores a ${tituloDaCompetencia(corte.mesInteiro).toLowerCase()} ainda não foram carregados.`
+    : `Esta lista está incompleta: pode faltar o que foi conciliado até ${formatarDataBrasilia(corte.lidoAte)}.`;
+}
+
 /** O fim da lista: o que ainda não veio e o botão que traz. */
 export function MesesAnteriores({
   corte,
@@ -76,13 +94,7 @@ export function MesesAnteriores({
   return (
     <div className="mes-aviso meses-anteriores">
       <span ref={aviso} role="status" tabIndex={-1}>
-        {situacao === "falhou"
-          ? "Não foi possível carregar os meses anteriores."
-          : corte === null
-            ? "Todos os meses foram carregados."
-            : corte.mesInteiro
-              ? `Os meses anteriores a ${tituloDaCompetencia(corte.mesInteiro).toLowerCase()} ainda não foram carregados.`
-              : `Esta lista está incompleta: o que foi conciliado antes de ${formatarDataBrasilia(corte.lidoAte)} ainda não foi carregado.`}
+        {textoDoAviso(corte, situacao)}
       </span>
       {!acabou && (
         // aria-disabled, e não disabled: desligado, o botão perderia o foco durante a leitura

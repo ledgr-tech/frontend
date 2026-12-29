@@ -3,7 +3,7 @@
 import { Reveal } from "@/app/reveal";
 import { Cabecalho } from "../cabecalho";
 import { carregarConciliacoesAnteriores, type ListaDeConciliacoes } from "../conciliacoes/acoes";
-import { MesesAnteriores, useMesesAnteriores } from "../meses-anteriores";
+import { desdeQuando, MesesAnteriores, useMesesAnteriores } from "../meses-anteriores";
 import { agruparPorMes, passaNoFiltro } from "./lista";
 import { ListaDeTrabalho } from "./lista-de-trabalho";
 import { formatarInteiro, plural } from "./resumo";
@@ -26,7 +26,7 @@ export function Conciliacoes({ daAbertura }: { daAbertura: ListaDeConciliacoes }
         contexto={[
           conciliacoes.length > 0 && plural(conciliacoes.length, "conciliação", "conciliações"),
           pendentes > 0 && `${formatarInteiro(pendentes)} com pendência`,
-          corte?.mesInteiro === null && "lista incompleta",
+          desdeQuando(corte),
         ]}
       />
       <div className="conc-corpo">

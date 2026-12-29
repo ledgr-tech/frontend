@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useDeferredValue, useRef, useState, type ReactNode } from "react";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
 import type { Fechamento } from "@/lib/adaptadores";
@@ -111,7 +111,9 @@ export function ListaDeTrabalho({
   // abre no que pede trabalho; sem nada pendente, em todas
   const [filtroEscolhido, setFiltro] = useFiltroNaUrl("filtro", FILTROS.map((item) => item.id), contar("pendentes", agruparPorMes(naAbertura, fechamentos)) > 0 ? "pendentes" : "todas");
   const filtro = situacaoConhecida ? filtroEscolhido : "todas";
-  const [termo, setTermo] = useState("");
+  const [digitado, setTermo] = useState("");
+  // com mil folhas, trocar a lista demora: a letra aparece antes, e a lista vem em seguida
+  const termo = useDeferredValue(digitado);
   const termoLimpo = termo.trim();
   const campoBusca = useRef<HTMLInputElement>(null);
   const [escolhida, setEscolhida] = useState<string | null>(emAndamento?.extratoBancoId ?? null);
@@ -138,11 +140,11 @@ export function ListaDeTrabalho({
   const lista = useRef<HTMLDivElement>(null);
   useTrocaSuave(lista, `${filtro}:${agrupamento}`);
 
-  function escolher(id: string, peloTeclado: boolean) {
+  const escolher = useCallback((id: string, peloTeclado: boolean) => {
     setEscolhida(id);
     // com a prévia acima das folhas, escolher sem ver o que mudou não diria nada
     if (!window.matchMedia?.(PREVIA_AO_LADO).matches) mostrarPreviaDoEscolhido(previa.current, peloTeclado);
-  }
+  }, []);
 
   return (
     <div className="extratos-corpo">
@@ -170,7 +172,7 @@ export function ListaDeTrabalho({
             aria-label="Buscar por arquivo ou mês"
             placeholder="Buscar por arquivo ou mês"
             autoComplete="off"
-            value={termo}
+            value={digitado}
             onChange={(evento) => setTermo(evento.target.value)}
           />
           <AgruparPor id="conc" opcoes={AGRUPAMENTOS} valor={agrupamento} onEscolher={escolherAgrupamento} />
@@ -194,7 +196,7 @@ export function ListaDeTrabalho({
         termoLimpo === "" ? (
           <ListaVazia
             titulo={soMesesFechados
-              ? "Todos os meses desta lista estão fechados."
+              ? `Todos os meses ${parcial ? "carregados" : "desta lista"} estão fechados.`
               : parcial ? `Nenhuma conciliação em “${filtroAtual?.rotulo}”${nosCarregados}.` : filtroAtual?.vazio ?? ""}
             texto={soMesesFechados
               ? "Para ver as conciliações, escolha “Mês fechado”."
@@ -238,7 +240,7 @@ export function ListaDeTrabalho({
                         conciliacao={conciliacao}
                         mesFechado={mes.fechamento !== null}
                         escolhida={conciliacao.extratoBancoId === atual.conciliacao.extratoBancoId}
-                        onEscolher={(peloTeclado) => escolher(conciliacao.extratoBancoId, peloTeclado)}
+                        onEscolher={escolher}
                       />
                     </li>
                   ))}
@@ -313,8 +315,11 @@ function Selo({ selo }: { selo: { rotulo: string; tom: string } }) {
   return <span className={selo.tom === "neutro" ? "selo" : `selo selo-${selo.tom}`}>{selo.rotulo}</span>;
 }
 
-/** O par de folhas de uma conciliação: a do banco por cima, a do sistema atrás, como na comparação. */
-function Folha({
+/**
+ * O par de folhas de uma conciliação: a do banco por cima, a do sistema atrás, como na comparação. Memoizado porque,
+ * com os meses anteriores carregados, a lista passa de mil folhas, e cada tecla da busca desenharia todas de novo.
+ */
+const Folha = memo(function Folha({
   conciliacao,
   mesFechado,
   escolhida,
@@ -323,7 +328,7 @@ function Folha({
   conciliacao: ConciliacaoNaLista;
   mesFechado: boolean;
   escolhida: boolean;
-  onEscolher: (peloTeclado: boolean) => void;
+  onEscolher: (id: string, peloTeclado: boolean) => void;
 }) {
   const router = useRoteador();
   const { extratoBancoId, arquivoBanco, arquivoSistema, execucao } = conciliacao;
@@ -332,7 +337,7 @@ function Folha({
       type="button"
       className="conc-folha"
       aria-pressed={escolhida}
-      onClick={(evento) => onEscolher(evento.detail === 0)}
+      onClick={(evento) => onEscolher(extratoBancoId, evento.detail === 0)}
       // atalho para a comparação, como o duplo clique na linha dela; o clique simples só escolhe
       onDoubleClick={() => router.push(caminhoDaConciliacao(extratoBancoId))}
     >
@@ -369,7 +374,7 @@ function Folha({
       </span>
     </button>
   );
-}
+});
 
 /** A conciliação escolhida, ao lado das folhas: o número do que bate, a barra explicada e o caminho. */
 function Previa({

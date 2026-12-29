@@ -127,6 +127,32 @@ it("carregar meses anteriores não troca o filtro, e recarregar a página abre n
   expect(window.location.search).toBe("?filtro=pendentes");
 });
 
+it("a cada tecla da busca, as folhas que continuam na tela não são redesenhadas: podem ser mil (#730)", async ({ onTestFinished }) => {
+  const user = userEvent.setup();
+  renderizar();
+  await user.click(screen.getByRole("button", { name: /^Todas/ }));
+  const contagem = vi.spyOn(await import("../historico/execucoes"), "conciliados");
+  onTestFinished(() => { contagem.mockRestore(); });
+
+  await user.type(campoDeBusca(), "ofx");
+
+  expect(folhas()).toHaveLength(CONCILIACOES.length);
+  // só a prévia, que mostra a escolhida, conta de novo
+  expect(contagem.mock.calls.filter(([execucao]) => execucao !== NOV_ITAU.execucao)).toEqual([]);
+});
+
+it("com meses por carregar, não diz que tudo está fechado: a pendência pode estar no que não veio (#730)", async () => {
+  window.history.replaceState(null, "", "/dashboard?filtro=pendentes");
+  const lista = (parcial: boolean) => (
+    <ListaDeTrabalho conciliacoes={[AGO_BRADESCO]} fechamentos={[FECHAMENTO_AGOSTO]} parcial={parcial} emAndamento={null} />
+  );
+  const tela = render(lista(true));
+  expect(screen.getByText("Todos os meses carregados estão fechados.")).toBeInTheDocument();
+
+  tela.rerender(lista(false));
+  expect(screen.getByText("Todos os meses desta lista estão fechados.")).toBeInTheDocument();
+});
+
 it("com meses por carregar, filtro e busca vazios falam só do que foi carregado (#730)", async () => {
   const user = userEvent.setup();
   render(<ListaDeTrabalho conciliacoes={[SET_SICREDI]} fechamentos={[]} parcial emAndamento={null} />);

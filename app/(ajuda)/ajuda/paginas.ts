@@ -214,7 +214,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         passos: [
           "Clique numa folha para ver o resumo dela ao lado.",
           "Clique duas vezes para abrir direto a comparação.",
-          "A lista abre com os meses mais recentes. Se houver outros, clique em **Carregar meses anteriores** no fim dela.",
+          "A lista abre com os meses mais recentes. Se houver outros, o topo da tela diz desde quando ela vale: para ver o resto, clique em **Carregar meses anteriores** no fim dela.",
           "Para começar outra, use **Nova conciliação** no menu lateral.",
         ],
       },

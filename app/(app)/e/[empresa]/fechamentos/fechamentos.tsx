@@ -5,7 +5,7 @@ import { Reveal } from "@/app/reveal";
 import { Cabecalho } from "../cabecalho";
 import { carregarFechamentosAnteriores, type DadosDoFechamento } from "../conciliacoes/acoes";
 import { plural } from "../dashboard/resumo";
-import { MesesAnteriores, useMesesAnteriores } from "../meses-anteriores";
+import { desdeQuando, MesesAnteriores, useMesesAnteriores } from "../meses-anteriores";
 import { agruparPorMes } from "./fechamento";
 import { MesaDeFechamento } from "./mesa";
 
@@ -21,7 +21,7 @@ export function Fechamentos({ daAbertura, inicial }: { daAbertura: DadosDoFecham
 
   return (
     <>
-      <Cabecalho titulo="Fechamentos" contexto={[meses.length > 0 && plural(meses.length, "competência", "competências")]} />
+      <Cabecalho titulo="Fechamentos" contexto={[meses.length > 0 && plural(meses.length, "competência", "competências"), desdeQuando(corte)]} />
       <Reveal style={{ padding: "28px 0 56px" }}>
         <MesaDeFechamento
           meses={meses}

@@ -191,12 +191,12 @@ describe("FechamentosPage", () => {
     const JULHO = par("jul", { extratoBancoId: "banco-jul", executadaEm: "2026-08-02T10:00:00Z", periodoInicio: "2026-07-01" });
     const botao = (name = "Carregar meses anteriores") => screen.getByRole("button", { name });
 
-    async function abrirCortada(pares: ParDoFechamento[], mesInteiro: string | null) {
+    async function abrirCortada(pares: ParDoFechamento[], mesInteiro: string | null, mes = "2026-08") {
       carregarFechamentos.mockResolvedValue({
         ok: true,
         dados: { pares, fechamentos: [fechamento("2026-07")], corte: { mesInteiro, lidoAte: "2026-08-20T12:00:00Z" } },
       });
-      return render(await FechamentosPage({ searchParams: Promise.resolve({ mes: "2026-08" }) }));
+      return render(await FechamentosPage({ searchParams: Promise.resolve({ mes }) }));
     }
 
     beforeEach(() => {
@@ -209,7 +209,7 @@ describe("FechamentosPage", () => {
     it("traz os meses que faltavam com a situação deles, sem trocar o mês aberto no painel", async () => {
       const user = userEvent.setup();
       await abrirCortada([SETEMBRO_EM_ABERTO, AGOSTO_PRONTO], "2026-08");
-      expect(screen.getByText("2 competências")).toBeInTheDocument();
+      expect(screen.getByText("2 competências · desde agosto de 2026")).toBeInTheDocument();
       expect(screen.getByText("Os meses anteriores a agosto de 2026 ainda não foram carregados.")).toBeInTheDocument();
       expect(screen.queryByText(/Fale com o Ledgr/)).not.toBeInTheDocument();
 
@@ -237,6 +237,16 @@ describe("FechamentosPage", () => {
       expect(carregarFechamentosAnteriores.mock.calls).toEqual([[2], [2]]);
     });
 
+    it("o mês pedido no endereço que ainda não veio abre no painel quando chega", async () => {
+      const user = userEvent.setup();
+      await abrirCortada([SETEMBRO_EM_ABERTO, AGOSTO_PRONTO], "2026-08", "2026-07");
+      expect(within(painel()).getByRole("heading", { name: "Setembro de 2026" })).toBeInTheDocument();
+
+      await user.click(botao());
+
+      expect(await within(painel()).findByRole("heading", { name: "Julho de 2026" })).toBeInTheDocument();
+    });
+
     it("com meses por carregar, o filtro vazio fala só dos carregados", async () => {
       const user = userEvent.setup();
       await abrirCortada([SETEMBRO_EM_ABERTO], "2026-09");
@@ -250,7 +260,7 @@ describe("FechamentosPage", () => {
       await abrirCortada([], null);
       expect(screen.queryByText("Nenhum mês para fechar ainda.")).not.toBeInTheDocument();
       expect(screen.queryByText("Nenhum mês.")).not.toBeInTheDocument();
-      expect(screen.getByText("Esta lista está incompleta: o que foi conciliado antes de 20/08/2026 ainda não foi carregado.")).toBeInTheDocument();
+      expect(screen.getByText("Esta lista está incompleta: pode faltar o que foi conciliado até 20/08/2026.")).toBeInTheDocument();
       expect(botao()).toBeInTheDocument();
     });
   });

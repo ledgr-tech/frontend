@@ -353,6 +353,8 @@ describe("DashboardPage", () => {
       com({ corte: CORTE });
       await renderizar();
       expect(screen.getByText("Os meses anteriores a agosto de 2026 ainda não foram carregados.")).toBeInTheDocument();
+      // as contagens do topo dizem desde quando valem: pode haver pendência no que ainda não veio
+      expect(screen.getByText("2 conciliações · 1 com pendência · desde agosto de 2026")).toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "Todas (2)" }));
       await user.type(screen.getByRole("searchbox", { name: "Buscar por arquivo ou mês" }), "sicredi-jul");
       expect(folhas()).toHaveLength(0);
@@ -379,7 +381,7 @@ describe("DashboardPage", () => {
       await user.click(botao());
       expect(await screen.findByText("Não foi possível carregar os meses anteriores.")).toBeInTheDocument();
       expect(folhas()).toHaveLength(1);
-      expect(screen.getByText("2 conciliações · 1 com pendência")).toBeInTheDocument();
+      expect(screen.getByText("2 conciliações · 1 com pendência · desde agosto de 2026")).toBeInTheDocument();
 
       await user.click(botao("Tentar de novo"));
       expect(await screen.findByText("Não foi possível carregar os meses anteriores.")).toBeInTheDocument();
@@ -427,11 +429,38 @@ describe("DashboardPage", () => {
       expect(carregarConciliacoesAnteriores.mock.calls).toEqual([[1], [1]]);
     });
 
+    it("se a releitura falha, os meses carregados ficam, e o aviso não diz que falta carregar", async () => {
+      const user = userEvent.setup();
+      com({ corte: CORTE });
+      const tela = render(await DashboardPage());
+      await user.click(botao());
+      await screen.findByText("Todos os meses foram carregados.");
+
+      carregarConciliacoesAnteriores.mockRejectedValueOnce(new Error("rede"));
+      com({ corte: CORTE });
+      tela.rerender(await DashboardPage());
+
+      expect(await screen.findByText("Não foi possível atualizar os meses carregados.")).toBeInTheDocument();
+      expect(screen.getByText("3 conciliações · 2 com pendência")).toBeInTheDocument();
+
+      let chegar!: () => void;
+      carregarConciliacoesAnteriores.mockImplementationOnce(() => new Promise((resolve) => {
+        chegar = () => resolve({ ok: true, dados: { conciliacoes: [SETEMBRO, AGOSTO, JULHO], corte: null } });
+      }));
+      await user.click(botao("Tentar de novo"));
+      expect(screen.getByText("Atualizando os meses carregados…")).toBeInTheDocument();
+      expect(screen.queryByText("Todos os meses foram carregados.")).not.toBeInTheDocument();
+      chegar();
+      expect(await screen.findByText("Todos os meses foram carregados.")).toBeInTheDocument();
+      // o mesmo trecho nas três vezes: nada mais longe foi pedido
+      expect(carregarConciliacoesAnteriores.mock.calls).toEqual([[1], [1], [1]]);
+    });
+
     it("sem nenhum mês certo, diz no topo e no fim que a lista está incompleta", async () => {
       com({ corte: { mesInteiro: null, lidoAte: "2026-09-10T12:00:00Z" } });
       await renderizar();
       expect(screen.getByText("2 conciliações · 1 com pendência · lista incompleta")).toBeInTheDocument();
-      expect(screen.getByText("Esta lista está incompleta: o que foi conciliado antes de 10/09/2026 ainda não foi carregado.")).toBeInTheDocument();
+      expect(screen.getByText("Esta lista está incompleta: pode faltar o que foi conciliado até 10/09/2026.")).toBeInTheDocument();
       expect(botao()).toBeInTheDocument();
     });
 

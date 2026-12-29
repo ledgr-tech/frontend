@@ -166,9 +166,8 @@ export function MesaDeFechamento({
     if (!fechadoAgora && !avisoDoLink.reabertoVisto) setAvisoDoLink({ ...avisoDoLink, reabertoVisto: true });
     else if (fechadoAgora && avisoDoLink.reabertoVisto) setAvisoDoLink(null);
   }
-  const [selecionado, setSelecionado] = useState<string | null>(
-    () => meses.find((mes) => mes.chave === inicial)?.chave ?? meses[0]?.chave ?? null,
-  );
+  // o mês do endereço que ainda não veio abre quando os meses anteriores chegam; até lá, vale o primeiro da lista
+  const [selecionado, setSelecionado] = useState<string | null>(inicial ?? meses[0]?.chave ?? null);
   // os anos passados que a pessoa abriu para ver também os meses prontos
   const [prontosAbertos, setProntosAbertos] = useState<ReadonlySet<string>>(new Set());
   // os anos recolhidos inteiros pelo título, para chegar ao seguinte sem rolar por eles

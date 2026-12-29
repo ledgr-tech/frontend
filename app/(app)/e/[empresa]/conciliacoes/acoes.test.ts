@@ -586,17 +586,25 @@ describe("os meses anteriores de Conciliações e Fechamentos (#730)", () => {
   }
 
   describe("Conciliações, com 60 execuções", () => {
-    // 20 meses com 3 conciliações cada: as 50 mais recentes cortam julho de 2025 no meio (2 das 3)
-    it("abre com a mesma leitura de sempre, e o mês cortado no meio espera a carga", async () => {
+    // 20 meses com 3 conciliações cada: as 50 mais recentes param em 2 de agosto de 2025, no meio das de julho (2 das 3)
+    it("abre com a mesma leitura de sempre, e o que a leitura pode ter cortado espera a carga", async () => {
       backendPaginado(historico(20, 3));
 
       const { conciliacoes, corte } = await abrir();
 
       expect(lidas("/execucoes")).toEqual(["/execucoes?limit=50&offset=0"]);
-      expect(conciliacoes).toHaveLength(48);
+      expect(conciliacoes).toHaveLength(45);
       expect(new Set(Object.values(porMes(conciliacoes)))).toEqual(new Set([3]));
-      expect(porMes(conciliacoes)).not.toHaveProperty("2025-07");
-      expect(corte).toEqual({ mesInteiro: "2025-08", lidoAte: "2025-08-02T12:00:00Z" });
+      expect(corte).toEqual({ mesInteiro: "2025-09", lidoAte: "2025-08-02T12:00:00Z" });
+    });
+
+    it("com exatamente 50 execuções não há corte: a lista está inteira", async () => {
+      backendPaginado(historico(10, 5));
+
+      const { conciliacoes, corte } = await abrir();
+
+      expect(conciliacoes).toHaveLength(50);
+      expect(corte).toBeNull();
     });
 
     it("carregar os anteriores relê do começo, e cada mês e cada conciliação aparecem uma vez, inteiros", async () => {
@@ -627,33 +635,20 @@ describe("os meses anteriores de Conciliações e Fechamentos (#730)", () => {
       expect(porMes((await anteriores()).conciliacoes)).toHaveProperty("2025-04", 4);
     });
 
-    it("o mês em que a leitura parou também espera, se já se conciliava extrato dele antes de ele acabar", async () => {
-      // extratos semanais de outubro, conciliados em outubro mesmo: a leitura para no meio do mês
-      const semanais = Array.from({ length: 30 }, (_, i) => feita(`semana-${i}`, "2026-10", `2026-10-${String(30 - i).padStart(2, "0")}`));
-      const deNovembro = Array.from({ length: 28 }, (_, i) => feita(`nov-${i}`, "2026-11", `2026-12-${String(28 - i).padStart(2, "0")}`));
-      backendPaginado([...deNovembro, ...semanais]);
-
-      const { conciliacoes, corte } = await abrir();
-
-      expect(porMes(conciliacoes)).toEqual({ "2026-11": 28 });
-      expect(corte).toMatchObject({ mesInteiro: "2026-11" });
-    });
-
-    it("basta a empresa ter conciliado qualquer mês antes de ele acabar para o mês do corte esperar", async () => {
-      const em = (quantas: number, mes: string, dia: (i: number) => string) => Array.from({ length: quantas }, (_, i) => feita(`${mes}-${i}`, mes, dia(i)));
+    it("o mês em que a leitura parou também espera: pode faltar um extrato dele, conciliado antes de ele acabar", async () => {
+      const em = (quantas: number, mes: string, dia: string) => Array.from({ length: quantas }, (_, i) => feita(`${mes}-${i}`, mes, dia));
       backendPaginado([
-        // dezembro vem sendo conciliado toda semana
-        ...em(4, "2026-12", (i) => `2026-12-${26 - 5 * i}`),
-        ...em(21, "2026-11", () => "2026-12-03"),
-        ...em(25, "2026-10", () => "2026-11-28"),
-        // novembro também foi, mas isso já ficou para trás da leitura
-        feita("nov-semana-1", "2026-11", "2026-11-07"),
+        ...em(4, "2026-11", "2026-12-03"),
+        ...em(45, "2026-10", "2026-11-05"),
+        feita("setembro", "2026-09", "2026-10-20"),
+        // a 51ª: outubro parecia inteiro, e nada do que foi lido diz que falta esta
+        feita("outubro-semana-1", "2026-10", "2026-10-10"),
       ]);
 
       const { conciliacoes, corte } = await abrir();
 
-      expect(porMes(conciliacoes)).toEqual({ "2026-12": 4 });
-      expect(corte).toMatchObject({ mesInteiro: "2026-12" });
+      expect(porMes(conciliacoes)).toEqual({ "2026-11": 4 });
+      expect(corte).toMatchObject({ mesInteiro: "2026-11" });
     });
 
     it("quando nenhum mês lido é certo, mostra o que veio e avisa que falta, em vez de esconder o trabalho", async () => {
@@ -690,13 +685,13 @@ describe("os meses anteriores de Conciliações e Fechamentos (#730)", () => {
   });
 
   it("Conciliações lê mais mil execuções a cada pedido", async () => {
-    // 70 meses com 15 cada: as mil primeiras cortam o 67º mês no meio
+    // 70 meses com 15 cada: as mil primeiras param em junho de 2021, no meio das do 67º mês
     backendPaginado(historico(70, 15));
 
     const primeira = await anteriores(1);
     expect(lidas("/execucoes")).toHaveLength(10);
-    expect(primeira.conciliacoes).toHaveLength(66 * 15);
-    expect(primeira.corte).toMatchObject({ mesInteiro: "2021-06" });
+    expect(primeira.conciliacoes).toHaveLength(65 * 15);
+    expect(primeira.corte).toMatchObject({ mesInteiro: "2021-07" });
 
     chamarBackend.mockClear();
     const segunda = await anteriores(2);
@@ -713,8 +708,8 @@ describe("os meses anteriores de Conciliações e Fechamentos (#730)", () => {
 
       if (!abertura.ok) throw new Error(abertura.erro);
       expect(lidas("/execucoes")).toHaveLength(10);
-      expect(abertura.dados.pares).toHaveLength(66 * 15);
-      expect(abertura.dados.corte).toMatchObject({ mesInteiro: "2021-06" });
+      expect(abertura.dados.pares).toHaveLength(65 * 15);
+      expect(abertura.dados.corte).toMatchObject({ mesInteiro: "2021-07" });
 
       chamarBackend.mockClear();
       const carga = await carregarFechamentosAnteriores(2);
@@ -725,6 +720,17 @@ describe("os meses anteriores de Conciliações e Fechamentos (#730)", () => {
       expect(lidas("/fechamentos")).toEqual([]);
       expect(carga.dados.pares).toHaveLength(70 * 15);
       expect(carga.dados.corte).toBeNull();
+    });
+
+    it("com exatamente mil execuções não há corte", async () => {
+      backendPaginado(historico(50, 20));
+
+      const abertura = await carregarFechamentos();
+
+      if (!abertura.ok) throw new Error(abertura.erro);
+      expect(lidas("/execucoes")).toHaveLength(10);
+      expect(abertura.dados.pares).toHaveLength(1000);
+      expect(abertura.dados.corte).toBeNull();
     });
 
     it("nunca mostra um mês pela metade, nem quando é o único: metade poderia parecer pronta para fechar", async () => {

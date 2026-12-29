@@ -716,18 +716,16 @@ export type Corte = {
 
 /**
  * As execuções dos meses que vieram inteiros. `/execucoes` vem da mais recente para a mais antiga, então quem corta
- * a lista é a data da execução, não o mês do extrato. Nenhum extrato é conciliado antes de o mês dele começar: os
- * meses depois do da última execução lida vieram inteiros. O próprio mês dela também, se a empresa só concilia mês
- * que já acabou. Os anteriores, mesmo refeitos há pouco, podem ter ficado pela metade.
+ * a lista é a data da execução, não o mês do extrato. Nenhum extrato é conciliado antes de o mês dele começar: só os
+ * meses depois daquele em que a última execução lida foi feita vieram inteiros com certeza. Do próprio mês dela, e dos
+ * anteriores, pode haver execução por ler, mesmo que nada do que veio diga isso.
  */
 function mesesInteiros({ execucoes, total }: ExecucoesLidas): { inteiras: Execucao[]; corte: Corte | null } {
   const ultima = execucoes.at(-1);
   if (!ultima || execucoes.length >= total) return { inteiras: execucoes, corte: null };
   const mes = ({ periodoInicio, executadaEm }: Execucao) => competencia(periodoInicio, executadaEm);
-  const feitaEm = ({ executadaEm }: Execucao) => competencia(null, executadaEm);
-  const parouEm = feitaEm(ultima);
-  const antesDeAcabar = execucoes.some((execucao) => mes(execucao) === feitaEm(execucao));
-  const inteiras = execucoes.filter((execucao) => (antesDeAcabar ? mes(execucao) > parouEm : mes(execucao) >= parouEm));
+  const parouEm = competencia(null, ultima.executadaEm);
+  const inteiras = execucoes.filter((execucao) => mes(execucao) > parouEm);
   return { inteiras, corte: { mesInteiro: inteiras.map(mes).sort()[0] ?? null, lidoAte: ultima.executadaEm } };
 }
 
