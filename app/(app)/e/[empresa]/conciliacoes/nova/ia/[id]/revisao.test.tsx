@@ -95,7 +95,11 @@ describe("Revisao da importação via IA", () => {
     await user.click(screen.getByRole("button", { name: "Acrescentar linha" }));
     await user.type(screen.getByLabelText("Valor (nova linha)"), "999");
     await user.click(screen.getByRole("button", { name: "Corrigir linha 2" }));
+    expect(screen.getByLabelText("Valor (nova linha)")).toHaveValue("999");
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    await user.click(screen.getByRole("button", { name: "Corrigir linha 2" }));
     expect(screen.getByLabelText("Valor (linha 2)")).toHaveValue("100");
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
     await user.click(screen.getByRole("button", { name: "Corrigir linha 1" }));
     expect(screen.getByLabelText("Valor (linha 1)")).toHaveValue("200");
     expect(confirmar()).toBeDisabled();
