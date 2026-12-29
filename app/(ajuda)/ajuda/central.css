@@ -1,0 +1,25 @@
+/* A busca e o contato da Central (busca.tsx e tela-da-central.tsx). O desenho da busca é o do topo do app (.app-busca,
+   no globals.css); aqui fica só o que muda na coluna estreita das telas. */
+
+/* acima do artigo, que vem depois e tem camadas próprias (a janela da demonstração), e abaixo da barra de vidro (40) */
+.ajd-telas { z-index: 10; }
+
+.ajd-busca { position: relative; margin-bottom: 20px; }
+.ajd-busca .app-busca { padding-block: 4px; }
+.ajd-busca .app-busca-campo { min-height: 30px; }
+/* a coluna tem 190 px: com o cursor no campo, o selo do atalho dá lugar ao que se digita */
+.ajd-busca .app-busca:focus-within .app-busca-atalho { display: none; }
+/* e os resultados passam por cima do texto, na largura de leitura */
+.ajd-busca .app-busca-painel { right: auto; width: min(420px, calc(100vw - 48px)); }
+.ajd-busca .app-busca-achado-detalhe { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+.ajd-contato { margin: 28px 0 0; font-size: var(--texto-destaque); color: var(--texto-apagado); }
+:is(.ajd-contato, .ajd-busca) .ajd-link { text-decoration: underline; }
+
+/* o foco chega à seção junto com a rolagem, como no título da página: não precisa de contorno */
+.ajd-funcao:focus { outline: none; }
+
+@media (max-width: 900px) {
+  .ajd-busca .app-busca { padding-block: 6px; }
+  .ajd-busca .app-busca-painel { right: 0; width: auto; }
+}

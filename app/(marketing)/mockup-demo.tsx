@@ -11,9 +11,9 @@ import { MascoteDoControle } from "./mascote-vivo/mascote-do-controle";
 import { DicaDeArrastar, LARGURA_DO_CELULAR, usePasseioNoCelular } from "./rolagem-lateral";
 
 /**
- * O vídeo do produto refeito em HTML: a Nova conciliação, a comparação com o painel da direita, a justificativa
- * escrita no painel e Fechamentos, como as telas de verdade do app, nítidas em qualquer tamanho, com o cursor, a
- * digitação e uma abertura. Só as telas, numa janela do Mac, sem o menu lateral e a barra de cima do app: o nome
+ * O vídeo do produto refeito em HTML: a Nova conciliação, a comparação com o painel da direita, onde o valor do banco
+ * é aceito numa linha e outra leva a justificativa, e o mês que fecha em Fechamentos, como as telas de verdade do app,
+ * nítidas em qualquer tamanho, com o cursor, a digitação e uma abertura. Só as telas, numa janela do Mac, sem o menu lateral e a barra de cima do app: o nome
  * da tela vai na barra da janela, como em "Na prática". As telas vêm de `./cenas`, gravadas do app por
  * `scripts/ajuda-videos/gravar.mjs --landing` (HTML estático, sem script), com o que o cursor procura marcado
  * em data-mockup.
@@ -32,6 +32,11 @@ const ALTURA = 860;
 // quanto a abertura espera o play antes de começar sozinha
 const PLAY_SOZINHO = 12_000;
 
+// quem rola é a cena: o painel da comparação gruda nela, e não na página do site, e sem a barra do topo do app por cima
+const TELA_QUE_ROLA = {
+  position: "absolute", inset: 0, overflow: "hidden", scrollBehavior: "smooth", "--app-topo-altura": "0px",
+} as CSSProperties;
+
 type Cenas = typeof import("./cenas");
 type Cena =
   | "novaVazia"
@@ -40,9 +45,13 @@ type Cena =
   | "comparando"
   | "comparacao"
   | "comparacaoFoco"
+  | "aceitando"
+  | "valorAceito"
+  | "tarifa"
   | "justificando"
   | "comparacaoJustificada"
-  | "fechamentos";
+  | "fechamentos"
+  | "mesFechado";
 
 // o nome da tela na barra da janela, no lugar do menu e da barra de cima do app
 const TITULO: Record<Cena, string> = {
@@ -52,9 +61,13 @@ const TITULO: Record<Cena, string> = {
   comparando: "Nova conciliação",
   comparacao: "Comparação direta",
   comparacaoFoco: "Comparação direta",
+  aceitando: "Comparação direta",
+  valorAceito: "Comparação direta",
+  tarifa: "Comparação direta",
   justificando: "Comparação direta",
   comparacaoJustificada: "Comparação direta",
   fechamentos: "Fechamentos",
+  mesFechado: "Fechamentos",
 };
 
 class Interrompido extends Error {}
@@ -106,7 +119,7 @@ export function MockupDemo({ descricao }: { descricao: string }) {
   const [cursor, setCursor] = useState<{ x: number; y: number; visivel: boolean; clique: number }>({ x: 640, y: 420, visivel: false, clique: 0 });
   const cenaVisivel = reduzido ? "comparacaoFoco" : cena;
 
-  // as cenas pesam ~140 KB: só baixam quando a janela chega perto da tela
+  // as cenas pesam ~260 KB (~14 KB comprimidas): só baixam quando a janela chega perto da tela
   useEffect(() => {
     if (perto && abaVisivel && !cenas) void import("./cenas").then(setCenas);
   }, [perto, abaVisivel, cenas]);
@@ -149,6 +162,15 @@ export function MockupDemo({ descricao }: { descricao: string }) {
       setCursor((a) => ({ ...a, clique: a.clique + 1 }));
       await dorme(380, sinal);
     };
+    // a tabela começa abaixo da dobra da janela: a tela rola até a linha, e o painel fica preso ao lado, como no app
+    const rolarAte = async (nome: string) => {
+      const tela = cenaRef.current;
+      const linha = alvo(nome);
+      if (!tela || !linha) return;
+      const topo = (linha.getBoundingClientRect().top - tela.getBoundingClientRect().top) / escalaRef.current;
+      tela.scrollTop += topo - ALTURA / 2;
+      await dorme(900, sinal);
+    };
     const esconder = () => setCursor((a) => ({ ...a, visivel: false }));
 
     try {
@@ -181,33 +203,55 @@ export function MockupDemo({ descricao }: { descricao: string }) {
 
         // a comparação: o clique numa linha que diverge leva o detalhe e o motivo ao painel da direita
         setCena("comparacao");
-        await dorme(2000, sinal);
+        await dorme(1600, sinal);
+        await rolarAte("linha");
         await mover("linha");
         await clicar();
         setCena("comparacaoFoco");
-        await dorme(3600, sinal);
+        await dorme(3200, sinal);
 
-        // justificar no próprio painel
+        // aceitar o valor do banco no próprio painel: as duas pontas do lançamento saem da pendência
+        await mover("aceitar");
+        await clicar();
+        setCena("aceitando");
+        await dorme(1800, sinal);
+        await mover("confirmar");
+        await clicar();
+        setCena("valorAceito");
+        await dorme(1800, sinal);
+
+        // a tarifa só existe no banco: essa leva uma justificativa
+        await rolarAte("linha");
+        await mover("linha");
+        await clicar();
+        setCena("tarifa");
+        await dorme(1600, sinal);
         await mover("justificar");
         await clicar();
         setCena("justificando");
         await dorme(700, sinal);
         // A gravação é HTML estático. Digitar direto no campo evita renderizar a janela a cada letra.
         const campo = cenaRef.current?.querySelector("textarea");
+        const contador = alvo("contador");
         for (let i = 1; i <= c.TEXTO_DA_JUSTIFICATIVA.length; i++) {
           if (campo) campo.value = c.TEXTO_DA_JUSTIFICATIVA.slice(0, i);
+          if (contador) contador.textContent = `${i} de 1.000 caracteres`;
           await dorme(38, sinal);
         }
         await dorme(700, sinal);
         await mover("enviar");
         await clicar();
         setCena("comparacaoJustificada");
-        await dorme(2800, sinal);
+        await dorme(2200, sinal);
 
-        // o mês em Fechamentos
-        esconder();
+        // o mês em Fechamentos: com tudo decidido, fecha num clique
         setCena("fechamentos");
-        await dorme(4400, sinal);
+        await dorme(1800, sinal);
+        await mover("fechar");
+        await clicar();
+        esconder();
+        setCena("mesFechado");
+        await dorme(4000, sinal);
 
         // o encerramento: rápido, simples e prático
         setFim(true);
@@ -275,6 +319,7 @@ export function MockupDemo({ descricao }: { descricao: string }) {
                       data-cena={cenaVisivel}
                       ref={cenaRef}
                       className="mockup-cena"
+                      style={TITULO[cenaVisivel] === "Fechamentos" ? { zoom: 0.82 } : TELA_QUE_ROLA}
                       dangerouslySetInnerHTML={{ __html: html }}
                     />
                   )}
@@ -309,7 +354,7 @@ export function MockupDemo({ descricao }: { descricao: string }) {
                 Rápido, simples e <em>prático.</em>
               </p>
               <ol className="mockup-fim-passos">
-                {["Envie os dois extratos", "Confira e aponte", "Feche o mês"].map((passo, i) => (
+                {["Envie os dois extratos", "Aceite ou justifique", "Feche o mês"].map((passo, i) => (
                   <li key={passo} style={{ "--i": i } as CSSProperties}>
                     <span>{i + 1}</span>
                     {passo}
@@ -328,7 +373,7 @@ export function MockupDemo({ descricao }: { descricao: string }) {
           )}
         </div>
       </m.div>
-      <figcaption className="video-demo-legenda">As telas do Ledgr, com dados de teste · animação de cerca de 40 segundos</figcaption>
+      <figcaption className="video-demo-legenda">As telas do Ledgr, com dados de teste · animação de cerca de 1 minuto</figcaption>
     </figure>
     <MascoteDoControle tocando={tocando} adiantou={adiantou} aoTocar={darPlay} />
     {/* só no celular (CSS), onde a janela rola para o lado */}

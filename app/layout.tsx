@@ -1,7 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import localFont from "next/font/local";
+import { PAGINAS_PUBLICAS } from "@/lib/site";
 import "./fonts/fontes.css";
+import { COR_DO_TEMA, DESCRICAO, TITULO, enderecoCanonico } from "./metadados";
 import { Visitas } from "./visitas";
 import "./globals.css";
 
@@ -102,24 +104,37 @@ const jetbrainsMono = localFont({
   fallback: ["JetBrains Mono Fatias", "JetBrains Mono Fallback"],
 });
 
-// o texto da prévia quando alguém manda o link: o mesmo argumento do subtítulo do hero
-const DESCRICAO =
-  "Concilie o extrato do banco com o do sistema de gestão que você já usa: em minutos o Ledgr confere linha por linha e aponta só o que não bate.";
+/** O caminho deste pedido (proxy.ts), se for uma das páginas públicas de lib/site.ts. */
+async function paginaPublica(): Promise<string | undefined> {
+  const caminho = (await headers()).get("x-ledgr-caminho")?.split("?")[0];
+  return PAGINAS_PUBLICAS.find((pagina) => pagina === caminho);
+}
 
 // A imagem da prévia é `app/opengraph-image.tsx`. O endereço absoluto dela o Next
 // monta sozinho na Vercel (domínio de produção ou da prévia), sem metadataBase.
-export const metadata: Metadata = {
-  title: "Ledgr · Conciliação bancária",
-  description: DESCRICAO,
-  openGraph: {
-    title: "Ledgr · Pare de conciliar extrato à mão.",
+export async function generateMetadata(): Promise<Metadata> {
+  const pagina = await paginaPublica();
+  return {
+    title: TITULO,
     description: DESCRICAO,
-    siteName: "Ledgr",
-    locale: "pt_BR",
-    type: "website",
-  },
-  twitter: { card: "summary_large_image" },
-};
+    openGraph: {
+      title: "Ledgr · Pare de conciliar extrato à mão.",
+      description: DESCRICAO,
+      siteName: "Ledgr",
+      locale: "pt_BR",
+      type: "website",
+    },
+    twitter: { card: "summary_large_image" },
+    // cada página pública aponta para si mesma; as telas com login e os passos de um fluxo não têm canônico
+    ...(pagina && { alternates: { canonical: enderecoCanonico(pagina) } }),
+  };
+}
+
+// só nas páginas públicas, que são sempre claras: as telas do app têm tema escuro, e a barra do navegador ficaria clara
+// em cima delas
+export async function generateViewport(): Promise<Viewport> {
+  return (await paginaPublica()) ? { themeColor: COR_DO_TEMA } : {};
+}
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // o nonce da CSP desta requisição (proxy.ts): sem ele, a CSP aplicada barra o script do tema. Ler

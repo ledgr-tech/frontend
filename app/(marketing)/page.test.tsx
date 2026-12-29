@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { fonteDestaque } from "./fonte-destaque";
@@ -100,7 +101,7 @@ describe("LandingPage", () => {
       ["O sistema que você já usa, o mês que você já fecha.", ["o mês que você já fecha."]],
       ["Fechar o mês ainda é procurar linha por linha.", ["linha por linha."]],
       ["Três passos. A conferência linha por linha fica com o Ledgr.", ["com o Ledgr."]],
-      ["Cada lançamento, do extrato ao seu sistema.", ["ao seu sistema."]],
+      ["Cada lançamento, do extrato ao mês fechado.", ["ao mês fechado."]],
       ["Sem trocar de sistema, e sem voltar para o manual.", ["e sem voltar para o manual."]],
       ["Pergunte à sua IA como está o seu mês.", ["o seu mês."]],
       ["O extrato do banco é sempre a fonte da verdade.", ["a fonte da verdade."]],
@@ -221,7 +222,8 @@ describe("LandingPage", () => {
 
   it("promises only what production does: the accountant joins the team, the search exists, and nobody approves yet", async () => {
     render(await LandingPage());
-    expect(screen.getByText(/^Sim, no plano Avançado, que tem convites para a equipe: como analista, o contador/)).toBeInTheDocument();
+    expect(screen.getByText(/^Sim, com convites para a equipe: como analista, o contador/)).toBeInTheDocument();
+    expect(screen.queryByText(/plano Avançado, que tem convites/)).not.toBeInTheDocument();
     expect(screen.queryByText(/login só/)).not.toBeInTheDocument();
     expect(screen.getByText(/A busca do topo \(Ctrl K, ou ⌘K no Mac\) procura por valor, data ou palavras da descrição/)).toBeInTheDocument();
     // a aprovação de justificativas está desligada em produção: o gestor fecha o mês, não aprova
@@ -229,6 +231,17 @@ describe("LandingPage", () => {
     expect(screen.queryByText(/gestor aprova/)).not.toBeInTheDocument();
     // a unidade da cobrança ainda não foi definida: a página não promete "por lançamentos"
     expect(document.body.textContent).not.toMatch(/volume de lançamentos|pelo número de lançamentos/);
+  });
+
+  it("tells the accountant about the report link as it works: no account, no password, and an end date", async () => {
+    render(await LandingPage());
+    const resposta = screen.getByText(/^Sim, com convites para a equipe/).textContent!;
+    expect(resposta).toMatch(/num link, que abre no navegador sem conta nem senha\. Quem tiver o link vê o relatório/);
+    expect(resposta).toMatch(/dá para revogar antes\.$/);
+    // as validades são as que a tela oferece
+    const tela = readFileSync("app/(app)/e/[empresa]/fechamentos/link-publico.tsx", "utf8");
+    const dias = tela.match(/const VALIDADES = \[([\d, ]+)\]/)![1].split(",").map((n) => n.trim());
+    expect(resposta).toContain(`${dias.slice(0, -1).join(", ")} ou ${dias.at(-1)} dias`);
   });
 
   it("states the golden rule and the pricing model", async () => {
@@ -269,22 +282,25 @@ describe("LandingPage", () => {
     expect(screen.queryByText("Sem instalar nada")).not.toBeInTheDocument();
   });
 
-  it("follows one line, #1082, from the two statements to your own system, right after the how-it-works steps", async () => {
+  it("follows one line, #1082, from the two statements to the closed month, right after the how-it-works steps", async () => {
     const { container } = render(await LandingPage());
     // seção própria, logo depois dos três passos: é o que chega no terceiro
     const porDentro = container.querySelector<HTMLElement>("#por-dentro")!;
     expect(porDentro).toContainElement(
-      screen.getByRole("heading", { name: "Cada lançamento, do extrato ao seu sistema." }),
+      screen.getByRole("heading", { name: "Cada lançamento, do extrato ao mês fechado." }),
     );
     expect(container.querySelector("#como")?.nextElementSibling).toBe(porDentro);
-    // as quatro etapas, em ordem; termina no sistema de gestão, não numa decisão dentro do app
+    // as cinco etapas, em ordem; termina no que o app grava: a decisão da linha e o fechamento do mês
     const etapas = [...porDentro.querySelectorAll<HTMLElement>(".por-dentro-etapa")];
     expect(etapas.map((etapa) => within(etapa).getByRole("heading").textContent)).toEqual([
       "Duas versões da mesma linha",
       "O Ledgr acha a diferença",
       "E diz o motivo",
-      "Você corrige no seu sistema",
+      "Você aceita ou justifica",
+      "E o mês fecha",
     ]);
+    // o Ledgr não escreve no ERP: o ajuste continua com a pessoa
+    expect(within(etapas[3]).getByText(/os 36 reais você ajusta no seu sistema de gestão\.$/)).toBeInTheDocument();
     // sem recorte em cada etapa: quem mostra o produto é a tela inteira, logo abaixo
     expect(porDentro.querySelector(".por-dentro-recorte")).toBeNull();
   });
@@ -297,9 +313,9 @@ describe("LandingPage", () => {
       const [passagem, janela] = [...container.querySelector<HTMLElement>("#por-dentro .por-dentro")!.children];
       const [topo, trilha] = [...passagem.children];
       expect(topo).toHaveClass("por-dentro-topo");
-      expect(topo).toContainElement(screen.getByRole("heading", { name: "Cada lançamento, do extrato ao seu sistema." }));
+      expect(topo).toContainElement(screen.getByRole("heading", { name: "Cada lançamento, do extrato ao mês fechado." }));
       expect(trilha).toHaveClass("por-dentro-percurso");
-      expect(trilha.querySelectorAll("ol > li")).toHaveLength(4);
+      expect(trilha.querySelectorAll("ol > li")).toHaveLength(5);
       expect(janela.querySelector(".vitrine")).not.toBeNull();
     });
 
@@ -330,10 +346,10 @@ describe("LandingPage", () => {
     const secao = container.querySelector<HTMLElement>("#por-dentro")!;
     expect(secao.querySelector("video")).toBeNull();
     const quadro = secao.querySelector<HTMLElement>(".mockup-quadro")!;
-    expect(quadro).toHaveAccessibleName(/^Animação do Ledgr/);
+    expect(quadro).toHaveAccessibleName(/^Animação do Ledgr.*valor do banco é aceito.*justificativa.*mês fecha/);
     // sem rolar até perto, as telas (HTML do app) ainda não vieram: só a abertura
     expect(quadro.querySelector(".mockup-cena")).toBeNull();
-    expect(within(secao).getByText(/animação de cerca de 40 segundos$/)).toBeInTheDocument();
+    expect(within(secao).getByText(/animação de cerca de 1 minuto$/)).toBeInTheDocument();
   });
 
   it("shows the app screen under the hero, with line #1082 highlighted, as a showcase that is not clickable", async () => {
