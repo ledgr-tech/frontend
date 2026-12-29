@@ -32,7 +32,16 @@ export type ResumoDoRascunho = {
 
 export type LinhaDoRascunho = { id: string; numero: number; data: string; valor: string; descricao: string };
 
-export type Rascunho = { id: string; resumo: ResumoDoRascunho; total: number; itens: LinhaDoRascunho[] };
+/** Uma página do rascunho. O resumo é sempre o do rascunho inteiro. */
+export type Rascunho = {
+  id: string;
+  resumo: ResumoDoRascunho;
+  total: number;
+  /** A página que veio, a partir de 1: a pedida pode não existir mais. */
+  pagina: number;
+  porPagina: number;
+  itens: LinhaDoRascunho[];
+};
 
 /** O que falhou na leitura do arquivo: o texto e, quando o backend lista, cada campo errado. */
 export type FalhaDaImportacao = Falha & { erros: ErroDeCampo[]; totalErros: number };
@@ -51,8 +60,10 @@ type ResumoAPI = {
   saldo_data?: string | null;
 };
 type LinhaAPI = { id: string; numero: number; data: string; valor: string | number; descricao: string };
+type RascunhoAPI = { importacao_id: string; resumo: ResumoAPI; total: number; itens: LinhaAPI[] };
 
-const LIMITE_DE_LINHAS = 1000;
+/** O teto do backend por página. */
+const LINHAS_POR_PAGINA = 1000;
 
 function resumo(r: ResumoAPI): ResumoDoRascunho {
   return {
@@ -222,14 +233,25 @@ export async function importarDoSistema(
   }
 }
 
-/** O rascunho e suas linhas (até 1.000: a tela avisa se há mais). */
-export async function carregarRascunho(id: string): Promise<Resultado<Rascunho>> {
+/** Uma página do rascunho. Se a pedida ficou vazia (a última linha dela foi removida), vem a última que existe. */
+export async function carregarRascunho(id: string, pedida = 1): Promise<Resultado<Rascunho>> {
   if (!ehUuid(id)) return { ok: false, status: 404, erro: "Importação não encontrada." };
-  try {
-    const r = await chamarBackend<{ importacao_id: string; resumo: ResumoAPI; total: number; itens: LinhaAPI[] }>(
-      `/importacoes-ia/${id}?limit=${LIMITE_DE_LINHAS}`,
+  const ler = (pagina: number) =>
+    chamarBackend<RascunhoAPI>(
+      `/importacoes-ia/${id}?limit=${LINHAS_POR_PAGINA}${pagina > 1 ? `&offset=${(pagina - 1) * LINHAS_POR_PAGINA}` : ""}`,
     );
-    return { ok: true, dados: { id: r.importacao_id, resumo: resumo(r.resumo), total: r.total, itens: r.itens.map(linha) } };
+  // Server Action é endpoint público: a página vira offset na URL do backend, então só entra inteiro positivo
+  let pagina = Number.isSafeInteger(pedida) && pedida > 1 ? pedida : 1;
+  try {
+    let r = await ler(pagina);
+    if (r.itens.length === 0 && pagina > 1) {
+      pagina = Math.max(1, Math.ceil(r.total / LINHAS_POR_PAGINA));
+      r = await ler(pagina);
+    }
+    return {
+      ok: true,
+      dados: { id: r.importacao_id, resumo: resumo(r.resumo), total: r.total, pagina, porPagina: LINHAS_POR_PAGINA, itens: r.itens.map(linha) },
+    };
   } catch (erro) {
     return traduzir(erro);
   }

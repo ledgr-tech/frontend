@@ -1255,7 +1255,8 @@ const servidor = createServer(async (req, res) => {
   }
 
   // ----- importacao via IA (#224/#225): o bastante para ver as telas e remover uma linha. Um arquivo
-  // com "erro" no conteudo volta com a tabela de erros; qualquer outro vira um rascunho de exemplo. -----
+  // com "erro" no conteudo volta com a tabela de erros; qualquer outro vira um rascunho de exemplo, com
+  // seis linhas ou com quantas o arquivo pedir em "linhas": N (para ver as paginas da revisao, #730). -----
 
   if (rota("GET", "/importacoes-ia/prompt")) {
     return json(res, 200, { versao_schema: "1", versao_prompt: "1", prompt:
@@ -1264,17 +1265,21 @@ const servidor = createServer(async (req, res) => {
   if (rota("POST", "/importacoes-ia")) {
     const pedacos = [];
     for await (const p of req) pedacos.push(p);
-    if (Buffer.concat(pedacos).toString("utf8").includes("erro")) {
+    const conteudo = Buffer.concat(pedacos).toString("utf8");
+    if (conteudo.includes("erro")) {
       return json(res, 422, { detail: "O arquivo não passou na conferência", erros: [
         { lancamento: 4, caminho: "lancamentos[3].valor", mensagem: "O valor precisa ser um número, com ponto nos centavos." },
         { lancamento: 7, caminho: "lancamentos[6].data", mensagem: "A data precisa estar no formato AAAA-MM-DD." },
         { lancamento: null, caminho: "", mensagem: "O arquivo não traz o campo versao_schema." } ] });
     }
     const id = randomUUID();
-    importacoesIa.set(id, [["2026-10-01", "Mercado Sol · venda balcão", 1250], ["2026-10-01", "Tarifa bancária", -89.9],
+    const exemplo = [["2026-10-01", "Mercado Sol · venda balcão", 1250], ["2026-10-01", "Tarifa bancária", -89.9],
       ["2026-10-02", "Moinho Sul · NF 4821", -3480], ["2026-10-03", "Cielo · recebíveis", 6212.45],
-      ["2026-10-05", "Folha de outubro", -12400], ["2026-10-08", "iFood · repasse", 2845.3]]
-      .map(([data, descricao, valor], i) => ({ id: randomUUID(), numero: i + 1, data, descricao, valor })));
+      ["2026-10-05", "Folha de outubro", -12400], ["2026-10-08", "iFood · repasse", 2845.3]];
+    importacoesIa.set(id, Array.from({ length: Number(conteudo.match(/"linhas":\s*(\d+)/)?.[1] ?? exemplo.length) }, (_, i) => {
+      const [data, descricao, valor] = exemplo[i % exemplo.length];
+      return { id: randomUUID(), numero: i + 1, data, descricao, valor };
+    }));
     return json(res, 201, { importacao_id: id, quantidade_lancamentos: importacoesIa.get(id).length,
       ...saldoDaImportacao(importacoesIa.get(id)) });
   }
@@ -1377,7 +1382,8 @@ const servidor = createServer(async (req, res) => {
     }
     if (!itens) return json(res, 404, { detail: "Importação não encontrada." });
     const soma = (f) => itens.filter(f).reduce((t, l) => t + l.valor, 0).toFixed(2);
-    return json(res, 200, { importacao_id: umaImportacao[1], total: itens.length, itens, resumo: { quantidade: itens.length,
+    // `numero` e a posicao atual, como no backend: depois de uma remocao, as linhas seguintes descem uma
+    return json(res, 200, { ...pagina(itens.map((l, i) => ({ ...l, numero: i + 1 }))), importacao_id: umaImportacao[1], resumo: { quantidade: itens.length,
       total_entradas: soma((l) => l.valor > 0), total_saidas: soma((l) => l.valor < 0), periodo_inicio: itens[0]?.data ?? null,
       periodo_fim: itens.at(-1)?.data ?? null, expira_em: new Date(Date.now() + 7 * 864e5).toISOString(),
       ...saldoDaImportacao(itens) } });
@@ -1404,7 +1410,7 @@ const servidor = createServer(async (req, res) => {
     if (!l) return json(res, 404, { detail: "Lançamento não encontrado." });
     const c = await corpoJson(req);
     Object.assign(l, { data: c.data, descricao: c.descricao, valor: Number(c.valor) });
-    return json(res, 200, { lancamento: l, resumo: resumoIa(itens) });
+    return json(res, 200, { lancamento: { ...l, numero: itens.indexOf(l) + 1 }, resumo: resumoIa(itens) });
   }
   const confirmaIa = rota("POST", /^\/importacoes-ia\/([^/]+)\/confirmar$/);
   if (confirmaIa) {

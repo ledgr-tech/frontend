@@ -8,7 +8,7 @@ import type { Falha } from "../../../acoes";
 import { RetomarNovaVersao } from "./retomar-nova-versao";
 import { formatarMoeda } from "@/lib/mock-data";
 import { MensagemErro } from "../../../../../../../(auth)/_compartilhado/mensagem-erro";
-import { formatarDataHora } from "../../../../dashboard/resumo";
+import { formatarDataHora, formatarInteiro, plural } from "../../../../dashboard/resumo";
 import { SEM_SALDO } from "../../../../saldo";
 import { IconeOrigem } from "../../../../icone-origem";
 import { AvisoDeContaInativa, useContaInativa } from "../../../../conta";
@@ -31,6 +31,7 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 type Campos = { data: string; valor: string; descricao: string };
 const VAZIA: Campos = { data: "", valor: "", descricao: "" };
+const LINHA_FORA_DA_TELA = "A linha foi acrescentada no fim do rascunho, mas não foi possível abrir a página dela.";
 const FALHA_AO_ATUALIZAR_RESUMO = "A linha foi removida, mas não foi possível atualizar o resumo. Tente atualizar o resumo antes de confirmar.";
 
 /**
@@ -38,7 +39,8 @@ const FALHA_AO_ATUALIZAR_RESUMO = "A linha foi removida, mas não foi possível 
  * dentro da folha do sistema, com corrigir e remover por ícone (remover pede confirmação na linha), e o painel ao lado com quantos
  * lançamentos, entradas, saídas e as ações Confirmar e Descartar (Descartar pede confirmação). Cada mudança vai ao backend na
  * hora e devolve o resumo recalculado; só "Confirmar" faz os lançamentos entrarem no sistema, e
- * "Descartar" apaga o rascunho. O rascunho vence em 7 dias.
+ * "Descartar" apaga o rascunho. O rascunho vence em 7 dias. Acima de mil linhas a tabela tem páginas (#730):
+ * o resumo e a confirmação continuam sendo do rascunho inteiro.
  */
 export function Revisao({
   inicial,
@@ -50,6 +52,8 @@ export function Revisao({
   const roteador = useRoteador();
   const inativa = useContaInativa();
   const [linhas, setLinhas] = useState<LinhaDoRascunho[]>(inicial.itens);
+  const [pagina, setPagina] = useState(inicial.pagina);
+  const [abrindo, setAbrindo] = useState(false);
   const [resumo, setResumo] = useState<ResumoDoRascunho>(inicial.resumo);
   const [resumoDesatualizado, setResumoDesatualizado] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
@@ -62,6 +66,7 @@ export function Revisao({
   const [falhaAoConciliar, setFalhaAoConciliar] = useState<Falha | null>(null);
   const [saindo, setSaindo] = useState(false);
   const trava = useRef(false);
+  const comeco = useRef<HTMLDivElement>(null);
   // quem saiu da tela durante a espera não é puxado de volta
   const vivo = useRef(true);
   useEffect(() => {
@@ -100,26 +105,40 @@ export function Revisao({
       } else {
         const r = await acrescentarLinhaAoRascunho(inicial.id, campos);
         if (!r.ok) return r.erro;
-        setLinhas((atual) => [...atual, r.dados.linha]);
         setResumo(r.dados.resumo);
         setNova(false);
+        // a linha entra no fim do rascunho: fora desta página, a tela vai até ela
+        const paginaDela = Math.ceil(r.dados.linha.numero / inicial.porPagina);
+        if (paginaDela !== pagina) return abrir(paginaDela).then((falha) => falha && LINHA_FORA_DA_TELA, () => LINHA_FORA_DA_TELA);
+        setLinhas((atual) => [...atual, r.dados.linha]);
       }
       return null;
     });
 
-  async function atualizarResumo(): Promise<string | null> {
-    try {
-      // O resumo vem de todas as linhas, inclusive as que não cabem na primeira página.
-      const r = await carregarRascunho(inicial.id);
-      if (!r.ok) return FALHA_AO_ATUALIZAR_RESUMO;
-      setLinhas(r.dados.itens);
-      setResumo(r.dados.resumo);
-      setResumoDesatualizado(false);
-      return null;
-    } catch {
-      return FALHA_AO_ATUALIZAR_RESUMO;
-    }
+  /** Mostra uma página do rascunho, com o resumo de todas. Devolve o motivo se ela não veio: a atual fica na tela. */
+  async function abrir(pedida: number): Promise<string | null> {
+    const r = await carregarRascunho(inicial.id, pedida);
+    if (!r.ok) return r.erro;
+    setLinhas(r.dados.itens);
+    setPagina(r.dados.pagina);
+    setResumo(r.dados.resumo);
+    setResumoDesatualizado(false);
+    return null;
   }
+
+  // a linha removida puxa a primeira da página seguinte, e só a releitura traz essa linha e a soma sem a que saiu
+  const atualizarResumo = () =>
+    abrir(pagina).then((falha) => falha && FALHA_AO_ATUALIZAR_RESUMO, () => FALHA_AO_ATUALIZAR_RESUMO);
+
+  const irPara = (pedida: number) =>
+    executar(async () => {
+      if (edicaoPendente) return null;
+      setRemovendo(null);
+      setAbrindo(true);
+      const falha = await abrir(pedida).finally(() => setAbrindo(false));
+      if (!falha) comeco.current?.scrollIntoView?.({ block: "nearest" });
+      return falha;
+    });
 
   const remover = (linha: LinhaDoRascunho) =>
     executar(async () => {
@@ -200,7 +219,10 @@ export function Revisao({
     setNova(false);
   }
 
-  const maisLinhasQueAsMostradas = resumo.quantidade > linhas.length;
+  const paginas = Math.ceil(resumo.quantidade / inicial.porPagina);
+  const primeira = (pagina - 1) * inicial.porPagina + 1;
+  const lancamentos = plural(resumo.quantidade, "lançamento", "lançamentos");
+  const avisoDeErro = erro && <MensagemErro id="erro-revisao-ia">{erro}</MensagemErro>;
   const dataBr = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
   if (contexto && falhaAoConciliar) {
     return <RetomarNovaVersao contexto={contexto} importacaoId={inicial.id} falhaInicial={falhaAoConciliar} />;
@@ -213,15 +235,36 @@ export function Revisao({
     <div className="nova-corpo conc-mesa">
       {/* a tabela do rascunho dentro da folha do sistema: é o que vai virar o extrato do sistema */}
       <div className="ia-rev">
-        <div className="ia-rev-cabeca">
+        <div ref={comeco} className="ia-rev-cabeca">
           <span className="rotulo">
             <IconeOrigem origem="sistema" tamanho={13} />
             Relatório de lançamentos · rascunho
           </span>
-          <span>{resumoDesatualizado ? "Resumo aguardando atualização" : `${resumo.quantidade} ${resumo.quantidade === 1 ? "lançamento" : "lançamentos"} lidos do arquivo da IA`}</span>
+          <span>{resumoDesatualizado ? "Resumo aguardando atualização" : `${lancamentos} lidos do arquivo da IA`}</span>
         </div>
-        {!resumoDesatualizado && maisLinhasQueAsMostradas && (
-          <p role="note" className="ia-rev-nota">{`Mostrando ${linhas.length} de ${resumo.quantidade} linhas. As demais entram junto na confirmação.`}</p>
+        {/* uma faixa só, presa sob a barra do topo: no meio de mil linhas, trocar de página e o erro ficam à vista */}
+        {paginas > 1 && (
+          <nav className="paginacao ia-rev-paginas" aria-label="Páginas do rascunho">
+            <span role="status" className="paginacao-conta">
+              {abrindo
+                ? "Carregando…"
+                : !resumoDesatualizado &&
+                  `Linhas ${formatarInteiro(primeira)} a ${formatarInteiro(primeira + linhas.length - 1)} de ${formatarInteiro(resumo.quantidade)}`}
+            </span>
+            <div className="paginacao-botoes">
+              {/* enquanto a página não chega, quem segura o segundo clique é a trava: desligar o botão tiraria o foco dele */}
+              <button type="button" className="btn btn-secondary" onClick={() => irPara(pagina - 1)} disabled={edicaoPendente || saindo || pagina === 1} aria-describedby={edicaoPendente ? "ia-pagina-parada" : undefined}>
+                Anterior
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={() => irPara(pagina + 1)} disabled={edicaoPendente || saindo || pagina >= paginas} aria-describedby={edicaoPendente ? "ia-pagina-parada" : undefined}>
+                Próxima
+              </button>
+            </div>
+            {edicaoPendente && (
+              <p id="ia-pagina-parada" className="nova-nota">Salve ou cancele a edição da linha antes de trocar de página.</p>
+            )}
+            {avisoDeErro}
+          </nav>
         )}
         <div className="ia-rolavel">
           <table className="table" aria-label="Linhas importadas">
@@ -272,9 +315,9 @@ export function Revisao({
             </tbody>
           </table>
         </div>
-        {(erro || (!nova && !editando)) && (
+        {((erro && paginas <= 1) || (!nova && !editando)) && (
           <div className="ia-rev-pe">
-            {erro && <MensagemErro id="erro-revisao-ia">{erro}</MensagemErro>}
+            {paginas <= 1 && avisoDeErro}
             {!nova && !editando && (
               <div>
                 <button
@@ -304,7 +347,7 @@ export function Revisao({
             <p>{ocupado ? "Atualizando resumo…" : "Atualize o resumo para conferir os totais antes de confirmar."}</p>
           ) : (
             <p className="conc-previa-numero">
-              <strong>{resumo.quantidade}</strong> {resumo.quantidade === 1 ? "lançamento" : "lançamentos"}
+              <strong>{formatarInteiro(resumo.quantidade)}</strong> {resumo.quantidade === 1 ? "lançamento" : "lançamentos"}
             </p>
           )}
         </div>
@@ -342,7 +385,7 @@ export function Revisao({
             disabled={ocupado || saindo || edicaoPendente || resumoDesatualizado || resumo.quantidade === 0 || inativa}
             aria-describedby={edicaoPendente ? "ia-edicao-pendente" : undefined}
           >
-            {resumoDesatualizado ? "Confirmar importação" : `Confirmar ${resumo.quantidade} ${resumo.quantidade === 1 ? "lançamento" : "lançamentos"}`}
+            {resumoDesatualizado ? "Confirmar importação" : `Confirmar ${lancamentos}`}
             <ArrowRight aria-hidden="true" />
           </button>
           {edicaoPendente && (

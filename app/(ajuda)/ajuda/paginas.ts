@@ -286,7 +286,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Clique em **Copiar prompt**, cole na IA e anexe o PDF do relatório.",
           "Salve o que a IA devolver como arquivo JSON ou TXT, até 4 MB, e solte em **Arquivo que a IA devolveu**.",
           "Clique em **Importar e conferir**. Se o arquivo tiver erros, a tela lista cada um para você corrigir com a IA e enviar de novo.",
-          "Em **Conferir a importação**, confira linha por linha: **Corrigir** (o lápis) muda a linha, **Remover** (a lixeira) pergunta **Remover** ou **Manter**, e **Acrescentar linha** põe o que faltou.",
+          "Em **Conferir a importação**, confira linha por linha: **Corrigir** (o lápis) muda a linha, **Remover** (a lixeira) pergunta **Remover** ou **Manter**, e **Acrescentar linha** põe o que faltou. Com mais de mil linhas, a tabela se divide em páginas: use **Próxima** e **Anterior** para conferir todas.",
           "No painel do lado, em **Confira antes de confirmar**, compare a quantidade, **Entradas**, **Saídas**, **Período** e **Saldo final do arquivo** com o relatório. Se o resumo ficar desatualizado, clique em **Atualizar resumo**.",
           "Clique em **Confirmar** e o número de lançamentos, por exemplo **Confirmar 42 lançamentos**, e envie o extrato do banco: o sistema já vem pronto, só falta o banco. Depois, **Conciliar extratos**.",
           "Para desistir, clique em **Descartar importação** e confirme em **Descartar de vez**. **Voltar** mantém o rascunho.",
