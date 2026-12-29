@@ -7,7 +7,8 @@ import type { Papel } from "@/lib/papel";
 import type { LimitesDaConta } from "@/lib/limites";
 import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import { CONTA_INATIVA_SO_LEITURA, ProvedorDaConta } from "../conta";
-import { PainelDaEquipe, useEquipe } from "./painel-da-equipe";
+import { PainelDaEquipe } from "./painel-da-equipe";
+import { useEquipe } from "./use-equipe";
 import { TransferirAdmin } from "./transferir-admin";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 

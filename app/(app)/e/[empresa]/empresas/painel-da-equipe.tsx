@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { memo, useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { memo, useCallback, useId, useRef, useState, type FormEvent } from "react";
 import type { Convite, Pessoa } from "@/lib/adaptadores";
 import { useAcessoPorEmpresa } from "@/lib/empresa-ativa";
 import { dataDeAcesso, prazoValido, type Selecao } from "@/lib/acesso-empresa";
@@ -14,11 +14,12 @@ import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
 import { EMAIL_VALIDO, MENSAGEM_EMAIL_INCOMPLETO } from "../../../../(auth)/_compartilhado/validacao";
 import type { Resultado } from "../conciliacoes/acoes";
 import { AvisoDeContaInativa, useContaInativa, useCobranca, useEmail, useLimites, usePapel } from "../conta";
-import { cancelarConvite, carregarEquipe, convidar, removerPessoa, trocarPapel, type Equipe } from "../equipe/acoes";
+import { cancelarConvite, convidar, removerPessoa, trocarPapel, type Equipe } from "../equipe/acoes";
 import { FaixaDoPlano } from "./faixa-do-plano";
 import { DESCRICAO_DO_PAPEL, MenuDePapel } from "./menu-de-papel";
 import { NotaDePapel } from "./nota-de-papel";
 import { BotaoFecharJanela, ModalDaTela } from "./modal-da-tela";
+import type { EstadoDaEquipe } from "./use-equipe";
 import { TransferirAdmin } from "./transferir-admin";
 import { useTrocaSuave } from "@/lib/troca-suave";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
@@ -32,59 +33,6 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 // abaixo disso o painel sobe para antes da lista (o mesmo corte do .conc-mesa em globals.css)
 const PAINEL_AO_LADO = "(min-width: 1100px)";
-
-export type EstadoDaEquipe = Equipe | "carregando" | "sem-rota" | "falhou";
-
-/** Carrega a equipe ao montar; `recarregar` volta a "carregando" e busca de novo. */
-export function useEquipe(): {
-  estado: EstadoDaEquipe;
-  recarregar: () => void;
-  aplicar: (depois: (equipe: Equipe) => Equipe) => void;
-} {
-  const papel = usePapel();
-  const router = useRoteador();
-  // undefined até a primeira busca (e de novo no "Tentar de novo")
-  const [estado, setEstado] = useState<EstadoDaEquipe | undefined>(undefined);
-
-  // só a última busca vale: a de antes, que responde depois, traria a lista velha
-  const busca = useRef(0);
-  const carregar = useCallback(() => {
-    const esta = ++busca.current;
-    carregarEquipe(papel).then(
-      (resposta) => {
-        if (esta !== busca.current) return;
-        if (resposta.ok) setEstado(resposta.dados);
-        else if (resposta.status === 401) router.push("/login");
-        else setEstado(resposta.status === 404 ? "sem-rota" : "falhou");
-      },
-      () => {
-        if (esta === busca.current) setEstado("falhou");
-      },
-    );
-  }, [papel, router]);
-
-  useEffect(() => {
-    if (estado !== undefined) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setEstado("carregando");
-    carregar();
-  }, [estado, carregar]);
-
-  // o papel que voltou depois de uma falha do /me, ou mudou por fora: a lista lida como analista não traz os convites
-  const papelLido = useRef(papel);
-  useEffect(() => {
-    if (papelLido.current === papel) return;
-    papelLido.current = papel;
-    carregar();
-  }, [papel, carregar]);
-
-  const recarregar = useCallback(() => setEstado(undefined), []);
-  const aplicar = useCallback((depois: (equipe: Equipe) => Equipe) => {
-    setEstado((atual) => (typeof atual === "object" ? depois(atual) : atual));
-  }, []);
-
-  return { estado: estado ?? "carregando", recarregar, aplicar };
-}
 
 export const PainelDaEquipe = memo(function PainelDaEquipe({
   estado,
