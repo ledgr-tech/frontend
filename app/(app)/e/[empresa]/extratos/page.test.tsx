@@ -96,6 +96,7 @@ describe("ExtratosPage", () => {
     await renderizar();
 
     expect(screen.getByRole("heading", { name: "Nenhum extrato enviado ainda." })).toBeInTheDocument();
+    expect(screen.getByText(/^Envie o extrato do banco e o do sistema\./)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Nova conciliação" })).toHaveAttribute(
       "href",
       "/conciliacoes/nova",

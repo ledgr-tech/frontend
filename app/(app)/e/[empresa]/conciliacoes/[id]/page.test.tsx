@@ -205,10 +205,12 @@ describe("ConciliacaoPage", () => {
     // data, descrição e valor do banco ficam na mesma folha
     expect(banco).toHaveAttribute("colspan", "3");
     expect(banco.querySelector('[data-origem="banco"]')).not.toBeNull();
-    const sistema = screen.getByRole("columnheader", { name: /Sistema de gestão/ });
+    const sistema = screen.getByRole("columnheader", { name: "Extrato do sistema" });
     // e a do sistema também: o mesmo lançamento pode ter outro dia e outro nome no ERP
     expect(sistema).toHaveAttribute("colspan", "3");
     expect(sistema.querySelector('[data-origem="sistema"]')).not.toBeNull();
+    // o nome lido e o nome à vista são o mesmo (#734)
+    expect(within(sistema).getByText("Extrato do sistema")).toBeInTheDocument();
   });
 
   it("shows the system's own date and description next to the bank's", async () => {
@@ -1125,7 +1127,7 @@ describe("ConciliacaoPage", () => {
 
     it("mostra o saldo inicial no cabeçalho do sistema como descrição acessível", async () => {
       render(<ConciliacaoPage />);
-      const sistema = await screen.findByRole("columnheader", { name: "Sistema de gestão" });
+      const sistema = await screen.findByRole("columnheader", { name: "Extrato do sistema" });
       expect(within(sistema).getByText("Saldo inicial")).toBeInTheDocument();
       expect(sistema).toHaveTextContent(/R\$\s*1\.250,75/);
       expect(sistema).toHaveAttribute("aria-describedby", "saldo-inicial-do-sistema");
@@ -1153,7 +1155,7 @@ describe("ConciliacaoPage", () => {
     it("sem saldoSistema, deixa a coluna como no backend antigo", async () => {
       buscarConciliacao.mockReturnValue({ ...conciliacaoMista, saldo: { inicial: 100, final: 7467.15, data: "2026-10-01" } });
       render(<ConciliacaoPage />);
-      const sistema = await screen.findByRole("columnheader", { name: "Sistema de gestão" });
+      const sistema = await screen.findByRole("columnheader", { name: "Extrato do sistema" });
       expect(sistema).not.toHaveTextContent(/Saldo/);
       // sem o saldo, o cabeçalho não aponta para um id que não existe
       expect(sistema).not.toHaveAttribute("aria-describedby");
@@ -1165,7 +1167,7 @@ describe("ConciliacaoPage", () => {
     it("com saldoSistema null, avisa só no pé do sistema e deixa o eixo vazio", async () => {
       buscarConciliacao.mockReturnValue({ ...conciliacaoMista, saldoSistema: null, diferencaSaldo: { valor: null, motivo: "sem_saldo_sistema" } });
       render(<ConciliacaoPage />);
-      const sistema = await screen.findByRole("columnheader", { name: "Sistema de gestão" });
+      const sistema = await screen.findByRole("columnheader", { name: "Extrato do sistema" });
       expect(sistema).not.toHaveTextContent(/Saldo/);
       const pe = screen.getByRole("table").querySelector("tfoot")!;
       expect(pe.querySelector(".folha-sistema")).toHaveTextContent("Saldo não informado no arquivo");

@@ -100,7 +100,7 @@ describe("JanelaDaConciliacao", () => {
 
   it("shows the system balance and the difference of the final balances, as the app does (#474)", () => {
     montar();
-    const sistema = screen.getByRole("columnheader", { name: /Sistema de gestão/ });
+    const sistema = screen.getByRole("columnheader", { name: /Extrato do sistema/ });
     expect(within(sistema).getByText("R$ 52.380,47")).toBeInTheDocument();
     const pe = document.querySelector<HTMLElement>("tfoot[role='rowgroup']")!;
     expect(within(pe.querySelector<HTMLElement>(".folha-sistema")!).getByText("R$ 61.985,07")).toBeInTheDocument();

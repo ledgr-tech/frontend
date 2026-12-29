@@ -1878,7 +1878,7 @@ html[data-abrindo="topo"]:not(:has(:target)) .landing > :is(section:nth-of-type(
 }
 /* no celular cada tela tem uns 175px: data e valor em cima, a descrição embaixo, menor */
 @media (max-width: 599px) {
-  /* duas linhas nas duas folhas: "Sistema de gestão" quebra, e sem isso as datas saíam desalinhadas (#496) */
+  /* duas linhas nas duas folhas: "Extrato do sistema" quebra, e sem isso as datas saíam desalinhadas (#496) */
   .mao-folha-nome { padding: 10px; font-size: var(--texto-corpo); min-height: calc(2lh + 20px); }
   .mao-linha {
     grid-template-columns: auto minmax(0, 1fr) 22px; grid-template-areas: "data valor valor" "desc desc marca";
@@ -3395,7 +3395,7 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 /* a Newsreader assenta as maiúsculas acima do meio da linha: centrado na caixa, o ícone
    ficava 3px abaixo do centro das letras */
 .folha-titulo-conteudo .icone-origem { flex: none; color: var(--texto-apagado); translate: 0 -3px; }
-/* sem quebra: "Sistema de gestão" em duas linhas desalinhava o topo das folhas */
+/* sem quebra: "Extrato do sistema" em duas linhas desalinhava o topo das folhas */
 .folha-nome { font-size: 19px; font-weight: 600; line-height: 1.1; white-space: nowrap; }
 .folha-etiqueta {
   margin-left: auto; padding: 1px 8px; border-radius: 999px; white-space: nowrap;

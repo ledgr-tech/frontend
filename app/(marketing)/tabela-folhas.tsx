@@ -86,7 +86,7 @@ export function TabelaFolhas({
           <th colSpan={3} scope="colgroup" className="folha-sistema folha-titulo">
             <span className="folha-titulo-conteudo">
               <IconeOrigem origem="sistema" />
-              <span className="folha-nome">Sistema de gestão</span>
+              <span className="folha-nome">Extrato do sistema</span>
               <SaldoDaFolha saldo={SALDO_DO_SISTEMA} momento="inicial" />
             </span>
           </th>

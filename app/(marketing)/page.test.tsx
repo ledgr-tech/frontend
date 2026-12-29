@@ -393,7 +393,7 @@ describe("LandingPage", () => {
       // as cinco linhas de agosto e a escala do mês, a mesma do relatório de Preços
       expect(lista("Extrato do banco")).toHaveLength(6);
       expect(linha("Extrato do banco", "mais 4.213 lançamentos")).toBeInTheDocument();
-      expect(lista("Sistema de gestão").some((item) => item.textContent!.includes("R$ 12.604,00"))).toBe(true);
+      expect(lista("Extrato do sistema").some((item) => item.textContent!.includes("R$ 12.604,00"))).toBe(true);
       expect(within(problema()).queryByText("Valor diverge")).not.toBeInTheDocument();
       expect(within(problema()).queryByRole("tooltip")).not.toBeInTheDocument();
       expect(problema().querySelector(".janela-conciliacao")).toBeNull();
@@ -403,12 +403,12 @@ describe("LandingPage", () => {
       render(await LandingPage());
       expect(marca(linha("Extrato do banco", "mais 4.213 lançamentos"))).toBe("1");
       expect(marca(linha("Extrato do banco", "Crédito cartão D+30"))).toBe("2");
-      expect(marca(linha("Sistema de gestão", "Crédito cartão D+30"))).toBe("2");
+      expect(marca(linha("Extrato do sistema", "Crédito cartão D+30"))).toBe("2");
       expect(marca(linha("Extrato do banco", "Tarifa de manutenção da conta"))).toBe("3");
       expect(marca(linha("Extrato do banco", "Pagamento fornecedor #1082"))).toBeUndefined();
       // a linha por trás de uma dor acende, para o olho achar as três de cara
       expect(linha("Extrato do banco", "Crédito cartão D+30")).toHaveAttribute("data-marcada");
-      expect(linha("Sistema de gestão", "Crédito cartão D+30")).toHaveAttribute("data-marcada");
+      expect(linha("Extrato do sistema", "Crédito cartão D+30")).toHaveAttribute("data-marcada");
       expect(linha("Extrato do banco", "mais 4.213 lançamentos")).toHaveAttribute("data-marcada");
       expect(linha("Extrato do banco", "Pagamento fornecedor #1082")).not.toHaveAttribute("data-marcada");
     });

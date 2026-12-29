@@ -90,7 +90,7 @@ export function ConferenciaAMao({
         <div className="mao-folha" data-folha="sistema">
           <p className="mao-folha-nome" id="mao-sistema">
             <IconeOrigem origem="sistema" />
-            Sistema de gestão
+            Extrato do sistema
           </p>
           <ul className="mao-linhas" aria-labelledby="mao-sistema">
             {sistema.map((linha) => (

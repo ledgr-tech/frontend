@@ -34,7 +34,7 @@ export default async function ExtratosPage() {
         {!resposta.ok ? (
           <FalhaAoCarregar oQue="os extratos" status={resposta.status} />
         ) : resposta.dados.arquivos.length === 0 ? (
-          <SemNada titulo="Nenhum extrato enviado ainda." texto="Envie o extrato do banco e o do sistema de gestão. Os arquivos ficam guardados aqui, mês a mês." />
+          <SemNada titulo="Nenhum extrato enviado ainda." texto="Envie o extrato do banco e o do sistema. Os arquivos ficam guardados aqui, mês a mês." />
         ) : (
           <div style={{ padding: "28px 0 56px", display: "flex", flexDirection: "column", gap: 20 }}>
             <Reveal>

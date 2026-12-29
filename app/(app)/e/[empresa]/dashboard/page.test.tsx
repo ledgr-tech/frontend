@@ -478,6 +478,7 @@ describe("DashboardPage", () => {
     com({ conciliacoes: [], emAndamento: null });
     await renderizar();
     expect(screen.getByRole("heading", { name: "Nenhuma conciliação ainda." })).toBeInTheDocument();
+    expect(screen.getByText(/^Envie o extrato do banco e o do sistema\. .*o que foi conciliado e o que falta decidir\.$/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Nova conciliação" })).toHaveAttribute("href", "/conciliacoes/nova");
     // vazio é um convite: o mascote aponta para quem vai agir
     expect(document.querySelector("img")?.getAttribute("src")).toContain("mascote-explicando");

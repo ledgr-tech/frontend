@@ -175,6 +175,14 @@ describe("NovaConciliacaoPage", () => {
     expect(screen.getByLabelText("Extrato do banco")).toHaveAttribute("accept", ".ofx,.csv");
   });
 
+  it("na folha, a etiqueta diz só de onde o arquivo vem: o nome dele é Extrato do sistema (#734)", () => {
+    render(<NovaConciliacaoPage />);
+
+    const folha = screen.getByLabelText("Extrato do sistema").closest("label") as HTMLElement;
+    expect(folha.querySelector(".nova-folha-rotulo")).toHaveTextContent(/^Sistema$/);
+    expect(folha.querySelector(".nova-folha-titulo")).toHaveTextContent(/^Extrato do sistema$/);
+  });
+
   it("diz a regra de ouro em frases, sem travessão", () => {
     render(<NovaConciliacaoPage />);
     const regra = screen.getByText(/O extrato do banco é sempre a fonte da verdade\./);
@@ -972,6 +980,7 @@ describe("NovaConciliacaoPage", () => {
       const palco = document.querySelector(".nova-palco") as HTMLElement;
       expect(within(palco).getByText("banco.ofx")).toBeInTheDocument();
       expect(within(palco).getByText("sistema.csv")).toBeInTheDocument();
+      expect(palco.querySelector(".nova-palco-sistema .rotulo")).toHaveTextContent(/^Sistema$/);
       expect(within(palco).getByText("Comparando banco e sistema…")).toBeInTheDocument();
       expect(within(palco).getByText("Vendo o que está correto e o que precisa da sua decisão")).toBeInTheDocument();
       // o texto da etapa fica embaixo da mesa das folhas, não no topo

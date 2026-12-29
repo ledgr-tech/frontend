@@ -33,5 +33,5 @@ export default async function DashboardPage() {
 }
 
 function SemConciliacoes() {
-  return <SemNada titulo="Nenhuma conciliação ainda." texto="Envie o extrato do banco e o do sistema de gestão. O Ledgr compara os dois e mostra aqui o que bateu e o que falta decidir." />;
+  return <SemNada titulo="Nenhuma conciliação ainda." texto="Envie o extrato do banco e o do sistema. O Ledgr compara os dois e mostra aqui o que foi conciliado e o que falta decidir." />;
 }

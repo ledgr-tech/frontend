@@ -1219,10 +1219,10 @@ export default function ConciliacaoPage() {
                     </span>
                   </th>
                   <td className="folha-fora" aria-hidden="true" />
-                  <th colSpan={3} scope="colgroup" className="folha-sistema folha-titulo" aria-label="Sistema de gestão" aria-describedby={conciliacao.saldoSistema ? "saldo-inicial-do-sistema" : undefined}>
+                  <th colSpan={3} scope="colgroup" className="folha-sistema folha-titulo" aria-label="Extrato do sistema" aria-describedby={conciliacao.saldoSistema ? "saldo-inicial-do-sistema" : undefined}>
                     <span className="folha-titulo-conteudo">
                       <IconeOrigem origem="sistema" />
-                      <span className="folha-nome">Sistema de gestão</span>
+                      <span className="folha-nome">Extrato do sistema</span>
                       <SaldoDaFolha saldo={conciliacao.saldoSistema} momento="inicial" id="saldo-inicial-do-sistema" />
                     </span>
                   </th>
