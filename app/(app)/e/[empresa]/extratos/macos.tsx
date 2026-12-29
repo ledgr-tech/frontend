@@ -16,12 +16,14 @@ import { IconeOrigem } from "../icone-origem";
 import { NomeDoArquivo } from "../nome-do-arquivo";
 import { AgruparPor, useAgrupamento } from "../agrupar-por";
 import { ConciliarArquivo, extensao, lido, MesFechadoParaConciliar, Painel, ResultadoDaRodada, semente, tolerancia } from "./galeria";
+import { ExcluirExtrato } from "./excluir-extrato";
 import { criarLeitorDeMotivos } from "./linhas-nao-lidas";
 import {
   FILTROS,
   SEM_PERIODO,
   arquivoDeReferencia,
   arquivosDoMaco,
+  buscarMacos,
   numeroDaVersao,
   parNaoLido,
   passaNoFiltro,
@@ -219,6 +221,7 @@ function PainelDaConciliacao({
         {completa && fechado === null && <p className="vg-nota maco-nota">Não deu para saber se o mês está fechado; enviar nova versão fica para depois.</p>}
         {completa && <span className="extrato-abrir-dica">Abre sempre a versão em uso. Clique duas vezes no maço para ir direto.</span>}
       </div>
+      {semPar && <ExcluirExtrato arquivo={semPar} />}
     </section>
   );
 }
@@ -243,11 +246,17 @@ export function Galeria({
   const [lerMotivos] = useState(criarLeitorDeMotivos);
   const [filtro, setFiltro] = useFiltroNaUrl("filtro", FILTROS.map((item) => item.id), "todos");
   const filtroAtual = FILTROS.find((item) => item.id === filtro);
+  const [termo, setTermo] = useState("");
+  const termoLimpo = termo.trim();
+  const campoBusca = useRef<HTMLInputElement>(null);
   const [agrupamento, escolherAgrupamento] = useAgrupamento("extratos", AGRUPAMENTOS, "ano");
   const [fechados, setFechados] = useState<ReadonlySet<string>>(new Set());
   const fechadoEm = (mes: Mes): boolean | null => (mesesFechados === null ? null : mesesFechados.includes(mes.chave));
 
-  const visiveis = meses.flatMap((mes) => mes.conciliacoes.filter((c) => passaNoFiltro(c, filtro, fechadoEm(mes))).map((c) => ({ mes, c })));
+  const visiveis = buscarMacos(
+    meses.flatMap((mes) => mes.conciliacoes.filter((c) => passaNoFiltro(c, filtro, fechadoEm(mes))).map((c) => ({ mes, c }))),
+    termo,
+  );
   const contar = (f: Filtro) => meses.reduce((soma, mes) => soma + mes.conciliacoes.filter((c) => passaNoFiltro(c, f, fechadoEm(mes))).length, 0);
 
   // o que o painel mostra: a conciliação de um maço, ou um arquivo escolhido numa folha
@@ -261,7 +270,7 @@ export function Galeria({
   // o maço clicado primeiro: o mesmo extrato do sistema pode estar em mais de um (#681)
   const doArquivo = [daChave(focoNoMaco), ...visiveis].find((v) => v && arquivosDoMaco(v.c).some((a) => a.id === selecionado)) ?? null;
   const arquivoAberto = (doArquivo && arquivosDoMaco(doArquivo.c).find((a) => a.id === selecionado)) ?? null;
-  // o filtro pode esconder o que estava no painel: ele passa ao primeiro maço à vista
+  // o filtro ou a busca pode esconder o que estava no painel: ele passa ao primeiro maço à vista
   const macoNoPainel = arquivoAberto ? null : (daChave(focoNoMaco) ?? visiveis[0] ?? null);
 
   const area = useRef<HTMLDivElement>(null);
@@ -461,7 +470,30 @@ export function Galeria({
             </button>
           ))}
         </div>
-        <AgruparPor id="extratos" opcoes={AGRUPAMENTOS} valor={agrupamento} onEscolher={escolherAgrupamento} />
+        <div className="empresas-filtros">
+          <input
+            ref={campoBusca}
+            type="search"
+            className="input empresas-busca"
+            aria-label="Buscar por arquivo ou mês"
+            placeholder="Buscar por arquivo ou mês"
+            autoComplete="off"
+            value={termo}
+            onChange={(evento) => {
+              setTermo(evento.target.value);
+              // um resultado dentro de um ano recolhido não apareceria
+              setFechados(new Set());
+            }}
+            // com texto, o Esc limpa a busca (o Firefox não faz isso sozinho) e não fecha também a faixa aberta, que
+            // levaria o foco ao maço
+            onKeyDown={(evento) => {
+              if (evento.key !== "Escape" || !termo) return;
+              evento.stopPropagation();
+              setTermo("");
+            }}
+          />
+          <AgruparPor id="extratos" opcoes={AGRUPAMENTOS} valor={agrupamento} onEscolher={escolherAgrupamento} />
+        </div>
       </FaixaFiltros>
 
       {semPares && (
@@ -472,7 +504,25 @@ export function Galeria({
           </button>
         </p>
       )}
-      {visiveis.length === 0 ? (
+      {visiveis.length === 0 && termoLimpo ? (
+        <div className="tabela-vazia">
+          <p>
+            {filtro === "todos"
+              ? `Nenhum extrato bate com “${termoLimpo}”.`
+              : `Nenhum extrato em “${filtroAtual?.rotulo}” bate com “${termoLimpo}”.`}
+          </p>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              setTermo("");
+              campoBusca.current?.focus();
+            }}
+          >
+            Limpar busca
+          </button>
+        </div>
+      ) : visiveis.length === 0 ? (
         <ListaVazia
           {...(semPares && filtro === "pendencia"
             ? { titulo: "Nem tudo carregou: não dá para dizer quais têm pendência." }
@@ -529,6 +579,7 @@ export function Galeria({
                   </p>
                 );
               })()}
+              excluir={<ExcluirExtrato arquivo={arquivoAberto} />}
             />
           ) : (
             macoNoPainel && <PainelDaConciliacao key={macoNoPainel.c.chave} mes={macoNoPainel.mes} c={macoNoPainel.c} fechado={fechadoEm(macoNoPainel.mes)} arquivos={arquivos} mesesFechados={mesesFechados} semPares={semPares} />

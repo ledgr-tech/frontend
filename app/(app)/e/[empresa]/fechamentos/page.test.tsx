@@ -427,14 +427,14 @@ describe("FechamentosPage", () => {
     });
 
     describe("a confirmação de reabrir", () => {
-      it("só reabre no botão da janela, que diz o que sai da tela", async () => {
+      it("só reabre no botão da janela, que diz o que fica e o que sai", async () => {
         const user = userEvent.setup();
         reabrirMes.mockResolvedValue({ ok: true, dados: fechamento("2026-08", { estado: "reaberto" }) });
         await renderizar(undefined, { mes: "2026-08" }, [fechamento("2026-08", { ressalva: "Pendência com o banco." })]);
 
         const janela = await pedirParaReabrir(user);
         expect(reabrirMes).not.toHaveBeenCalled();
-        expect(janela.getByText(/06\/10\/2026 12:20, por Maria Financeiro/)).toHaveTextContent(/com a ressalva.*PDF do relatório/);
+        expect(janela.getByText(/06\/10\/2026 12:20, por Maria Financeiro/)).toHaveTextContent(/continua no painel com a ressalva, mas o PDF do relatório só volta/);
         // um Enter distraído não reabre
         expect(janela.getByRole("button", { name: "Cancelar" })).toHaveFocus();
 
@@ -734,6 +734,21 @@ describe("FechamentosPage", () => {
       const reaberto = painel();
       expect(within(reaberto).getByText("Reaberto em 07/10/2026 07:00 por Ana.")).toBeInTheDocument();
       expect(within(reaberto).getByRole("button", { name: "Fechar agosto" })).toBeInTheDocument();
+    });
+
+    it("fechado, reaberto e fechado de novo: o painel conta os três, e não só o último", async () => {
+      await renderizar(undefined, { mes: "2026-08" }, [
+        fechamento("2026-08", { fechadoPor: "Bruno", fechadoEm: "2026-10-08T15:20:00Z" }),
+        fechamento("2026-08", { estado: "reaberto", ressalva: "Falta o extrato do dia 31.", reabertoPor: "Ana", reabertoEm: "2026-10-07T10:00:00Z" }),
+      ]);
+
+      const historia = within(painel()).getByRole("list", { name: "Fechamentos e reaberturas" });
+      expect(within(historia).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+        "Fechado em 08/10/2026 12:20 por Bruno.",
+        "Reaberto em 07/10/2026 07:00 por Ana.",
+        "Fechado em 06/10/2026 12:20 por Maria Financeiro.RessalvaFalta o extrato do dia 31.",
+      ]);
+      expect(within(painel()).getByText("Fechamento · fechado")).toBeInTheDocument();
     });
 
     it("filters the closed months", async () => {

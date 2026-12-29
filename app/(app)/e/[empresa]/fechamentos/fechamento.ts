@@ -56,6 +56,8 @@ export type MesDeFechamento = {
    * fechado e reaberto depois. Null quando nunca foi fechado.
    */
   fechamento: Fechamento | null;
+  /** Todos os registros do mês, do mais recente ao mais antigo: fechar de novo cria outro. */
+  registros: Fechamento[];
 };
 
 // "2026-09" no fuso de Brasília: o servidor da Vercel roda em UTC, e uma
@@ -111,7 +113,7 @@ export function proximoDaCompetencia(chave: string): string {
   return MESES[Number(chave.split("-")[1]) % 12] ?? "próximo mês";
 }
 
-function montarMes(chave: string, pares: ParDoFechamento[], naoLidasIndisponivel: boolean): Omit<MesDeFechamento, "fechamento"> {
+function montarMes(chave: string, pares: ParDoFechamento[], naoLidasIndisponivel: boolean): Omit<MesDeFechamento, "fechamento" | "registros"> {
   const [ano] = chave.split("-");
   const nome = nomeDoMes(chave);
 
@@ -165,12 +167,11 @@ export function agruparPorMes(
     const chave = chaveDoPar(par);
     porMes.set(chave, [...(porMes.get(chave) ?? []), par]);
   }
-  // a lista vem do fechamento mais recente para o mais antigo: o primeiro de cada mês é o que vale
-  const atual = new Map<string, Fechamento>();
-  for (const fechamento of fechamentos) {
-    if (!atual.has(fechamento.competencia)) atual.set(fechamento.competencia, fechamento);
-  }
   return [...porMes]
     .sort(([a], [b]) => b.localeCompare(a))
-    .map(([chave, doMes]) => ({ ...montarMes(chave, doMes, naoLidasIndisponivel), fechamento: atual.get(chave) ?? null }));
+    .map(([chave, doMes]) => {
+      // a lista vem do fechamento mais recente para o mais antigo: o primeiro de cada mês é o que vale
+      const registros = fechamentos.filter((fechamento) => fechamento.competencia === chave);
+      return { ...montarMes(chave, doMes, naoLidasIndisponivel), registros, fechamento: registros[0] ?? null };
+    });
 }
