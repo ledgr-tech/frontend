@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
 import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
 import { fonteDestaque } from "./fonte-destaque";
 import LandingPage from "./page";
 
@@ -222,7 +222,7 @@ describe("LandingPage", () => {
 
   it("promises only what production does: the accountant joins the team, the search exists, and nobody approves yet", async () => {
     render(await LandingPage());
-    expect(screen.getByText(/^Sim, com convites para a equipe: como analista, o contador/)).toBeInTheDocument();
+    expect(screen.getByText(/^Sim, com convites para a equipe\. Em qualquer plano/)).toBeInTheDocument();
     expect(screen.queryByText(/plano Avançado, que tem convites/)).not.toBeInTheDocument();
     expect(screen.queryByText(/login só/)).not.toBeInTheDocument();
     expect(screen.getByText(/A busca do topo \(Ctrl K, ou ⌘K no Mac\) procura por valor, data ou palavras da descrição/)).toBeInTheDocument();
@@ -236,8 +236,8 @@ describe("LandingPage", () => {
   it("tells the accountant about the report link as it works: no account, no password, and an end date", async () => {
     render(await LandingPage());
     const resposta = screen.getByText(/^Sim, com convites para a equipe/).textContent!;
-    expect(resposta).toMatch(/num link, que abre no navegador sem conta nem senha\. Quem tiver o link vê o relatório/);
-    expect(resposta).toMatch(/dá para revogar antes\.$/);
+    expect(resposta).toContain("Se a opção de compartilhar por link estiver disponível, quem tiver o link vê o relatório sem conta nem senha.");
+    expect(resposta).toMatch(/pode revogar o acesso antes\.$/);
     // as validades são as que a tela oferece
     const tela = readFileSync("app/(app)/e/[empresa]/fechamentos/link-publico.tsx", "utf8");
     const dias = tela.match(/const VALIDADES = \[([\d, ]+)\]/)![1].split(",").map((n) => n.trim());

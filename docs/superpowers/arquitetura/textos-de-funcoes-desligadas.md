@@ -59,17 +59,13 @@ Chaves: `ASSISTENTE_HABILITADO` e `LLM_HABILITADO` no backend. Para responder co
 | Onde | Trecho de hoje | Ao ligar |
 |---|---|---|
 | `app/(ajuda)/ajuda/paginas.ts`, Visão geral | o bloco `assistente` está em comentário | descomentar |
-| `lib/medidor-de-planos.ts`, `DETALHES` | "Assistente de IA no Ledgr" e "Assistente de IA e conexão com o ChatGPT e o Claude" | sai o `true` que mostra "em breve" |
+| `lib/medidor-de-planos.ts`, `DETALHES` | "Assistente de IA no Ledgr" | sai o `true` que mostra "em breve" |
 | `app/(marketing)/privacidade/page.tsx`, Onde os dados ficam | "a OpenAI, para as explicações por IA" | entram as perguntas ao assistente e o que vai com elas |
 | `app/(marketing)/termos/page.tsx`, O que você envia | "entre eles a OpenAI para as explicações por IA" | o mesmo |
 
 ## Conexão com o ChatGPT e o Claude
 
-Chave: `MCP_HABILITADO`, no backend. Em 11/11 a produção já respondia em `/mcp` (`ia-e-conexoes.md`): confira, porque a troca abaixo pode já estar valendo.
-
-| Onde | Trecho de hoje | Ao ligar |
-|---|---|---|
-| `lib/medidor-de-planos.ts`, `DETALHES` | "Conexão com o ChatGPT e o Claude" | sai o "em breve" e entra também no Padrão: hoje só aparece no Avançado, e a Central diz "A conexão vem no teste, no Padrão e no Avançado" |
+Chave: `MCP_HABILITADO`, no backend. A conexão já está disponível. A régua de planos em `lib/medidor-de-planos.ts` segue `PLANOS_COM_MCP` do backend (Padrão e Avançado). O assistente dentro do Ledgr tem chave própria.
 
 Já conta com ela: a seção do site (`app/(marketing)/conexao-ia.tsx`), a página "Conectar o ChatGPT ou o Claude" da Central, a Privacidade e os Termos.
 
@@ -94,7 +90,7 @@ Chave: `LINK_PUBLICO_HABILITADO`, no backend.
 |---|---|---|
 | `app/(ajuda)/ajuda/paginas.ts`, Relatório para o contador | "em PDF ou em planilha" | entra o link: gerar, copiar, validade e revogar |
 
-Já conta com ele: `app/(marketing)/page.tsx`, "O contador consegue acessar?" ("ou num link, que abre no navegador sem conta nem senha"), e `app/(marketing)/privacidade/page.tsx`, "Link público do relatório".
+A resposta “O contador consegue acessar?” em `app/(marketing)/page.tsx` explica o link quando disponível. A seção “Link público do relatório” fica em `app/(marketing)/privacidade/page.tsx`.
 
 ## Agrupamento por soma
 

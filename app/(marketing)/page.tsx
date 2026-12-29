@@ -225,11 +225,9 @@ const PERGUNTAS = [
       "Você. O Ledgr mostra cada caso com a categoria e o motivo provável, mas aceitar o valor do banco ou corrigir no sistema é decisão sua.",
   },
   {
-    // o link é o LinkPublico de Fechamentos: abre sem login e sem senha, com 7, 30 ou 90 dias de validade. Quem o liga é
-    // o backend (docs/superpowers/arquitetura/textos-de-funcoes-desligadas.md)
     pergunta: "O contador consegue acessar?",
     resposta:
-      "Sim, com convites para a equipe: como analista, o contador vê as conciliações e justifica as diferenças; como gestor, também fecha o mês. Em qualquer plano, o relatório de cada mês fechado sai em PDF ou num link, que abre no navegador sem conta nem senha. Quem tiver o link vê o relatório, então ele vence em 7, 30 ou 90 dias, como você escolher, e dá para revogar antes.",
+      "Sim, com convites para a equipe. Em qualquer plano, você pode convidar o contador até o limite de usuários. Como analista, ele vê as conciliações e justifica as diferenças. Como gestor, também fecha o mês. O relatório do mês fechado sai em PDF. Se a opção de compartilhar por link estiver disponível, quem tiver o link vê o relatório sem conta nem senha. Você escolhe se ele vence em 7, 30 ou 90 dias e pode revogar o acesso antes.",
   },
   {
     pergunta: "Consigo achar um lançamento de meses atrás?",

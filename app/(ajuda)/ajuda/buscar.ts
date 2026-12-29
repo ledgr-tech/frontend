@@ -5,16 +5,20 @@ export type Achado = { id: string; titulo: string; secao?: string; detalhe: stri
 
 /** As palavras de um texto sem acento, maiúscula, hífen nem plural: "conciliação" acha "Conciliações"; "email", "e-mail". */
 const palavrasDe = (texto: string) =>
-  (texto.normalize("NFD").replace(/[\p{M}-]/gu, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).map((palavra) =>
-    palavra.replace(/^(.{3,}?)(oes|ao|s)$/, "$1"),
-  );
+  (texto.normalize("NFD").replace(/[\p{M}-]/gu, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).map((texto) => ({
+    texto,
+    raiz: texto.replace(/^(.{3,}?)(oes|ao|s)$/, "$1"),
+  }));
+
+type Palavra = ReturnType<typeof palavrasDe>[number];
 
 // estão em quase todo texto e não dizem o que a pessoa procura
-const VAZIAS = new Set(palavrasDe("a o as os e de da do das dos em no na nos nas um uma para por com como que"));
+const VAZIAS = new Set(palavrasDe("a o as os e de da do das dos em no na nos nas um uma para por com como que").map(({ texto }) => texto));
 
 /** Quanto a palavra aparece: inteira vale 2, e no começo de outra, 1. Assim "conta" acha "Conta" antes de "contador". */
-const vezes = (palavras: string[], palavra: string) =>
-  palavras.reduce((soma, outra) => soma + (outra === palavra ? 2 : outra.startsWith(palavra) ? 1 : 0), 0);
+// Preserve a grafia para os prefixos. A raiz de “conciliações” já perdeu o “ões” enquanto a pessoa digita “conciliaçõ”.
+const vezes = (palavras: Palavra[], palavra: Palavra) =>
+  palavras.reduce((soma, outra) => soma + (outra.raiz === palavra.raiz ? 2 : outra.texto.startsWith(palavra.texto) ? 1 : 0), 0);
 
 /** Cada página e cada seção dela já em palavras, para a busca não refazer essa conta a cada tecla. */
 export const prepararBusca = (paginas: ConteudoDaAjuda["paginas"]) =>
@@ -36,7 +40,7 @@ export const prepararBusca = (paginas: ConteudoDaAjuda["paginas"]) =>
  */
 export function buscarNaAjuda(paginas: ReturnType<typeof prepararBusca>, termo: string): Achado[] {
   const todas = palavrasDe(termo);
-  const uteis = todas.filter((palavra) => !VAZIAS.has(palavra));
+  const uteis = todas.filter((palavra) => !VAZIAS.has(palavra.texto));
   const palavras = uteis.length > 0 ? uteis : todas;
   const candidatas = paginas.map((trechos) => {
     const notas = trechos.map(({ achado, peso, titulo, texto }) => {

@@ -109,7 +109,7 @@ export function BuscaDaCentral({ contato }: { contato: ReactNode }) {
           className="input app-busca-campo"
           aria-label="Buscar na Central de ajuda"
           aria-expanded={temLista}
-          aria-controls="ajd-busca-resultados"
+          aria-controls={temLista ? "ajd-busca-resultados" : undefined}
           aria-autocomplete="list"
           aria-activedescendant={temLista && ativo >= 0 ? `ajd-busca-opcao-${ativo}` : undefined}
           autoComplete="off"

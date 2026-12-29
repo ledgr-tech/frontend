@@ -10,7 +10,6 @@ import { VideoDaConexao } from "./video-da-conexao";
 import { AbasDoPasso } from "./abas-do-passo";
 import { BuscaDaCentral } from "./busca";
 import type { AbaDoPasso, PaginaDeAjuda } from "./paginas";
-import "./central.css";
 
 /** Uma página na lista e nos vizinhos: só o que o link precisa. */
 export type PaginaNoMenu = Pick<PaginaDeAjuda, "id" | "titulo">;

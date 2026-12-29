@@ -77,6 +77,12 @@ describe("buscarNaAjuda", () => {
     for (const termo of ["conciliação", "conciliações"]) expect(buscarNaAjuda(paginas, termo)[0].id, termo).toBe("d");
   });
 
+  it("mantém o resultado enquanto se digita o plural, inclusive antes do s final", () => {
+    for (const termo of ["conciliaç", "conciliaçõ", "conciliaçõe", "conciliações"]) {
+      expect(buscarNaAjuda(paginas, termo)[0]?.id, termo).toBe("d");
+    }
+  });
+
   it("sem termo, ou só com pontuação, não acha nada", () => {
     for (const termo of ["", "   ", "?!"]) expect(buscarNaAjuda(paginas, termo)).toEqual([]);
   });
