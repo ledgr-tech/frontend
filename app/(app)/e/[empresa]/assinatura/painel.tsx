@@ -31,7 +31,6 @@ import { ItensDoPlano } from "./itens-do-plano";
 import { PainelDoPlano, POR_EXTENSO, TextoDaFranquia } from "./painel-do-plano";
 import { SeletorDePeriodo } from "./seletor-de-periodo";
 import { VoltaDaStripe } from "./volta-da-stripe";
-import "./folhas.css";
 
 const MOTIVO_ID = "assinatura-motivo";
 // não o texto padrão, "Nenhum dado foi alterado": aqui se chega logo depois de pagar ou de usar um código
