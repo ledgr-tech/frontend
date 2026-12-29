@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { analisarCsv, type Analise } from "@/lib/csv-extrato";
 import type { EscolhaDeColunas } from "@/lib/colunas-do-csv";
+import { saltosDeTitulo } from "@/tests/titulos";
 import { ImportacaoInterrompida } from "./importacao-interrompida";
 import { lerBytes } from "./ler-arquivo";
 
@@ -75,6 +76,14 @@ describe("ImportacaoInterrompida", () => {
       expect(linha("DEB").getByText("Ambígua")).toBeInTheDocument();
       expect(linha("DEB").getByText("12.604,00")).toBeInTheDocument();
       expect(linha("CTA_CONTABIL").getByText("Não usada")).toBeInTheDocument();
+    });
+
+    it("os títulos descem um nível de cada vez, aqui e ao apontar as colunas (#734)", async () => {
+      const { user } = montar();
+      expect(saltosDeTitulo()).toEqual([]);
+      await user.click(screen.getByRole("button", { name: "Apontar as colunas" }));
+      expect(screen.getByRole("heading", { level: 1, name: /De quais colunas/ })).toBeInTheDocument();
+      expect(saltosDeTitulo()).toEqual([]);
     });
 
     it("explains a file whose columns are right but whose numbers are not", () => {

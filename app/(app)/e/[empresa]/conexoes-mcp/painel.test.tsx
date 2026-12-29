@@ -6,6 +6,7 @@ import { PAGINAS } from "../../../../(ajuda)/ajuda/paginas";
 import { ProvedorDaConta } from "../conta";
 import type { ConexaoMcp } from "./acoes";
 import { PainelDeConexoes, textoDasEmpresas } from "./painel";
+import { saltosDeTitulo } from "@/tests/titulos";
 
 const revogarConexaoMcp = vi.fn();
 vi.mock("./acoes", () => ({ revogarConexaoMcp: (id: string) => revogarConexaoMcp(id) }));
@@ -35,6 +36,8 @@ describe("PainelDeConexoes", () => {
     expect(lista).toHaveTextContent("Lê Telha Certa Ltda · só leitura");
     expect(lista).toHaveTextContent(/Autorizada por Ana em .* · ainda não usada/);
     expect(screen.getByRole("heading", { name: "Perguntas que você pode fazer" })).toBeInTheDocument();
+    // a seção mora sob o h2 "Conexões" das Configurações (#734)
+    expect(saltosDeTitulo(document.body, 2)).toEqual([]);
   });
 
   it("mostra todas as empresas de cada conexão: o resumo e, com muitas, a lista inteira num recolhível", async () => {
@@ -211,6 +214,7 @@ describe("PainelDeConexoes", () => {
 
     const secao = screen.getByRole("region", { name: "Fora do seu plano" });
     expect(within(secao).getByText(PLANO_SEM_MCP)).toBeInTheDocument();
+    expect(saltosDeTitulo(document.body, 2)).toEqual([]);
     expect(within(secao).getByRole("link", { name: "Ver planos" }).getAttribute("href")).toMatch(/\/assinatura$/);
     expect(screen.queryByRole("heading", { name: "Como conectar" })).not.toBeInTheDocument();
     expect(screen.queryByText("Endereço do conector")).not.toBeInTheDocument();

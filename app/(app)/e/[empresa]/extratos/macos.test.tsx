@@ -285,7 +285,7 @@ describe("Extratos em maços", () => {
     it("o arquivo que não entrou em conciliação nenhuma aparece como não conciliado, não como par que não carregou", async () => {
       falhou();
       await userEvent.setup().click(screen.getByRole("button", { name: /^Agosto de 2026, erp-ago/ }));
-      expect(conciliacao().getByRole("heading", { name: "Conciliação · não conciliado" })).toBeInTheDocument();
+      expect(conciliacao().getByText("Conciliação · não conciliado")).toBeInTheDocument();
       expect(conciliacao().getByText("Não conciliado")).toBeInTheDocument();
       expect(conciliacao().queryByText("Não carregado")).not.toBeInTheDocument();
     });

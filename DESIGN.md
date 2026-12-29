@@ -15,14 +15,14 @@ preenchimento**, filete carregando a estrutura, identidade tipográfica.
 
 - **O dourado é para seis coisas:** a ação principal (`.btn-primary`, "Nova
   conciliação"), o foco do teclado, o status "atenção", desde 27/09 o rótulo
-  de cartão flutuante (o `h6` do cartão de lançamento e o do assistente, que
+  de cartão flutuante (o do cartão de lançamento e o do assistente, que
   aparecem por cima da tela), desde 02/10 o fio da linha das rodadas e, desde
   29/10, o envio dos extratos (as folhas da Nova conciliação e o "Enviar nova
   versão", que é o primário da casa). A lista oficial fica no comentário do
   `.app-shell`, em `globals.css`. Texto em dourado usa o tom 700: o base
   (`#b68235`) tem só 3:1 sobre o fundo. Hover e seleção usam `--tinta-hover` /
   `--tinta-ativa`, neutros. Cabeçalho de tabela, aba selecionada, rótulo pequeno
-  (`h6`) fora de cartão flutuante, item ativo do menu, botão fantasma
+  (`.rotulo`) fora de cartão flutuante, item ativo do menu, botão fantasma
   (`.btn-ghost`), link de ação dentro de lista ("Revisar") e numeral decorativo
   não são dourados. Fora da lista, por serem sinal pequeno e não acento: as etiquetas
   "Próximo passo", "Ativa" e "Aberta agora" e o contador de Avisos usam o dourado claro
@@ -34,11 +34,16 @@ preenchimento**, filete carregando a estrutura, identidade tipográfica.
   destaque de cada título principal da landing (`.titulo-misto` + `<em>`). Uma tela de acesso repete esse
   título nas duas vozes, carregando o itálico só nela (`fonteDestaque`): `/autorizar-conexao` (11/11). Desde 02/10, a fonte nunca vai em
   `style={{}}`: número ou título grande que não é `h1`–`h3` leva `.font-titulo`, e
-  rótulo pequeno em caixa alta leva `.rotulo` (12px, +0,08em; o `h6` de 14px é o
-  rótulo de seção). Os ícones Lucide têm traço 1,75 (`TRACO_ICONE`, que o Shell
+  rótulo pequeno em caixa alta leva `.rotulo` (12px, +0,08em; com `.rotulo-secao`,
+  os 14px do rótulo de seção). Os ícones Lucide têm traço 1,75 (`TRACO_ICONE`, que o Shell
   passa a todos). `app/(app)/e/[empresa]/guia-de-estilo.test.ts` confere essas regras,
   e também a régua do rótulo em caixa alta (+0,08em, em 11, 12 ou 14px) e a entrada
   suave das janelas.
+- **A tag do título segue a ordem da tela; a aparência vem da classe** (29/12, #734): `h1` da tela,
+  `h2` de cada bloco, `h3` dentro dele, sem pular nível. Uma janela começa no `h2`, que é o título da
+  `ModalDaTela`. O rótulo em caixa alta logo acima de um título é `<p>`, não título; quando é ele que
+  nomeia o bloco, é `<h2 className="rotulo rotulo-secao">`. `saltosDeTitulo` (`tests/titulos.ts`) confere
+  cada tela, e `e2e/acessibilidade.spec.ts`, a página montada.
 - **Banco e sistema são duas folhas** de canto arredondado: `--folha-banco` (papel
   claro) e `--folha-sistema` (cinza quente) — mesmo matiz, só a claridade muda;
   outra cor diria "outra coisa", não "outra folha". Com o ícone de origem

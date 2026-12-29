@@ -6,6 +6,7 @@ import type { LimitesDaConta } from "@/lib/limites";
 import { lembrarPlano } from "@/lib/medidor-de-planos";
 import type { Papel } from "@/lib/papel";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { saltosDeTitulo } from "@/tests/titulos";
 import { ProvedorDaConta } from "../conta";
 import AssinaturaPage from "./page";
 
@@ -156,6 +157,11 @@ describe("com o GET /me fora do ar", () => {
 const AVISO = "A cobrança ainda não está no ar. Nada da assinatura é alterado por aqui.";
 
 describe("AssinaturaPage", () => {
+  it("sem nada da conta, os títulos descem um nível de cada vez (#734)", async () => {
+    await montar();
+    expect(saltosDeTitulo()).toEqual([]);
+  });
+
   it("sem nada da conta, só o título, os planos que existem e nenhum dado inventado (#388)", async () => {
     await montar();
     expect(screen.getByRole("heading", { level: 1, name: "Assinatura" })).toBeInTheDocument();
@@ -321,6 +327,14 @@ describe("AssinaturaPage", () => {
       expect(within(painel()).getByText("É feita agora.")).toBeInTheDocument();
     });
 
+    it("no teste e com o teste encerrado, os títulos descem um nível de cada vez (#734)", async () => {
+      const { unmount } = await montar(conta({ situacao: "teste", testeTerminaEm: emDias(9.5).slice(0, 10), fimDoTeste: emDias(9.5) }));
+      expect(saltosDeTitulo()).toEqual([]);
+      unmount();
+      await montar(conta({ situacao: "teste_encerrado" }));
+      expect(saltosDeTitulo()).toEqual([]);
+    });
+
     it("o link da tela de bloqueio já abre o plano escolhido lá", async () => {
       Object.defineProperty(window, "location", {
         configurable: true,
@@ -352,6 +366,15 @@ describe("AssinaturaPage", () => {
         await montar(conta({ situacao: "ativo", plano: "padrao", cobranca: { ...cobranca, cancelaNoFim: true } }));
         expect(painel()).toHaveTextContent(/Termina em 14\/12/);
         expect(within(painel()).getByRole("button", { name: "Gerenciar assinatura" })).toBeInTheDocument();
+      });
+
+      it("no seu plano e comparando com outro, os títulos descem um nível de cada vez (#734)", async () => {
+        const user = userEvent.setup();
+        await montar(assinante);
+        expect(saltosDeTitulo()).toEqual([]);
+        await abrir(user, "Essencial");
+        expect(within(painel()).getByText("Comparando com o seu plano")).toBeInTheDocument();
+        expect(saltosDeTitulo()).toEqual([]);
       });
 
       it("outra folha compara com o seu plano, com a diferença de um mês, e volta", async () => {
@@ -917,7 +940,7 @@ describe("AssinaturaPage", () => {
       precos.atuais = CATALOGO;
       await montar(conta({ situacao: "sem_plano" }));
       expect(screen.getByRole("button", { name: "Assinar o Padrão" })).toBeEnabled();
-      expect(screen.getByRole("heading", { name: "Para assinar" })).toBeInTheDocument();
+      expect(screen.getByText("Para assinar")).toBeInTheDocument();
       expect(screen.queryByText("Para conciliar de novo")).not.toBeInTheDocument();
     });
 

@@ -110,7 +110,8 @@ export function ModalDaTela({
       {fundo}
       <FecharJanela.Provider value={fechar}>
         <div className="dialog">
-          <span id={tituloId} className="dialog-title">
+          {/* título de verdade para o leitor de tela: os de dentro da janela descem a partir dele (#734) */}
+          <span id={tituloId} role="heading" aria-level={2} className="dialog-title">
             {titulo}
           </span>
           {children}

@@ -9,6 +9,7 @@ import { ProvedorDaConta } from "../conta";
 import type { DadosDoRoteiro } from "./roteiro";
 import type { ConexaoMcp } from "../conexoes-mcp/acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { saltosDeTitulo } from "@/tests/titulos";
 
 // quem fala com o backend é a action; aqui ela só devolve o que ele responderia
 const carregarVisaoGeral = vi.fn<() => Promise<Resultado<VisaoGeral>>>();
@@ -269,6 +270,13 @@ describe("VisaoGeralPage", () => {
     expect(screen.getByText("competência setembro/2026")).toBeInTheDocument();
     // "Nova conciliação" já está no menu: o cabeçalho não repete o botão dourado
     expect(screen.queryByRole("link", { name: "Nova conciliação" })).not.toBeInTheDocument();
+  });
+
+  it("os títulos descem um nível de cada vez (#734)", async () => {
+    com();
+    // sem a janela de boas-vindas, que abre por cima e deixa a tela fora do leitor de tela
+    await renderizar({ tutoriaisDispensados: [], roteiroDispensado: false, boasVindasVista: true });
+    expect(saltosDeTitulo()).toEqual([]);
   });
 
   it("works as a hub: one shortcut per screen, each with where that screen stands", async () => {

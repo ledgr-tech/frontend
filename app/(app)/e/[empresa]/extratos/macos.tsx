@@ -165,9 +165,9 @@ function PainelDaConciliacao({
   const vazio = !semPares ? "Não enviado" : parNaoLido(c) ? "Não carregado" : "Não conciliado";
   return (
     <section className="extrato-painel" aria-label="Conciliação selecionada" data-tutorial="painel">
-      <h6 style={{ margin: 0 }}>Conciliação · {seloDoMaco(c, fechado, semPares).rotulo.toLowerCase()}</h6>
+      <p className="rotulo rotulo-secao" style={{ margin: 0 }}>Conciliação · {seloDoMaco(c, fechado, semPares).rotulo.toLowerCase()}</p>
       <div className="extrato-painel-topo">
-        <h3 className="extrato-painel-nome">{mes.titulo}</h3>
+        <h2 className="extrato-painel-nome">{mes.titulo}</h2>
       </div>
       {rodada && <ResultadoDaRodada rodada={rodada} />}
       <dl className="extrato-campos">

@@ -139,7 +139,7 @@ describe("guia de estilo nas telas do app", () => {
     expect(tituloNaInter).toEqual([]);
   });
 
-  it("rótulo em caixa alta segue uma régua só: +0,08em, em 11px (tabela), 12px ou 14px (h6)", () => {
+  it("rótulo em caixa alta segue uma régua só: +0,08em, em 11px (tabela), 12px ou 14px (rótulo de seção)", () => {
     const foraDaRegua = regrasDoApp
       .filter((r) => r.decl["text-transform"] === "uppercase")
       .filter((r) => r.decl["letter-spacing"] !== "0.08em" || !["var(--texto-micro)", "var(--texto-legenda)", "var(--texto-corpo)"].includes(r.decl["font-size"] ?? "var(--texto-legenda)"))

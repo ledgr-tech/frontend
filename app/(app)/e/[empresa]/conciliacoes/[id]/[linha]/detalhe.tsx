@@ -552,9 +552,9 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
               />
             </InkHover>
             <div className="det-causa-corpo">
-              <h6 style={{ margin: "0 0 8px" }}>
+              <h2 className="rotulo rotulo-secao" style={{ margin: "0 0 8px" }}>
                 O que provavelmente aconteceu
-              </h6>
+              </h2>
               {linha.causa && <div className="det-causa-titulo">{linha.causa}</div>}
               {/* os Termos prometem o selo em todo texto escrito pela IA */}
               {linha.explicacaoPorIa && <SeloIa />}

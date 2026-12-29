@@ -10,6 +10,7 @@ import * as resumo from "../dashboard/resumo";
 import { MASCOTE_NOTA } from "@/lib/eventos";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { naEmpresa, perguntaAoSair } from "@/tests/aviso-ao-sair";
+import { saltosDeTitulo } from "@/tests/titulos";
 import type { LinkDoRelatorio } from "./links";
 
 // quem fala com o backend é a action; aqui ela só devolve o que ele responderia
@@ -1128,8 +1129,10 @@ describe("FechamentosPage", () => {
     it("groups the months under a heading per year, the most recent year first", async () => {
       await renderizar(VARIOS_ANOS);
 
-      const anos = screen.getAllByRole("heading", { level: 2 }).map((titulo) => titulo.textContent);
-      expect(anos).toEqual(["2026", "2025", "2024"]);
+      // os três anos e, depois deles, o mês aberto no painel: a lista e o painel no mesmo nível (#734)
+      const titulos = screen.getAllByRole("heading", { level: 2 }).map((titulo) => titulo.textContent);
+      expect(titulos).toEqual(["2026", "2025", "2024", "Setembro de 2026"]);
+      expect(saltosDeTitulo()).toEqual([]);
       expect(within(ano("2025")).getByText("3 competências · 1 com pendência")).toBeInTheDocument();
     });
 
@@ -1210,7 +1213,8 @@ describe("FechamentosPage", () => {
 
       const agrupar = within(screen.getByRole("group", { name: "Agrupar por" }));
       await user.click(agrupar.getByRole("button", { name: "Nenhum" }));
-      expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { level: 2, name: "2026" })).not.toBeInTheDocument();
+      expect(saltosDeTitulo()).toEqual([]);
       expect(window.localStorage.getItem("ledgr_fechamentos_agrupamento")).toBe("nenhum");
       window.localStorage.removeItem("ledgr_fechamentos_agrupamento");
     });

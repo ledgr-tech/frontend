@@ -72,9 +72,9 @@ export function Painel({
   return (
     <section className="extrato-painel" aria-label="Arquivo selecionado" data-tutorial="painel">
       {antes}
-      <h6 style={{ margin: 0 }}>Arquivo · {selo.rotulo.toLowerCase()}</h6>
+      <p className="rotulo rotulo-secao" style={{ margin: 0 }}>Arquivo · {selo.rotulo.toLowerCase()}</p>
       <div className="extrato-painel-topo">
-        <h3 className="extrato-painel-nome">{arquivo.nome}</h3>
+        <h2 className="extrato-painel-nome">{arquivo.nome}</h2>
         <IconeOrigem origem={arquivo.origem} tamanho={22} />
       </div>
       {aviso}
@@ -362,7 +362,7 @@ export function ConciliarArquivo({
 
   return (
     <div className="extrato-conciliar">
-      <h4>Conciliar este extrato</h4>
+      <h3>Conciliar este extrato</h3>
       <label className="extrato-conciliar-campo">
         <span>{`Com o extrato do ${outroLado}`}</span>
         <select className="input" value={escolhido.id} onChange={(evento) => setEscolha(evento.target.value)}>

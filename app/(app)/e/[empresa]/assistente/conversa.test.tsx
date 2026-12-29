@@ -282,7 +282,7 @@ describe("Conversa", () => {
     expect(conversa()).toHaveTextContent(
       "Setembro está 70,0% conciliado. Sobraram 42 pendências, a maior parte em “Sem correspondência no banco”.",
     );
-    expect(screen.getByRole("heading", { level: 6 })).toHaveTextContent("Assistente · olhando setembro");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Assistente · olhando setembro");
     expect(rostos()).toEqual(["sereno"]);
     expect(document.querySelector(".asst-topo .mini-mascote")).toHaveAttribute("data-rosto", "sereno");
     // o painel abriu para uma pergunta
@@ -406,7 +406,7 @@ describe("Conversa", () => {
 
       expect(within(conversa()).getAllByText("O que falta para fechar?")).toHaveLength(1);
       expect(within(conversa()).getByRole("status", { name: "O Ledgr está olhando os números" })).toBeInTheDocument();
-      expect(screen.getByRole("heading", { level: 6 })).toHaveTextContent("Assistente · olhando os números…");
+      expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Assistente · olhando os números…");
       await act(async () => {});
       expect(within(conversa()).getByRole("status", { name: "O Ledgr está preparando a resposta" })).toBeInTheDocument();
       expect(conversa()).not.toHaveTextContent("Faltam 42 decisões suas.");
@@ -672,7 +672,7 @@ describe("Conversa", () => {
       render(<Conversa contexto={null} onFechar={vi.fn()} />);
 
       expect(conversa()).toHaveTextContent("Ainda não há conciliação para eu olhar");
-      expect(screen.getByRole("heading", { level: 6 })).toHaveTextContent(/^Assistente$/);
+      expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/^Assistente$/);
       await user.click(screen.getByRole("button", { name: "Como convido alguém da equipe?" }));
 
       expect(perguntarAoAssistente).toHaveBeenCalledWith("Como convido alguém da equipe?", "fechamentos", expect.any(Array), false);

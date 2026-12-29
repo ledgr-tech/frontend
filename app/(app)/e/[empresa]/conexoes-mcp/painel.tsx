@@ -124,7 +124,7 @@ export function PainelDeConexoes({
     <div className="api-chaves conexao-guia">
       {foraDoPlano && (
         <section className="conexao-parte" aria-labelledby="conexao-fora-do-plano">
-          <h4 id="conexao-fora-do-plano" className="conexao-parte-titulo">Fora do seu plano</h4>
+          <h3 id="conexao-fora-do-plano">Fora do seu plano</h3>
           <p className="conexao-texto">{PLANO_SEM_MCP}</p>
           <div className="cfg-form-botoes">
             <LinkDoApp href="/assinatura" className="btn btn-secondary" onClick={onFechar}>Ver planos</LinkDoApp>
@@ -134,7 +134,7 @@ export function PainelDeConexoes({
 
       {!foraDoPlano && (
         <section className="conexao-parte" aria-labelledby="conexao-como-conectar">
-          <h4 id="conexao-como-conectar" className="conexao-parte-titulo">Como conectar</h4>
+          <h3 id="conexao-como-conectar">Como conectar</h3>
           <div className="pills segmentado" role="group" aria-label="Assistente">
             <button type="button" className="pill" aria-pressed={assistente === "chatgpt"} onClick={() => setAssistente("chatgpt")}>
               ChatGPT
@@ -218,7 +218,7 @@ export function PainelDeConexoes({
       {!foraDoPlano && itens.some((conexao) => !conexao.revogadaEm && !conexao.bloqueadaPorPlano) && <PerguntasSugeridas />}
 
       <section className="conexao-parte" aria-labelledby="conexao-suas">
-        <h4 id="conexao-suas" className="conexao-parte-titulo">Suas conexões</h4>
+        <h3 id="conexao-suas">Suas conexões</h3>
         {itens.length === 0 ? (
           <p className="cfg-valor">
             {foraDoPlano ? "Nenhuma conexão." : "Nenhuma conexão ainda. Siga os passos acima e ela aparece aqui."}
@@ -239,7 +239,7 @@ export function PainelDeConexoes({
       </section>
 
       <section className="conexao-parte" aria-labelledby="conexao-como-funciona">
-        <h4 id="conexao-como-funciona" className="conexao-parte-titulo">Como funciona</h4>
+        <h3 id="conexao-como-funciona">Como funciona</h3>
         <p className="conexao-texto">
           Você liga o Ledgr ao ChatGPT ou ao Claude uma vez. Depois, pergunta sobre os meses em português, e ele
           responde com os números da empresa que você escolheu. Por exemplo:

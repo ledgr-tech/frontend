@@ -703,9 +703,9 @@ function NovaConciliacao() {
               <>
                 <ImportarDoSistema temArquivoBanco={arquivoBanco !== null} />
                 <section className="nova-ia-card" aria-labelledby="nova-ia-titulo">
-                  <h3 id="nova-ia-titulo" className="font-titulo">
+                  <h2 id="nova-ia-titulo" className="font-titulo">
                     Só tem o PDF do relatório?
-                  </h3>
+                  </h2>
                   <p>
                     Use a IA que você já tem, como o ChatGPT ou o Claude, para transformar o PDF no arquivo do
                     Ledgr. Você confere as linhas antes de confirmar.

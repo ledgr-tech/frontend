@@ -6,6 +6,7 @@ import type { Execucao } from "@/lib/adaptadores";
 import type { BuscaDoHistorico, ListaExecucoes, MesesDoHistorico, Resultado } from "../conciliacoes/acoes";
 import HistoricoPage from "./page";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { saltosDeTitulo } from "@/tests/titulos";
 
 // quem fala com o backend é a action; aqui ela só devolve o que ele responderia
 const listarExecucoes = vi.fn<(pagina?: number, competencia?: string) => Promise<Resultado<ListaExecucoes>>>();
@@ -219,6 +220,7 @@ describe("HistoricoPage", () => {
     com([comTaxa("e3", "B", "2026-09-24T17:02:11Z", 4), comTaxa("e1", "A", "2026-08-02T19:20:00Z", 8)]);
     await renderizar();
     expect(screen.getByRole("heading", { level: 1, name: "Histórico" })).toBeInTheDocument();
+    expect(saltosDeTitulo()).toEqual([]);
     expect(screen.getByText("96,0% em setembro")).toBeInTheDocument();
     // de 92% em agosto para 96% em setembro
     expect(screen.getByText("Subiu 4,0 pontos desde agosto.")).toBeInTheDocument();

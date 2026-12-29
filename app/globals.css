@@ -408,7 +408,7 @@ p.eyebrow {
   border: 1px solid var(--color-divider); border-radius: var(--radius-md); background: var(--color-surface);
 }
 .nova-ia-card { padding-right: 200px; }
-.nova-ia-card h3, .nova-sistema-card h3 { margin: 0; font-size: 21px; font-weight: 600; }
+:is(.nova-ia-card, .nova-sistema-card) :is(h2, h3) { margin: 0; font-size: 21px; font-weight: 600; }
 .nova-ia-card p, .nova-sistema-card > p { margin: 0; max-width: 72ch; font-size: var(--texto-corpo); line-height: 1.55; color: color-mix(in srgb, var(--color-text) 76%, transparent); }
 .nova-ia-card .btn { margin-top: 6px; }
 .nova-ia-card .btn svg, .nova-sistema-card .btn svg { width: 16px; height: 16px; }
@@ -572,6 +572,8 @@ p.eyebrow {
 .ia-prompt { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border: 1px solid var(--color-divider); border-radius: var(--radius-md); }
 .ia-prompt-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .ia-prompt h2, .ia-erros h2 { margin: 0; font-size: 20px; font-weight: 600; }
+/* dentro do cartão "Importar de um sistema" */
+.ia-erros h3 { margin: 0 0 var(--space-2); font-size: 24px; }
 /* o prompt rola sem barra (pedido de 17/11): a máscara esfuma a borda e o "Mais abaixo" fica no pé do quadro */
 .ia-prompt-texto { position: relative; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--color-text) 5%, transparent); }
 /* é o prompt que cresce com a janela (~560px são o resto da tela): a página não rola */
@@ -2843,11 +2845,14 @@ html:has(.app-shell):has(.painel-lateral) { overflow: hidden; scrollbar-gutter: 
 .app-shell .vg-bloco-rotulo { font-family: var(--font-body); }
 :is(.app-shell, .vitrine-app, .janela-conciliacao) h6 { color: var(--texto-apagado); }
 /* Rótulo pequeno em caixa alta: o "lançamentos processados" em cima do número, o "atual" do plano,
-   o "assistente" do menu. Uma régua só, com o espaçamento do h6 do guia (+0,08em); o h6, em 14px, é
-   o rótulo de seção, e o cabeçalho de tabela fica nos 11px dele, junto com a tabela. */
+   o "assistente" do menu. Uma régua só, com o espaçamento do h6 do guia (+0,08em); o cabeçalho de tabela
+   fica nos 11px dele, junto com a tabela. */
 .rotulo, .dash-rotulo, .det-kicker, .app-assistente-chamada, .ass-plano-atual, .consent-rotulo {
   font-size: var(--texto-legenda); letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-apagado);
 }
+/* o rótulo de seção, em 14px: num <p> quando fica acima do título, ou no <h2>/<h3> que ele mesmo é. A tag segue a
+   ordem dos títulos; o desenho é o mesmo do h6, que ainda aparece nas capturas da ajuda */
+.rotulo.rotulo-secao { font: 600 var(--texto-corpo)/1.12 var(--font-body); text-wrap: balance; }
 
 /* ── Comparação em duas folhas ────────────────────────────────────────────────
    O extrato do banco e o do sistema são coisas diferentes: cada um é uma folha de
@@ -3939,7 +3944,7 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
   box-shadow: 0 0 0 1px var(--color-text), var(--shadow-md);
 }
 .extrato-conciliar { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-top: 14px; border-top: 1px solid var(--color-divider); }
-.extrato-conciliar h4 { margin: 0; font-size: var(--texto-destaque); }
+.extrato-conciliar h3 { margin: 0; font: 600 var(--texto-destaque)/1.12 var(--font-body); }
 .extrato-conciliar-campo { display: flex; flex-direction: column; gap: 6px; width: 100%; font-size: var(--texto-nota); color: var(--texto-apagado); }
 .extrato-conciliar-campo select { width: 100%; color: var(--color-text); }
 .extrato-conciliar-erro { margin: 0; font-size: var(--texto-nota); color: var(--color-erro); }
@@ -4022,7 +4027,7 @@ a.rodadas-quadrado:hover { border-color: var(--color-text); background: var(--ti
 .extrato-abrir { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
 .extrato-abrir .btn { justify-content: center; width: 100%; }
 .extrato-abrir-dica { font-size: var(--texto-nota); text-align: center; color: var(--texto-apagado); }
-.extrato-nao-lidas h4 { margin: 0 0 8px; font-size: var(--texto-destaque); font-weight: 600; color: var(--color-accent-700); }
+.extrato-nao-lidas h3 { margin: 0 0 8px; font: 600 var(--texto-destaque)/1.12 var(--font-body); color: var(--color-accent-700); }
 .extrato-nao-lidas ul {
   /* sem rolagem própria: o painel já rola, e uma barra dentro da outra prendia a roda do mouse */
   margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px;
@@ -4797,7 +4802,7 @@ html:not([data-menu="recolhido"]) .app-assistente .mini-mascote { order: 1; marg
 .conexao-guia { gap: 24px; }
 .conexao-parte { display: flex; flex-direction: column; gap: 12px; }
 .conexao-parte + .conexao-parte { padding-top: 22px; border-top: 1px solid var(--color-divider); }
-.conexao-parte-titulo { margin: 0; font-size: var(--texto-grande); font-weight: 600; }
+.conexao-parte > h3 { margin: 0; font: 600 var(--texto-grande)/1.12 var(--font-body); }
 /* as perguntas para a IA por tema (#429): um degrau abaixo do título da parte */
 .conexao-grupo { display: flex; flex-direction: column; gap: 6px; }
 .conexao-grupo-titulo { margin: 0; font-size: var(--texto-corpo); font-weight: 600; color: var(--texto-apagado); }
@@ -5569,7 +5574,7 @@ th:is([aria-sort="ascending"], [aria-sort="descending"]) .th-ordena-seta { opaci
   animation: cartao-lancamento-surgir var(--dur-rapida) var(--ease-out);
 }
 /* rótulo de cartão flutuante: o quarto uso do dourado, como o do assistente */
-.cartao-lancamento h6 { margin: 0 0 8px; font-size: var(--texto-legenda); color: var(--color-accent-700); }
+.cartao-lancamento .rotulo { margin: 0 0 8px; font-weight: 600; line-height: 1.12; text-wrap: balance; color: var(--color-accent-700); }
 .cartao-lancamento-titulo {
   margin-bottom: 10px;
   font-family: var(--font-heading); font-size: 19px; font-weight: 600; line-height: 1.24;
@@ -6177,8 +6182,8 @@ html[data-tema="escuro"] .app-shell {
 }
 .ass-plano-erro { margin: 0; font-size: var(--texto-corpo); color: var(--color-erro); }
 .ass-plano .btn { margin-top: auto; font-size: var(--texto-corpo); padding: 9px 16px; }
-/* nome e preço do plano são título: Newsreader, como os h1–h3 e os números grandes */
-.app-shell :is(.ass-plano-nome, .ass-plano-preco) {
+/* o preço do plano é título como o nome: Newsreader, como os h1–h3 e os números grandes */
+.app-shell .ass-plano-preco {
   font-family: var(--font-titulo); font-variant-numeric: lining-nums tabular-nums;
 }
 

@@ -167,7 +167,7 @@ export function ImportacaoInterrompida({
 
   const cabecalho = (
     <>
-      <h6 style={{ margin: "0 0 6px" }}>Importação interrompida</h6>
+      <p className="rotulo rotulo-secao" style={{ margin: "0 0 6px" }}>Importação interrompida</p>
       <span style={{ fontSize: "var(--texto-corpo)", color: "var(--texto-apagado)", overflowWrap: "anywhere" }}>{subtitulo}</span>
     </>
   );
@@ -184,9 +184,9 @@ export function ImportacaoInterrompida({
         </div>
 
         <div>
-          <h3 id="colunas-encontradas" style={{ margin: "0 0 12px", fontSize: 20, fontWeight: 600 }}>
+          <h2 id="colunas-encontradas" style={{ margin: "0 0 12px", fontSize: 20, fontWeight: 600 }}>
             Colunas encontradas no arquivo
-          </h3>
+          </h2>
           <div className="dash-tabela-rolagem">
             <table className="table" aria-labelledby="colunas-encontradas">
               <thead>
@@ -276,7 +276,7 @@ export function ImportacaoInterrompida({
 
       <div className="importacao-mapa">
         <div>
-          <h3 style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 600 }}>Colunas do arquivo</h3>
+          <h2 style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 600 }}>Colunas do arquivo</h2>
           {tabela.colunas.map((coluna, indice) => {
             const papel = mapa[indice];
             return (
@@ -332,9 +332,9 @@ export function ImportacaoInterrompida({
 
         <div className="importacao-previa">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-            <h3 id="como-o-ledgr-vai-ler" style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>
+            <h2 id="como-o-ledgr-vai-ler" style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>
               Como o Ledgr vai ler
-            </h3>
+            </h2>
             <span className={pronto ? "selo selo-ok" : "selo selo-atencao"}>
               {pronto ? "Pronto" : calculo && !resultado ? "Conferindo…" : "Incompleto"}
             </span>

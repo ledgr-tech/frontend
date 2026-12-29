@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { Conciliacao } from "@/lib/mock-data";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { naEmpresa, perguntaAoSair } from "@/tests/aviso-ao-sair";
+import { saltosDeTitulo } from "@/tests/titulos";
 import DetalheDivergenciaPage from "./page";
 import { DetalheDivergencia } from "./detalhe";
 
@@ -180,6 +181,7 @@ describe("DetalheDivergenciaPage", () => {
     render(<DetalheDivergenciaPage />);
 
     expect(await screen.findByText("O que provavelmente aconteceu")).toBeInTheDocument();
+    expect(saltosDeTitulo()).toEqual([]);
     expect(
       screen.getByText("Juros de dois dias de atraso não lançados no sistema."),
     ).toBeInTheDocument();
@@ -443,6 +445,7 @@ describe("DetalheDivergenciaPage", () => {
     render(<DetalheDivergenciaPage />);
 
     expect(await screen.findByText("O banco cobrou R$ 36 de juros pelo atraso.")).toBeInTheDocument();
+    expect(saltosDeTitulo()).toEqual([]);
     // os Termos prometem o selo em todo texto escrito pela IA
     expect(screen.getByText("Gerada por IA · confira antes de decidir")).toBeInTheDocument();
     expect(document.querySelector(".det-causa img")?.getAttribute("src")).toContain("mascote-lupa");

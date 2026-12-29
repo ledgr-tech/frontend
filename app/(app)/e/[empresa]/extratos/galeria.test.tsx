@@ -7,6 +7,7 @@ import { criarLeitorDeMotivos } from "./linhas-nao-lidas";
 import { ProvedorDaConta } from "../conta";
 import type { Papel } from "@/lib/papel";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { saltosDeTitulo } from "@/tests/titulos";
 
 // conciliar um arquivo já enviado chama a action; aqui ela só responde como o backend
 const conciliar = vi.fn();
@@ -169,6 +170,13 @@ describe("O painel do arquivo", () => {
     expect(painel().queryByText("Conciliado com")).not.toBeInTheDocument();
   });
 
+  // o painel vem depois do ano da lista, que é h2: o arquivo é outro h2, e o que está dentro dele, h3
+  it.each([["com linhas não lidas", "s-set"], ["ainda sem conciliação", "s-ago"]])("%s, os títulos descem um nível de cada vez (#734)", async (_caso, id) => {
+    mostrar(por(id));
+    expect(await painel().findAllByRole("heading")).toHaveLength(2);
+    expect(saltosDeTitulo(document.body, 1)).toEqual([]);
+  });
+
   it("não mostra o id interno do arquivo", () => {
     mostrar(por("b-set"));
     expect(painel().queryByText("Identificador")).not.toBeInTheDocument();
@@ -177,7 +185,7 @@ describe("O painel do arquivo", () => {
   it("põe o caminho de volta antes do título e o aviso depois do nome", () => {
     render(<Painel mesesFechados={null} lerMotivos={criarLeitorDeMotivos()} arquivo={por("b-set")} arquivos={ARQUIVOS} antes={<button type="button">Voltar</button>} aviso={<p>Substituída</p>} />);
     const regiao = screen.getByRole("region", { name: "Arquivo selecionado" });
-    const ordem = [...regiao.querySelectorAll("button, h6, h3, p")].map((el) => el.textContent);
+    const ordem = [...regiao.querySelectorAll("button, h2, p")].map((el) => el.textContent);
     expect(ordem.indexOf("Voltar")).toBeLessThan(ordem.findIndex((t) => t?.startsWith("Arquivo ·")));
     expect(ordem.indexOf("Substituída")).toBeGreaterThan(ordem.indexOf("sicredi-setembro.ofx"));
   });

@@ -11,6 +11,7 @@ import { ProvedorDaConta } from "../../conta";
 import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import type { Assinatura, PrecoDoPlano } from "@/lib/assinatura";
 import { naEmpresa, perguntaAoSair } from "@/tests/aviso-ao-sair";
+import { saltosDeTitulo } from "@/tests/titulos";
 
 const push = vi.fn();
 // a query da tela (?sistema=): a importação via IA confirmada chega com o id do extrato do sistema
@@ -181,6 +182,11 @@ describe("NovaConciliacaoPage", () => {
     const folha = screen.getByLabelText("Extrato do sistema").closest("label") as HTMLElement;
     expect(folha.querySelector(".nova-folha-rotulo")).toHaveTextContent(/^Sistema$/);
     expect(folha.querySelector(".nova-folha-titulo")).toHaveTextContent(/^Extrato do sistema$/);
+  });
+
+  it("os títulos descem um nível de cada vez (#734)", () => {
+    render(<NovaConciliacaoPage />);
+    expect(saltosDeTitulo()).toEqual([]);
   });
 
   it("diz a regra de ouro em frases, sem travessão", () => {

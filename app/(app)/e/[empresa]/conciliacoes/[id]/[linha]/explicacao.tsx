@@ -88,7 +88,7 @@ export function ExplicacaoDaDivergencia({
         />
       </InkHover>
       <div className="det-causa-corpo">
-        <h6 style={{ margin: "0 0 8px" }}>O que provavelmente aconteceu</h6>
+        <h2 className="rotulo rotulo-secao" style={{ margin: "0 0 8px" }}>O que provavelmente aconteceu</h2>
 
         {pronta ? (
           // a explicação pedida é digitada na tela; o resto esmaece depois que o texto termina
