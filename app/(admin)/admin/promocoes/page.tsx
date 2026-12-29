@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { listarPromocoes } from "../acoes";
+import { FalhaDoPainel } from "../falha";
 import { NavDoAdmin, Paginacao } from "../navegacao";
 import { POR_PAGINA } from "../situacao";
 import { datasDaPromocao } from "../promocao";
@@ -20,9 +21,11 @@ export default async function PromocoesPage({ searchParams }: { searchParams: Pr
         <h1 className="tela-titulo">Promoções por plano</h1>
       </header>
       {!r.ok ? (
-        <p role="alert">
-          {r.status === 404 ? "As promoções ainda não estão disponíveis neste ambiente." : r.erro}
-        </p>
+        r.status === 404 ? (
+          <p role="alert">As promoções ainda não estão disponíveis neste ambiente.</p>
+        ) : (
+          <FalhaDoPainel oQue="as promoções" falha={r} />
+        )
       ) : (
         <>
           <PainelDePromocoes itens={r.dados.itens} {...datasDaPromocao(new Date())} />

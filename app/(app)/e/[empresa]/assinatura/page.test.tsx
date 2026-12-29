@@ -510,11 +510,35 @@ describe("AssinaturaPage", () => {
       expect(assinar).toHaveAccessibleDescription("Indisponível neste período");
     });
 
-    it("gestor e analista veem os planos, mas só o administrador assina", async () => {
-      await montar(conta({ situacao: "teste" }), { papel: "gestor" });
-      const assinar = within(painel()).getByRole("button", { name: "Assinar o Padrão" });
-      expect(assinar).toBeDisabled();
-      expect(assinar).toHaveAccessibleDescription("Só o administrador do escritório assina.");
+    describe("pelo papel, com uma promoção no ar", () => {
+      beforeEach(() => {
+        const promocao = { codigo: "VOLTA20", descricao: "20% de desconto", valido_ate: "2099-12-31T23:59:59Z", valor_com_desconto_centavos: 23920 };
+        precos.atuais = adaptarPrecos([{ plano: "padrao", periodo: "mensal", valor_centavos: 29900, promocao }]);
+      });
+
+      it("o administrador lê o código e a primeira cobrança, e assina", async () => {
+        await montar(conta({ situacao: "teste_encerrado" }));
+        expect(painel()).toHaveTextContent("Com o código VOLTA20");
+        expect(within(painel()).getByText("Primeira cobrança")).toBeInTheDocument();
+        expect(within(painel()).getByRole("button", { name: "Assinar o Padrão" })).toBeEnabled();
+        expect(painel()).not.toHaveTextContent(/peça ao administrador/i);
+      });
+
+      it.each(["gestor", "analista"] as const)("o %s vê os planos e a quem pedir, sem o Assinar nem os passos de quem paga", async (papel) => {
+        await montar(conta({ situacao: "teste_encerrado" }), { papel });
+        expect(planos()).toHaveLength(3);
+        expect(painel()).toHaveTextContent("Peça ao administrador do escritório para assinar um plano.");
+        expect(painel()).not.toHaveTextContent(/VOLTA20|cobrança|é feita agora/i);
+        expect(screen.queryByRole("button", { name: /^Assinar/ })).not.toBeInTheDocument();
+      });
+    });
+
+    it("com o cartão fora do ar, o analista também só lê a quem pedir: falar com a equipe é com o administrador", async () => {
+      precos.atuais = null;
+      await montar(conta({ situacao: "teste" }), { papel: "analista" });
+      expect(screen.getByRole("note")).toHaveTextContent(/^Só o administrador do escritório assina\.$/);
+      expect(painel()).toHaveTextContent("Peça ao administrador do escritório para assinar um plano.");
+      expect(screen.queryByRole("link", { name: "Fale com a gente para assinar" })).not.toBeInTheDocument();
     });
 
     it("mostra a franquia de conciliações do mês", async () => {
@@ -531,6 +555,40 @@ describe("AssinaturaPage", () => {
       await montar(conta({ situacao: "teste" }));
       expect(cartao("Essencial")).toHaveTextContent("até 30 conciliações por mês");
       expect(cartao("Padrão").textContent).not.toMatch(/conciliações|ilimitad/i);
+    });
+
+    it.each(["admin", "analista"] as const)("antes de assinar, o %s vê quantas empresas e pessoas cabem em cada plano, em todo período", async (papel) => {
+      precos.atuais = adaptarPrecos(
+        (["mensal", "anual"] as const).flatMap((periodo) => [
+          { plano: "essencial", periodo, valor_centavos: 14900, limites: { empresas: 1, usuarios: 1, conciliacoes_por_mes: 10 } },
+          { plano: "padrao", periodo, valor_centavos: 29900, limites: { empresas: 10, usuarios: 5, conciliacoes_por_mes: 50 } },
+        ]),
+      );
+      const user = userEvent.setup();
+      await montar(conta({ situacao: "teste_encerrado" }), { papel });
+      expect(within(cartao("Essencial")).getByText("1 empresa · 1 pessoa")).toBeInTheDocument();
+      expect(within(cartao("Padrão")).getByText("10 empresas · 5 pessoas")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Anual" }));
+      expect(within(cartao("Padrão")).getByText("10 empresas · 5 pessoas")).toBeInTheDocument();
+    });
+
+    it("sem limite ou sem o dado, o cartão só mostra o número que veio, e nunca ilimitado", async () => {
+      precos.atuais = adaptarPrecos([
+        { plano: "essencial", periodo: "mensal", valor_centavos: 14900, limites: { empresas: 1000, usuarios: null } },
+        { plano: "padrao", periodo: "mensal", valor_centavos: 29900, limites: { empresas: 0, usuarios: "5" } },
+        { plano: "avancado", periodo: "mensal", valor_centavos: 59900 },
+      ]);
+      await montar(conta({ situacao: "teste" }));
+      expect(within(cartao("Essencial")).getByText("1.000 empresas")).toBeInTheDocument();
+      for (const nome of ["Padrão", "Avançado"]) expect(cartao(nome).textContent).not.toMatch(/empresa|pessoa|null|ilimitad/i);
+    });
+
+    it("quem já assina vê o próprio uso e os limites do plano no mesmo cartão", async () => {
+      precos.atuais = adaptarPrecos([{ plano: "padrao", periodo: "mensal", valor_centavos: 29900, limites: { empresas: 10, usuarios: 5, conciliacoes_por_mes: 50 } }]);
+      const cobranca = { status: "active", plano: "padrao" as const, periodo: "mensal" as const, periodoAtualFim: null, cancelaNoFim: false };
+      await montar(conta({ situacao: "ativo", plano: "padrao", cobranca }), { limites: { empresas: null, usuarios: null, conciliacoes: { usadas: 3, maximo: 50 } } });
+      expect(cartao("Padrão")).toHaveTextContent("3 de 50 conciliações este mês");
+      expect(within(cartao("Padrão")).getByText("10 empresas · 5 pessoas")).toBeInTheDocument();
     });
 
     it("ativo sem a cobrança da Stripe (o piloto ativado à mão) segue a tela de demonstração", async () => {

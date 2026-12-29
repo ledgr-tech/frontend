@@ -22,3 +22,9 @@ Enquanto a cobrança não chega, a ação `mudouAssinatura` consulta a sessão a
 ## Gesto de confirmação
 
 A janela de confirmação da assinatura usa o gesto `comemorar` uma vez. A chuva de confetes termina em até três segundos. A opção Parado em Aparência mostra a medalha estática e dispensa a chuva. Com a redução de movimento do dispositivo, a medalha e os confetes permanecem imóveis. Os controles e os critérios de confirmação em `VoltaDaStripe` continuam independentes da animação. A volta com pagamento pendente não dispara a comemoração.
+
+## Quem assina e o que cabe em cada plano
+
+Só o administrador assina. Para o gestor e o analista, a Nova conciliação bloqueada (`conciliacoes/nova/planos-bloqueados.tsx`) e o painel do plano (`ParaAssinar`, em `painel-do-plano.tsx`) dizem para pedir ao administrador, no lugar do botão e dos passos de quem paga (promoção e primeira cobrança). O texto do 402 também fica de fora para eles, porque manda escolher, trocar ou assinar um plano, e o "Fale com a gente para assinar", de quando o cartão está fora do ar, só o administrador vê. O papel vem de `usePapel()`, e a trava que vale é a do backend.
+
+As folhas dos planos dizem quantas empresas e pessoas cabem (`quantosCabem`, em `painel.tsx`), antes e depois de assinar, com os `limites` de `GET /assinatura/precos`. Limite nulo é dado que não veio, nunca "ilimitado": aquela parte da linha some.

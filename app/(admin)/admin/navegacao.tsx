@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { POR_PAGINA } from "./situacao";
 
-const SECOES = [
+export const SECOES = [
   { href: "/admin", rotulo: "Contas" },
   { href: "/admin/estados", rotulo: "Estados" },
   { href: "/admin/pagamentos", rotulo: "Pagamentos" },
@@ -13,7 +13,8 @@ const SECOES = [
 /** As telas do painel interno (#222 e #236), como links no controle segmentado. */
 export function NavDoAdmin({ atual }: { atual: (typeof SECOES)[number]["href"] }) {
   return (
-    <nav aria-label="Painel interno" className="pills segmentado adm-folga-baixo-16">
+    // nome próprio na transição, como o menu do app: as abas do esqueleto e as da tela piscavam ao se trocar
+    <nav aria-label="Painel interno" className="pills segmentado adm-folga-baixo-16" style={{ viewTransitionName: "abas-do-painel" }}>
       {SECOES.map((s) => (
         <Link prefetch={false} key={s.href} href={s.href} className="pill" aria-current={s.href === atual ? "page" : undefined}>
           {s.rotulo}

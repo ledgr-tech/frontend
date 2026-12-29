@@ -31,6 +31,7 @@ import { ItensDoPlano } from "./itens-do-plano";
 import { PainelDoPlano, POR_EXTENSO, TextoDaFranquia } from "./painel-do-plano";
 import { SeletorDePeriodo } from "./seletor-de-periodo";
 import { VoltaDaStripe } from "./volta-da-stripe";
+import "./folhas.css";
 
 const MOTIVO_ID = "assinatura-motivo";
 // não o texto padrão, "Nenhum dado foi alterado": aqui se chega logo depois de pagar ou de usar um código
@@ -62,6 +63,20 @@ function contexto(assinatura: Assinatura): string[] {
   }
   const textos = { sem_plano: "sem plano", teste_encerrado: "teste grátis encerrado", assinatura_encerrada: "assinatura encerrada", pagamento_pendente: "pagamento pendente" };
   return [textos[situacao as keyof typeof textos] ?? ""];
+}
+
+/**
+ * "10 empresas · 5 pessoas", de qualquer período do plano; cada parte só com número, porque null é "não mostrar",
+ * nunca "ilimitado". A `textoDosLimites` da landing traz junto a franquia, que aqui tem linha própria.
+ */
+function quantosCabem(precos: PrecoDoPlano[] | null, plano: PlanoId): string {
+  const { empresas = null, usuarios = null } = precos?.find((p) => p.plano === plano) ?? {};
+  return [
+    empresas !== null && `${empresas.toLocaleString("pt-BR")}\u00a0${empresas === 1 ? "empresa" : "empresas"}`,
+    usuarios !== null && `${usuarios.toLocaleString("pt-BR")}\u00a0${usuarios === 1 ? "pessoa" : "pessoas"}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /**
@@ -133,7 +148,7 @@ export function PainelDaAssinatura({ precos: lidos }: { precos: PrecoDoPlano[] |
   const usaCodigo = !cobranca && (situacao === "sem_plano" || situacao === "teste" || situacao === "teste_encerrado");
   const planoAtual = assinando ? (cobranca?.plano ?? planoDaConta) : null;
   const planoAberto = aberto ?? planoDoLink ?? planoAtual ?? planoDaConta ?? daLanding ?? "padrao";
-  const motivo = !precos ? "A assinatura pelo cartão ainda não está no ar." : papel !== "admin" ? "Só o administrador do escritório assina." : null;
+  const motivo = papel !== "admin" ? "Só o administrador do escritório assina." : !precos ? "A assinatura pelo cartão ainda não está no ar." : null;
   const doPeriodo = (plano: PlanoId) => precos?.find((p) => p.plano === plano && p.periodo === periodo);
   const volume = PLANOS.find((p) => p.contato)!;
   // "Grátis até": só no teste que ainda não cobra na hora (48 h da Stripe mais 1 min de margem do backend; `cobrancaImediata`)
@@ -184,7 +199,7 @@ export function PainelDaAssinatura({ precos: lidos }: { precos: PrecoDoPlano[] |
           <p role="note" className="aviso-demonstracao">
             <span id={MOTIVO_ID}>{motivo}</span>
             {/* com o cartão fora do ar, assinar segue sendo pela equipe, como era na /plano */}
-            {!precos && (
+            {!precos && papel === "admin" && (
               <>
                 {" "}
                 <a href="mailto:ledgrtech@gmail.com?subject=Assinar%20um%20plano">Fale com a gente para assinar</a>
@@ -229,6 +244,7 @@ export function PainelDaAssinatura({ precos: lidos }: { precos: PrecoDoPlano[] |
                       periodo={periodo}
                       comPrecos={precos !== null}
                       franquia={textoDaFranquia(precos, plano.id)}
+                      cabem={quantosCabem(precos, plano.id)}
                       uso={plano.id === planoAtual ? (limites?.conciliacoes ?? null) : null}
                       seu={plano.id === planoAtual}
                       pendente={situacao === "pagamento_pendente"}
@@ -286,6 +302,7 @@ function FolhaDoPlano({
   periodo,
   comPrecos,
   franquia,
+  cabem,
   uso,
   seu,
   pendente,
@@ -299,6 +316,7 @@ function FolhaDoPlano({
   periodo: Periodo;
   comPrecos: boolean;
   franquia: string | null;
+  cabem: string;
   uso: Limite | null;
   seu: boolean;
   pendente: boolean;
@@ -313,7 +331,8 @@ function FolhaDoPlano({
         <span className="extrato-folha mes-folha ass-folha">
           <span className="extrato-folha-titulo">{seu ? "Seu plano" : "Plano"}</span>
           <span className="mes-folha-nome">{nome}</span>
-          {(comPrecos || franquia || uso) && <MeioDaFolha franquia={franquia} uso={uso} />}
+          {(franquia || uso || (comPrecos && !cabem)) && <MeioDaFolha franquia={franquia} uso={uso} />}
+          {cabem && <span className="ass-folha-meio">{cabem}</span>}
           {!comPrecos && <ItensDoPlano plano={id} />}
           {/* sem os preços da Stripe, nenhum valor: os de lib/planos não valem (#296) */}
           {comPrecos && (

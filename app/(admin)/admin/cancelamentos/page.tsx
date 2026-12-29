@@ -4,6 +4,7 @@ import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { formatarDataBrasilia } from "../../../(app)/e/[empresa]/dashboard/resumo";
 import { listarCancelamentos } from "../acoes";
 import { ROTULO_DA_ORIGEM, ROTULO_DO_PERIODO, enderecoDaLista } from "../cobranca";
+import { FalhaDoPainel } from "../falha";
 import { NavDoAdmin, Paginacao } from "../navegacao";
 
 type Busca = { situacao?: string; origem?: string; desde?: string; ate?: string; pagina?: string };
@@ -70,7 +71,7 @@ export default async function CancelamentosPage({ searchParams }: { searchParams
         </div>
 
         {!r.ok ? (
-          <p role="alert">{r.erro}</p>
+          <FalhaDoPainel oQue="os cancelamentos" falha={r} />
         ) : r.dados.itens.length === 0 ? (
           <p>Nenhum cancelamento encontrado.</p>
         ) : (

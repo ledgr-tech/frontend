@@ -4,6 +4,7 @@ import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { formatarDataBrasilia, formatarDataHora } from "../../../(app)/e/[empresa]/dashboard/resumo";
 import { listarPagamentos } from "../acoes";
 import { ROTULO_DO_PAGAMENTO, enderecoDaLista, formatarValor } from "../cobranca";
+import { FalhaDoPainel } from "../falha";
 import { NavDoAdmin, Paginacao } from "../navegacao";
 
 type Busca = { status?: string; desde?: string; ate?: string; pagina?: string };
@@ -63,7 +64,7 @@ export default async function PagamentosPage({ searchParams }: { searchParams: P
         </div>
 
         {!r.ok ? (
-          <p role="alert">{r.erro}</p>
+          <FalhaDoPainel oQue="os pagamentos" falha={r} />
         ) : r.dados.itens.length === 0 ? (
           <p>Nenhum pagamento encontrado.</p>
         ) : (

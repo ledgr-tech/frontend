@@ -1,0 +1,10 @@
+/* Com a linha de empresas e pessoas, a folha estreita passava da altura fixa de globals.css. Aqui a altura é mínima, e
+   a folha mais alta dá a das outras, para o preço seguir alinhado; com o selo embaixo só da sua, quem iguala é o
+   subgrid. O ul no seletor vence o [data-longo] de lá em qualquer ordem; até 560px a altura mínima é a de lá. */
+ul.ass-folhas .ass-folha { flex: 1; }
+ul.ass-folhas .ass-folha-pe { padding-top: 8px; }
+ul.ass-folhas:has(.selo) :is(li, .extrato-cartao) { display: grid; grid-template-rows: subgrid; grid-row: span 2; align-items: stretch; justify-items: start; }
+@media (min-width: 561px) {
+  ul.ass-folhas .ass-folha { height: auto; min-height: 234px; transition-property: min-height, box-shadow, border-color, transform; }
+  ul.ass-folhas[data-longo] .ass-folha { min-height: 276px; }
+}
