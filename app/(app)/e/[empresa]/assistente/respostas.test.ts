@@ -90,7 +90,7 @@ describe("montarContexto", () => {
     });
   });
 
-  it("'casaram sozinhos' e a taxa contam só o motor, sem o par com o valor do banco aceito (backend #217)", () => {
+  it("'conciliados automaticamente' e a taxa contam só o motor, sem o par com o valor do banco aceito (backend #217)", () => {
     const aceito = { tipo: "valor_do_banco_aceito" as const, texto: null, autor: "Ana", em: "2026-09-30T13:12:00Z", rodada: 1, situacao: "aprovada" as const, loteId: "lote-1", loteTamanho: 2 };
     const ctx = contexto([
       linha("m1", "match_exato", 100, 100),
@@ -98,9 +98,9 @@ describe("montarContexto", () => {
       { ...linha("s1", "divergente_valor", null, -12604), decisao: aceito },
       linha("x1", "sem_correspondencia", 50, null),
     ]);
-    // o "% conciliado" conta o par aceito (2 de 4); o "casaram sozinhos", só o motor (1 de 4)
+    // o "% conciliado" conta o par aceito (2 de 4); o "conciliados automaticamente", só o motor (1 de 4)
     expect(ctx).toMatchObject({ processados: 4, batidos: 1, taxa: 50, taxaDoMotor: 25 });
-    expect(texto("resumo do mês", ctx)).toContain("1 casou sozinho (25,0%)");
+    expect(texto("resumo do mês", ctx)).toContain("1 conciliado automaticamente (25,0%)");
     expect(saudacao(ctx)).toContain("Setembro está 50,0% conciliado.");
   });
 
@@ -139,7 +139,7 @@ describe("responder", () => {
   it("resume o mês com os números reais", () => {
     const resposta = responder("Resumo de setembro", contexto())!;
     expect(texto("Resumo de setembro", contexto())).toBe(
-      "Setembro: 6 lançamentos. 3 casaram sozinhos (50,0%). Ficaram R$ 4.261 em aberto, em 3 linhas.",
+      "Setembro: 6 lançamentos. 3 conciliados automaticamente (50,0%). Ficaram R$ 4.261 em aberto, em 3 linhas.",
     );
     expect(resposta.link).toEqual({ href: "/conciliacoes/banco-1?sistema=sistema-1", rotulo: "Abrir a conciliação" });
   });
@@ -311,20 +311,20 @@ describe("concordância", () => {
 
   it("resume no singular uma linha casada, uma sobra sem dinheiro e uma linha não lida", () => {
     expect(texto("Resumo de setembro", contexto([casada("l1"), semDinheiro("l2")], umaNaoLida))).toBe(
-      "Setembro: 2 lançamentos. 1 casou sozinho (50,0%). Sobrou 1 linha, sem dinheiro em aberto. Atenção: 1 linha de erp.csv não foi lida e ficou fora da conta.",
+      "Setembro: 2 lançamentos. 1 conciliado automaticamente (50,0%). Sobrou 1 linha, sem dinheiro em aberto. Atenção: 1 linha de erp.csv não foi lida e ficou fora da conta.",
     );
   });
 
   it("resume no plural com duas linhas de cada", () => {
     const linhas = [casada("l1"), casada("l2"), semDinheiro("l3"), semDinheiro("l4")];
     expect(texto("Resumo de setembro", contexto(linhas, duasNaoLidas))).toBe(
-      "Setembro: 4 lançamentos. 2 casaram sozinhos (50,0%). Sobraram 2 linhas, sem dinheiro em aberto. Atenção: 2 linhas de erp.csv não foram lidas e ficaram fora da conta.",
+      "Setembro: 4 lançamentos. 2 conciliados automaticamente (50,0%). Sobraram 2 linhas, sem dinheiro em aberto. Atenção: 2 linhas de erp.csv não foram lidas e ficaram fora da conta.",
     );
   });
 
   it("resume com zero linhas casadas no plural, sem aviso quando tudo foi lido", () => {
     expect(texto("Resumo de setembro", contexto([semDinheiro("l1"), semDinheiro("l2")]))).toBe(
-      "Setembro: 2 lançamentos. 0 casaram sozinhos (0,0%). Sobraram 2 linhas, sem dinheiro em aberto.",
+      "Setembro: 2 lançamentos. 0 conciliados automaticamente (0,0%). Sobraram 2 linhas, sem dinheiro em aberto.",
     );
   });
 

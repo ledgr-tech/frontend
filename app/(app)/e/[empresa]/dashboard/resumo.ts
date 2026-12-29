@@ -124,14 +124,14 @@ export type Resumo = {
   processados: number;
   /** Conciliadas: o que o motor casou mais os pares com o valor do banco aceito (backend #217). */
   batidos: number;
-  /** Só o que o motor casou sozinho, sem os pares aceitos: o "casaram sozinhos" do assistente. */
+  /** Só o que o motor casou sozinho, sem os pares aceitos: o "conciliados automaticamente" do assistente. */
   casadosPeloMotor: number;
   /**
    * O "% conciliado", de 0 a 100: as conciliadas (com os pares aceitos) sobre as linhas, o mesmo número da `taxa` da
    * mesa de Fechamentos. Um par aceito pela pessoa está conciliado.
    */
   taxaMatch: number;
-  /** De 0 a 100, só o que o motor casou: a taxa do "casaram sozinhos". */
+  /** De 0 a 100, só o que o motor casou: a taxa do "conciliados automaticamente". */
   taxaDoMotor: number;
   divergentes: number;
   valorDivergente: number;
