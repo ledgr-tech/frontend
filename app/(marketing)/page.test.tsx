@@ -548,7 +548,7 @@ describe("LandingPage", () => {
   });
 
   it("shows no price, only the free trial, until the final prices are in the live catalogue (#302)", async ({ onTestFinished }) => {
-    onTestFinished(() => vi.unstubAllEnvs());
+    onTestFinished(() => void vi.unstubAllEnvs());
     vi.stubEnv("NEXT_PUBLIC_LEDGR_COBRANCA", "1");
     render(await LandingPage());
     // só a régua: o resto da seção tem os exemplos da conciliação, com valores
@@ -723,7 +723,7 @@ describe("LandingPage", () => {
   });
 
   it("with billing on, describes cancellation as the app and the Terms do", async ({ onTestFinished }) => {
-    onTestFinished(() => vi.unstubAllEnvs());
+    onTestFinished(() => void vi.unstubAllEnvs());
     vi.stubEnv("NEXT_PUBLIC_LEDGR_COBRANCA", "1");
     render(await LandingPage());
     expect(screen.getByText(/O administrador cancela em Assinatura, no portal da Stripe/)).toBeInTheDocument();
