@@ -130,17 +130,21 @@ function resumoDoAno(meses: MesDeFechamento[], situacaoConhecida: boolean): stri
 export function MesaDeFechamento({
   meses,
   inicial,
-  historicoIncompleto = false,
   naoLidasIndisponivel = false,
   podeFechar,
+  parcial = false,
+  children,
 }: {
   meses: MesDeFechamento[];
   /** A competência (AAAA-MM) que abre no painel; sem ela, ou sem esse mês, a mais recente. */
   inicial?: string;
-  historicoIncompleto?: boolean;
   naoLidasIndisponivel?: boolean;
   /** Falso quando os fechamentos não carregaram: sem saber o que está fechado, a mesa só mostra. */
   podeFechar: boolean;
+  /** Há meses anteriores ainda por carregar. */
+  parcial?: boolean;
+  /** O fim da lista: o aviso e o botão dos meses anteriores. */
+  children?: ReactNode;
 }) {
   const router = useRoteador();
   const [filtroEscolhido, setFiltro] = useState<Filtro>("todos");
@@ -194,9 +198,6 @@ export function MesaDeFechamento({
 
   return (
     <div className="extratos-corpo">
-      {historicoIncompleto && (
-        <p className="vg-nota">Esta tela mostra os meses mais recentes. Fale com o Ledgr se precisar de um mês mais antigo.</p>
-      )}
       {naoLidasIndisponivel && (
         <p className="vg-nota">Não foi possível conferir as linhas não lidas dos extratos. Tente de novo antes de fechar o mês.</p>
       )}
@@ -230,13 +231,19 @@ export function MesaDeFechamento({
       )}
 
       {aberto === null ? (
-        <ListaVazia titulo={filtroAtual?.vazio ?? ""} texto={filtroAtual?.dica}>
-          {filtro !== "todos" && (
-            <button type="button" className="btn btn-secondary" onClick={() => setFiltro("todos")}>
-              Ver todos
-            </button>
-          )}
-        </ListaVazia>
+        // com meses por carregar, o vazio não fala pela empresa inteira; sem nenhum mês, basta o aviso do fim
+        !(parcial && filtro === "todos") && (
+          <ListaVazia
+            titulo={parcial ? `Nenhum mês em “${filtroAtual?.rotulo}” entre os carregados.` : filtroAtual?.vazio ?? ""}
+            texto={parcial ? undefined : filtroAtual?.dica}
+          >
+            {filtro !== "todos" && (
+              <button type="button" className="btn btn-secondary" onClick={() => setFiltro("todos")}>
+                Ver todos
+              </button>
+            )}
+          </ListaVazia>
+        )
       ) : (
         <div className="extratos-area fech-area">
           <div ref={lista} className="grupos" data-tutorial="meses">
@@ -312,6 +319,7 @@ export function MesaDeFechamento({
           />
         </div>
       )}
+      {children}
     </div>
   );
 }

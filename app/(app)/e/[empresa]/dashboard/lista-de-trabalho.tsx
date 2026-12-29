@@ -83,26 +83,33 @@ function textoDaRodada({ rodada, rodadas }: ConciliacaoNaLista): string {
 
 export function ListaDeTrabalho({
   conciliacoes,
+  naAbertura = conciliacoes,
   fechamentos,
   parcial,
   emAndamento,
+  children,
 }: {
   conciliacoes: ConciliacaoNaLista[];
+  /** As que a página trouxe ao abrir: é delas que sai o filtro inicial, e não do que foi carregado depois. */
+  naAbertura?: ConciliacaoNaLista[];
   fechamentos: Fechamento[] | null;
+  /** Há meses anteriores ainda por carregar. */
   parcial: boolean;
   /** A primeira da fila que pede decisão, com as conferidas (que só ela traz). */
   emAndamento: Contagem | null;
+  /** O fim da lista: o aviso e o botão dos meses anteriores. */
+  children?: ReactNode;
 }) {
   const router = useRoteador();
   const situacaoConhecida = fechamentos !== null;
   const meses = agruparPorMes(conciliacoes, fechamentos);
-  const contar = (filtro: FiltroDaLista) =>
-    meses.reduce(
+  const contar = (filtro: FiltroDaLista, em = meses) =>
+    em.reduce(
       (soma, mes) => soma + mes.conciliacoes.filter((item) => passaNoFiltro(item, situacaoConhecida ? mes.fechamento !== null : null, filtro)).length,
       0,
     );
   // abre no que pede trabalho; sem nada pendente, em todas
-  const [filtroEscolhido, setFiltro] = useFiltroNaUrl("filtro", FILTROS.map((item) => item.id), contar("pendentes") > 0 ? "pendentes" : "todas");
+  const [filtroEscolhido, setFiltro] = useFiltroNaUrl("filtro", FILTROS.map((item) => item.id), contar("pendentes", agruparPorMes(naAbertura, fechamentos)) > 0 ? "pendentes" : "todas");
   const filtro = situacaoConhecida ? filtroEscolhido : "todas";
   const [termo, setTermo] = useState("");
   const termoLimpo = termo.trim();
@@ -123,6 +130,8 @@ export function ListaDeTrabalho({
   const emVista = visiveis.flatMap(({ mes, linhas }) => linhas.map((conciliacao) => ({ conciliacao, mes })));
   const atual = emVista.find((item) => item.conciliacao.extratoBancoId === escolhida) ?? emVista[0] ?? null;
   const filtroAtual = FILTROS.find((item) => item.id === filtro);
+  // com meses por carregar, o vazio não fala pela empresa inteira
+  const nosCarregados = parcial ? " nos meses carregados" : "";
   const soMesesFechados = (filtro === "prontas" || filtro === "pendentes") &&
     meses.length > 0 && meses.every((mes) => mes.fechamento !== null);
   useTrocaSuave(previa, atual?.conciliacao.extratoBancoId);
@@ -184,10 +193,12 @@ export function ListaDeTrabalho({
       {!atual ? (
         termoLimpo === "" ? (
           <ListaVazia
-            titulo={soMesesFechados ? "Todos os meses desta lista estão fechados." : filtroAtual?.vazio ?? ""}
+            titulo={soMesesFechados
+              ? "Todos os meses desta lista estão fechados."
+              : parcial ? `Nenhuma conciliação em “${filtroAtual?.rotulo}”${nosCarregados}.` : filtroAtual?.vazio ?? ""}
             texto={soMesesFechados
               ? "Para ver as conciliações, escolha “Mês fechado”."
-              : parcial && filtro === "pendentes" ? undefined : filtroAtual?.dica}
+              : parcial ? undefined : filtroAtual?.dica}
           >
             {filtro !== "todas" && (
               <button type="button" className="btn btn-secondary" onClick={() => setFiltro("todas")}>
@@ -199,8 +210,8 @@ export function ListaDeTrabalho({
           <div className="tabela-vazia">
             <p>
               {filtro === "todas"
-                ? `Nenhuma conciliação bate com “${termoLimpo}”.`
-                : `Nenhuma conciliação em “${filtroAtual?.rotulo}” bate com “${termoLimpo}”.`}
+                ? `Nenhuma conciliação bate com “${termoLimpo}”${nosCarregados}.`
+                : `Nenhuma conciliação em “${filtroAtual?.rotulo}” bate com “${termoLimpo}”${nosCarregados}.`}
             </p>
             <button
               type="button"
@@ -244,11 +255,7 @@ export function ListaDeTrabalho({
           />
         </div>
       )}
-      {parcial && (
-        <p className="vg-nota">
-          A lista mostra as conciliações das últimas 50 execuções. As anteriores estão no histórico.
-        </p>
-      )}
+      {children}
     </div>
   );
 }

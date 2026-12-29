@@ -26,6 +26,9 @@ const INTEGRACAO_SISTEMA = process.env.INTEGRACAO_SISTEMA_HABILITADA !== "0";
 const OPERADORES = new Set((process.env.OPERADORES ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
 // o pior caso (break-ui): PIOR_CASO=1 soma duas contas de dados extremos e realistas às de sempre
 const PIOR_CASO = process.env.PIOR_CASO === "1";
+// mais de 50 execuções (#730): HISTORICO_LONGO=<meses> soma uma conta com três conciliações em cada mês até novembro de
+// 2026. Com 20 meses, a primeira página de Conciliações corta um mês no meio; com 340, as mil de Fechamentos também
+const HISTORICO_LONGO = Number(process.env.HISTORICO_LONGO ?? 0);
 // a resposta que se perde ao desfazer um aceite (#600): CORTAR_DESFAZER=1 fecha a conexão ao desfazer a última ponta de
 // um lote cujo texto começa com QA-CORTE-ANTES (sem gravar), QA-CORTE-DEPOIS (grava) ou QA-CORTE-RELEITURA (grava, e o
 // próximo GET dessa conciliação responde 503); uma vez por lote
@@ -2052,6 +2055,25 @@ novaEmpresa(vila, "e0000000-0000-4000-8000-000000000009", "Mercado Vila Nova Ltd
 novoUsuario(vila, "d0000000-0000-4000-8000-000000000009", "Rita", "acabou@mercadovila.com.br", "admin");
 
 if (PIOR_CASO) semearPiorCaso();
+if (HISTORICO_LONGO) semearHistoricoLongo(HISTORICO_LONGO);
+
+/** Conciliações de meses seguidos, da mais antiga para a mais nova (a ordem de `/execucoes`). `longo@caso.test`, senha de sempre. */
+function semearHistoricoLongo(meses) {
+  const conta = novaConta("c0000000-0000-4000-8000-0000000000c1", "Histórico Longo", "ativo", "avancado");
+  const empresa = novaEmpresa(conta, "e0000000-0000-4000-8000-0000000c0001", "Histórico Longo Ltda", "87000000000170");
+  novoUsuario(conta, "d0000000-0000-4000-8000-0000000000c1", "Lara Longo", "longo@caso.test", "admin");
+  for (let atras = meses - 1; atras >= 0; atras--) {
+    const mes = new Date(Date.UTC(2026, 10 - atras, 1)).toISOString().slice(0, 7);
+    ["itau", "bradesco", "sicredi"].forEach((banco, i) => {
+      const feitaEm = new Date(Date.UTC(2026, 11 - atras, 3 + 2 * i, 13)).toISOString();
+      const linhas = ["data;descricao;valor", `${mes}-05;Aluguel;-1500.00`, `${mes}-12;Recebimento;${900 + i}.00`];
+      const lado = (origem, texto) => registrarExtrato(empresa, `${origem}-${banco}-${mes}.csv`, origem, Buffer.from(texto.join("\n")), feitaEm);
+      // a última conciliação de cada mês fica com uma divergência
+      const doSistema = lado("sistema", i === 2 ? linhas.slice(0, 2) : linhas);
+      executar(empresa, lado("banco", linhas), doSistema, feitaEm);
+    });
+  }
+}
 
 /**
  * Duas contas para testar a interface com dados extremos que acontecem de verdade (o backend não limita

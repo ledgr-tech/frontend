@@ -5889,6 +5889,8 @@ html[data-tema="escuro"] .app-shell {
   margin: 0; padding: 10px 14px; border-radius: var(--radius-md); border: 1px solid var(--color-divider);
   font-size: var(--texto-corpo); line-height: 1.6; color: var(--texto-apagado);
 }
+/* o fim de Conciliações e de Fechamentos (#730): no celular o botão desce sem colar na frase */
+.meses-anteriores { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* a revisão no fim da conciliação: o mesmo filete neutro, porque é convite a conferir, e não sucesso */
 /* o papel, a sombra e a borda vêm do .card, como nos outros cartões principais do app */
 .revisao {
