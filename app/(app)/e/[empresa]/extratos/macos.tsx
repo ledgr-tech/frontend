@@ -129,7 +129,7 @@ function CapaDoMaco({ mes, c, semPares }: { mes: Mes; c: Conciliacao; semPares: 
       {acerto !== null && (
         <>
           <span className="mes-folha-taxa">
-            {formatarPercentual(acerto)} <span className="maco-capa-bateu">bateu</span>
+            {formatarPercentual(acerto)} <span className="maco-capa-bateu">conciliado automaticamente</span>
           </span>
           <span className="vg-progresso">
             <span className="vg-progresso-feito" style={{ "--feito": `${acerto}%` } as CSSProperties} />

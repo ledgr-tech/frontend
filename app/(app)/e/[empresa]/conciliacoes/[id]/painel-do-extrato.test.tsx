@@ -446,9 +446,9 @@ describe("PainelDoExtrato", () => {
     });
 
     it("a linha que bateu só tem Abrir detalhe", () => {
-      montar({ linha: { ...DIVERGENTE, status: "match_exato", explicacao: "Bateu: mesmo valor e mesma data nos dois extratos." } });
+      montar({ linha: { ...DIVERGENTE, status: "match_exato", explicacao: "Conciliado: mesmo valor e mesma data nos dois extratos." } });
       expect(screen.queryByRole("button", { name: "Justificar" })).not.toBeInTheDocument();
-      expect(screen.getByText("Bateu: mesmo valor e mesma data nos dois extratos.")).toBeInTheDocument();
+      expect(screen.getByText("Conciliado: mesmo valor e mesma data nos dois extratos.")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Abrir detalhe" })).toBeEnabled();
     });
   });

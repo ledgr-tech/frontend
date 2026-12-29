@@ -235,7 +235,7 @@ export function ResultadoDaRodada({ rodada }: { rodada: ResumoDaRodada }) {
       {rodada.acerto !== null && (
         <>
           <p className="extrato-resultado-numero">
-            {formatarPercentual(rodada.acerto)} <span>bateu</span>
+            {formatarPercentual(rodada.acerto)} <span>conciliado automaticamente</span>
           </p>
           <span className="extrato-resultado-barra" aria-hidden="true">
             <i style={{ width: `${Math.min(Math.max(rodada.acerto, 0), 100)}%` }} />

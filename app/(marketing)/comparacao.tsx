@@ -34,7 +34,7 @@ export type LinhaExtrato = {
 const RODADA = 1;
 const AUTOR = "você";
 // a frase do app para o que bateu (adaptarLinha, lib/adaptadores.ts)
-const BATEU = "Bateu: mesmo valor e mesma data nos dois extratos.";
+const BATEU = "Conciliado: mesmo valor e mesma data nos dois extratos.";
 // a janela não grava nada: aprovar e rejeitar nem aparecem (a aprovação está desligada em produção)
 const nada = () => Promise.resolve(null);
 

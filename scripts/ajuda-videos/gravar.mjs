@@ -77,7 +77,7 @@ const ROTEIROS = {
       await t.passo(alvo(page, "estado-do-mes"), "1", "O mês em um número", "Quantos lançamentos do mês aberto já foram conciliados, e quanto ainda está em aberto.", 5000);
       await t.passo(alvo(page, "atalhos"), "2", "Atalhos para Extratos, Conciliações, Fechamentos e Histórico", "Cada um com o resumo do que tem lá. Clique para abrir a tela.", 5000);
       const recente = page.getByRole("link", { name: /^Ver 10-outubro/ });
-      await t.passo(recente, "3", "As últimas conciliações", "Quando rodou e quanto bateu. Clique numa para abrir a comparação dela.", 3600);
+      await t.passo(recente, "3", "As últimas conciliações", "Quando rodou e quanto foi conciliado automaticamente. Clique numa para abrir a comparação dela.", 3600);
       await t.clicar(recente);
       await t.esperar(/\/conciliacoes\/[0-9a-f-]{20,}/);
       await t.passo(null, "", "A comparação dessa conciliação abre", "", 2600);
@@ -106,7 +106,7 @@ const ROTEIROS = {
       await t.focar(null);
       await t.clicar(folha);
       await pausa(1200);
-      await t.passo(alvo(page, "painel"), "4", "O painel do arquivo", "Quanto bateu, período, lançamentos, as linhas não lidas e com qual arquivo foi conciliado.", 4800);
+      await t.passo(alvo(page, "painel"), "4", "O painel do arquivo", "Quanto foi conciliado automaticamente, período, lançamentos, as linhas não lidas e com qual arquivo foi conciliado.", 4800);
       const ver = page.getByRole("link", { name: /ver conciliação/i }).first();
       await t.passo(ver, "5", "**Ver conciliação** abre a comparação", "Ou dê um duplo clique no maço.", 2600);
       await t.clicar(ver);
@@ -125,11 +125,11 @@ const ROTEIROS = {
       await pausa(1800);
       await t.clicar(pedem);
       await pausa(1000);
-      await t.passo(alvo(page, "lista"), "2", "Cada par de folhas é um extrato do banco", "A barra mostra o que bateu e o que diverge; o selo, quantas linhas pedem decisão.", 4800);
+      await t.passo(alvo(page, "lista"), "2", "Cada par de folhas é um extrato do banco", "A barra mostra o que foi conciliado e o que diverge; o selo, quantas linhas pedem decisão.", 4800);
       await t.focar(null);
       await t.clicar(botao(page, /^09-setembro-banco/));
       await pausa(1000);
-      await t.passo(alvo(page, "previa"), "3", "O resumo da escolhida", "Quanto bate, a situação, as conferidas, a rodada e o mês.", 4800);
+      await t.passo(alvo(page, "previa"), "3", "O resumo da escolhida", "Quanto foi conciliado, a situação, as conferidas, a rodada e o mês.", 4800);
       const enviar = botao(page, /enviar nova versão/i);
       await t.passo(enviar, "4", "Corrigiu o sistema de gestão?", "**Enviar nova versão** concilia de novo com o mesmo extrato do banco.", 3800);
       const abrir = page.getByRole("link", { name: /abrir a comparação/i });
@@ -153,7 +153,7 @@ const ROTEIROS = {
       await t.clicar(botao(page, /^Só revisão/));
       await pausa(1800);
       const circulo = botao(page, /como conferida/i);
-      await t.passo(circulo, "3", "Marque o que já conferiu", "O círculo da coluna **Visto** é seu. As linhas que bateram não precisam.", 4200);
+      await t.passo(circulo, "3", "Marque o que já conferiu", "O círculo da coluna **Visto** é seu. As linhas conciliadas não precisam.", 4200);
       const rodadas = page.getByRole("link", { name: /^Rodada / }).first();
       await t.passo(grupoDe(grupoDe(rodadas)), "4", "Cada versão do sistema vira uma rodada", "A linha das rodadas mostra qual vale.", 3200);
       await t.passo(botao(page, /enviar nova versão/i), "5", "Corrigiu o sistema? **Enviar nova versão**", "A comparação abre na rodada nova.", 3000);
@@ -234,7 +234,7 @@ const ROTEIROS = {
     inicio: "fechamentos",
     async cena(t, { page }) {
       await t.passo(null, "", "Onde você fecha o mês", "Depois de conciliar e decidir as divergências.", 3400);
-      await t.passo(alvo(page, "meses"), "1", "Um cartão por mês", "A cor e a porcentagem mostram quanto já bateu; o selo, se está com pendência ou fechado.", 4600);
+      await t.passo(alvo(page, "meses"), "1", "Um cartão por mês", "A cor e a porcentagem mostram quanto já foi conciliado; o selo, se está com pendência ou fechado.", 4600);
       await t.focar(null);
       await t.clicar(cartao(page, /^Competência\s*Outubro/));
       await pausa(1000);
@@ -256,10 +256,10 @@ const ROTEIROS = {
   historico: {
     inicio: "historico",
     async cena(t, { page }) {
-      await t.passo(alvo(page, "grafico"), "1", "Como os meses andaram", "Quanto bateu em cada mês.", 4200);
+      await t.passo(alvo(page, "grafico"), "1", "Como os meses andaram", "A taxa de conciliação automática de cada mês.", 4200);
       const todas = botao(page, /^Todas \(/);
       await t.passo(grupoDe(todas), "2", "Filtre por **Todas** ou **Com pendência**", "", 2800);
-      await t.passo(alvo(page, "lista"), "3", "Um par de folhas por conciliação", "Agrupadas pelo mês do extrato do banco, com quanto bateu e as rodadas.", 4200);
+      await t.passo(alvo(page, "lista"), "3", "Um par de folhas por conciliação", "Agrupadas pelo mês do extrato do banco, com quanto foi conciliado automaticamente e as rodadas.", 4200);
       await t.focar(null);
       await t.clicar(botao(page, /^08-agosto-banco/));
       await pausa(1000);
@@ -314,7 +314,7 @@ const ROTEIROS = {
       await page.keyboard.type("senha", { delay: 140 });
       await pausa(2800);
       await procurar.fill("");
-      await t.legenda("5", "**Conciliação**: a tolerância de data", "Até quantos dias de diferença ainda contam como bateu. Vale a partir da próxima conciliação.");
+      await t.legenda("5", "**Conciliação**: a tolerância de data", "Até quantos dias de diferença ainda contam como conciliado. Vale a partir da próxima conciliação.");
       await t.clicar(secao(/^Conciliação$/));
       await pausa(5200);
       await t.legenda("6", "**Aparência**: tema, densidade e menu lateral");
@@ -350,7 +350,7 @@ const ROTEIROS = {
       await t.legenda("", "O Ledgr está lendo e comparando os dois arquivos…");
       await t.clicar(conciliar);
       await t.esperar(/\/conciliacoes\/[0-9a-f-]{20,}/);
-      await t.passo(null, "", "Pronto: a comparação abre sozinha", "O que bateu fica de um lado; o que diverge, para você revisar.", 3500);
+      await t.passo(null, "", "Pronto: a comparação abre sozinha", "O que foi conciliado fica de um lado; o que diverge, para você revisar.", 3500);
       await t.passo(alvo(page, "resumo"), "", "O resumo mostra as divergências por categoria", "Clique numa categoria para ver só as linhas dela.", 5000);
     },
   },

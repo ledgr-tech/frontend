@@ -8378,8 +8378,10 @@ html:active-view-transition-type(sistema)::view-transition-new(barra-superior) {
 .maco[aria-expanded="true"] .maco-pilha { transform: translateY(-3px); }
 
 /* a capa: o mês grande, o ano (ou o banco, com dois maços no mês), o sumário e quanto bateu */
-.maco-capa { gap: 2px; }
-.maco-capa .mes-folha-taxa { font-size: 24px; }
+/* cresce com o texto: numa capa estreita (360px, tablet) o nome da taxa quebra em três linhas, e a altura fixa da
+   folha cortava a barra (#734) */
+.maco-capa { gap: 2px; overflow: visible; }
+.maco-capa .mes-folha-taxa { font-size: 24px; line-height: 18px; }
 /* o nome do arquivo separa dois maços do mesmo mês; além de duas linhas ele empurrava os números para fora da folha */
 .maco-capa .mes-folha-ano { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.25; }
 .maco-capa .vg-progresso { margin-top: 8px; }

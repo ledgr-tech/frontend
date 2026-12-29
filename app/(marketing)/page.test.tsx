@@ -464,7 +464,7 @@ describe("LandingPage", () => {
     const demonstracao = () => within(document.querySelector<HTMLElement>("#como .tabela-folhas")!);
     // uma linha por par, como no app: o selo aparece uma vez, na coluna de status
     // a Alfa Comércio de "O problema" e as cinco que bateram no mesmo trecho de agosto
-    expect(demonstracao().getAllByText("Match exato")).toHaveLength(6);
+    expect(demonstracao().getAllByText("Conciliado por valor e data")).toHaveLength(6);
     expect(demonstracao().getAllByText("Valor diverge na mesma data")).toHaveLength(2);
     expect(demonstracao().getAllByText("Mesmo valor em outra data")).toHaveLength(1);
     // a tarifa só do lado do banco é a categoria própria do motor, não uma sobra qualquer
@@ -527,7 +527,7 @@ describe("LandingPage", () => {
 
     const painel = within(document.querySelector<HTMLElement>("#como .comp-painel")!);
     expect(painel.getByText("Fixado")).toBeInTheDocument();
-    expect(painel.getByText("Bateu: mesmo valor e mesma data nos dois extratos.")).toBeInTheDocument();
+    expect(painel.getByText("Conciliado: mesmo valor e mesma data nos dois extratos.")).toBeInTheDocument();
   });
 
 

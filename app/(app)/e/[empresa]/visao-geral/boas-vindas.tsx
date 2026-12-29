@@ -10,7 +10,7 @@ import { useNome, usePreferencias } from "../conta";
 const PASSOS = [
   "Envie o extrato do banco.",
   "Envie o extrato do sistema.",
-  "Revise o que não bateu e feche o mês.",
+  "Revise o que não foi conciliado e feche o mês.",
 ];
 
 /**

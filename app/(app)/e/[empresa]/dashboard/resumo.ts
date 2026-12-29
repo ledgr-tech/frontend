@@ -8,12 +8,12 @@ import type { Conciliacao, LinhaComparacao, StatusLinha, Tom } from "@/lib/mock-
 //
 // O nome curto é o que cabe no eixo entre as duas folhas da comparação; o inteiro
 // segue nos cartões de categoria, no cartão do hover e para o leitor de tela.
-// "Conciliado" (era o "Bate" do design): a palavra de quem concilia.
+// "Conciliado" (era o "Bate" do design): a palavra de quem concilia. O inteiro diz também como conciliou (#734).
 const STATUS: Record<StatusLinha, { rotulo: string; curto: string; tom: Tom }> = {
-  match_exato: { rotulo: "Match exato", curto: "Conciliado", tom: "ok" },
+  match_exato: { rotulo: "Conciliado por valor e data", curto: "Conciliado", tom: "ok" },
   // casou dentro da tolerância de dias da empresa (ADR-008): resolvido, com a
   // ressalva no próprio rótulo em vez de num tom mais fraco
-  match_tolerancia: { rotulo: "Match por tolerância de data", curto: "Conciliado", tom: "ok" },
+  match_tolerancia: { rotulo: "Conciliado por tolerância de data", curto: "Conciliado", tom: "ok" },
   // um lançamento de um lado é a soma exata de vários do outro (backend #131): resolvido, sem conferência
   match_agrupado: { rotulo: "Conciliado por agrupamento", curto: "Conciliado", tom: "ok" },
   // achou lançamento do outro lado na mesma data e o valor não bate: dinheiro

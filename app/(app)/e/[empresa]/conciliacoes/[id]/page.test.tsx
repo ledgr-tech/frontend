@@ -681,6 +681,7 @@ describe("ConciliacaoPage", () => {
     expect(
       await screen.findByText("Setembro 2026 fechou sem divergência pendente.")
     ).toBeInTheDocument();
+    expect(screen.getByText("Conciliados automaticamente")).toBeInTheDocument();
   });
 
   it("não fecha o mês pela comparação: fechar é do mês inteiro, em Fechamentos (#505)", async () => {
@@ -816,14 +817,14 @@ describe("ConciliacaoPage", () => {
       doBackend({ rodada: RODADA_2, mudancas: { passaramABater: 4, continuamDivergindo: 2, novas: 1 } });
       const { unmount } = render(<ConciliacaoPage />);
       expect(
-        await screen.findByText("Desde a rodada 1: 4 passaram a bater · 2 continuam divergindo · 1 nova divergência"),
+        await screen.findByText("Desde a rodada 1: 4 foram conciliados · 2 continuam divergindo · 1 nova divergência"),
       ).toBeInTheDocument();
       unmount();
 
       doBackend({ rodada: RODADA_2, mudancas: { passaramABater: 1, continuamDivergindo: 1, novas: 3 } });
       render(<ConciliacaoPage />);
       expect(
-        await screen.findByText("Desde a rodada 1: 1 passou a bater · 1 continua divergindo · 3 novas divergências"),
+        await screen.findByText("Desde a rodada 1: 1 foi conciliado · 1 continua divergindo · 3 novas divergências"),
       ).toBeInTheDocument();
     });
 
@@ -993,7 +994,7 @@ describe("ConciliacaoPage", () => {
     expect(screen.getByRole("combobox", { name: "Ordenar lançamentos por" })).toBeInTheDocument();
 
     await user.click(filtro);
-    expect(screen.getByText(/todos os lançamentos bateram/)).toBeInTheDocument();
+    expect(screen.getByText(/todos os lançamentos foram conciliados/)).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Ordenar lançamentos por" })).not.toBeInTheDocument();
   });
 
@@ -1635,7 +1636,7 @@ describe("ConciliacaoPage", () => {
       // e o nome está escrito, curto ("Visto"), com a dica do que marcar (antes era só um ícone)
       const cabecalho = screen.getByRole("columnheader", { name: "Visto" });
       expect(cabecalho).toHaveTextContent("Visto");
-      expect(cabecalho).toHaveAttribute("title", "Marque as divergências que você já olhou. As que bateram não precisam.");
+      expect(cabecalho).toHaveAttribute("title", "Marque as divergências que você já olhou. As conciliadas não precisam.");
     });
 
     it("has no check column where nothing can be decided", async () => {
@@ -1674,7 +1675,7 @@ describe("ConciliacaoPage", () => {
       render(<ConciliacaoPage />);
       await user.click(await screen.findByRole("button", { name: "Só revisão (0)" }));
       // não bateu tudo: o que sobrou está justificado
-      expect(screen.getByText("Nada em revisão nesta competência: o que não bateu está justificado.")).toBeInTheDocument();
+      expect(screen.getByText("Nada em revisão nesta competência: o que não foi conciliado está justificado.")).toBeInTheDocument();
       // sem nada a conferir, "0 de 0 conferidas" não diz nada
       expect(screen.queryByText(/de \d+ conferidas?$/)).not.toBeInTheDocument();
     });

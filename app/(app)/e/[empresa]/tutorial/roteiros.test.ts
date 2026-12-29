@@ -16,6 +16,8 @@ describe("tutoriais", () => {
         expect(passo.texto.length).toBeLessThanOrEqual(220);
         // texto do app sem travessão entre orações
         expect(passo.texto).not.toMatch(/ — /);
+        // um nome só para o que foi conciliado (#734)
+        expect(passo.texto).not.toMatch(/\bbate(u|ram)?\b|\bmatch\b/i);
       }
     }
   });

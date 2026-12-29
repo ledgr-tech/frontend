@@ -135,7 +135,7 @@ describe("O painel do arquivo", () => {
     expect(painel().queryByText("Saldo final")).not.toBeInTheDocument();
   });
 
-  it("resume a conciliação do arquivo: quanto bateu, o que pede decisão, o par e o período", () => {
+  it("resume a conciliação do arquivo: quanto o motor conciliou, o que pede decisão, o par e o período", () => {
     mostrar(
       arquivo({
         id: "b-set",
@@ -144,7 +144,8 @@ describe("O painel do arquivo", () => {
         ultimaRodada: { com: "erp-setembro.csv", acerto: 85.4, divergencias: 3, tomPendencias: "atencao", justificadas: 1, toleranciaDias: 2 },
       }),
     );
-    expect(painel().getByText("85,4%")).toBeInTheDocument();
+    // a taxa é só do motor, sem o valor do banco aceito: o nome diz isso (#734)
+    expect(painel().getByText("85,4%")).toHaveTextContent(/^85,4% conciliado automaticamente$/);
     expect(painel().getByText(/2 pendências · 1 justificada/)).toBeInTheDocument();
     expect(painel().getByText("Período").nextSibling).toHaveTextContent("01/09/2026 a 30/09/2026");
     expect(painel().getByText("Conciliado com").nextSibling).toHaveTextContent("erp-setembro.csv");
@@ -164,7 +165,7 @@ describe("O painel do arquivo", () => {
 
   it("sem o resumo da rodada, não inventa resultado nem par", () => {
     mostrar(por("b-set"));
-    expect(painel().queryByText(/bateu/)).not.toBeInTheDocument();
+    expect(painel().queryByText(/conciliado automaticamente/)).not.toBeInTheDocument();
     expect(painel().queryByText("Conciliado com")).not.toBeInTheDocument();
   });
 

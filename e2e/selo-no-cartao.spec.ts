@@ -69,6 +69,15 @@ test("Extratos: o selo da versão substituída fica na folha, sem rolagem latera
   await page.locator(".maco", { has: page.locator(".maco-capa-versoes") }).first().click();
   await expect(page.locator(".maco-solta[data-anterior]").first()).toBeVisible();
   await conferirCartoes(page);
+
+  // a 360 px o nome da taxa quebra em três linhas: a capa cresce com ele, e a barra não é cortada (#734)
+  await page.setViewportSize({ width: 360, height: 800 });
+  const barras = page.locator(".maco-capa .vg-progresso");
+  await expect(barras.first()).toBeVisible();
+  const cortadas = await barras.evaluateAll((todas) =>
+    todas.filter((barra) => barra.getBoundingClientRect().bottom > barra.closest(".maco-capa")!.getBoundingClientRect().bottom).length,
+  );
+  expect(cortadas, "a barra da taxa fica inteira dentro da capa").toBe(0);
 });
 
 test("Fechamentos: os selos ficam nos cartões sem rolagem lateral em 375 px", async ({ page }) => {

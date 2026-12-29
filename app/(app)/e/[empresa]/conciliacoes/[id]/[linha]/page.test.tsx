@@ -431,10 +431,10 @@ describe("DetalheDivergenciaPage", () => {
   });
 
   it("has nothing to explain on a line that matched", async () => {
-    doBackend({ status: "match_exato", explicacao: "Bateu: mesmo valor e mesma data nos dois extratos." });
+    doBackend({ status: "match_exato", explicacao: "Conciliado: mesmo valor e mesma data nos dois extratos." });
     render(<DetalheDivergenciaPage />);
 
-    expect(await screen.findByText("Bateu: mesmo valor e mesma data nos dois extratos.")).toBeInTheDocument();
+    expect(await screen.findByText("Conciliado: mesmo valor e mesma data nos dois extratos.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Explicar/ })).not.toBeInTheDocument();
   });
 

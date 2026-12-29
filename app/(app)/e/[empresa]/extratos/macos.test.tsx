@@ -200,6 +200,13 @@ describe("Extratos em maços", () => {
     expect(conciliacao().getByRole("combobox", { name: "Com o extrato do banco" })).toBeInTheDocument();
   });
 
+  it("a capa dá à taxa do motor o mesmo nome do painel (#734)", () => {
+    tela();
+    const [outubro] = document.querySelectorAll(".maco-capa .mes-folha-taxa");
+    expect(outubro).toHaveTextContent(/^88,1% conciliado automaticamente$/);
+    expect(document.querySelector(".extrato-resultado-numero")).toHaveTextContent(/^88,1% conciliado automaticamente$/);
+  });
+
   it("dois maços no mesmo mês mostram o nome do banco na capa", () => {
     tela();
     const capas = [...document.querySelectorAll(".maco-capa .mes-folha-ano")].map((e) => e.textContent);

@@ -84,14 +84,14 @@ import { anuncioDaSoma, SomaDasSelecionadas } from "./soma-das-selecionadas";
 import { marcarPainelComOTopo, useTopoQueSome } from "./topo-que-some";
 
 /**
- * "Desde a rodada 1: 4 passaram a bater · 2 continuam divergindo · 1 nova divergência".
+ * "Desde a rodada 1: 4 foram conciliados · 2 continuam divergindo · 1 nova divergência".
  * As três partes sempre: num relatório, o zero também informa.
  */
 function textoDasMudancas(anterior: number, { passaramABater, continuamDivergindo, novas }: Mudancas): string {
   const parte = (quantidade: number, um: string, varios: string) =>
     `${formatarInteiro(quantidade)} ${quantidade === 1 ? um : varios}`;
   const partes = [
-    parte(passaramABater, "passou a bater", "passaram a bater"),
+    parte(passaramABater, "foi conciliado", "foram conciliados"),
     parte(continuamDivergindo, "continua divergindo", "continuam divergindo"),
     parte(novas, "nova divergência", "novas divergências"),
   ];
@@ -114,9 +114,9 @@ function textoDoVazio(
   if (filtro === "justificadas") return "Nenhuma linha justificada nesta conciliação.";
   if (filtro === "aceitas") return "Nenhuma linha com valor do banco aceito nesta conciliação.";
   if (filtro === "aguardando") return "Nenhuma justificativa aguardando aprovação nesta conciliação.";
-  // nem tudo bateu: o que sobrou foi justificado
-  if (justificadas > 0) return "Nada em revisão nesta competência: o que não bateu está justificado.";
-  return "Nada em revisão nesta competência: todos os lançamentos bateram.";
+  // nem tudo foi conciliado: o que sobrou foi justificado
+  if (justificadas > 0) return "Nada em revisão nesta competência: o que não foi conciliado está justificado.";
+  return "Nada em revisão nesta competência: todos os lançamentos foram conciliados.";
 }
 
 // aqui e não em ../acoes: um arquivo "use server" só exporta funções async, e o build recusa o resto
@@ -1274,7 +1274,7 @@ export default function ConciliacaoPage() {
                   </CabecalhoOrdenavel>
                   {/* a conferência no fim da linha, com nome: depois de ler o par, "já conferi" */}
                   {podeDecidir && (
-                    <th className="th-conferir" data-tutorial="conferida" title="Marque as divergências que você já olhou. As que bateram não precisam.">
+                    <th className="th-conferir" data-tutorial="conferida" title="Marque as divergências que você já olhou. As conciliadas não precisam.">
                       Visto
                     </th>
                   )}
@@ -2024,7 +2024,7 @@ function Fechamento({
         </div>
         <div style={{ padding: "18px 0" }}>
           <span className="rotulo" style={{ display: "block" }}>
-            Batidos automaticamente
+            Conciliados automaticamente
           </span>
           <span className="font-titulo" style={{ fontSize: 34 }}>{batidos}</span>
         </div>

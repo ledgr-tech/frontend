@@ -290,7 +290,7 @@ describe("HistoricoPage", () => {
     expect(setembro).toHaveTextContent("erp-setembro-v2.csv");
     expect(setembro).toHaveTextContent("Rodada 2 de 2");
     // 12 de 22 pelas contagens, como o gráfico e a lista de Conciliações
-    expect(setembro).toHaveTextContent("54,5% bateu");
+    expect(setembro).toHaveTextContent("54,5% conciliado automaticamente");
     expect(setembro.querySelector("time")).toHaveTextContent("24/09 14:02");
     expect(agosto).toHaveTextContent("Rodada 1 de 1");
   });
@@ -303,9 +303,17 @@ describe("HistoricoPage", () => {
     expect(setembro).toHaveAttribute("aria-pressed", "true");
     const painel = previa();
     expect(within(painel).getByRole("heading", { level: 2 })).toHaveTextContent("Rodada 2 de 2");
-    expect(painel).toHaveTextContent("12de 22 lançamentos batem");
+    expect(painel).toHaveTextContent("12de 22 lançamentos conciliados");
     // pelo endereço só do banco, que abre a rodada mais recente
     expect(within(painel).getByRole("link", { name: "Abrir a comparação" })).toHaveAttribute("href", "/conciliacoes/B");
+  });
+
+  it("com um valor do banco aceito, cada número tem o seu nome: o do motor na folha, o total no painel (#734)", async () => {
+    com([{ ...RODADAS[0], valoresAceitos: 2, valoresAceitosPares: 1 }]);
+    await renderizar();
+
+    expect(conciliacoes()[0]).toHaveTextContent("54,5% conciliado automaticamente");
+    expect(previa()).toHaveTextContent("13de 22 lançamentos conciliados");
   });
 
   it("lists every execution of the chosen conciliation in the panel", async () => {
@@ -438,7 +446,7 @@ describe("HistoricoPage", () => {
     com([execucao({ id: "e1", acerto: null, lancamentos: 0 })]);
     await renderizar();
     const [folha] = conciliacoes();
-    expect(folha).toHaveTextContent("— bateu");
+    expect(folha).toHaveTextContent("— conciliado automaticamente");
     expect(folha.querySelector(".hist-resultado-barra")).toBeNull();
   });
 
