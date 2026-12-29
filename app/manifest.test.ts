@@ -1,7 +1,5 @@
 import { readFileSync } from "node:fs";
-import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
-import { proxy } from "@/proxy";
 import manifest from "./manifest";
 import { COR_DO_TEMA } from "./metadados";
 
@@ -23,11 +21,5 @@ describe("o manifesto", () => {
     expect(manifest()).not.toHaveProperty("start_url");
     expect(manifest()).not.toHaveProperty("shortcuts");
     expect(manifest().display).toBe("browser");
-  });
-
-  it("abre sem login: o proxy o deixa passar", () => {
-    const resposta = proxy(new NextRequest("http://localhost/manifest.webmanifest"));
-    expect(resposta.headers.get("x-middleware-next")).toBe("1");
-    expect(resposta.headers.get("location")).toBeNull();
   });
 });

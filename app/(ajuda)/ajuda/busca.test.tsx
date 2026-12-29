@@ -1,15 +1,16 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CONTATO } from "@/lib/medidor-de-planos";
-import { buscarNaAjuda } from "./buscar";
+import { buscarNaAjuda, prepararBusca } from "./buscar";
 import { CentralDeAjuda } from "./central";
 import { conteudoDaAjuda } from "./conteudo";
 import { PAGINAS } from "./paginas";
 
 const CONTEUDO = conteudoDaAjuda(PAGINAS);
-const buscar = (termo: string) => buscarNaAjuda(CONTEUDO.paginas, termo);
+const CENTRAL = prepararBusca(CONTEUDO.paginas);
+const buscar = (termo: string) => buscarNaAjuda(CENTRAL, termo);
 
 describe("buscarNaAjuda", () => {
   it("acha toda página pelo próprio título, e ela vem primeiro", () => {
@@ -25,7 +26,7 @@ describe("buscarNaAjuda", () => {
   });
 
   // um conteúdo pequeno, para não depender dos textos da Central
-  const paginas = [
+  const paginas = prepararBusca([
     { id: "a", titulo: "Extratos", onde: "Menu", serve: "Os arquivos.", funcoes: [
       { id: "filtrar", titulo: "Filtrar", faz: "Mostra **só** os pendentes.", passos: ["Clique em **Com pendência**."], nota: "O saldo fica no painel." },
     ] },
@@ -34,7 +35,16 @@ describe("buscarNaAjuda", () => {
       { id: "reabrir", titulo: "Reabrir", faz: "Volta atrás." },
     ] },
     { id: "c", titulo: "Saldo", onde: "Menu", serve: "O saldo do banco.", funcoes: [{ id: "ver", titulo: "Ver", faz: "Mostra." }] },
-  ];
+    { id: "d", titulo: "Conciliações", onde: "Menu", serve: "A fila.", funcoes: [
+      { id: "relatorio", titulo: "Relatório para o contador", faz: "Sai em PDF." },
+      { id: "atalhos", titulo: "Abrir e procurar", faz: "Procure por mudar, senha ou outra palavra." },
+    ] },
+    { id: "e", titulo: "Ajustes", onde: "Menu", serve: "A sua conta.", funcoes: [
+      { id: "abrir", titulo: "Procurar", faz: "Digite senha para mudar." },
+      { id: "acesso", titulo: "Conta", faz: "A senha tem 8 letras.", passos: ["Digite a senha atual.", "Digite a senha nova.", "Repita a senha."], nota: "Sem a senha atual, peça outra." },
+      { id: "ia", titulo: "IA", faz: "Liga e desliga." },
+    ] },
+  ]);
 
   it("procura no texto, nos passos e na nota, e abre na seção achada", () => {
     expect(buscarNaAjuda(paginas, "com pendencia")).toEqual([{ id: "a", titulo: "Extratos", secao: "filtrar", detalhe: "Filtrar" }]);
@@ -45,9 +55,26 @@ describe("buscarNaAjuda", () => {
     expect(buscarNaAjuda(paginas, "saldo").map((achado) => achado.id)).toEqual(["c", "a", "b"]);
   });
 
-  it("pede todas as palavras, mesmo espalhadas pela página", () => {
-    expect(buscarNaAjuda(paginas, "fechar atrás")).toEqual([{ id: "b", titulo: "Fechamentos", detalhe: "O mês." }]);
-    expect(buscarNaAjuda(paginas, "fechar xadrez")).toEqual([]);
+  it("só as páginas com todas as palavras, mesmo espalhadas; se nenhuma tiver todas, as que têm mais", () => {
+    const fechar = [{ id: "b", titulo: "Fechamentos", secao: "fechar", detalhe: "Fechar o mês" }];
+    expect(buscarNaAjuda(paginas, "saldo atrás").map((achado) => achado.id)).toEqual(["b"]);
+    expect(buscarNaAjuda(paginas, "como fechar o mês")).toEqual(fechar);
+    expect(buscarNaAjuda(paginas, "fechar xadrez")).toEqual(fechar);
+    expect(buscarNaAjuda(paginas, "xadrez")).toEqual([]);
+  });
+
+  it("casa pelo começo da palavra, e a inteira vem antes: “IA” não acha “conciliações”, nem “conta”, primeiro, “contador”", () => {
+    expect(buscarNaAjuda(paginas, "ia").map((achado) => achado.secao)).toEqual(["ia"]);
+    expect(buscarNaAjuda(paginas, "conta").map((achado) => achado.secao)).toEqual(["acesso", "relatorio"]);
+  });
+
+  it("entre as seções, fica a que mais fala do que se procura", () => {
+    expect(buscarNaAjuda(paginas, "mudar a senha")[0]).toEqual({ id: "e", titulo: "Ajustes", secao: "acesso", detalhe: "Conta" });
+  });
+
+  it("o plural acha o singular, e o contrário", () => {
+    for (const termo of ["relatório", "relatórios"]) expect(buscarNaAjuda(paginas, termo)[0].secao, termo).toBe("relatorio");
+    for (const termo of ["conciliação", "conciliações"]) expect(buscarNaAjuda(paginas, termo)[0].id, termo).toBe("d");
   });
 
   it("sem termo, ou só com pontuação, não acha nada", () => {
@@ -130,9 +157,27 @@ describe("a busca da Central", () => {
       await user.keyboard("{Escape}");
       expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
       expect(campo).toHaveFocus();
+
+      // a seta para baixo e o clique no campo reabrem, sem mudar o termo
+      await user.keyboard("{ArrowDown}");
+      expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
+      await user.keyboard("{Escape}");
+      await user.click(campo);
+      expect(screen.getByRole("listbox")).toBeInTheDocument();
+      expect(campo).not.toHaveAttribute("aria-activedescendant");
     } finally {
       document.removeEventListener("click", aoClicar, true);
     }
+  });
+
+  it("o mouse parado onde a lista abre não escolhe; ao mover, escolhe", async () => {
+    const { user, campo } = await abrir();
+    await user.type(campo, "conciliação");
+    const opcoes = await screen.findAllByRole("option");
+    fireEvent.mouseEnter(opcoes[1]);
+    expect(opcoes[1]).toHaveAttribute("aria-selected", "false");
+    fireEvent.mouseMove(opcoes[1]);
+    expect(opcoes[1]).toHaveAttribute("aria-selected", "true");
   });
 
   it("Ctrl K leva ao campo, como na busca do app", async () => {
@@ -226,6 +271,12 @@ describe("as páginas da Central", () => {
       await waitFor(() => expect(container.querySelector(daSecao)).not.toBeNull());
       const opcao = container.querySelector(daSecao)!;
       opcao.addEventListener("click", (evento) => evento.preventDefault());
+      // com Ctrl o resultado abre em outra aba: esta página não rola, e a lista continua aberta
+      await user.keyboard("{Control>}");
+      await user.click(opcao);
+      await user.keyboard("{/Control}");
+      expect(rolou).not.toHaveBeenCalledWith(funcoes[0].id);
+      expect(campo).toHaveFocus();
       await user.click(opcao);
       expect(rolou).toHaveBeenLastCalledWith(funcoes[0].id);
       expect(screen.getByRole("region", { name: funcoes[0].titulo })).toHaveFocus();
@@ -237,9 +288,11 @@ describe("as páginas da Central", () => {
   });
 
   it("o texto de todas as páginas não vai com a página: no navegador, paginas.ts entra só como tipo", () => {
-    for (const arquivo of ["tela-da-central.tsx", "busca.tsx", "buscar.ts"]) {
-      const codigo = readFileSync(`app/(ajuda)/ajuda/${arquivo}`, "utf8");
-      expect(codigo, arquivo).not.toMatch(/^import (?!type )[^;]*from "\.\/(paginas|conteudo)"/m);
-    }
+    const codigo = (arquivo: string) => readFileSync(`app/(ajuda)/ajuda/${arquivo}`, "utf8");
+    const comTexto = readdirSync("app/(ajuda)/ajuda")
+      .filter((arquivo) => /(?<!\.test)\.tsx?$/.test(arquivo))
+      .filter((arquivo) => /^import (?!type )[^;]*from "\.\/(paginas|conteudo)"/m.test(codigo(arquivo)));
+    expect(comTexto.sort()).toEqual(["central.tsx", "page.tsx"]);
+    for (const arquivo of comTexto) expect(codigo(arquivo), arquivo).not.toContain('"use client"');
   });
 });

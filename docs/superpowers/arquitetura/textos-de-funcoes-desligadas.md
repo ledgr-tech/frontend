@@ -3,14 +3,14 @@
 Várias funções nascem atrás de uma chave, e alguns textos fixos do site, do app, da Central e das páginas legais foram escritos para um dos dois estados. Antes de ligar uma chave, procure a função aqui e mude os textos no mesmo lançamento.
 
 - **Aqui não está o que vale em produção.** Confira o valor da chave no backend e na Vercel antes de mexer num texto.
-- As tabelas trazem o que fica falso ou incompleto **ao ligar**. **Já conta com ela** é o texto escrito como se a função estivesse ligada: fica falso enquanto ela estiver desligada.
+- As tabelas trazem o que fica falso ou incompleto **ao ligar**. **Já conta com ela** é o texto que já descreve a função ligada, e por isso não muda.
 - O que muda sozinho com a chave (como o que segue `useCobranca()`) não entra.
 - Os trechos são de 29/12/2026. Procure pelo trecho, porque a linha muda, e atualize esta lista ao mudar um texto.
 - Em Privacidade e Termos, a mudança passa pela revisão jurídica e troca a data da versão no topo.
 
 ## Cobrança pela Stripe
 
-Chaves: `STRIPE_HABILITADO` no backend (o app segue o `cobranca_habilitada` do `GET /me`) e `NEXT_PUBLIC_LEDGR_COBRANCA=1` no front, para o site e o cadastro. A do front mostra "14 dias grátis", que só é verdade depois de `TESTE_NO_CADASTRO_HABILITADO`.
+Chaves: `STRIPE_HABILITADO` no backend (o app segue o `cobranca_habilitada` do `GET /me`) e `NEXT_PUBLIC_LEDGR_COBRANCA=1` no front, para o site e o cadastro. A do front mostra "14 dias grátis", que só é verdade depois de `TESTE_NO_CADASTRO_HABILITADO`. `PLANO_BLOQUEIO_HABILITADO`, no backend, liga junto: é ela que impede conciliar um extrato novo sem plano.
 
 | Onde | Trecho de hoje | Ao ligar |
 |---|---|---|
@@ -21,7 +21,7 @@ Chaves: `STRIPE_HABILITADO` no backend (o app segue o `cobranca_habilitada` do `
 | `app/(app)/e/[empresa]/assinatura/demonstracao.tsx` | "A cobrança ainda não está no ar." | a tela só aparece com a cobrança ligada, na conta ativa sem assinatura na Stripe (um piloto): o texto já nasce falso |
 | `app/(app)/e/[empresa]/assinatura/cancelar-assinatura.tsx` | "A cobrança ainda não está no ar: nada é cancelado por aqui." | o mesmo caso |
 
-Já conta com ela: a página Assinatura da Central (`app/(ajuda)/ajuda/paginas.ts`).
+Já conta com ela: a página Assinatura da Central (`app/(ajuda)/ajuda/paginas.ts`). Já conta com o bloqueio: "nenhum extrato novo poderá ser conciliado" (`app/(app)/e/[empresa]/assinatura/cancelar-assinatura.tsx`).
 
 ## Arquivo original guardado
 
@@ -43,7 +43,7 @@ Chaves, no backend: `LLM_HABILITADO` (o "Explicar" passa a chamar a IA) e `EXPLI
 |---|---|---|
 | `app/(ajuda)/ajuda/paginas.ts`, O provável motivo | "O Ledgr explica, em linguagem simples, por que a linha não casou." | volta o texto que está em comentário logo acima |
 | `app/(marketing)/privacidade/page.tsx`, Para que, e com que base legal | "gerar as explicações por IA que você pedir" | com a automática, a explicação sai sem pedir |
-| `app/(app)/e/[empresa]/configuracoes.tsx`, Privacidade | "Com a IA ligada, a descrição dos lançamentos divergentes vai ao provedor de IA com e-mail, CNPJ, CPF, telefone e números longos mascarados." | igualar à Política, que diz que só passam palavras de uma lista de termos bancários |
+| `app/(app)/e/[empresa]/configuracoes.tsx`, Privacidade | "Com a IA ligada, a descrição dos lançamentos divergentes vai ao provedor de IA com e-mail, CNPJ, CPF, telefone e números longos mascarados." | conferir com o que o backend envia e usar a mesma descrição da Política de Privacidade |
 
 Já conta com as duas:
 
@@ -65,7 +65,7 @@ Chaves: `ASSISTENTE_HABILITADO` e `LLM_HABILITADO` no backend. Para responder co
 
 ## Conexão com o ChatGPT e o Claude
 
-Chave: `MCP_HABILITADO`, no backend.
+Chave: `MCP_HABILITADO`, no backend. Em 11/11 a produção já respondia em `/mcp` (`ia-e-conexoes.md`): confira, porque a troca abaixo pode já estar valendo.
 
 | Onde | Trecho de hoje | Ao ligar |
 |---|---|---|
@@ -113,7 +113,7 @@ Chave: `INTEGRACAO_SISTEMA_HABILITADA`, no backend.
 | `app/(marketing)/para-quem.tsx` | "Dois arquivos e a comparação abre sozinha" | o mesmo |
 | `app/(marketing)/cenas/index.ts` | gravadas sem "Importar de um sistema", que `cenas.test.ts` recusa | gravar de novo e tirar o texto da recusa |
 
-Já conta com ela: as gravações da Central em `public/ajuda/` (`nova-conciliacao.json`, `nova-conciliacao--figuras.json`, `configuracoes.json` e `novidades--figuras.json`) mostram a integração, porque o simulador a liga sozinho.
+Já conta com ela: as gravações da Central em `public/ajuda/` (`nova-conciliacao.json`, `nova-conciliacao--figuras.json`, `configuracoes.json`, `configuracoes--figuras.json` e `novidades--figuras.json`) mostram a integração, porque o simulador a liga sozinho.
 
 ## Acesso por empresa
 

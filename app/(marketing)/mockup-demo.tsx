@@ -23,7 +23,8 @@ import { DicaDeArrastar, LARGURA_DO_CELULAR, usePasseioNoCelular } from "./rolag
  * O roteiro (`rodar`) só anda enquanto a janela está na tela. Com movimento reduzido não anda: fica a
  * comparação com a linha aberta no painel.
  *
- * ponytail: as telas são cópias do app; se o desenho dele mudar, grave de novo (gravar.mjs --landing).
+ * ponytail: as telas são cópias do app; se o desenho dele mudar, grave de novo (gravar.mjs --landing, com o ajuste que
+ * está na issue #732: sem ele, voltam as cenas antigas).
  */
 
 const LARGURA = 1280;
@@ -36,6 +37,9 @@ const PLAY_SOZINHO = 12_000;
 const TELA_QUE_ROLA = {
   position: "absolute", inset: 0, overflow: "hidden", scrollBehavior: "smooth", "--app-topo-altura": "0px",
 } as CSSProperties;
+// Fechamentos encolhe para o painel do mês caber inteiro. Com scale, e não com o zoom do globals.css: a posição do cursor
+// se mede, e os navegadores não concordam sobre a medida dentro do zoom
+const TELA_INTEIRA: CSSProperties = { zoom: 1, scale: "0.82", transformOrigin: "0 0", width: `${100 / 0.82}%` };
 
 type Cenas = typeof import("./cenas");
 type Cena =
@@ -319,7 +323,7 @@ export function MockupDemo({ descricao }: { descricao: string }) {
                       data-cena={cenaVisivel}
                       ref={cenaRef}
                       className="mockup-cena"
-                      style={TITULO[cenaVisivel] === "Fechamentos" ? { zoom: 0.82 } : TELA_QUE_ROLA}
+                      style={TITULO[cenaVisivel] === "Fechamentos" ? TELA_INTEIRA : TELA_QUE_ROLA}
                       dangerouslySetInnerHTML={{ __html: html }}
                     />
                   )}

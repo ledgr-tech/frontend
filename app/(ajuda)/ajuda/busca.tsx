@@ -3,17 +3,18 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useTeclaDeAtalho } from "@/lib/plataforma";
-import { buscarNaAjuda, type PaginaDoConteudo } from "./buscar";
+import { buscarNaAjuda, prepararBusca } from "./buscar";
 import type { ConteudoDaAjuda } from "./conteudo";
 
-let leitura: Promise<PaginaDoConteudo[]> | undefined;
+type Paginas = ReturnType<typeof prepararBusca>;
+let leitura: Promise<Paginas> | undefined;
 
 /** O texto da Central inteira, pedido uma vez e só quando alguém usa a busca. A falha não fica guardada. */
 function lerConteudo() {
   leitura ??= fetch("/ajuda/conteudo.json")
     .then(async (resposta) => {
       if (!resposta.ok) throw new Error(`/ajuda/conteudo.json: ${resposta.status}`);
-      return ((await resposta.json()) as ConteudoDaAjuda).paginas;
+      return prepararBusca(((await resposta.json()) as ConteudoDaAjuda).paginas);
     })
     .catch((erro) => {
       leitura = undefined;
@@ -24,12 +25,12 @@ function lerConteudo() {
 
 /**
  * A busca da Central, no desenho e com o atalho da busca do topo do app. No teclado: Ctrl K leva ao campo, as setas
- * escolhem, Enter abre (sem escolha, a primeira) e Esc fecha. O termo fica só na tela: não vai para o endereço, o
- * servidor nem o título da aba.
+ * escolhem, Enter abre (sem escolha, a primeira), Esc fecha e a seta para baixo reabre. O termo fica só na tela: não vai
+ * para o endereço, o servidor nem o título da aba.
  */
 export function BuscaDaCentral({ contato }: { contato: ReactNode }) {
   const [termo, setTermo] = useState("");
-  const [paginas, setPaginas] = useState<PaginaDoConteudo[] | "falhou" | null>(null);
+  const [paginas, setPaginas] = useState<Paginas | "falhou" | null>(null);
   const [aberta, setAberta] = useState(false);
   // qual resultado a seta está apontando; -1 = nenhum
   const [ativo, setAtivo] = useState(-1);
@@ -54,6 +55,11 @@ export function BuscaDaCentral({ contato }: { contato: ReactNode }) {
     return () => window.removeEventListener("keydown", aoTeclarNaPagina);
   }, []);
 
+  function fechar() {
+    setAberta(false);
+    setAtivo(-1);
+  }
+
   function ler() {
     if (Array.isArray(paginas)) return;
     setPaginas(null);
@@ -61,8 +67,12 @@ export function BuscaDaCentral({ contato }: { contato: ReactNode }) {
   }
 
   function aoTeclar(evento: KeyboardEvent<HTMLInputElement>) {
-    if (!temLista) return;
-    if (evento.key === "ArrowDown" || evento.key === "ArrowUp") {
+    if (!temLista) {
+      if (evento.key !== "ArrowDown" || achados.length === 0) return;
+      evento.preventDefault();
+      setAberta(true);
+      setAtivo(0);
+    } else if (evento.key === "ArrowDown" || evento.key === "ArrowUp") {
       evento.preventDefault();
       const proximo = evento.key === "ArrowDown" ? (ativo + 1) % achados.length : (ativo <= 0 ? achados.length : ativo) - 1;
       setAtivo(proximo);
@@ -82,10 +92,10 @@ export function BuscaDaCentral({ contato }: { contato: ReactNode }) {
         if (evento.key !== "Escape") return;
         // o onFocus abre a busca: devolve o foco primeiro e fecha depois
         campo.current?.focus();
-        setAberta(false);
+        fechar();
       }}
       onBlur={(evento) => {
-        if (!evento.currentTarget.contains(evento.relatedTarget)) setAberta(false);
+        if (!evento.currentTarget.contains(evento.relatedTarget)) fechar();
       }}
     >
       <div className="app-busca">
@@ -114,6 +124,7 @@ export function BuscaDaCentral({ contato }: { contato: ReactNode }) {
             setAberta(true);
             ler();
           }}
+          onClick={() => setAberta(true)}
           onKeyDown={aoTeclar}
         />
         <span aria-hidden="true" className="app-busca-atalho">
@@ -163,9 +174,12 @@ export function BuscaDaCentral({ contato }: { contato: ReactNode }) {
                   prefetch={false}
                   href={`/ajuda/${achado.id}${achado.secao ? `#${achado.secao}` : ""}`}
                   className="app-busca-achado"
-                  onMouseEnter={() => setAtivo(i)}
-                  onClick={() => {
-                    setAberta(false);
+                  // ao mover, e não ao entrar: a lista abre ou rola embaixo do mouse parado, e a escolha é do teclado
+                  onMouseMove={() => setAtivo(i)}
+                  onClick={(evento) => {
+                    // em outra aba: a busca e a página ficam como estão
+                    if (evento.ctrlKey || evento.metaKey || evento.shiftKey) return;
+                    fechar();
                     // a página já aberta não remonta, e o Next não rola de novo até uma âncora que já está no endereço
                     if (location.pathname !== `/ajuda/${achado.id}`) return;
                     const alvo = document.getElementById(achado.secao ?? "ajd-titulo");

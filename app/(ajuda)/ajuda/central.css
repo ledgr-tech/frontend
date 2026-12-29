@@ -1,8 +1,9 @@
 /* A busca e o contato da Central (busca.tsx e tela-da-central.tsx). O desenho da busca é o do topo do app (.app-busca,
    no globals.css); aqui fica só o que muda na coluna estreita das telas. */
 
-/* acima do artigo, que vem depois e tem camadas próprias (a janela da demonstração), e abaixo da barra de vidro (40) */
-.ajd-telas { z-index: 10; }
+/* acima do artigo, que vem depois e tem camadas próprias (a janela da demonstração), e abaixo da barra de vidro (40): na
+   coluna presa vale a camada dela; no celular, onde a coluna não é presa, a da busca */
+.ajd-telas, .ajd-busca { z-index: 10; }
 
 .ajd-busca { position: relative; margin-bottom: 20px; }
 .ajd-busca .app-busca { padding-block: 4px; }
