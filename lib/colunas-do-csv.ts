@@ -54,7 +54,10 @@ export async function colunasLembradas(dono: string, empresa: string, analise: P
     const cabecalho = await resumirCabecalho(analise);
     const achada = ler(chaveDe(dono, empresa)).find((item) => item?.cabecalho === cabecalho);
     if (!achada || !serve(achada.mapa, analise.mapa)) return null;
-    return { mapa: achada.mapa, inverterDebito: achada.inverterDebito ?? null };
+    const { mapa, inverterDebito } = achada;
+    // Até a string "false" inverteria os débitos se fosse usada como um booleano.
+    if (inverterDebito !== null && typeof inverterDebito !== "boolean") return null;
+    return { mapa, inverterDebito };
   } catch {
     // sem https não há crypto.subtle: só não lembra
     return null;

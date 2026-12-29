@@ -301,7 +301,7 @@ export function Revisao({
                   <LinhaEmLeitura
                     key={linha.id}
                     linha={linha}
-                    bloqueada={ocupado || resumoDesatualizado || inativa}
+                    bloqueada={ocupado || edicaoPendente || resumoDesatualizado || inativa}
                     ocupado={ocupado}
                     inativa={inativa}
                     editar={editar}
@@ -440,13 +440,13 @@ function FormularioDaLinha({
     <tr>
       <td />
       <td>
-        <input className="input" type="date" aria-label={`Data (${titulo})`} value={campos.data} disabled={inativa} onChange={(e) => setCampos({ ...campos, data: e.target.value })} />
+        <input className="input" type="date" aria-label={`Data (${titulo})`} value={campos.data} disabled={inativa || ocupado} onChange={(e) => setCampos({ ...campos, data: e.target.value })} />
       </td>
       <td>
-        <input className="input" aria-label={`Descrição (${titulo})`} value={campos.descricao} maxLength={500} disabled={inativa} onChange={(e) => setCampos({ ...campos, descricao: e.target.value })} />
+        <input className="input" aria-label={`Descrição (${titulo})`} value={campos.descricao} maxLength={500} disabled={inativa || ocupado} onChange={(e) => setCampos({ ...campos, descricao: e.target.value })} />
       </td>
       <td>
-        <input className="input" inputMode="decimal" aria-label={`Valor (${titulo})`} placeholder="-120,50" value={campos.valor} disabled={inativa} onChange={(e) => setCampos({ ...campos, valor: e.target.value })} />
+        <input className="input" inputMode="decimal" aria-label={`Valor (${titulo})`} placeholder="-120,50" value={campos.valor} disabled={inativa || ocupado} onChange={(e) => setCampos({ ...campos, valor: e.target.value })} />
       </td>
       <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
         <button type="button" className="btn btn-primary" onClick={() => salvar(campos)} disabled={ocupado || inativa}>
