@@ -13,7 +13,7 @@ import {
   type Selecao,
 } from "@/lib/acesso-empresa";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
-import { formatarCnpj } from "../../../../(auth)/cadastro/passos";
+import { formatarCnpj } from "@/lib/cnpj";
 import { useContaInativa } from "../conta";
 import { listarAcessos, alterarAcesso } from "../equipe/acoes";
 import { combina } from "../seletor-de-empresa";

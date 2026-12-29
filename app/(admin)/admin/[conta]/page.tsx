@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
-import { formatarCnpj } from "../../../(auth)/cadastro/passos";
+import { formatarCnpj } from "@/lib/cnpj";
 import { formatarDataBrasilia, formatarDataHora, formatarInteiro } from "../../../(app)/e/[empresa]/dashboard/resumo";
 import { detalharConta } from "../acoes";
 import { ROTULO_DA_SITUACAO, chaveDaSituacao, classeDoSelo, localDaConta } from "../situacao";

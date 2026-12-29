@@ -12,7 +12,7 @@ import { comEmpresa } from "@/lib/rotas";
 import { useRoteador } from "@/lib/roteador";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
-import { formatarCnpj } from "../../../../(auth)/cadastro/passos";
+import { formatarCnpj } from "@/lib/cnpj";
 import { Cabecalho } from "../cabecalho";
 import type { Resultado } from "../conciliacoes/acoes";
 import { NotaDePapel } from "./nota-de-papel";

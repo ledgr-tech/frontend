@@ -5,7 +5,7 @@ import type { EmpresaCliente } from "@/lib/adaptadores";
 import { useRoteador } from "@/lib/roteador";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
-import { formatarCnpj } from "../../../../(auth)/cadastro/passos";
+import { formatarCnpj } from "@/lib/cnpj";
 import type { Resultado } from "../conciliacoes/acoes";
 import { formatarDataHora } from "../dashboard/resumo";
 import { AvisoDeContaInativa, useContaInativa } from "../conta";

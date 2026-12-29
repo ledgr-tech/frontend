@@ -8,7 +8,7 @@ import LinkDoApp from "@/lib/link-do-app";
 import { comEmpresa } from "@/lib/rotas";
 import { useRoteador } from "@/lib/roteador";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
-import { formatarCnpj, validarCnpj } from "../../../../(auth)/cadastro/passos";
+import { formatarCnpj, validarCnpj } from "@/lib/cnpj";
 import type { Resultado } from "../conciliacoes/acoes";
 import { AvisoDeContaInativa, useContaInativa, useCobranca } from "../conta";
 import { cadastrarEmpresa } from "./acoes";

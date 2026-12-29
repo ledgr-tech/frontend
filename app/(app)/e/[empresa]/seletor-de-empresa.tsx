@@ -10,7 +10,7 @@ import { useRoteador } from "@/lib/roteador";
 import { destinoDaTroca } from "@/lib/rotas";
 import type { SituacaoDaEmpresa } from "@/lib/adaptadores";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
-import { caracteresCnpj, formatarCnpj } from "../../../(auth)/cadastro/passos";
+import { caracteresCnpj, formatarCnpj } from "@/lib/cnpj";
 import { carregarEmpresas, marcarFavorita } from "./empresas/acoes";
 import { ModalDaTela } from "./empresas/modal-da-tela";
 

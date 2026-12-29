@@ -8,7 +8,7 @@ import {
 } from "@/lib/adaptadores";
 import type { Conciliacao, LinhaComparacao } from "@/lib/mock-data";
 import { estaResolvida, pedeDecisao, rotuloCurto, seloDoStatus } from "../dashboard/resumo";
-import { formatarCnpj } from "../../../../(auth)/cadastro/passos";
+import { formatarCnpj } from "@/lib/cnpj";
 import { tituloDaCompetencia } from "./fechamento";
 
 /**
