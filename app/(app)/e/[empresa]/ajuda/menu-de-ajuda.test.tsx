@@ -6,7 +6,8 @@ import { contarNaoVistas, dataMaisNova, EDICOES } from "@/lib/novidades";
 import { marcarNovidadesComoVistas } from "@/lib/novidades-vistas";
 
 let caminho = "/conciliacoes/nova";
-vi.mock("next/navigation", () => ({ usePathname: () => caminho }));
+let busca = "";
+vi.mock("next/navigation", () => ({ usePathname: () => caminho, useSearchParams: () => new URLSearchParams(busca) }));
 const EMAIL = "ana@exemplo.com";
 vi.mock("../conta", () => ({ useEmail: () => EMAIL }));
 
@@ -19,6 +20,7 @@ function ouvir(evento: string) {
 describe("MenuDeAjuda", () => {
   afterEach(() => {
     caminho = "/conciliacoes/nova";
+    busca = "";
     localStorage.clear();
     sessionStorage.clear();
   });
@@ -96,6 +98,28 @@ describe("MenuDeAjuda", () => {
       expect(screen.queryByRole("button", { name: /Rever o tutorial/ })).not.toBeInTheDocument(),
     );
     parar();
+  });
+
+  it("no reenvio, que não tem tutorial, não oferece rever um", async () => {
+    busca = "banco=b1&sistemaAnterior=s1";
+    const user = userEvent.setup();
+    render(<MenuDeAjuda />);
+    await user.click(screen.getByRole("button", { name: "Ajuda" }));
+    expect(screen.getByRole("button", { name: /Ajuda desta tela/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Rever o tutorial/ })).not.toBeInTheDocument();
+  });
+
+  it('"Rever o tutorial" abre com o foco no botão Ajuda, para onde ele volta ao fechar', async () => {
+    let foco: Element | null = null;
+    const ouvir = () => { foco = document.activeElement; };
+    window.addEventListener("ledgr:abrir-tutorial", ouvir);
+    const user = userEvent.setup();
+    render(<MenuDeAjuda />);
+    const botao = screen.getByRole("button", { name: "Ajuda" });
+    await user.click(botao);
+    await user.click(screen.getByRole("button", { name: /Rever o tutorial/ }));
+    window.removeEventListener("ledgr:abrir-tutorial", ouvir);
+    expect(foco).toBe(botao);
   });
 
   it("numa tela sem tutorial, só a Central", async () => {

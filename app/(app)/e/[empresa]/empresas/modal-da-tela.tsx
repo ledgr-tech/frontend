@@ -88,7 +88,20 @@ export function ModalDaTela({
         evento.preventDefault();
         fechar();
       }}
-      onClose={() => { if (!ocupado) aoFechar(); }}
+      // com o foco fora da janela (o botão desligado no envio), o Esc não passa pelo onKeyDown: chega só aqui
+      onCancel={(evento) => {
+        if (evento.target !== evento.currentTarget) return;
+        evento.preventDefault();
+        fechar();
+      }}
+      onClose={() => {
+        if (!ocupado) return aoFechar();
+        // o navegador só deixa barrar um Esc por clique: o segundo fecha o <dialog> à força, e a resposta do envio
+        // ficaria numa janela invisível
+        const elemento = dialogo.current;
+        if (elemento && typeof elemento.showModal === "function") elemento.showModal();
+        else elemento?.setAttribute("open", "");
+      }}
       // o fundo escurecido é o próprio <dialog> (a caixa de dentro cobre a largura toda): clicar nele é clicar fora
       onClick={(evento) => {
         if (evento.target === evento.currentTarget) fechar();

@@ -1,9 +1,9 @@
 import "@/app/estilos/telas.css";
 import "@/app/estilos/app.css";
 import type { ReactNode } from "react";
-import { redirect } from "next/navigation";
 import { LucideProvider } from "lucide-react";
 import { auth } from "@/auth";
+import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { MotionRoot } from "../reveal";
 import { TRACO_ICONE } from "../(app)/e/[empresa]/traco-icone";
 import { BarraDaAjuda } from "./barra-da-ajuda";
@@ -15,7 +15,7 @@ import { BarraDaAjuda } from "./barra-da-ajuda";
  */
 export default async function AjudaLayout({ children }: { children: ReactNode }) {
   const sessao = await auth();
-  if (!sessao?.user?.email) redirect("/login");
+  if (!sessao?.user?.email) return redirecionarNoApp("/login");
   return (
     <LucideProvider strokeWidth={TRACO_ICONE}>
       <div className="app-shell ajd-sistema">

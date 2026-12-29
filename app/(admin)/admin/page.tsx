@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
+import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { cookies } from "next/headers";
 import { formatarCnpj } from "../../(auth)/cadastro/passos";
 import { formatarDataBrasilia } from "../../(app)/e/[empresa]/dashboard/resumo";
@@ -26,7 +27,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const { situacao, ordem, uf } = filtros;
   const pagina = Number(filtros.pagina) || 1;
   const r = await listarContas({ busca, situacao: filtros.situacao, ordem: filtros.ordem, uf: filtros.uf, pagina });
-  if (!r.ok && r.status === 401) redirect("/login");
+  if (!r.ok && r.status === 401) await redirecionarNoApp("/login");
   // não é da equipe do Ledgr: a rota não existe para a pessoa
   if (!r.ok && (r.status === 403 || r.status === 404)) notFound();
   const agora = agoraEmMs();

@@ -423,6 +423,20 @@ describe("carregarConciliacoes", () => {
     });
   });
 
+  it("com as linhas pela metade, conta pelo que /execucoes sabe", async () => {
+    backendComRodadas(duasRodadas());
+    const completo = chamarBackend.getMockImplementation()!;
+    chamarBackend.mockImplementation(async (caminho: string) => {
+      const resposta = await completo(caminho);
+      return caminho.startsWith(`/conciliacoes/${BANCO_RECENTE}`) ? { ...resposta, total: 12000 } : resposta;
+    });
+
+    const resultado = await carregarConciliacoes();
+    if (!resultado.ok) throw new Error(resultado.erro);
+    expect(resultado.dados.emAndamento?.batem).toBe(1); // o match_exato da execução; as linhas lidas não têm nenhum
+    expect(resultado.dados.emAndamento?.conferidas).toBeNull();
+  });
+
   it("não tem nada em andamento quando nada pede decisão", async () => {
     backendCom([{ ...execucao("e-1", BANCO_RECENTE), contagens: { ...execucao("e-1", BANCO_RECENTE).contagens, match_exato: 2, sem_correspondencia: 0 } }]);
 
@@ -549,7 +563,7 @@ describe("listarExtratos", () => {
 
     if (!resultado.ok) throw new Error(resultado.erro);
     const [sistema, banco, anterior, solto] = resultado.dados.arquivos;
-    const rodada = { acerto: 50, divergencias: 1, justificadas: 0, valoresAceitos: 0, toleranciaDias: 2 };
+    const rodada = { acerto: 50, divergencias: 1, tomPendencias: "atencao", justificadas: 0, valoresAceitos: 0, toleranciaDias: 2 };
     expect(sistema.ultimaRodada).toEqual({ com: "e-2-banco.ofx", ...rodada });
     expect(banco.ultimaRodada).toEqual({ com: "e-2-sistema.csv", ...rodada });
     expect(anterior).not.toHaveProperty("ultimaRodada");
@@ -832,9 +846,10 @@ describe("os maços de Extratos: ligados e paresIncompletos", () => {
   it("o mesmo extrato do sistema com dois bancos leva a rodada de cada um (#681)", async () => {
     // o ERP foi a segunda versão do itau (1 divergência) e, depois, bateu inteiro com o bb
     const tudoBateu = { ...execucao("x", "bb").contagens, total: 2, match_exato: 2, sem_correspondencia: 0 };
+    const comRisco = { ...tudoBateu, match_exato: 1, divergente_valor: 1 };
     const execucoes = [
       { ...execucao("e-3", "bb"), extrato_sistema_id: "erp", executada_em: "2026-10-03T10:00:00Z", contagens: tudoBateu },
-      { ...execucao("e-2", "itau"), extrato_sistema_id: "erp", executada_em: "2026-10-02T10:00:00Z" },
+      { ...execucao("e-2", "itau"), extrato_sistema_id: "erp", executada_em: "2026-10-02T10:00:00Z", contagens: comRisco },
       { ...execucao("e-1", "itau"), extrato_sistema_id: "erp-antigo", executada_em: "2026-10-01T10:00:00Z" },
     ];
     chamarBackend.mockImplementation(async (caminho: string) =>
@@ -850,7 +865,7 @@ describe("os maços de Extratos: ligados e paresIncompletos", () => {
         conciliadoEm: "2026-10-02T10:00:00Z",
         resultado: "/conciliacoes/itau?sistema=erp",
         rodada: { numero: 2, total: 2 },
-        ultimaRodada: { com: "e-2-banco.ofx", acerto: 50, divergencias: 1 },
+        ultimaRodada: { com: "e-2-banco.ofx", acerto: 50, divergencias: 1, tomPendencias: "risco" },
       },
       bb: { resultado: "/conciliacoes/bb?sistema=erp", rodada: { numero: 1, total: 1 }, ultimaRodada: { com: "e-3-banco.ofx", acerto: 100, divergencias: 0 } },
     });
@@ -965,6 +980,39 @@ describe("carregarVisaoGeral", () => {
     expect(resultado.dados.mes?.conciliacoes).toHaveLength(2);
     // a recente é a mais nova do mês em foco, não a de setembro
     expect(resultado.dados.recente?.execucao.id).toBe("e-ago-a");
+    // o fechado não é "outro mês aberto"
+    expect(resultado.dados.outrosMesesAbertos).toBeUndefined();
+  });
+
+  it("diz quais outros meses seguem abertos, e nenhum sem saber quais fecharam (#714)", async () => {
+    const doMes = (mes: string, banco: string) => ({ ...execucao(`e-${mes}`, banco), periodo_inicio: `${mes}-01` });
+    const itens = [
+      doMes("2026-10", BANCO_RECENTE),
+      doMes("2026-07", BANCO_ANTERIOR),
+      doMes("2026-08", "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f"),
+      doMes("2026-09", "6d7e8f9a-0b1c-4d2e-9f3a-4b5c6d7e8f9a"),
+    ];
+    let foraDoAr = false;
+    chamarBackend.mockImplementation(async (caminho: string) => {
+      if (caminho.startsWith("/fechamentos")) {
+        if (foraDoAr) throw new Error("fora do ar");
+        return { itens: [fechamento("2026-08")] };
+      }
+      if (caminho.startsWith("/execucoes")) return { total: 4, limit: 50, offset: 0, itens };
+      if (caminho.startsWith("/conciliacoes/")) return { extrato_id: BANCO_RECENTE, total: 1, limit: 1000, offset: 0, itens: [itemConciliacao] };
+      return situacao("x");
+    });
+
+    const visao = await carregarVisaoGeral();
+    if (!visao.ok) throw new Error(visao.erro);
+    expect(visao.dados.mes?.competencia).toBe("2026-10");
+    expect(visao.dados.outrosMesesAbertos).toEqual(["2026-09", "2026-07"]);
+
+    foraDoAr = true;
+    const semFechamentos = await carregarVisaoGeral();
+    if (!semFechamentos.ok) throw new Error(semFechamentos.erro);
+    expect(semFechamentos.dados.fechamentosIndisponiveis).toBe(true);
+    expect(semFechamentos.dados.outrosMesesAbertos).toBeUndefined();
   });
 
   it("sem execução nenhuma, não tem o que abrir", async () => {
@@ -1807,6 +1855,28 @@ describe("situacaoDoExtrato", () => {
 
     expect(await situacaoDoExtrato(SISTEMA)).toMatchObject({ ok: true, dados: { status: "concluido" } });
     expect(chamarBackend).toHaveBeenCalledWith(`/extratos/${SISTEMA}`);
+  });
+
+  it("a linha do arquivo reescrito volta com o número e o motivo do arquivo da pessoa", async () => {
+    chamarBackend.mockResolvedValue({
+      extrato_id: SISTEMA,
+      status: "concluido_com_erros",
+      origem: "sistema",
+      quantidade_lancamentos: 12,
+      erros: [
+        { identificador: "3", motivo: "linha de saldo ou total, não é lançamento" },
+        { identificador: "14", motivo: "Valor inválido no CSV: 'Linha 9: Linha sem histórico.'" },
+      ],
+    });
+
+    expect(await situacaoDoExtrato(SISTEMA)).toMatchObject({
+      dados: {
+        erros: [
+          { identificador: "3", motivo: "linha de saldo ou total, não é lançamento" },
+          { identificador: "9", motivo: "Linha sem histórico." },
+        ],
+      },
+    });
   });
 
   it("recusa um id que não é UUID, sem chamar o backend", async () => {

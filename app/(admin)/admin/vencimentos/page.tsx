@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
+import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { formatarDataBrasilia } from "../../../(app)/e/[empresa]/dashboard/resumo";
 import { listarVencimentos } from "../acoes";
 import { PRAZOS_DE_VENCIMENTO, ROTULO_DO_PERIODO, ROTULO_DO_STATUS, enderecoDaLista } from "../cobranca";
@@ -16,7 +17,7 @@ export default async function VencimentosPage({ searchParams }: { searchParams: 
   const filtros = await searchParams;
   const pagina = Number(filtros.pagina) || 1;
   const r = await listarVencimentos({ dias: Number(filtros.dias) || 7, pagina });
-  if (!r.ok && r.status === 401) redirect("/login");
+  if (!r.ok && r.status === 401) await redirecionarNoApp("/login");
   if (!r.ok && (r.status === 403 || r.status === 404)) notFound();
   const dias = r.ok ? r.dados.dias : Number(filtros.dias) || 7;
   const agora = agoraEmMs();

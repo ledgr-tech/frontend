@@ -49,7 +49,10 @@ vi.mock("next/navigation", () => ({
 const cookiesGravados = vi.fn();
 const cookiesApagados = vi.fn();
 const cookiesExistentes = new Map<string, string>();
+// os cabeçalhos que o proxy deixa no pedido
+const cabecalhosDoPedido = new Headers();
 vi.mock("next/headers", () => ({
+  headers: async () => cabecalhosDoPedido,
   cookies: async () => ({
     get: (nome: string) =>
       cookiesExistentes.has(nome) ? { name: nome, value: cookiesExistentes.get(nome) } : undefined,
@@ -367,6 +370,13 @@ describe("entrarComGoogle", () => {
 
     await entrarComGoogle("https://outro.site");
     expect(signIn).toHaveBeenLastCalledWith("google", { redirectTo: "/visao-geral" });
+  });
+
+  it("volta à tela do link recebido, que também espera no cookie (#714)", async () => {
+    vi.stubEnv("AUTH_GOOGLE_ID", "client-id");
+    await entrarComGoogle("/fechamentos?mes=2026-09");
+    expect(signIn).toHaveBeenLastCalledWith("google", { redirectTo: "/fechamentos?mes=2026-09" });
+    expect(cookiesGravados).toHaveBeenCalledWith("ledgr-voltar-google", "/fechamentos?mes=2026-09", expect.objectContaining({ httpOnly: true }));
   });
 
   it("guarda o consentimento num cookie para a volta sem sucesso, e o devolve uma vez só", async () => {
@@ -824,6 +834,20 @@ describe("contaDaSessao", () => {
     expect(redirect).toHaveBeenLastCalledWith("/login");
   });
 
+  it("a sessão que acabou leva ao login a tela pedida, para voltar a ela depois de entrar (#714)", async () => {
+    fetch.mockResolvedValue(Response.json({ detail: "Sessão encerrada." }, { status: 401 }));
+    cabecalhosDoPedido.set("x-ledgr-caminho", "/fechamentos?mes=2026-09");
+    try {
+      await expect(contaDaSessao()).rejects.toThrow();
+      expect(redirect).toHaveBeenLastCalledWith("/login?voltar=%2Ffechamentos%3Fmes%3D2026-09");
+      // trocar a senha com a sessão já encerrada também volta à tela em que a pessoa estava
+      await expect(trocarSenha("ledgr2026", "outra-senha-2026")).rejects.toThrow();
+      expect(redirect).toHaveBeenLastCalledWith("/login?voltar=%2Ffechamentos%3Fmes%3D2026-09");
+    } finally {
+      cabecalhosDoPedido.delete("x-ledgr-caminho");
+    }
+  });
+
   it("outra falha do /me segue como conta indisponível", async () => {
     fetch.mockResolvedValue(Response.json({ detail: "fora do ar" }, { status: 503 }));
 
@@ -1044,11 +1068,11 @@ describe("salvarPreferencias", () => {
     expect(JSON.parse(init.body)).toEqual({ tutoriais_dispensados: ["historico"], roteiro_dispensado: false });
   });
 
-  it("não manda ao backend a tela que ele ainda não aceita (ledgr-tech/backend#273): o PATCH inteiro voltaria 422", async () => {
+  it("manda também a tela Empresas, que o backend aceita desde a ledgr-tech/backend#273", async () => {
     fetch.mockResolvedValue(Response.json({}));
 
     await expect(salvarPreferencias({ tutoriaisDispensados: ["historico", "empresas", "configuracoes"], roteiroDispensado: true })).resolves.toBe(true);
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ tutoriais_dispensados: ["historico", "configuracoes"], roteiro_dispensado: true });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ tutoriais_dispensados: ["historico", "empresas", "configuracoes"], roteiro_dispensado: true });
   });
 
   it("na conta de demonstração, não grava na conta: um visitante não esconde o tutorial dos outros", async () => {
@@ -1244,6 +1268,7 @@ describe("aceitarConvite", () => {
     [400, { detail: "Convite inválido ou expirado. Peça um novo convite." }, "convite_invalido"],
     [409, { detail: "E-mail já cadastrado." }, "email_cadastrado"],
     [422, { detail: [{ loc: ["body", "senha"], msg: "curta" }] }, "senha_invalida"],
+    [422, { detail: [{ loc: ["body", "nome"], msg: "longo" }] }, "nome_invalido"],
     [429, { error: "Rate limit exceeded" }, "muitas_tentativas"],
     [500, { detail: "x" }, "falha"],
   ])("com %i responde %s, sem tentar entrar", async (status, corpo, erro) => {

@@ -29,8 +29,7 @@ function rampa(nome, H, cromaFixo) {
   }).join("\n");
 }
 
-const corpo = `  --color-bg: ${BG};
-  --color-surface: ${SURFACE};
+const corpo = `  --color-surface: ${SURFACE};
   --color-text: ${TEXT};
   --color-divider: color-mix(in srgb, ${TEXT} 18%, transparent);
 
@@ -65,11 +64,13 @@ const cabecalho = `
    sistema operacional e nao forcou claro, outra para quem escolheu escuro no
    proprio app. Os dois sao gerados juntos, entao nao divergem. */
 @media (prefers-color-scheme: dark) {
+  html:not([data-tema="claro"]):has(.app-shell) { --color-bg: ${BG}; }
   html:not([data-tema="claro"]) .app-shell {
 ${corpo.split("\n").map((l) => (l.trim() ? "  " + l : l)).join("\n")}
   }
 }
 
+html[data-tema="escuro"]:has(.app-shell) { --color-bg: ${BG}; }
 html[data-tema="escuro"] .app-shell {
 ${corpo}
 }

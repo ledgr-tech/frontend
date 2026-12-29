@@ -144,6 +144,14 @@ describe("o globals.css de verdade", () => {
     expect(doLogin).toContain(".login-cartao");
   });
 
+  it("a 404 traz o menu responsivo do site sob demanda, sem incluí-lo no login", () => {
+    const doLogin = folhas.comum.toString() + folhas.acesso.toString();
+    for (const classe of [".site-nav", ".site-opcoes", ".site-menu-barras", ".site-menu-acoes .btn"]) {
+      expect(doLogin).not.toContain(classe);
+      expect(folhas.cabecalho.toString()).toContain(classe);
+    }
+  });
+
   it("a folha comum não volta a crescer sem ninguém ver", () => {
     expect(folhas.comum.toString().length).toBeLessThan(75_000);
   });

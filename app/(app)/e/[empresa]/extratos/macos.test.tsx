@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { conciliar, type ArquivoExtrato } from "../conciliacoes/acoes";
@@ -11,7 +11,11 @@ vi.mock("../conciliacoes/acoes", () => ({
   situacaoDoExtrato: vi.fn(async () => ({ ok: false, status: 503, erro: "sem o detalhe" })),
 }));
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+beforeEach(() => window.history.replaceState(null, "", "/extratos"));
 
 function arquivo(parcial: Partial<ArquivoExtrato> & Pick<ArquivoExtrato, "id" | "nome">): ArquivoExtrato {
   return {
@@ -26,7 +30,7 @@ function arquivo(parcial: Partial<ArquivoExtrato> & Pick<ArquivoExtrato, "id" | 
   };
 }
 
-const rodada = (divergencias: number, justificadas = 0) => ({ com: "x", acerto: 88.1, divergencias, justificadas, toleranciaDias: 2 });
+const rodada = (divergencias: number, justificadas = 0) => ({ com: "x", acerto: 88.1, divergencias, tomPendencias: "atencao" as const, justificadas, toleranciaDias: 2 });
 
 // outubro: o banco e duas versões do sistema (a R1, substituída, com linha não lida); setembro fechado; agosto só o sistema
 const ARQUIVOS: ArquivoExtrato[] = [
@@ -90,6 +94,20 @@ function tela(mesesFechados: string[] | null = ["2026-09"]) {
 }
 
 describe("Extratos em maços", () => {
+  it.each([true, false])("a versão substituída fica só para consulta se faltar a atual (paresIncompletos=%s)", async (paresIncompletos) => {
+    const user = userEvent.setup();
+    render(<Galeria arquivos={[ARQUIVOS[0], ARQUIVOS[2]]} mesesFechados={[]} paresIncompletos={paresIncompletos} />);
+    await user.click(maco(/^Outubro de 2026/));
+    expect(conciliacao().getByText("Não carregado")).toBeInTheDocument();
+    expect(conciliacao().queryByRole("link", { name: /Enviar nova versão/ })).not.toBeInTheDocument();
+    expect(conciliacao().queryByText(/enviadas/)).not.toBeInTheDocument();
+    const abertas = faixa("Outubro de 2026");
+    expect(abertas.queryByText("Em uso")).not.toBeInTheDocument();
+    await user.click(abertas.getByRole("button", { name: /erp-out\.csv/ }));
+    expect(arquivoNoPainel().getByRole("link", { name: "Ver a rodada 1" })).toHaveAttribute("href", ARQUIVOS[2].resultado);
+    expect(arquivoNoPainel().getByText(/versão em uso não foi carregada/i)).toBeInTheDocument();
+  });
+
   it("conta os maços atrás de cada filtro", () => {
     tela();
     const filtros = within(screen.getByRole("group", { name: "Filtrar extratos" }));
@@ -229,6 +247,15 @@ describe("Extratos em maços", () => {
     expect(meta()).toHaveTextContent(/^2 maços$/);
     await user.click(screen.getByRole("button", { name: "Com pendência (1)" }));
     expect(meta()).toHaveTextContent(/^1 maço$/);
+  });
+
+  it("abre no filtro do endereço, e a escolha vai para lá (#714)", async () => {
+    window.history.replaceState(null, "", "/extratos?filtro=problema");
+    tela();
+    expect(screen.getByRole("button", { name: "Com problema (0)" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Nenhum arquivo com problema na leitura.")).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Incompletos (2)" }));
+    expect(window.location.search).toBe("?filtro=incompletos");
   });
 
   it("filtra o que pede decisão, e explica um filtro vazio", async () => {

@@ -1,0 +1,43 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { useFiltroNaUrl } from "./filtro-na-url";
+
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
+
+const abrirEm = (busca: string) => {
+  window.history.replaceState(null, "", `/extratos${busca}`);
+  return renderHook(() => useFiltroNaUrl("filtro", ["todos", "problema", "incompletos"], "todos"));
+};
+
+beforeEach(() => window.history.replaceState(null, "", "/"));
+
+describe("useFiltroNaUrl (#714)", () => {
+  it("abre no que o endereço pede, e no padrão quando ele pede o que não existe", () => {
+    expect(abrirEm("?filtro=problema").result.current[0]).toBe("problema");
+    expect(abrirEm("?filtro=qualquer").result.current[0]).toBe("todos");
+    expect(abrirEm("").result.current[0]).toBe("todos");
+  });
+
+  it("a escolha vai ao endereço sem mexer no resto nem criar um passo no histórico, e o padrão sai dele", () => {
+    const { result } = abrirEm("?pagina=2");
+    const passos = window.history.length;
+    act(() => result.current[1]("incompletos"));
+    expect(result.current[0]).toBe("incompletos");
+    expect(window.location.search).toBe("?pagina=2&filtro=incompletos");
+    act(() => result.current[1]("todos"));
+    expect(result.current[0]).toBe("todos");
+    expect(window.location.search).toBe("?pagina=2");
+    expect(window.history.length).toBe(passos);
+  });
+
+  it("um link para a mesma tela troca a escolha sem remontá-la", () => {
+    const { result, rerender } = abrirEm("");
+    act(() => result.current[1]("incompletos"));
+    window.history.replaceState(null, "", "/extratos?filtro=problema");
+    rerender();
+    expect(result.current[0]).toBe("problema");
+    window.history.replaceState(null, "", "/extratos");
+    rerender();
+    expect(result.current[0]).toBe("todos");
+  });
+});

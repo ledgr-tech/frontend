@@ -10,6 +10,7 @@ import { useTrocaSuave } from "@/lib/troca-suave";
 import type { ArquivoExtrato } from "../conciliacoes/acoes";
 import { formatarDataHora, formatarInteiro, formatarPercentual } from "../dashboard/resumo";
 import { FaixaFiltros } from "../faixa-filtros";
+import { useFiltroNaUrl } from "../filtro-na-url";
 import { Grupo, alternarNoConjunto, mostrarPainelDoEscolhido } from "../grupo";
 import { IconeOrigem, useMarca } from "../icone-origem";
 import { NomeDoArquivo } from "../nome-do-arquivo";
@@ -19,6 +20,7 @@ import { criarLeitorDeMotivos } from "./linhas-nao-lidas";
 import {
   FILTROS,
   SEM_PERIODO,
+  arquivoDeReferencia,
   arquivosDoMaco,
   numeroDaVersao,
   parNaoLido,
@@ -98,7 +100,7 @@ function FolhaDoArquivo({ arquivo, rotulo }: { arquivo: ArquivoExtrato; rotulo: 
  */
 /** Com mais de um maço no mês, o nome do arquivo do banco (sem a extensão) distingue cada um. */
 function varianteDoMaco(mes: Mes, c: Conciliacao): string | null {
-  return mes.conciliacoes.length > 1 ? (c.banco?.nome ?? c.sistema?.nome ?? "").replace(/\.[^.]+$/, "") : null;
+  return mes.conciliacoes.length > 1 ? (arquivoDeReferencia(c)?.nome ?? "").replace(/\.[^.]+$/, "") : null;
 }
 
 function CapaDoMaco({ mes, c, semPares }: { mes: Mes; c: Conciliacao; semPares: boolean }) {
@@ -182,7 +184,7 @@ function PainelDaConciliacao({
             {emUso ? (c.anteriores.length > 0 ? `${emUso.nome} (R${numeroDaVersao(emUso)})` : emUso.nome) : vazio}
           </dd>
         </div>
-        {c.anteriores.length > 0 && (
+        {emUso && c.anteriores.length > 0 && !semPares && (
           <div>
             <dt>Versões do sistema</dt>
             <dd>{`${c.anteriores.length + 1} enviadas`}</dd>
@@ -233,20 +235,20 @@ export function Galeria({
   paresIncompletos?: boolean;
 }) {
   const router = useRoteador();
-  const semPares = paresIncompletos;
+  // O histórico também denuncia uma lista incompleta quando não veio a versão em uso.
+  const meses = useMemo(() => porMes(arquivos), [arquivos]);
+  const semPares = paresIncompletos || meses.some((mes) => mes.conciliacoes.some((c) => !c.sistema && c.anteriores.length > 0));
   // só com tudo lido dá para dizer que o lado sem arquivo não foi enviado (#457)
   const ladoVazio = (c: Conciliacao) => (!semPares ? "não enviado" : parNaoLido(c) ? "não carregado" : "não conciliado");
   // aqui, e não no painel, que é outro a cada arquivo: reabrir um já lido não volta ao servidor
   const nomeDoSistema = entreParenteses(useMarca("sistema", null));
   const [lerMotivos] = useState(criarLeitorDeMotivos);
-  const [filtro, setFiltro] = useState<Filtro>("todos");
+  const [filtro, setFiltro] = useFiltroNaUrl("filtro", FILTROS.map((item) => item.id), "todos");
   const filtroAtual = FILTROS.find((item) => item.id === filtro);
   const [agrupamento, escolherAgrupamento] = useAgrupamento("extratos", AGRUPAMENTOS, "ano");
   const [fechados, setFechados] = useState<ReadonlySet<string>>(new Set());
   const fechadoEm = (mes: Mes): boolean | null => (mesesFechados === null ? null : mesesFechados.includes(mes.chave));
 
-  // o mesmo objeto de arquivo entre um render e outro: é por ele que o leitor guarda os motivos já lidos
-  const meses = useMemo(() => porMes(arquivos), [arquivos]);
   const visiveis = meses.flatMap((mes) => mes.conciliacoes.filter((c) => passaNoFiltro(c, filtro, fechadoEm(mes))).map((c) => ({ mes, c })));
   const contar = (f: Filtro) => meses.reduce((soma, mes) => soma + mes.conciliacoes.filter((c) => passaNoFiltro(c, f, fechadoEm(mes))).length, 0);
 
@@ -405,7 +407,7 @@ export function Galeria({
                     )}
                   </div>
                   <div className="maco-coluna maco-coluna-sistema">
-                    <span className="rotulo">{versoes.length > 1 ? "Sistema · da primeira versão à em uso →" : "Sistema"}</span>
+                    <span className="rotulo">{versoes.length > 1 && !semPares && c.sistema ? "Sistema · da primeira versão à em uso →" : "Sistema"}</span>
                     {/* no celular a fila rola de lado: abre na ponta, com a versão em uso à vista */}
                     <div className="maco-versoes" ref={(fila) => {
                         // só ao abrir: a cada render, a fila voltaria à ponta quando a pessoa escolhe uma folha
@@ -428,6 +430,7 @@ export function Galeria({
                         </Fragment>
                       ))}
                       {versoes.length === 0 && <span className="maco-vazio">Extrato do sistema {ladoVazio(c)}</span>}
+                      {!c.sistema && versoes.length > 0 && <span className="maco-vazio">Versão em uso não carregada</span>}
                     </div>
                   </div>
                 </div>
@@ -511,13 +514,17 @@ export function Galeria({
               }
               aviso={(() => {
                 const { c } = doArquivo;
-                if (arquivoAberto.origem !== "sistema" || arquivoAberto === c.sistema || !c.sistema) return null;
+                if (arquivoAberto.origem !== "sistema" || arquivoAberto === c.sistema) return null;
+                if (!c.sistema) return <p className="maco-substituida">Esta versão foi substituída. A versão em uso não foi carregada.</p>;
                 const lista = versoesDoSistema(c);
                 const seguinte = lista[lista.indexOf(arquivoAberto) + 1];
                 return (
                   <p className="maco-substituida">
                     <span>
-                      Substituída pela R{numeroDaVersao(seguinte)} em {diaEMes(seguinte.enviadoEm)}. A conciliação usa a R{numeroDaVersao(c.sistema)}.
+                      {numeroDaVersao(seguinte) === numeroDaVersao(arquivoAberto) + 1
+                        ? `Substituída pela R${numeroDaVersao(seguinte)} em ${diaEMes(seguinte.enviadoEm)}. `
+                        : "Esta versão foi substituída. "}
+                      A conciliação usa a R{numeroDaVersao(c.sistema)}.
                     </span>
                     <button type="button" className="btn btn-ghost maco-ir" onClick={() => escolherArquivo(c.sistema!, c.chave)}>
                       Ver a versão em uso <ArrowRight size={14} aria-hidden />

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ProvedorDaEmpresa, type EmpresaDaConta } from "./empresa-ativa";
@@ -26,6 +26,7 @@ function Botoes() {
 }
 
 beforeEach(() => vi.clearAllMocks());
+afterEach(() => window.history.replaceState(null, "", "/"));
 
 describe("useRoteador", () => {
   it("dentro do provedor, prefixa push, replace e prefetch com a empresa ativa", async () => {
@@ -54,6 +55,19 @@ describe("useRoteador", () => {
     await user.click(screen.getByText("push outra"));
     expect(roteador.push).toHaveBeenNthCalledWith(1, "/login");
     expect(roteador.push).toHaveBeenNthCalledWith(2, `/e/${B_ID}/extratos`);
+  });
+
+  it("ao login, leva a tela em que a pessoa está, para voltar a ela depois de entrar (#714)", async () => {
+    const user = userEvent.setup();
+    const aberta = `/e/${A.id}/extratos?filtro=problema`;
+    window.history.replaceState(null, "", aberta);
+    render(
+      <ProvedorDaEmpresa ativa={A} empresas={[A]}>
+        <Botoes />
+      </ProvedorDaEmpresa>,
+    );
+    await user.click(screen.getByText("push login"));
+    expect(roteador.push).toHaveBeenCalledExactlyOnceWith(`/login?voltar=${encodeURIComponent(aberta)}`);
   });
 
   it("refresh e back passam direto", async () => {

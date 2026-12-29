@@ -16,6 +16,7 @@ vi.mock("../conciliacoes/acoes", () => ({
 const redirect = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
   // o redirect do Next interrompe a renderização lançando; o mock imita isso
   redirect: (destino: string) => {
     redirect(destino);
@@ -183,6 +184,7 @@ describe("HistoricoPage", () => {
   });
 
   beforeEach(() => {
+    window.history.replaceState(null, "", "/historico");
     listarExecucoes.mockReset();
     redirect.mockClear();
   });
@@ -446,6 +448,19 @@ describe("HistoricoPage", () => {
     expect(screen.getByText("51–53 de 120")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Mais recentes" })).toHaveAttribute("href", "/historico");
     expect(screen.getByRole("link", { name: "Mais antigas" })).toHaveAttribute("href", "/historico?pagina=2");
+  });
+
+  it("abre no filtro do endereço, e as outras páginas o levam junto (#714)", async () => {
+    window.history.replaceState(null, "", "/historico?pagina=1&filtro=pendentes");
+    com([execucao({ id: "e2", lancamentos: 10, divergencias: { divergente_valor: 1 } }), execucao({ id: "e1", lancamentos: 10 })], 120);
+    await renderizar("1");
+
+    expect(screen.getByRole("button", { name: "Com pendência (1)" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("link", { name: "Mais recentes" })).toHaveAttribute("href", "/historico?filtro=pendentes");
+    expect(screen.getByRole("link", { name: "Mais antigas" })).toHaveAttribute("href", "/historico?pagina=2&filtro=pendentes");
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Todas (2)" }));
+    expect(window.location.search).toBe("?pagina=1");
   });
 
   it("starts from the first page when the page in the URL makes no sense", async () => {

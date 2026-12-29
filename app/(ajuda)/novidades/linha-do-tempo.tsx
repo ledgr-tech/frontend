@@ -4,16 +4,13 @@ import { useEffect, useState } from "react";
 import type { Edicao } from "@/lib/novidades";
 import { ancoraDaEdicao } from "./edicao";
 
-const nomeDoMes = (data: string) => {
-  const mes = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" }).format(new Date(`${data}T00:00:00Z`));
-  return mes.charAt(0).toUpperCase() + mes.slice(1);
-};
+const DIA_E_MES = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", timeZone: "UTC" });
 
-/** A linha do tempo: os anos e os meses das edições, com o mês à vista marcado. No celular, uma fileira no topo. */
+/** Datas das edições agrupadas por ano. No celular, uma fileira no topo. */
 export function LinhaDoTempo({ edicoes }: { edicoes: Edicao[] }) {
   const [atual, setAtual] = useState(edicoes[0]?.id);
 
-  // o mês à vista é o da edição que está no alto da janela
+  // Marca a edição que está no alto da janela.
   useEffect(() => {
     if (typeof IntersectionObserver !== "function") return;
     const observador = new IntersectionObserver(
@@ -48,7 +45,7 @@ export function LinhaDoTempo({ edicoes }: { edicoes: Edicao[] }) {
                     aria-current={atual === edicao.id ? "true" : undefined}
                     onClick={() => setAtual(edicao.id)}
                   >
-                    {nomeDoMes(edicao.data)}
+                    {DIA_E_MES.format(new Date(`${edicao.data}T00:00:00Z`))}
                   </a>
                 </li>
               ))}

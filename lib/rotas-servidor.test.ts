@@ -67,6 +67,21 @@ describe("redirecionarNoApp", () => {
     expect(redirect).toHaveBeenCalledWith(`/e/${A}/fechamentos`);
   });
 
+  it("ao login, leva a tela que a pessoa pediu, para voltar a ela depois de entrar (#714)", async () => {
+    const pedida = `/e/${A}/fechamentos?mes=2026-09`;
+    requisicao.cabecalhos = { "x-ledgr-empresa": A, "x-ledgr-caminho": pedida };
+    await expect(redirecionarNoApp("/login")).rejects.toThrow("NEXT_REDIRECT");
+    expect(redirect).toHaveBeenCalledWith(`/login?voltar=${encodeURIComponent(pedida)}`);
+  });
+
+  it("sem o endereço pedido, ou fora de uma requisição, é só o login", async () => {
+    requisicao.cabecalhos = {};
+    await expect(redirecionarNoApp("/login")).rejects.toThrow("NEXT_REDIRECT");
+    requisicao.cabecalhos = null;
+    await expect(redirecionarNoApp("/login")).rejects.toThrow("NEXT_REDIRECT");
+    expect(redirect.mock.calls).toEqual([["/login"], ["/login"]]);
+  });
+
   it("para fora do app, redireciona como veio", async () => {
     requisicao.cabecalhos = { "x-ledgr-empresa": A };
     await expect(redirecionarNoApp("/login")).rejects.toThrow("NEXT_REDIRECT");

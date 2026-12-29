@@ -367,8 +367,22 @@ describe("Configuracoes", () => {
       await user.click(secao("Conciliação"));
       const linha = (await screen.findByText("± 2 dias")).closest("li")!;
       expect(within(linha).getByText("Tolerância de data")).toBeInTheDocument();
+      expect(linha).toHaveTextContent("dois lançamentos de mesmo valor ainda casam. É a da última conciliação.");
+      expect(linha).not.toHaveTextContent(/backend/);
       expect(within(linha).queryByRole("button")).not.toBeInTheDocument();
       expect(within(linha).queryByRole("spinbutton")).not.toBeInTheDocument();
+    });
+
+    it("enquanto carrega, explica a tolerância sem falar do backend nem dizer de onde vem o número", async () => {
+      carregarRegras.mockReturnValue(new Promise(() => {}));
+      const user = userEvent.setup();
+      abrir();
+
+      await user.click(secao("Conciliação"));
+      const linha = linhaDe("Tolerância de data");
+      expect(within(linha).getByText("Carregando…")).toBeInTheDocument();
+      expect(linha).toHaveTextContent("dois lançamentos de mesmo valor ainda casam.");
+      expect(linha).not.toHaveTextContent(/backend|última conciliação/);
     });
 
     it("says when there is no conciliation to read the tolerance from, without the route", async () => {
@@ -379,6 +393,58 @@ describe("Configuracoes", () => {
 
       await user.click(secao("Conciliação"));
       expect(await screen.findByText("Sem conciliação ainda")).toBeInTheDocument();
+      expect(linhaDe("Tolerância de data")).not.toHaveTextContent("última conciliação");
+    });
+
+    it("troca de empresa: relê as regras da empresa ativa, sem ficar com as da anterior", async () => {
+      const empresaA = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", razaoSocial: "Empresa A", nome: "Empresa A", cnpj: "" };
+      const empresaB = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", razaoSocial: "Empresa B", nome: "Empresa B", cnpj: "" };
+      carregarRegras
+        .mockResolvedValueOnce({ ok: true, dados: { ...REGRAS, toleranciaDias: 2 } })
+        .mockResolvedValueOnce({ ok: true, dados: { ...REGRAS, toleranciaDias: 5 } });
+      const user = userEvent.setup();
+      const janela = (empresa: typeof empresaA) => (
+        <ProvedorDaEmpresa ativa={empresa} empresas={[empresaA, empresaB]}>
+          <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO}>
+            <Configuracoes aberta email={EMAIL} temSenha onFechar={vi.fn()} onSair={vi.fn()} onTema={vi.fn()} />
+          </ProvedorDaConta>
+        </ProvedorDaEmpresa>
+      );
+      const { rerender } = render(janela(empresaA));
+      await user.click(secao("Conciliação"));
+      expect(await campo()).toHaveValue(2);
+
+      rerender(janela(empresaB));
+      await user.click(secao("Conciliação"));
+      expect(await campo()).toHaveValue(5);
+      expect(carregarRegras).toHaveBeenCalledTimes(2);
+    });
+
+    it("ignora as regras da empresa anterior se a leitura chega depois da troca", async () => {
+      const empresaA = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", razaoSocial: "Empresa A", nome: "Empresa A", cnpj: "" };
+      const empresaB = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", razaoSocial: "Empresa B", nome: "Empresa B", cnpj: "" };
+      let responderA: (valor: Resultado<RegrasDaEmpresa>) => void = () => {};
+      carregarRegras
+        .mockImplementationOnce(() => new Promise((ok) => (responderA = ok)))
+        .mockResolvedValueOnce({ ok: true, dados: { ...REGRAS, toleranciaDias: 4 } });
+      const user = userEvent.setup();
+      const janela = (empresa: typeof empresaA) => (
+        <ProvedorDaEmpresa ativa={empresa} empresas={[empresaA, empresaB]}>
+          <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO}>
+            <Configuracoes aberta email={EMAIL} temSenha onFechar={vi.fn()} onSair={vi.fn()} onTema={vi.fn()} />
+          </ProvedorDaConta>
+        </ProvedorDaEmpresa>
+      );
+      const { rerender } = render(janela(empresaA));
+      await user.click(secao("Conciliação"));
+      expect(linhaDe("Tolerância de data")).toHaveTextContent("Carregando…");
+
+      rerender(janela(empresaB));
+      await user.click(secao("Conciliação"));
+      expect(await campo()).toHaveValue(4);
+
+      await act(async () => responderA({ ok: true, dados: { ...REGRAS, toleranciaDias: 1 } }));
+      expect(await campo()).toHaveValue(4);
     });
   });
 
@@ -388,6 +454,8 @@ describe("Configuracoes", () => {
 
     await user.click(secao("Conta"));
     expect(screen.getByText(EMAIL)).toBeInTheDocument();
+    // o POST /logout derruba todos os aparelhos da pessoa (backend #200)
+    expect(linhaDe("Sair desta conta")).toHaveTextContent("Encerra a sessão em todos os seus aparelhos.");
     await user.click(screen.getByRole("button", { name: "Sair" }));
     expect(onSair).toHaveBeenCalled();
   });

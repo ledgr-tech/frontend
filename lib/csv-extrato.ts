@@ -474,13 +474,16 @@ function nomeSimples(nome: string): string {
 }
 
 const PARECE_DATA = /^(data|dt|date)(_|$)|^data/;
-const PARECE_DEBITO = /^(deb|debito|debitos|saida|saidas)(_|$)/;
-const PARECE_CREDITO = /^(cred|credito|creditos|entrada|entradas)(_|$)/;
+// "Valor Débito" só com o nome inteiro: "Valor débito/crédito" é uma coluna de valor só
+const PARECE_DEBITO = /^(deb|debito|debitos|saida|saidas)(_|$)|^(valor|vlr|vl)_((a|de|do)_)?(deb|debitos?|saidas?)(_(r|rs|brl))?$/;
+const PARECE_CREDITO = /^(cred|credito|creditos|entrada|entradas)(_|$)|^(valor|vlr|vl)_((a|de|do)_)?(cred|creditos?|entradas?)(_(r|rs|brl))?$/;
 const PARECE_VALOR = /^(valor|vlr|vl|amount|montante|quantia)(_|$)/;
 const PARECE_DINHEIRO =
   /^(saldo|sld|total|tarifa|taxa|encargos?|juros|multa|iof|acrescimo|desconto|abatimento)(_|$)/;
 const PARECE_HISTORICO =
   /^(historico|hist|descricao|descr|desc|memo|complemento|detalhe|detalhes|lancamento|observacao|obs|favorecido|nome)(_|$)/;
+// do texto da linha, não do nome da coluna: a regra do backend (#302), mais o subtotal e os plurais
+const PARECE_SALDO = /^(saldos?|s_a_l_d_o|(sub_?)?tota(l|is))(_|$)/;
 
 function nomeDeDinheiro(nome: string): boolean {
   const simples = nomeSimples(nome);
@@ -564,22 +567,28 @@ function colunaDeSentido(tabela: Tabela, indice: number, inteiras: string[][]): 
   return preenchida && (provada || !duvida);
 }
 
-/** O que dá para apontar sozinho: o primeiro de cada papel, o resto ignorado. */
+/** Data e valor têm preferência pelo nome exato. Sem ele, vale a primeira coluna que sugere o papel. */
 export function sugerirMapa(tabela: Tabela): Mapa {
   const usados = new Set<Papel>();
-  // Um nome como "Detalhe" também sugere histórico, mas não deve tomar o lugar de "descricao".
-  const temDescricao = tabela.colunas.some((nome) => nome.toLowerCase() === "descricao");
+  const nomes = tabela.colunas.map((nome) => nome.toLowerCase());
+  const temData = nomes.includes("data");
+  const temValor = nomes.includes("valor");
+  const temDescricao = nomes.includes("descricao");
   const inteiras = tabela.linhas.filter((linha) => linha.length === tabela.colunas.length && !terminaVazia(linha));
   return tabela.colunas.map((nome, indice) => {
     const papel = reconhecerColuna(nome);
     if (
-      !["data", "valor", "descricao", "saldo"].includes(nome.toLowerCase()) &&
+      !["data", "valor", "descricao", "saldo"].includes(nomes[indice]) &&
       (papel !== "historico" || temDescricao || usados.has(papel)) &&
       colunaDeSentido(tabela, indice, inteiras)
     ) return "sentido";
     if (papel === "ambigua") return null;
     if (papel === "ignorar") return "ignorar";
     if (usados.has(papel)) return "ignorar";
+    if (papel === "data" && temData && nomes[indice] !== "data") return "ignorar";
+    if (papel === "valor" && temValor && nomes[indice] !== "valor") return "ignorar";
+    // "historico" pode vir antes de "descricao" quando ela é só um complemento.
+    if (papel === "historico" && temDescricao && nomes[indice] !== "descricao" && !nomes[indice].startsWith("hist")) return "ignorar";
     usados.add(papel);
     return papel;
   });
@@ -732,6 +741,27 @@ function aplicarSentido(valor: string, tabela: Tabela, indice: number, celulas: 
   return { valor };
 }
 
+const SALDO_OU_TOTAL = "Linha de saldo ou total, não é lançamento.";
+const COMECA_COM_SALDO =
+  "O histórico começa com “saldo” ou “total”, e a linha não entra. Se for um lançamento, mude o histórico no arquivo e envie de novo.";
+
+/** A regra do backend (#302) para a linha com data e valor. Dita aqui, ela sai com o número da linha no arquivo da pessoa. */
+function backendRecusaComoSaldo(descricao: string): boolean {
+  const texto = descricao.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  return /^((saldo|total)(?!\p{L})|s\s+a\s+l\s+d\s+o\b)/u.test(texto);
+}
+
+/**
+ * A linha de saldo ou total não é um lançamento perdido. Só vale quando falta nela a data, o valor ou o D/C: com os
+ * três preenchidos e um ilegível, "TOTAL PASS" pode ser um pagamento.
+ */
+function linhaDeSaldo(celulas: string[], iData: number, { iValores, iSentido, iHistorico }: IndicesDeValor): boolean {
+  const dizSaldo = (indice: number) => PARECE_SALDO.test(nomeSimples(celulas[indice] ?? ""));
+  const semNumero = (indice: number) => !/[1-9]/.test(celulas[indice] ?? "");
+  const falta = semNumero(iData) || dizSaldo(iData) || iValores.every(semNumero) || (iSentido >= 0 && !celulas[iSentido]?.trim());
+  return falta && [0, iData, iHistorico].some(dizSaldo);
+}
+
 /**
  * As linhas no formato do backend. A que não dá para ler fica de fora, com o
  * número que a pessoa vê abrindo o arquivo (a linha 1 é o cabeçalho).
@@ -749,19 +779,25 @@ export function montarLancamentos(
   const problemas: Problema[] = [];
   tabela.linhas.forEach((celulas, posicao) => {
     const linha = tabela.numeros?.[posicao] ?? posicao + 2;
+    const deixarDeFora = (motivo: string) =>
+      problemas.push({ linha, motivo: linhaDeSaldo(celulas, iData, indices) ? SALDO_OU_TOTAL : motivo });
     const data = normalizarData(celulas[iData] ?? "");
     if (!data) {
-      problemas.push({ linha, motivo: `Data que não dá para ler: "${(celulas[iData] ?? "").trim()}".` });
+      deixarDeFora(`Data que não dá para ler: "${(celulas[iData] ?? "").trim()}".`);
       return;
     }
     const valor = lerValor(tabela, indices, celulas, opcoes);
     if ("motivo" in valor) {
-      problemas.push({ linha, motivo: valor.motivo });
+      deixarDeFora(valor.motivo);
       return;
     }
     const descricao = (celulas[iHistorico] ?? "").trim();
     if (!descricao) {
-      problemas.push({ linha, motivo: "Linha sem histórico." });
+      deixarDeFora("Linha sem histórico.");
+      return;
+    }
+    if (backendRecusaComoSaldo(descricao)) {
+      deixarDeFora(COMECA_COM_SALDO);
       return;
     }
     lancamentos.push({ linha, data, valor: valor.valor, descricao });
@@ -791,18 +827,45 @@ export async function montarEmBlocos(tabela: Tabela, mapa: Mapa, opcoes: OpcoesV
       problemas.push(problema);
     }
   }
+  partes.push(naoLidasCsv(problemas));
   return { quantidade, problemas, partes };
 }
 
 const CABECALHO_CSV = "data;valor;descricao\n";
+/** Acima disto o backend recusa o arquivo inteiro (backend #347). */
+const ERROS_ACEITOS = 1000;
 
 function campoCsv(texto: string): string {
   return /[;"\r\n]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
 }
 
-/** O CSV que o backend lê: `data;valor;descricao`, data ISO, ponto decimal, UTF-8. */
-export function gerarCsv(lancamentos: Lancamento[]): string {
-  return CABECALHO_CSV + linhasCsv(lancamentos);
+/** O CSV que o backend lê: `data;valor;descricao`, data ISO, ponto decimal, UTF-8, com as linhas não lidas no fim. */
+export function gerarCsv(lancamentos: Lancamento[], problemas: Problema[]): string {
+  return CABECALHO_CSV + linhasCsv(lancamentos) + naoLidasCsv(problemas);
+}
+
+/**
+ * As linhas que não deu para ler, para o backend contar e o fechamento cobrar a ressalva: sem elas, o mês fecharia
+ * como se o arquivo tivesse entrado inteiro. No lugar do valor vai um texto, que o backend nunca aceita. O texto do
+ * arquivo sai do motivo, que fica guardado lá (uma coluna trocada poria nele o nome de alguém).
+ * shortcut: acima de 1.000 a contagem para em 1.000, para o arquivo não ser recusado; a tela já disse o número certo.
+ */
+function naoLidasCsv(problemas: Problema[]): string {
+  return problemas
+    .filter(({ motivo }) => motivo !== SALDO_OU_TOTAL)
+    .slice(0, ERROS_ACEITOS)
+    .map(({ linha, motivo }) => `;${campoCsv(`Linha ${linha}: ${motivo.replace(/: "[^]*/, ".")}`)};\n`)
+    .join("");
+}
+
+/**
+ * A linha de `naoLidasCsv` como o backend a devolve, de volta ao número e ao motivo que a pessoa viu.
+ * shortcut: depende de o backend repetir o valor recusado na mensagem; se ele cortar o valor (backend #375), trazer o
+ * número de outro jeito.
+ */
+export function linhaDoArquivo(erro: { identificador: string; motivo: string }): { identificador: string; motivo: string } {
+  const [, identificador, motivo] = /^Valor inválido no CSV: .Linha (\d+): (.+).$/.exec(erro.motivo) ?? [];
+  return motivo ? { identificador, motivo } : erro;
 }
 
 function linhasCsv(lancamentos: Lancamento[]): string {

@@ -17,6 +17,7 @@ const push = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
   usePathname: () => "/conciliacoes/nova",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 // os avisos saem da conciliação mais recente, no servidor (aqui, da mesma visão); a busca tem sua própria action
@@ -731,7 +732,7 @@ describe("BarraSuperior", () => {
       "href",
       "/conciliacoes/b?sistema=s",
     );
-    expect(screen.getByRole("link", { name: /2 linhas não lidas em itau\.ofx/ })).toHaveAttribute("href", "/extratos");
+    expect(screen.getByRole("link", { name: /2 linhas não lidas em itau\.ofx/ })).toHaveAttribute("href", "/extratos?filtro=problema");
     // nada de aviso inventado
     expect(screen.queryByText(/Extrato de outubro/)).not.toBeInTheDocument();
   });

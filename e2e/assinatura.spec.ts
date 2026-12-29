@@ -73,6 +73,8 @@ test("o plano Essencial bloqueia apenas a autorização e oferece o link para os
   const pedido = await request.get(`${apiDoSimulador}/dev/pedido-mcp`);
   const url = new URL((await pedido.json()).url);
   await page.goto(url.pathname + url.search);
+  await expect(page.getByText(/Todos os lançamentos do mês, inclusive os conciliados/)).toBeVisible();
+  await expect(page.getByText(/as entradas, as saídas e o saldo final/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Autorizar a leitura" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Recusar" })).toBeEnabled();
   await expect(page.getByRole("link", { name: "Ver planos" })).toHaveAttribute("href", "/assinatura");

@@ -6,6 +6,7 @@ import { useRoteador } from "@/lib/roteador";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import Image from "next/image";
 import Link from "@/lib/link-do-app";
+import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
 import { comEmpresa } from "@/lib/rotas";
@@ -36,6 +37,7 @@ import { chaveDaLinha } from "@/lib/rodadas";
 import { MensagemErro } from "@/app/(auth)/_compartilhado/mensagem-erro";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { cabecalhoDoGrupo } from "../grupos";
+import { linhasNaOrdemDaComparacao, recorteDaComparacao } from "../ordenar";
 import { Cabecalho } from "../../../cabecalho";
 import { InkHover, Reveal } from "@/app/reveal";
 import { SeloIa } from "../../../selo-ia";
@@ -107,7 +109,8 @@ function CartaoExtrato({
  */
 export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
   const params = useParams<{ id: string; linha: string; empresa?: string }>();
-  const sistema = useSearchParams().get("sistema") || undefined;
+  const busca = useSearchParams();
+  const sistema = busca.get("sistema") || undefined;
   const { estado, substituir, recarregar, carregarMais } = useConciliacao(params.id, sistema, params.empresa);
   // retrato da linha antes da decisão; existir significa "dá para desfazer"
   const [desfazivel, setDesfazivel] = useState<LinhaComparacao | null>(null);
@@ -121,6 +124,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
     if (aceitando) campoDaObservacao.current?.focus();
   }, [aceitando]);
   const [observacao, setObservacao] = useState("");
+  useAvisoAoSair(aceitando && observacao.trim() !== "");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -218,6 +222,14 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
   // no painel, anda entre as que pedem decisão; de uma linha fora delas, a próxima é a primeira
   const anterior = posicao > 0 ? emAberto[posicao - 1] : null;
   const proxima = posicao === -1 ? (emAberto[0] ?? null) : (emAberto[posicao + 1] ?? null);
+  // na página cheia, Anterior e Próxima seguem a lista da comparação (filtro e ordem do endereço)
+  const recorte = recorteDaComparacao(busca);
+  const listaDaComparacao = linhasNaOrdemDaComparacao(conciliacao.linhas, recorte, conciliacao.rodada ?? 1);
+  const naLista = listaDaComparacao.findIndex((item) => item.id === linha.id);
+  const listaDaPagina = naLista >= 0 ? listaDaComparacao : linhasNaOrdemDaComparacao(conciliacao.linhas, { ...recorte, filtro: "todos", direcao: "todas" }, conciliacao.rodada ?? 1);
+  const indiceNaPagina = listaDaPagina.findIndex((item) => item.id === linha.id);
+  const anteriorDaPagina = indiceNaPagina > 0 ? listaDaPagina[indiceNaPagina - 1] : null;
+  const proximaDaPagina = indiceNaPagina >= 0 && indiceNaPagina < listaDaPagina.length - 1 ? listaDaPagina[indiceNaPagina + 1] : null;
   // "Valor diverge" e "Data diverge" chegam com um lado só: o outro é o par que o motor quase
   // casou, achado como no balão da comparação (par.ts)
   const par = parDoOutroLado(linha, conciliacao.linhas);
@@ -268,6 +280,8 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
           (outra) => outra.decisao?.tipo === "valor_do_banco_aceito" && outra.decisao.loteId === loteDoAceite,
         )
       : [linha];
+  // com a lista cortada, a outra ponta pode não ter vindo: desfazer só esta deixaria a outra aceita
+  const faltaPonta = estado.truncada && pontasAceitas.length < (linha.decisao?.loteTamanho ?? 0);
 
   /** Uma gravação por vez; a Server Action que lança (rede caída) vira a mensagem de sempre. */
   async function gravar(acao: () => Promise<string | null>) {
@@ -360,18 +374,28 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
           <>
           {painel ? (
             <NavegacaoDoPainel
-              anterior={anterior && caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, anterior.id)}
-              proxima={proxima && caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, proxima.id)}
-              paginaInteira={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linha.id)}
+              anterior={anterior && caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, anterior.id, busca)}
+              proxima={proxima && caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, proxima.id, busca)}
+              paginaInteira={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linha.id, busca)}
             />
           ) : (
+          <>
+          {indiceNaPagina >= 0 && listaDaPagina.length > 1 && (
+            <NavegacaoDaPagina
+              anterior={anteriorDaPagina && caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, anteriorDaPagina.id, busca)}
+              proxima={proximaDaPagina && caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, proximaDaPagina.id, busca)}
+              posicao={indiceNaPagina + 1}
+              total={listaDaPagina.length}
+            />
+          )}
           <Link
-            href={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId)}
+            href={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, undefined, busca)}
             className="btn btn-secondary"
           >
             {/* "Ignorar por ora" prometia uma decisão que nada grava: é só voltar */}
             Voltar para a conciliação
           </Link>
+          </>
           )}
           {/* no mock, aceitar é na hora, quando o banco tem a linha; com dado do backend (backend #217), só em
               "Valor diverge" e com o formulário que mostra as duas linhas que vão juntas */}
@@ -391,7 +415,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
             <button
               type="button"
               className="btn btn-secondary"
-              disabled={enviando}
+              disabled={enviando || faltaPonta}
               aria-busy={enviando || undefined}
               onClick={desfazerNoBackend}
             >
@@ -403,6 +427,9 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
       />
 
       <div className="det-corpo">
+        {podeMexerNoValor && temDecisaoDoValor && faltaPonta && (
+          <LinhasParciais detalhe="aceite" estado={estado} carregarMais={carregarMais} recarregar={recarregar} />
+        )}
         {real && aceitando && (
           <form className="espia-decisao" onSubmit={aceitarNoBackend} noValidate aria-label="Aceitar o valor do banco">
             <ResumoDoAceite pontas={pontasDoPar} />
@@ -510,7 +537,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
             <ExplicacaoDaDivergencia
               key={linha.id}
               linhaId={linha.id}
-              voltarPara={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId)}
+              voltarPara={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, undefined, busca)}
             />
           </Reveal>
         )}
@@ -642,6 +669,63 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
  * cada uma no histórico. "Abrir em página inteira" é um link comum: a navegação inteira não é
  * interceptada e abre a página de sempre.
  */
+/**
+ * Anterior e Próxima na página cheia: a mesma ordem da lista de onde a linha abriu.
+ * Nas pontas, o botão fica desligado. A troca usa `location.replace` para o Voltar continuar
+ * caindo na comparação, e a âncora evita o painel interceptado (`(.)[linha]`).
+ */
+function NavegacaoDaPagina({
+  anterior,
+  proxima,
+  posicao,
+  total,
+}: {
+  anterior: string | null;
+  proxima: string | null;
+  posicao: number;
+  total: number;
+}) {
+  const empresa = useEmpresaAtiva();
+  // âncora comum: o Link do app seria interceptado pelo painel (`(.)[linha]`) e abriria o detalhe por cima da página
+  return (
+    <div className="painel-nav" role="group" aria-label="Navegação entre lançamentos">
+      {anterior ? (
+        <a
+          href={comEmpresa(empresa?.id ?? "", anterior)}
+          className="btn btn-secondary"
+          onClick={(evento) => {
+            evento.preventDefault();
+            window.location.replace(comEmpresa(empresa?.id ?? "", anterior));
+          }}
+        >
+          Anterior
+        </a>
+      ) : (
+        <button type="button" className="btn btn-secondary" disabled>
+          Anterior
+        </button>
+      )}
+      <span className="tabela-progresso">{`${posicao} de ${total}`}</span>
+      {proxima ? (
+        <a
+          href={comEmpresa(empresa?.id ?? "", proxima)}
+          className="btn btn-secondary"
+          onClick={(evento) => {
+            evento.preventDefault();
+            window.location.replace(comEmpresa(empresa?.id ?? "", proxima));
+          }}
+        >
+          Próxima
+        </a>
+      ) : (
+        <button type="button" className="btn btn-secondary" disabled>
+          Próxima
+        </button>
+      )}
+    </div>
+  );
+}
+
 function NavegacaoDoPainel({
   anterior,
   proxima,

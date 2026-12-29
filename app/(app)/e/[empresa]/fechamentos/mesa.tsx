@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
 import { ChevronDown, Circle, CircleCheck, FileDown } from "lucide-react";
+import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
 import type { Tom } from "@/lib/mock-data";
 import { aprovarPendentes, fecharMes, reabrirMes, rejeitarPendentes, type Resultado } from "../conciliacoes/acoes";
@@ -14,6 +15,7 @@ import { ExportarCsv } from "../conciliacoes/[id]/exportar-csv";
 import { formatarDataHora, formatarInteiro, formatarPercentual } from "../dashboard/resumo";
 import { paraRevisar } from "../historico/execucoes";
 import { LinkPublico } from "./link-publico";
+import { ConfirmarReabertura } from "./confirmar-reabertura";
 import { chegarNaRolagem } from "@/lib/chegada-na-rolagem";
 import { useTrocaSuave } from "@/lib/troca-suave";
 import { avisarMascote } from "@/lib/eventos";
@@ -21,7 +23,7 @@ import { FaixaFiltros } from "../faixa-filtros";
 import { AgruparPor, useAgrupamento } from "../agrupar-por";
 import { Grupo, alternarNoConjunto, mostrarPainelDoEscolhido } from "../grupo";
 import { fraseDoSaldoFinal } from "../saldo";
-import type { MesDeFechamento } from "./fechamento";
+import { caminhoDosExtratos, type MesDeFechamento } from "./fechamento";
 import { AvisoDeContaInativa, useContaInativa, usePodeFechar } from "../conta";
 import { SO_O_GESTOR_APROVA, SO_O_GESTOR_FECHA } from "@/lib/gestor";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
@@ -114,11 +116,14 @@ function agruparPorAno(meses: MesDeFechamento[]): Ano[] {
   return anos;
 }
 
-function resumoDoAno(meses: MesDeFechamento[]): string {
+function resumoDoAno(meses: MesDeFechamento[], situacaoConhecida: boolean): string {
+  const quantos = plural(meses.length, "competência", "competências");
+  // sem a lista de fechamentos, nenhum mês é dito pronto (#457)
+  if (!situacaoConhecida) return quantos;
   const pendentes = meses.filter((mes) => !resolvido(mes)).length;
   const situacao =
     pendentes > 0 ? `${formatarInteiro(pendentes)} com pendência` : meses.length === 1 ? "pronta" : "todas prontas";
-  return `${plural(meses.length, "competência", "competências")} · ${situacao}`;
+  return `${quantos} · ${situacao}`;
 }
 
 export function MesaDeFechamento({
@@ -137,13 +142,18 @@ export function MesaDeFechamento({
   podeFechar: boolean;
 }) {
   const router = useRoteador();
-  const [filtro, setFiltro] = useState<Filtro>("todos");
+  const [filtroEscolhido, setFiltro] = useState<Filtro>("todos");
+  // sem a situação dos meses a faixa dos filtros sai, e o escolhido antes esconderia meses sem ninguém ver
+  const filtro = podeFechar ? filtroEscolhido : "todos";
   const filtroAtual = FILTROS.find((item) => item.id === filtro);
   // o backend não diz se o link público está ligado: o 404 do primeiro "Gerar link" vale para todos os
   // meses até recarregar (fica aqui, e não no cartão, que monta de novo a cada mês)
   const [linkSemCriacao, setLinkSemCriacao] = useState(false);
   // o cartão do link desmonta quando a releitura mostra o mês reaberto; o aviso fica com o mês
   const [avisoDoLink, setAvisoDoLink] = useState<{ competencia: string; texto: string; reabertoVisto?: boolean } | null>(null);
+  // a ressalva pela metade de cada mês: olhar outro mês e voltar não apaga o texto
+  const [ressalvas, setRessalvas] = useState<Record<string, string>>({});
+  useAvisoAoSair(meses.some((mes) => !estaFechado(mes) && ressalvas[mes.chave]?.trim()));
   // depois de a releitura mostrar o mês reaberto, fechá-lo de novo tira o aviso: ele falava daquele intervalo
   if (avisoDoLink) {
     const mesDoAviso = meses.find((mes) => mes.chave === avisoDoLink.competencia);
@@ -230,7 +240,7 @@ export function MesaDeFechamento({
         <div className="extratos-area fech-area">
           <div ref={lista} className="grupos" data-tutorial="meses">
             {anos.map(({ ano, meses: doAno }) => {
-              const recolhivel = comTitulo && filtro === "todos" && ano !== anoCorrente;
+              const recolhivel = podeFechar && comTitulo && filtro === "todos" && ano !== anoCorrente;
               const expandido = !recolhivel || prontosAbertos.has(ano);
               // o mês aberto no painel fica à vista mesmo resolvido, para a folha não sumir debaixo dele
               const mostrados = expandido ? doAno : doAno.filter((mes) => !resolvido(mes) || mes.chave === aberto.chave);
@@ -275,7 +285,7 @@ export function MesaDeFechamento({
                   key={ano}
                   id={id}
                   titulo={ano}
-                  resumo={resumoDoAno(doAno)}
+                  resumo={resumoDoAno(doAno, podeFechar)}
                   fechado={anosFechados.has(ano)}
                   onAlternar={() => setAnosFechados(alternarNoConjunto(ano))}
                 >
@@ -296,6 +306,8 @@ export function MesaDeFechamento({
             aoFicarSemCriacao={() => setLinkSemCriacao(true)}
             avisoDoLink={avisoDoLink?.competencia === aberto.chave ? avisoDoLink.texto : null}
             aoMesReaberto={(texto) => setAvisoDoLink({ competencia: aberto.chave, texto })}
+            ressalva={ressalvas[aberto.chave] ?? ""}
+            aoEscreverRessalva={(texto) => setRessalvas((atuais) => ({ ...atuais, [aberto.chave]: texto }))}
           />
         </div>
       )}
@@ -326,7 +338,7 @@ const CartaoDoMes = memo(function CartaoDoMes({
         mostrarPainelDoEscolhido(evento.detail === 0);
       }}
     >
-      <FolhaDoMes mes={mes} />
+      <FolhaDoMes mes={mes} pronto={podeFechar && resolvido(mes)} />
       <span className="extrato-nome">{mes.titulo}</span>
       <span className="extrato-meta">
         {`${formatarInteiro(mes.conciliados)} de ${plural(mes.lancamentos, "lançamento", "lançamentos")}`}
@@ -337,9 +349,9 @@ const CartaoDoMes = memo(function CartaoDoMes({
 });
 
 /** A folha do mês, como uma página de calendário: o mês, o ano e quanto já bateu. */
-function FolhaDoMes({ mes }: { mes: MesDeFechamento }) {
+function FolhaDoMes({ mes, pronto }: { mes: MesDeFechamento; pronto: boolean }) {
   return (
-    <span className="extrato-folha mes-folha" data-pronto={resolvido(mes) || undefined} aria-hidden="true">
+    <span className="extrato-folha mes-folha" data-pronto={pronto || undefined} aria-hidden="true">
       <span className="extrato-folha-titulo">Competência</span>
       <span className="mes-folha-nome">{mes.nome}</span>
       <span className="mes-folha-ano">{mes.ano}</span>
@@ -369,7 +381,7 @@ function Passo({ feito, icone, titulo, children }: { feito?: boolean; icone?: Re
   );
 }
 
-function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicarSemCriacao, avisoDoLink, aoMesReaberto }: {
+function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicarSemCriacao, avisoDoLink, aoMesReaberto, ressalva, aoEscreverRessalva }: {
   mes: MesDeFechamento;
   podeFechar: boolean;
   naoLidasIndisponivel: boolean;
@@ -377,6 +389,8 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
   aoFicarSemCriacao: () => void;
   avisoDoLink: string | null;
   aoMesReaberto: (mensagem: string) => void;
+  ressalva: string;
+  aoEscreverRessalva: (texto: string) => void;
 }) {
   // o podeFechar daqui diz só que os fechamentos carregaram; o papel vem da conta
   const gestor = usePodeFechar();
@@ -466,8 +480,14 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
 
       {/* as ações no topo, logo abaixo do progresso: no fim do painel ninguém as achava (#505) */}
       {podeFechar ? (
-        // a ressalva e o erro são do mês: atualizar a contagem não deve apagar o texto do 409
-        <AcoesDoFechamento key={mes.chave} mes={mes} revisar={comPendencia.caminho} />
+        // o erro é do mês: atualizar a contagem não deve apagar o texto do 409
+        <AcoesDoFechamento
+          key={mes.chave}
+          mes={mes}
+          revisar={comPendencia.caminho}
+          ressalva={ressalva}
+          aoEscreverRessalva={aoEscreverRessalva}
+        />
       ) : (
         // sem a lista de fechamentos, o caminho de antes: começar o próximo, revisar ou ver os extratos
         <div className="fech-acoes">
@@ -476,7 +496,7 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
               {`Começar ${mes.proximo}`}
             </Link>
           ) : (
-            <Link href={pendentes(mes) > 0 ? comPendencia.caminho : "/extratos"} className="btn btn-primary">
+            <Link href={pendentes(mes) > 0 ? comPendencia.caminho : caminhoDosExtratos(mes)} className="btn btn-primary">
               {pendentes(mes) > 0 ? "Revisar pendências" : "Ver extratos"}
             </Link>
           )}
@@ -542,7 +562,7 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
             titulo={plural(mes.aguardandoAprovacao, "decisão aguardando aprovação", "decisões aguardando aprovação")}
           >
             <span className="fech-passo-texto">O mês só fecha depois que o admin ou o gestor aprovar ou rejeitar cada uma.</span>
-            <AprovarPendentes mes={mes} />
+            <AprovarPendentes key={mes.chave} mes={mes} />
           </Passo>
         )}
 
@@ -567,7 +587,7 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
                   </li>
                 ))}
               </ul>
-              <Link href="/extratos" className="fech-link">
+              <Link href={caminhoDosExtratos(mes)} className="fech-link">
                 Ver nos extratos
               </Link>
             </>
@@ -579,7 +599,11 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
           {/* o documento do mês (#117): só existe com o mês fechado, porque leva o resumo do fechamento */}
           <div className="fech-relatorio">
             <span className="fech-passo-texto">
-              {fechado ? "Resumo do mês, divergências e como cada uma foi resolvida." : `O PDF sai depois de fechar o mês.${conciliadas.length > 0 ? " O CSV já pode ser baixado." : ""}`}
+              {fechado
+                ? "Resumo do mês, divergências e como cada uma foi resolvida."
+                : !podeFechar
+                  ? `Não deu para saber se o mês está fechado, e o PDF só sai com ele fechado.${conciliadas.length > 0 ? " O CSV já pode ser baixado." : ""}`
+                  : `O PDF sai depois de fechar o mês.${conciliadas.length > 0 ? " O CSV já pode ser baixado." : ""}`}
             </span>
             {fechado ? (
               <Link
@@ -666,16 +690,21 @@ function AprovarPendentes({ mes }: { mes: MesDeFechamento }) {
  * Fechar e reabrir o mês (backend #86). Pronto, o botão principal fecha; com pendência, o
  * principal continua sendo revisar, e "Fechar mesmo assim" pergunta ao backend o que falta: o 409
  * vem com o texto, e a tela pede a ressalva para fechar com ela. Fechado, o mês leva ao próximo e
- * pode ser reaberto. Depois de cada um, a tela é lida de novo.
+ * pode ser reaberto, com confirmação. Depois de cada um, a tela é lida de novo.
  */
-function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: string }) {
+function AcoesDoFechamento({ mes, revisar, ressalva, aoEscreverRessalva }: {
+  mes: MesDeFechamento;
+  revisar: string;
+  ressalva: string;
+  aoEscreverRessalva: (texto: string) => void;
+}) {
   const router = useRoteador();
   const [enviando, setEnviando] = useState(false);
   const trava = useRef(false);
   const [erro, setErro] = useState<string | null>(null);
-  // o backend recusou por pendência (409): a ressalva é o que falta para fechar
-  const [pedeRessalva, setPedeRessalva] = useState(false);
-  const [ressalva, setRessalva] = useState("");
+  const [confirmando, setConfirmando] = useState(false);
+  // o backend recusou por pendência (409): a ressalva é o que falta para fechar. Com uma pela metade, o campo volta aberto
+  const [pedeRessalva, setPedeRessalva] = useState(ressalva !== "");
   // aprovadas pendentes (a contagem cai), o 409 que falava do número antigo venceu
   const [aguardandoAntes, setAguardandoAntes] = useState(mes.aguardandoAprovacao);
   if (mes.aguardandoAprovacao !== aguardandoAntes) {
@@ -706,9 +735,11 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
     }
     trava.current = false;
     setEnviando(false);
+    // 404: alguém já reabriu, e a releitura mostra
+    if (resposta.ok || resposta.status === 404) setConfirmando(false);
     if (resposta.ok) {
       setPedeRessalva(false);
-      setRessalva("");
+      aoEscreverRessalva("");
       router.refresh();
       return;
     }
@@ -740,14 +771,35 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
         </Link>
         {gestor && (
           <>
-            <button type="button" className="btn btn-secondary" disabled={enviando || inativa} onClick={() => executar(() => reabrirMes(mes.chave))}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              aria-haspopup="dialog"
+              disabled={enviando || inativa}
+              onClick={() => {
+                setErro(null);
+                setConfirmando(true);
+              }}
+            >
               {`Reabrir ${mesSozinho}`}
             </button>
             <AvisoDeContaInativa />
           </>
         )}
         {avisoDoGestor}
-        {erro && (
+        {confirmando && (
+          <ConfirmarReabertura
+            mes={mes}
+            enviando={enviando}
+            erro={erro}
+            aoFechar={() => {
+              setConfirmando(false);
+              setErro(null);
+            }}
+            aoConfirmar={() => void executar(() => reabrirMes(mes.chave))}
+          />
+        )}
+        {erro && !confirmando && (
           <p role="alert" className="selo selo-risco fech-erro">
             {erro}
           </p>
@@ -769,7 +821,7 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
         )
       ) : (
         <>
-          <Link href={pendentes(mes) > 0 ? revisar : "/extratos"} className="btn btn-primary">
+          <Link href={pendentes(mes) > 0 ? revisar : caminhoDosExtratos(mes)} className="btn btn-primary">
             {pendentes(mes) > 0 ? "Revisar pendências" : "Ver extratos"}
           </Link>
           {/* com justificativa esperando aprovação, a ressalva não libera o mês: o backend recusa (409) */}
@@ -812,7 +864,7 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
               maxLength={1000}
               value={ressalva}
               disabled={enviando || inativa}
-              onChange={(evento) => setRessalva(evento.target.value)}
+              onChange={(evento) => aoEscreverRessalva(evento.target.value)}
             />
           </label>
           <span className="vg-nota">Fica registrada no fechamento, com o seu nome e o horário.</span>
@@ -826,6 +878,7 @@ function AcoesDoFechamento({ mes, revisar }: { mes: MesDeFechamento; revisar: st
               className="btn btn-ghost"
               onClick={() => {
                 setPedeRessalva(false);
+                aoEscreverRessalva("");
                 setErro(null);
               }}
             >

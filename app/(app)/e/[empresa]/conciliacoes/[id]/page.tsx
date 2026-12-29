@@ -6,7 +6,9 @@ import { useParams, useSearchParams } from "next/navigation";
 import { useRoteador } from "@/lib/roteador";
 import Link from "@/lib/link-do-app";
 import { ehDivergencia } from "@/lib/adaptadores";
+import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
+import { useFiltroNaUrl } from "../../filtro-na-url";
 import {
   formatarMoeda,
   type Conciliacao,
@@ -29,8 +31,12 @@ import { FalhaAoCarregar } from "../../falha-ao-carregar";
 import { TelaDeAviso } from "@/app/tela-de-aviso";
 import {
   buscarLinhas,
+  DIRECOES,
   filtrarDirecao,
   filtrarLinhas,
+  FILTROS,
+  lerOrdem,
+  ORDENS,
   ordenarLinhas,
   type Coluna,
   type Direcao,
@@ -50,7 +56,9 @@ import { Relatorio } from "./relatorio";
 import { NovaVersao } from "./nova-versao";
 import { LinhaDasRodadas } from "./linha-das-rodadas";
 import { CirculoDeConferir } from "./circulo-de-conferir";
-import { PainelDoExtrato, type RascunhoDoPainel } from "./painel-do-extrato";
+import { cabeNaLinha } from "./painel-da-comparacao";
+import { PainelDoExtrato } from "./painel-do-extrato";
+import { useRascunhos, type Modo, type Rascunho } from "./rascunhos";
 import { usePainelAtivo } from "./painel-ativo";
 import { semMovimento } from "../aviso-de-rolagem";
 import { competencia, proximoDaCompetencia, tituloDaCompetencia } from "../../fechamentos/fechamento";
@@ -65,7 +73,8 @@ import { AvisoDeContaInativa, useContaInativa, useNome, usePodeFechar } from "..
 import { aprovadaDepois, podeDesfazerAprovacao } from "@/lib/aprovacao";
 import { aprovarLote, decidirLinhas, justificarLinhas, rejeitarLote } from "../acoes";
 import { AvisoDeTudoDecidido } from "./aviso-de-tudo-decidido";
-import { DicaDoMotivo } from "./dica-do-motivo";
+import { ContadorDoLimite, DicaDoMotivo, LIMITE_DA_JUSTIFICATIVA, MotivosProntos } from "./dica-do-motivo";
+import { chaveDaLinhaFocada, focarDescricaoDaLinha, passoDoAtalho } from "./atalhos-da-tabela";
 import { montarRevisao } from "./revisao";
 import { RevisaoDaConciliacao } from "./revisao-da-conciliacao";
 import { JustificarEmLote, textoDoLote } from "./justificar-em-lote";
@@ -114,6 +123,9 @@ function textoDoVazio(
 // aqui e não em ../acoes: um arquivo "use server" só exporta funções async, e o build recusa o resto
 const FECHAMENTO_NAO_CARREGOU =
   "Não deu para saber se este mês está fechado. Conferir, justificar e enviar nova versão voltam quando carregar.";
+
+/** Por que o texto que ficou numa rodada substituída não grava dali. */
+const SO_A_MAIS_RECENTE = "Só a rodada mais recente pode ser alterada. Copie o texto e abra a mais recente.";
 
 /** Do ponteiro sair da linha ao cartão fechar: o tempo de atravessar o vão até ele. */
 const ESPERA_PARA_FECHAR_MS = 150;
@@ -222,21 +234,17 @@ export default function ConciliacaoPage() {
   const [foco, setFoco] = useState<string | null>(null);
   const [fixada, setFixada] = useState(false);
   const [ocupada, setOcupada] = useState(false);
-  // guarda o rascunho aberto no painel quando a janela estreita abaixo do limite (#602)
-  const [rascunho, setRascunho] = useState<(RascunhoDoPainel & { de: string; chave: string; enviando: boolean }) | null>(null);
   const chaveParaRolar = useRef<string | null>(null);
-  // a categoria do relatório chega pela URL: quem volta do detalhe de uma linha
-  // reencontra o mesmo recorte
-  const [filtro, setFiltro] = useState<Filtro>(() => {
-    const status = busca.get("status");
-    return ehDivergencia(status) ? status : "todos";
-  });
+  const chaveParaFocar = useRef<string | null>(null);
+  // o recorte mora na URL: quem volta do detalhe de uma linha, ou recarrega, reencontra o mesmo (#714)
+  const [filtro, escolherFiltro] = useFiltroNaUrl("status", FILTROS, "todos");
+  const [direcaoAtiva, escolherDirecao] = useFiltroNaUrl("direcao", DIRECOES, "todas");
+  const [ordemNaUrl, escolherOrdem] = useFiltroNaUrl("ordem", ORDENS, "data");
+  const ordem = useMemo(() => lerOrdem(ordemNaUrl), [ordemNaUrl]);
   const [termo, setTermo] = useState("");
   const [ocultarConferidas, setOcultarConferidas] = useState(false);
-  const [direcao, setDirecao] = useState<Direcao>("todas");
   const pilulaTodas = useRef<HTMLButtonElement>(null);
   const campoBusca = useRef<HTMLInputElement>(null);
-  const [ordem, setOrdem] = useState<Ordem>({ coluna: "data", crescente: true });
   // null enquanto não lemos a preferência: só existe no cliente
   const [densidade, setDensidade] = useState<Densidade | null>(null);
   useEffect(() => {
@@ -357,13 +365,29 @@ export default function ConciliacaoPage() {
     : "";
   const mesmaRodada = selecao.de === rodadaAberta;
   const termoAtivo = mesmaRodada ? termo : "";
-  const direcaoAtiva = mesmaRodada ? direcao : "todas";
   const selecionadas = mesmaRodada ? selecao.chaves : SEM_SELECAO;
   const {
     emRevisao, justificadas, aceitas, conferidas, aguardando, larguraValor, porChave, agrupamentos,
     ocultarAtivo, ocultouTodas, vazioPorDirecao, ordenadas, lotes, indices, selecionaveisAVista,
     chavesSelecionadas, soma, todasSelecionadas, paraAprovar, paraJustificar, quantidadeJustificadas,
   } = useLinhas(linhas, rodadaDasLinhas, filtro, termoAtivo, direcaoAtiva, mesmaRodada && ocultarConferidas, ordem, selecionadas);
+  // com o backend, sem rodada não se sabe qual vale; o mock não tem rodadas
+  const naRodadaQueVale =
+    estado.situacao === "pronta" && (estado.rodada ? estado.rodada.numero === estado.rodada.total : !estado.real);
+  // a decisão vai só com a chave da linha: de uma rodada passada, ela cairia na linha da que vale, que não está na tela
+  const rascunhos = useRascunhos(rodadaAberta, naRodadaQueVale ? null : SO_A_MAIS_RECENTE);
+  useAvisoAoSair(
+    rascunhos.temTexto(
+      (chave, modo) => {
+        const linha = porChave.get(chave);
+        // a conciliação grande vem em partes: a releitura pode ter tirado a linha da lista
+        if (!linha) return estado.situacao === "pronta" && estado.truncada;
+        return cabeNaLinha(modo, { linha, rodada: rodadaDasLinhas, podeAprovar, real: true });
+      },
+      // fora da que vale, o texto das outras conta: pode ser o dela. Nela, o de uma substituída não tem mais onde entrar
+      !naRodadaQueVale,
+    ),
+  );
   const termoLimpo = termoAtivo.trim();
   const { montadas, quantas, corpo, proximoBloco, mostrarMais, revelar } = useBlocosDaTabela(
     ordenadas, JSON.stringify([rodadaAberta, filtro, termoAtivo, direcaoAtiva, ocultarAtivo, ordem]),
@@ -371,6 +395,12 @@ export default function ConciliacaoPage() {
   // a linha que sai da tabela com o mouse em cima (justificada, ou outro filtro) não manda mouseleave: o cartão ficava preso
   if (cartao && !montadas.some((linha) => linha.id === cartao.linha.id)) setCartao(null);
   const parcial = quantas < ordenadas.length;
+
+  /** O painel passa a outra linha: na que ele deixa, o que estava aberto e o motivo de uma falha saem; o texto fica. */
+  function focarNoPainel(chave: string) {
+    if (foco !== null && foco !== chave) rascunhos.da(foco).abrir(null);
+    setFoco(chave);
+  }
 
   // Só os eventos consultam esta referência. Uma linha que não redesenhou também usa a decisão,
   // a seleção e o destino da última tela confirmada pelo React.
@@ -385,21 +415,73 @@ export default function ConciliacaoPage() {
     },
     conferir, alternarSelecao,
     focar(alvo) {
-      if (!fixada && !ocupada) setFoco(chaveDaLinha(alvo));
+      if (!fixada && !ocupada) focarNoPainel(chaveDaLinha(alvo));
     },
     fixar(alvo) {
       if (ocupada) return;
       const chave = chaveDaLinha(alvo);
       if (fixada && foco === chave) setFixada(false);
       else {
-        setFoco(chave);
+        focarNoPainel(chave);
         setFixada(true);
       }
     },
     detalhe(id) {
-      if (pronta) router.push(caminhoDaConciliacao(pronta.id, pronta.extratoSistemaId, id));
+      if (pronta) router.push(caminhoDaConciliacao(pronta.id, pronta.extratoSistemaId, id, busca));
     },
   });
+
+  // setas e J/K andam entre as linhas à vista; Enter abre a linha, como o clique na descrição
+  const atalhosDaTabela = useRef({ ordenadas, indices, ocupada, revelar, painel, chaveAberta, focarNoPainel, fixada });
+  useLayoutEffect(() => {
+    atalhosDaTabela.current = { ordenadas, indices, ocupada, revelar, painel, chaveAberta, focarNoPainel, fixada };
+  });
+  useEffect(() => {
+    if (estado.situacao !== "pronta") return;
+    function aoTeclar(evento: KeyboardEvent) {
+      const passo = passoDoAtalho(evento);
+      if (passo === null) return;
+      const {
+        ordenadas: lista, indices: mapa, ocupada: travada, revelar: revelarAte, painel: comPainel,
+        chaveAberta: aberta, focarNoPainel: focarPainel, fixada: presa,
+      } = atalhosDaTabela.current;
+      if (travada || aberta !== null || lista.length === 0) return;
+      evento.preventDefault();
+      if (passo === "abrir") {
+        const chave = chaveDaLinhaFocada();
+        const linha = chave ? lista[mapa.get(chave) ?? -1] : lista[0];
+        if (!linha) return;
+        if (comPainel) {
+          focarPainel(chaveDaLinha(linha));
+          setFixada(true);
+        } else {
+          setChaveAberta(chaveDaLinha(linha));
+        }
+        return;
+      }
+      const atual = chaveDaLinhaFocada();
+      const indiceAtual = atual !== null ? (mapa.get(atual) ?? -1) : -1;
+      const proximo = indiceAtual < 0 ? (passo > 0 ? 0 : lista.length - 1) : indiceAtual + passo;
+      if (proximo < 0 || proximo >= lista.length) return;
+      const destino = lista[proximo];
+      const chave = chaveDaLinha(destino);
+      revelarAte(proximo);
+      chaveParaRolar.current = chave;
+      chaveParaFocar.current = chave;
+      if (comPainel && !presa) focarPainel(chave);
+      // a linha pode ainda não estar no DOM (bloco seguinte): o efeito abaixo tenta de novo
+      if (!focarDescricaoDaLinha(chave)) return;
+      chaveParaFocar.current = null;
+    }
+    window.addEventListener("keydown", aoTeclar);
+    return () => window.removeEventListener("keydown", aoTeclar);
+  }, [estado.situacao]);
+
+  useEffect(() => {
+    const chave = chaveParaFocar.current;
+    if (chave === null) return;
+    if (focarDescricaoDaLinha(chave)) chaveParaFocar.current = null;
+  }, [montadas, foco]);
 
   if (estado.situacao === "carregando") {
     return <EsqueletoTela />;
@@ -457,13 +539,11 @@ export default function ConciliacaoPage() {
     real && rodada && rodada.numero === rodada.total && !truncada && !fechamento && !fechamentoIndisponivel;
   const revisaoAberta = podeRevisar ? revisao : null;
   const categoria = ehDivergencia(filtro) ? filtro : null;
-  const deDoRascunho = rodadaAberta;
   // trocar de rodada ou de conciliação apaga a seleção, a busca e o ocultar (ajuste no render, o
   // padrão do React para estado que segue outro valor). Uma releitura mantém a rodada na tela até a
   // resposta chegar (useConciliacao não volta a "carregando"), então não apaga nada
   if (selecao.de !== rodadaAberta) {
     setSelecao({ de: rodadaAberta, chaves: new Set() });
-    if (direcao !== "todas") setDirecao("todas");
     // o resultado do lote é da rodada em que foi feito
     setAvisoDoLote(null);
     if (termo !== "") setTermo("");
@@ -476,36 +556,22 @@ export default function ConciliacaoPage() {
     setDensidade(proxima);
   }
 
-  function escolherFiltro(proximo: Filtro) {
-    setFiltro(proximo);
-    // replaceState, não navegação: o Next sincroniza o useSearchParams sem remontar
-    // a página nem buscar as linhas de novo, e o histórico não ganha um passo por clique
-    const url = new URLSearchParams(window.location.search);
-    if (ehDivergencia(proximo)) url.set("status", proximo);
-    else url.delete("status");
-    const query = url.toString();
-    window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
-  }
+  // a outra rodada abre no mesmo filtro e na mesma ordem, e a direção volta a Todas (#559)
+  const recorteDaRodada = new URLSearchParams(busca);
+  recorteDaRodada.delete("direcao");
 
   // invertida nos cartões ("Ordem crescente"), a lista começa do menor: o botão não fica pressionado
   const maiorPrimeiro = ordem.coluna === "valorEmAberto" && !ordem.crescente;
 
   function alternarOrdem(coluna: Coluna) {
-    setOrdem((atual) =>
-      // o maior valor em aberto começa do maior: é por onde quem fecha o mês começa
-      atual.coluna === coluna ? { coluna, crescente: !atual.crescente } : { coluna, crescente: coluna !== "valorEmAberto" },
-    );
+    // o maior valor em aberto começa do maior: é por onde quem fecha o mês começa
+    const crescente = ordem.coluna === coluna ? !ordem.crescente : coluna !== "valorEmAberto";
+    escolherOrdem(crescente ? coluna : `-${coluna}`);
   }
 
   // decidir só onde há onde gravar, só na rodada que vale (a passada é para ler) e só com o mês
-  // aberto: no fechado, o backend recusa (409) até reabrir, e sem saber se está fechado não decide. Com o
-  // backend, sem rodada não se sabe qual vale, então não decide; o mock não tem rodadas
-  const podeDecidir =
-    ligadas &&
-    (rodada ? rodada.numero === rodada.total : !real) &&
-    !fechamento &&
-    !fechamentoIndisponivel &&
-    !contaInativa;
+  // aberto: no fechado, o backend recusa (409) até reabrir, e sem saber se está fechado não decide
+  const podeDecidir = ligadas && naRodadaQueVale && !fechamento && !fechamentoIndisponivel && !contaInativa;
   const parDaTela = { extratoBancoId: conciliacao.id, extratoSistemaId: conciliacao.extratoSistemaId };
   function mudarSelecao(mudar: (chaves: Set<string>) => void) {
     setSelecao((atual) => {
@@ -604,11 +670,6 @@ export default function ConciliacaoPage() {
     return resposta.erro;
   }
 
-  /** Um envio que falhou solta o rascunho guardado para que o campo volte a ser editável (#602). */
-  function soltarRascunho(chave: string) {
-    setRascunho((atual) => (atual?.chave === chave && atual.enviando ? { ...atual, enviando: false } : atual));
-  }
-
   /** "Aprovar/Rejeitar as N do lote": todas as do lote que ainda aguardam, mesmo fora da tela; depois relê. */
   async function decidirOLote(
     linha: LinhaComparacao | null,
@@ -618,6 +679,7 @@ export default function ConciliacaoPage() {
     const loteId = linha?.decisao?.loteId;
     if (!loteId) return null;
     setAvisoDoLote(null);
+    setErroDecisao(null);
     let resposta: Awaited<ReturnType<typeof aprovarLote>>;
     try {
       resposta =
@@ -625,14 +687,9 @@ export default function ConciliacaoPage() {
           ? await aprovarLote(conciliacao.id, loteId)
           : await rejeitarLote(conciliacao.id, loteId, motivo || undefined);
     } catch {
-      if (linha) soltarRascunho(chaveDaLinha(linha));
       return SEM_SERVIDOR;
     }
     if (resposta.ok) {
-      if (linha) {
-        const chave = chaveDaLinha(linha);
-        setRascunho((atual) => (atual?.chave === chave ? null : atual));
-      }
       recarregar();
       const n = resposta.dados.processadas;
       const verbo = acao === "aprovar" ? ["aprovada", "aprovadas"] : ["rejeitada", "rejeitadas"];
@@ -641,13 +698,13 @@ export default function ConciliacaoPage() {
     }
     if (resposta.status === 401) router.push("/login");
     if (resposta.status === 404 || resposta.status === 409) recarregar();
-    if (linha) soltarRascunho(chaveDaLinha(linha));
     return resposta.erro;
   }
 
   /** "Aceitar valor do banco" (#607): grava no par (ou só nesta linha), relê a conciliação e anuncia no status. */
   async function aceitarValor(linha: LinhaComparacao, observacao: string): Promise<string | null> {
     setAvisoDoLote(null);
+    setErroDecisao(null);
     let resposta: Awaited<ReturnType<typeof aceitarValorNoBackend>>;
     try {
       resposta = await aceitarValorNoBackend(conciliacao.id, linha, conciliacao.linhas, observacao);
@@ -662,6 +719,11 @@ export default function ConciliacaoPage() {
     if (resposta.status === 401) router.push("/login");
     if (resposta.status === 404 || resposta.status === 409) recarregar();
     return resposta.erro;
+  }
+
+  /** Fecha a janela desta linha, e só a dela: a gravação pode terminar com a de outra já aberta. */
+  function fecharJanela(linha: LinhaComparacao) {
+    setChaveAberta((atual) => (atual === chaveDaLinha(linha) ? null : atual));
   }
 
   const linhaEmFoco = foco === null ? null : (porChave.get(foco) ?? null);
@@ -682,7 +744,7 @@ export default function ConciliacaoPage() {
         return proximos;
       });
     }
-    setFoco(chave);
+    focarNoPainel(chave);
   }
 
   /** Troca uma linha na conciliação que estiver na tela quando a resposta chegar. */
@@ -705,8 +767,9 @@ export default function ConciliacaoPage() {
    * gravado, ou null. Sessão vencida vai ao login; linha que mudou ou mês fechado recarrega a tela.
    */
   async function gravarDecisao(linha: LinhaComparacao, tipo: TipoEvento, texto?: string): Promise<string | null> {
-    // o aviso do lote anterior não é a resposta desta decisão
+    // nem o aviso do lote anterior nem a falha de antes são a resposta desta decisão
     setAvisoDoLote(null);
+    setErroDecisao(null);
     const chave = chaveDaLinha(linha);
     const par = { extratoBancoId: conciliacao.id, extratoSistemaId: conciliacao.extratoSistemaId };
     let resposta: ResultadoDaDecisao;
@@ -714,11 +777,9 @@ export default function ConciliacaoPage() {
       resposta = await decidir({ conciliacao, real, linha, tipo, texto });
     } catch {
       // a Server Action lançou (rede caída, deploy novo no meio) em vez de devolver um Resultado
-      soltarRascunho(chave);
       return SEM_SERVIDOR;
     }
     if (resposta.ok) {
-      setRascunho((atual) => (atual?.chave === chave ? null : atual));
       const gravada = resposta.conciliacao.linhas.find((atual) => chaveDaLinha(atual) === chave);
       if (gravada) trocarLinha(par, chave, () => gravada);
       return null;
@@ -727,20 +788,18 @@ export default function ConciliacaoPage() {
     // outra rodada entrou no meio (404), ou fecharam o mês com a tela aberta (409): recarregar
     // traz a linha de agora, ou a tela travada com o aviso de mês fechado
     if (resposta.status === 404 || resposta.status === 409) recarregar();
-    soltarRascunho(chave);
     return resposta.erro;
   }
 
   /** A caixa do eixo. Otimista: marca na hora e volta, com o motivo, se não gravar. */
   async function conferir(linha: LinhaComparacao) {
     const chave = chaveDaLinha(linha);
-    if (gravando.current.has(chave)) return;
+    if (gravando.current.has(chave) || rascunhos.da(chave).enviando) return;
     gravando.current.add(chave);
     const marcada = situacaoDaLinha(linha, rodadaDasLinhas) === "conferida";
     const otimista: Decisao | null = marcada
       ? null
       : { tipo: "conferida", texto: null, autor: "Você", em: new Date().toISOString(), rodada: rodadaDasLinhas };
-    setErroDecisao(null);
     // com "Ocultar conferidas", marcar tira a linha da vista e desmonta o círculo com o foco: quem vem pelo teclado
     // segue para o círculo da linha seguinte (ou da anterior, na última), e sem nenhum para o filtro aberto
     const ativo = document.activeElement;
@@ -817,6 +876,7 @@ export default function ConciliacaoPage() {
             ref={blocoDaRevisao}
             revisao={revisaoAberta}
             conciliacao={conciliacao}
+            endereco={busca}
             mes={competencia(rodada.periodoInicio, rodada.executadaEm)}
             onRever={(proximo) => {
               // a pílula do filtro pode nascer agora ("Valor aceito"): só depois do render há onde pôr o foco
@@ -824,7 +884,7 @@ export default function ConciliacaoPage() {
               flushSync(() => {
                 escolherFiltro(proximo);
                 setTermo("");
-                setDirecao("todas");
+                escolherDirecao("todas");
               });
               grupoDosFiltros.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
             }}
@@ -849,19 +909,25 @@ export default function ConciliacaoPage() {
                 </span>
                 <LinhaDasRodadas
                   extratoBancoId={conciliacao.id}
+                  endereco={recorteDaRodada}
                   rodadas={rodadas}
                   aberta={rodada.numero}
                   // o mês do fechamento como Fechamentos o calcula: o do período do extrato do banco
                   mes={competencia(rodada.periodoInicio, rodada.executadaEm)}
-                  // o que falta é o da rodada que vale; numa passada, a conta não diria nada
-                  pendentes={!truncada && rodada.numero === rodada.total ? emRevisao.length : null}
+                  // o que falta é o da rodada que vale; numa passada, a conta não diria nada. Com o mês fechado, ou
+                  // sem saber se está, o zero não vira "pronto para fechar" (#457)
+                  pendentes={
+                    !truncada && rodada.numero === rodada.total && (emRevisao.length > 0 || (!fechamento && !fechamentoIndisponivel))
+                      ? emRevisao.length
+                      : null
+                  }
                 />
               </div>
             )}
             {rodada.numero < rodada.total ? (
               <p role="status">
                 {`Rodada ${rodada.numero} de ${rodada.total} · `}
-                <Link href={caminhoDaConciliacao(conciliacao.id)}>ver a mais recente</Link>
+                <Link href={caminhoDaConciliacao(conciliacao.id, undefined, undefined, recorteDaRodada)}>ver a mais recente</Link>
               </p>
             ) : (
               mudancas && <p>{textoDasMudancas(rodada.numero - 1, mudancas)}</p>
@@ -938,14 +1004,14 @@ export default function ConciliacaoPage() {
               )}
             </div>
             <div className="pills segmentado" role="group" aria-label="Filtrar por direção">
-              {(["todas", "entradas", "saidas"] as const).map((opcao) => (
+              {DIRECOES.map((opcao) => (
                 <button
                   key={opcao}
                   type="button"
                   className="pill"
                   aria-pressed={direcaoAtiva === opcao}
                   ref={opcao === "todas" ? pilulaTodas : undefined}
-                  onClick={() => setDirecao(opcao)}
+                  onClick={() => escolherDirecao(opcao)}
                 >
                   {opcao === "todas" ? "Todas" : opcao === "entradas" ? "Entradas" : "Saídas"}
                 </button>
@@ -984,13 +1050,7 @@ export default function ConciliacaoPage() {
             type="button"
             className="pill"
             aria-pressed={maiorPrimeiro}
-            onClick={() =>
-              setOrdem(
-                maiorPrimeiro
-                  ? { coluna: "data", crescente: true }
-                  : { coluna: "valorEmAberto", crescente: false },
-              )
-            }
+            onClick={() => escolherOrdem(maiorPrimeiro ? "data" : "-valorEmAberto")}
           >
             Maior valor em aberto primeiro
           </button>
@@ -1024,6 +1084,9 @@ export default function ConciliacaoPage() {
               Mostrar todos os lançamentos
             </button>
           </p>
+        )}
+        {ordenadas.length > 0 && (
+          <p className="tabela-progresso">Setas ou J e K andam entre as linhas. Enter abre a linha.</p>
         )}
         {ordenadas.length > 0 && (
           <div className="comparacao-controles-cartoes">
@@ -1297,7 +1360,7 @@ export default function ConciliacaoPage() {
                   type="button"
                   className="btn btn-secondary"
                   onClick={() => {
-                    setDirecao("todas");
+                    escolherDirecao("todas");
                     // o botão some com o vazio: o foco vai à pílula que ele ligou, como o "Limpar busca" volta ao campo
                     pilulaTodas.current?.focus();
                   }}
@@ -1333,33 +1396,35 @@ export default function ConciliacaoPage() {
             real={real}
             podeDecidir={podeDecidir}
             podeAprovar={podeAprovar}
-            detalhe={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linhaAberta.id)}
+            detalhe={caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linhaAberta.id, busca)}
             onJustificar={(texto) => gravarDecisao(linhaAberta, "justificada", texto)}
             onDesfazer={() => gravarDecisao(linhaAberta, "justificativa_desfeita")}
             onAprovar={() => gravarDecisao(linhaAberta, "justificativa_aprovada")}
             onAprovarLote={async () => {
               // fecha a janela: com ela aberta (showModal) o resto da página é inerte, e o aviso do lote não seria lido
               const erro = await decidirOLote(linhaAberta, "aprovar");
-              if (erro === null) setChaveAberta(null);
+              if (erro === null) fecharJanela(linhaAberta);
               return erro;
             }}
             onRejeitar={(motivo) => gravarDecisao(linhaAberta, "justificativa_rejeitada", motivo || undefined)}
             onRejeitarLote={async (motivo) => {
               const erro = await decidirOLote(linhaAberta, "rejeitar", motivo);
-              if (erro === null) setChaveAberta(null);
+              if (erro === null) fecharJanela(linhaAberta);
               return erro;
             }}
             onDesfazerAprovacao={() => gravarDecisao(linhaAberta, "aprovacao_desfeita")}
             onAceitarValor={async (observacao) => {
               // a janela fecha como em onAprovarLote: com ela aberta o resto da página é inerte, e o aviso do role="status" da página não seria lido
               const erro = await aceitarValor(linhaAberta, observacao);
-              if (erro === null) setChaveAberta(null);
+              if (erro === null) fecharJanela(linhaAberta);
               return erro;
             }}
+            rascunho={rascunhos.da(chaveDaLinha(linhaAberta))}
             onFechar={() => setChaveAberta(null)}
+            onFalhaJaFechada={setErroDecisao}
             onAbrirDetalhe={() => {
               setChaveAberta(null);
-              router.push(caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linhaAberta.id));
+              router.push(caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linhaAberta.id, busca));
             }}
           />
         )}
@@ -1399,24 +1464,10 @@ export default function ConciliacaoPage() {
               }))
             }
             onAbrirDetalhe={() => {
-              if (linhaEmFoco) router.push(caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linhaEmFoco.id));
+              if (linhaEmFoco) router.push(caminhoDaConciliacao(conciliacao.id, conciliacao.extratoSistemaId, linhaEmFoco.id, busca));
             }}
             onOcupar={setOcupada}
-            rascunho={
-              linhaEmFoco && rascunho?.de === deDoRascunho && rascunho.chave === chaveDaLinha(linhaEmFoco) && !rascunho.enviando
-                ? { modo: rascunho.modo, texto: rascunho.texto }
-                : null
-            }
-            onGuardarRascunho={(linha, r, enviando) => {
-              if (r) {
-                const chave = chaveDaLinha(linha);
-                setRascunho({ ...r, de: deDoRascunho, chave, enviando });
-                setFoco(chave);
-                setFixada(true);
-              } else {
-                setRascunho(null);
-              }
-            }}
+            rascunho={rascunhos.da(foco ?? "")}
           />
         </div>
       )}
@@ -1452,7 +1503,9 @@ function EspiaDaLinha({
   onRejeitarLote,
   onDesfazerAprovacao,
   onAceitarValor,
+  rascunho,
   onFechar,
+  onFalhaJaFechada,
   onAbrirDetalhe,
   linhas,
   bancoCodigo,
@@ -1483,7 +1536,11 @@ function EspiaDaLinha({
   onDesfazerAprovacao: () => Promise<string | null>;
   /** Aceita o valor do banco (#607), com o par como no detalhe. */
   onAceitarValor: (observacao: string) => Promise<string | null>;
+  /** O que está por gravar nesta linha. Vive na página: fechar a janela não apaga nada. */
+  rascunho: Rascunho;
   onFechar: () => void;
+  /** A gravação falhou depois de a janela fechar: a tela é que diz por quê. */
+  onFalhaJaFechada: (erro: string) => void;
   /** O duplo clique na descrição: o primeiro clique abriu esta janela, o segundo cai nela. */
   onAbrirDetalhe: () => void;
   /** As linhas da conciliação: uma divergência de valor ou de data tem o outro lado numa delas. */
@@ -1503,17 +1560,12 @@ function EspiaDaLinha({
   const idCampo = useId();
   const idAviso = useId();
   const idDica = useId();
+  const idContador = useId();
   const idErro = useId();
   const situacao = situacaoDaLinha(linha, rodada);
-  const [texto, setTexto] = useState("");
   const [emBranco, setEmBranco] = useState(false);
-  const [rejeitando, setRejeitando] = useState(false);
-  const [motivoDaRejeicao, setMotivoDaRejeicao] = useState("");
   const idMotivo = useId();
   const idObservacao = useId();
-  const [desfazendoAprovacao, setDesfazendoAprovacao] = useState(false);
-  const [aceitando, setAceitando] = useState(false);
-  const [observacao, setObservacao] = useState("");
   // aprovada por alguém, não a que nasce aprovada com a aprovação desligada: só sai pelo desfazer da aprovação
   const aprovada = aprovadaDepois(linha.decisao);
   const nome = useNome();
@@ -1522,9 +1574,26 @@ function EspiaDaLinha({
   const podeLote = Boolean(linha.decisao?.loteId) && (linha.decisao?.loteTamanho ?? 0) > 1;
   const aceito = linha.decisao?.tipo === "valor_do_banco_aceito";
   const podeAceitar = real && podeAceitarValor(linha, podeDecidir);
-  const [enviando, setEnviando] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
+  const { textos, enviando } = rascunho;
+  const erro = rascunho.erro?.motivo ?? null;
   const mensagem = emBranco ? "Escreva o motivo da justificativa." : erro;
+  // o que a janela mostra aberto, se ainda cabe na linha: o campo da gravação que falhou, o que a pessoa abriu ou o
+  // que já tem texto
+  const campo = [
+    rascunho.erro?.modo,
+    rascunho.aberto,
+    ...(["aceitarValor", "rejeitar", "justificar"] as const).filter((modo) => textos[modo]?.trim()),
+  ].find((modo) => modo && cabeNaLinha(modo, { linha, rodada, podeAprovar, nome, real }));
+  const aceitando = campo === "aceitarValor";
+  const rejeitando = campo === "rejeitar";
+  const desfazendoAprovacao = campo === "desfazerAprovacao";
+  // no mês fechado, só a linha que já tem texto mostra o campo
+  const justificando =
+    !aceitando && (situacao === "a_conferir" || situacao === "conferida") && (podeDecidir || campo === "justificar");
+  function fechar() {
+    rascunho.abrir(null);
+    onFechar();
+  }
 
   useEffect(() => {
     const elemento = dialogo.current;
@@ -1544,26 +1613,25 @@ function EspiaDaLinha({
   }, []);
 
   /** Uma gravação por vez; o texto fica no campo se ela falhar. */
-  async function enviar(acao: () => Promise<string | null>): Promise<string | null> {
-    setEnviando(true);
-    setErro(null);
-    const falha = await acao();
-    setEnviando(false);
-    setErro(falha);
-    return falha;
+  async function enviar(modo: Modo | null, acao: () => Promise<string | null>) {
+    if (enviando) return;
+    const falha = await rascunho.gravar(modo, acao);
+    if (falha !== null && !dialogo.current) onFalhaJaFechada(falha);
   }
 
-  async function justificar(evento: FormEvent<HTMLFormElement>) {
+  function justificar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-    if (enviando) return;
-    const motivo = texto.trim();
+    const motivo = (textos.justificar ?? "").trim();
     // o motivo é o que fica no registro: sem ele, não há o que gravar
     if (!motivo) {
       setEmBranco(true);
       return;
     }
-    if ((await enviar(() => onJustificar(motivo))) === null) setTexto("");
+    void enviar("justificar", () => onJustificar(motivo));
   }
+
+  const rejeitar = (gravar: (motivo: string) => Promise<string | null>) =>
+    void enviar("rejeitar", () => gravar((textos.rejeitar ?? "").trim()));
 
   return (
     <dialog
@@ -1575,9 +1643,9 @@ function EspiaDaLinha({
       onKeyDown={(evento) => {
         if (evento.key !== "Escape") return;
         evento.preventDefault();
-        onFechar();
+        fechar();
       }}
-      onClose={onFechar}
+      onClose={fechar}
       onClick={(evento) => {
         // o segundo clique de um duplo clique na descrição: vai ao detalhe em vez de só fechar. O
         // navegador conta os cliques pela posição e pelo tempo, mesmo com a janela por cima
@@ -1587,7 +1655,7 @@ function EspiaDaLinha({
           return;
         }
         // o clique no fundo escuro cai no próprio <dialog>; dentro da caixa, num filho
-        if (evento.target === evento.currentTarget) onFechar();
+        if (evento.target === evento.currentTarget) fechar();
       }}
     >
       <div className="dialog">
@@ -1635,7 +1703,7 @@ function EspiaDaLinha({
                   className="btn btn-primary"
                   disabled={enviando}
                   aria-busy={enviando || undefined}
-                  onClick={() => enviar(onAprovar)}
+                  onClick={() => enviar(null, onAprovar)}
                 >
                   Aprovar
                 </button>
@@ -1645,23 +1713,23 @@ function EspiaDaLinha({
                     className="btn btn-secondary"
                     disabled={enviando}
                     aria-busy={enviando || undefined}
-                    onClick={() => enviar(onAprovarLote)}
+                    onClick={() => enviar(null, onAprovarLote)}
                   >
                     {`Aprovar as ${(linha.decisao.loteTamanho ?? 0).toLocaleString("pt-BR")} do lote`}
                   </button>
                 )}
-                <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setRejeitando(true)}>
+                <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir("rejeitar")}>
                   Rejeitar
                 </button>
               </div>
             )}
-            {podeDecidir && podeAprovar && rejeitando && (
+            {podeAprovar && rejeitando && (
               <form
                 className="espia-decisao"
                 noValidate
                 onSubmit={(evento) => {
                   evento.preventDefault();
-                  if (!enviando) void enviar(() => onRejeitar(motivoDaRejeicao.trim()));
+                  rejeitar(onRejeitar);
                 }}
               >
                 <div className="field">
@@ -1670,9 +1738,9 @@ function EspiaDaLinha({
                     id={idMotivo}
                     className="input"
                     rows={2}
-                    value={motivoDaRejeicao}
+                    value={textos.rejeitar ?? ""}
                     disabled={enviando}
-                    onChange={(evento) => setMotivoDaRejeicao(evento.target.value)}
+                    onChange={(evento) => rascunho.escrever("rejeitar", evento.target.value)}
                   />
                 </div>
                 <div className="cfg-form-botoes">
@@ -1685,14 +1753,12 @@ function EspiaDaLinha({
                       className="btn btn-secondary"
                       disabled={enviando}
                       aria-busy={enviando || undefined}
-                      onClick={() => {
-                        if (!enviando) void enviar(() => onRejeitarLote(motivoDaRejeicao.trim()));
-                      }}
+                      onClick={() => rejeitar(onRejeitarLote)}
                     >
                       {`Rejeitar as ${(linha.decisao.loteTamanho ?? 0).toLocaleString("pt-BR")} do lote`}
                     </button>
                   )}
-                  <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setRejeitando(false)}>
+                  <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.descartar("rejeitar")}>
                     Voltar
                   </button>
                 </div>
@@ -1706,7 +1772,7 @@ function EspiaDaLinha({
                 className="btn btn-secondary"
                 disabled={enviando}
                 aria-busy={enviando || undefined}
-                onClick={() => enviar(onDesfazer)}
+                onClick={() => enviar(null, onDesfazer)}
               >
                 Desfazer justificativa
               </button>
@@ -1732,14 +1798,14 @@ function EspiaDaLinha({
                 className="btn btn-secondary"
                 disabled={enviando}
                 aria-busy={enviando || undefined}
-                onClick={() => enviar(onDesfazer)}
+                onClick={() => enviar(null, onDesfazer)}
               >
                 Desfazer justificativa
               </button>
             )}
             {/* a aprovada não se retira nem se refaz (o backend responde 409): antes, quem aprovou desfaz a aprovação */}
             {podeDecidir && aprovada && souQuemAprovou && !desfazendoAprovacao && (
-              <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setDesfazendoAprovacao(true)}>
+              <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir("desfazerAprovacao")}>
                 Desfazer aprovação…
               </button>
             )}
@@ -1754,11 +1820,11 @@ function EspiaDaLinha({
                     className="btn btn-secondary"
                     disabled={enviando}
                     aria-busy={enviando || undefined}
-                    onClick={() => void enviar(onDesfazerAprovacao)}
+                    onClick={() => enviar("desfazerAprovacao", onDesfazerAprovacao)}
                   >
                     Desfazer aprovação
                   </button>
-                  <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setDesfazendoAprovacao(false)}>
+                  <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir(null)}>
                     Voltar
                   </button>
                 </div>
@@ -1783,7 +1849,7 @@ function EspiaDaLinha({
             )}
             {linha.decisao.texto && <p className="dialog-body">{linha.decisao.texto}</p>}
             {podeDecidir && aprovada && souQuemAprovou && !desfazendoAprovacao && (
-              <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setDesfazendoAprovacao(true)}>
+              <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir("desfazerAprovacao")}>
                 Desfazer aprovação…
               </button>
             )}
@@ -1798,11 +1864,11 @@ function EspiaDaLinha({
                     className="btn btn-secondary"
                     disabled={enviando}
                     aria-busy={enviando || undefined}
-                    onClick={() => void enviar(onDesfazerAprovacao)}
+                    onClick={() => enviar("desfazerAprovacao", onDesfazerAprovacao)}
                   >
                     Desfazer aprovação
                   </button>
-                  <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setDesfazendoAprovacao(false)}>
+                  <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir(null)}>
                     Voltar
                   </button>
                 </div>
@@ -1819,10 +1885,7 @@ function EspiaDaLinha({
             type="button"
             className="btn btn-secondary"
             disabled={enviando}
-            onClick={() => {
-              setAceitando(true);
-              setErro(null);
-            }}
+            onClick={() => rascunho.abrir("aceitarValor")}
           >
             Aceitar valor do banco
           </button>
@@ -1832,7 +1895,7 @@ function EspiaDaLinha({
             className="espia-decisao"
             onSubmit={(evento) => {
               evento.preventDefault();
-              if (!enviando) void enviar(() => onAceitarValor(observacao));
+              void enviar("aceitarValor", () => onAceitarValor(textos.aceitarValor ?? ""));
             }}
             noValidate
             aria-label="Aceitar o valor do banco"
@@ -1845,10 +1908,10 @@ function EspiaDaLinha({
                 className="input"
                 rows={2}
                 maxLength={1000}
-                value={observacao}
+                value={textos.aceitarValor ?? ""}
                 disabled={enviando}
                 aria-describedby={erro ? idErro : undefined}
-                onChange={(evento) => setObservacao(evento.target.value)}
+                onChange={(evento) => rascunho.escrever("aceitarValor", evento.target.value)}
               />
             </div>
             {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
@@ -1860,35 +1923,35 @@ function EspiaDaLinha({
                 type="button"
                 className="btn btn-secondary"
                 disabled={enviando}
-                onClick={() => {
-                  setAceitando(false);
-                  setErro(null);
-                }}
+                onClick={() => rascunho.descartar("aceitarValor")}
               >
                 Voltar
               </button>
             </div>
           </form>
         )}
-        {!aceitando && podeDecidir && (situacao === "a_conferir" || situacao === "conferida") && (
+        {justificando && (
           <form className="espia-decisao" onSubmit={justificar} noValidate>
             <div className="field">
               <label htmlFor={idCampo}>Justificativa</label>
+              <MotivosProntos campo={idCampo} desligado={enviando} />
               <textarea
                 id={idCampo}
                 className="input"
                 rows={3}
-                value={texto}
+                maxLength={LIMITE_DA_JUSTIFICATIVA}
+                value={textos.justificar ?? ""}
                 disabled={enviando}
                 aria-invalid={emBranco || undefined}
-                aria-describedby={`${idDica} ${idAviso}${mensagem ? ` ${idErro}` : ""}`}
+                aria-describedby={`${idDica} ${idContador} ${idAviso}${mensagem ? ` ${idErro}` : ""}`}
                 onChange={(evento) => {
-                  setTexto(evento.target.value);
+                  rascunho.escrever("justificar", evento.target.value);
                   if (evento.target.value.trim()) setEmBranco(false);
                 }}
               />
             </div>
-            <DicaDoMotivo id={idDica} texto={texto} />
+            <ContadorDoLimite id={idContador} texto={textos.justificar ?? ""} />
+            <DicaDoMotivo id={idDica} texto={textos.justificar ?? ""} />
             <p id={idAviso} className="espia-aviso">
               Fica no registro com o seu nome e o horário. Desfazer depois gera um novo registro.
             </p>
@@ -1918,11 +1981,11 @@ function EspiaDaLinha({
           </table>
         )}
         <div className="dialog-actions">
-          <button type="button" className="btn btn-secondary" onClick={onFechar}>
+          <button type="button" className="btn btn-secondary" onClick={fechar}>
             Fechar
           </button>
           {/* o detalhe abre no painel sobre esta página, que fica montada: a janela sai antes */}
-          <Link href={detalhe} className="btn btn-primary" onClick={onFechar}>
+          <Link href={detalhe} className="btn btn-primary" onClick={fechar}>
             Abrir detalhe
           </Link>
         </div>

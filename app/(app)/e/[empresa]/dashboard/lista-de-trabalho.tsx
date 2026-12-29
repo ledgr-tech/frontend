@@ -9,6 +9,7 @@ import type { ListaDeConciliacoes } from "../conciliacoes/acoes";
 import { NovaVersao } from "../conciliacoes/[id]/nova-versao";
 import { tituloDaCompetencia } from "../fechamentos/fechamento";
 import { FaixaFiltros } from "../faixa-filtros";
+import { useFiltroNaUrl } from "../filtro-na-url";
 import { AgruparPor, useAgrupamento } from "../agrupar-por";
 import { mostrarPreviaDoEscolhido } from "../grupo";
 import { IconeOrigem, ParParaLeitor } from "../icone-origem";
@@ -101,7 +102,7 @@ export function ListaDeTrabalho({
       0,
     );
   // abre no que pede trabalho; sem nada pendente, em todas
-  const [filtroEscolhido, setFiltro] = useState<FiltroDaLista>(() => (contar("pendentes") > 0 ? "pendentes" : "todas"));
+  const [filtroEscolhido, setFiltro] = useFiltroNaUrl("filtro", FILTROS.map((item) => item.id), contar("pendentes") > 0 ? "pendentes" : "todas");
   const filtro = situacaoConhecida ? filtroEscolhido : "todas";
   const [termo, setTermo] = useState("");
   const termoLimpo = termo.trim();

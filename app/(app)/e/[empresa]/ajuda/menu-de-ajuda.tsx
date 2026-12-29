@@ -8,6 +8,7 @@ import { BookOpen, CircleHelp, LibraryBig, Newspaper, RotateCcw } from "lucide-r
 import { abrirAjuda, abrirTutorial } from "@/lib/eventos";
 import { usePresenca } from "@/lib/troca-suave";
 import { telaDoCaminho } from "../tutorial/roteiros";
+import { useTelaDoTutorial } from "../tutorial/tutorial-da-rota";
 import { idDaAjuda } from "../../../../(ajuda)/ajuda/ajuda-contextual";
 import { lembrarDeOndeVeio } from "../../../../(ajuda)/ajuda/voltar";
 import { contarNaoVistas, EDICOES } from "@/lib/novidades";
@@ -44,6 +45,7 @@ export function MenuDeAjuda() {
   const caixa = useRef<HTMLDivElement>(null);
   const botao = useRef<HTMLButtonElement>(null);
   const tela = telaDoCaminho(caminhoSemEmpresa(usePathname()));
+  const temTutorial = useTelaDoTutorial() !== null;
   const pagina = idDaAjuda(tela);
   const novas = useNovidadesNaoVistas();
 
@@ -67,6 +69,8 @@ export function MenuDeAjuda() {
 
   function escolher(acao: () => void) {
     setAberto(false);
+    // o item some com o menu: quem abre guarda o botão, e o foco volta a ele ao fechar
+    botao.current?.focus();
     acao();
   }
 
@@ -102,7 +106,7 @@ export function MenuDeAjuda() {
               </span>
             </button>
           )}
-          {tela && (
+          {temTutorial && (
             <button
               type="button"
               className="ajd-menu-item"

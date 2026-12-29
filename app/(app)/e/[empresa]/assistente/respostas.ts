@@ -1,5 +1,5 @@
 import { mesPorExtenso } from "@/lib/adaptadores";
-import { caminhoDaConciliacao } from "@/lib/caminhos";
+import { caminhoDaConciliacao, EXTRATOS_COM_PROBLEMA } from "@/lib/caminhos";
 import type { ConciliacaoRecente } from "../conciliacoes/acoes";
 import {
   formatarInteiro,
@@ -132,7 +132,7 @@ export function assuntoDoMes(pergunta: string, mes?: string) {
   if (/\b(falta|fech)/.test(texto)) return "fechamento";
   // No começo da palavra: "previsão" não é pergunta sobre revisão.
   if (/\b(sobr|abert|diverg|pendenc|revis)/.test(texto)) return "pendencias";
-  if (/\b(resum|como esta|mes\b)/.test(texto) || (mes && texto.includes(mes))) return "resumo";
+  if (/\b(resum|como esta|mes\b)/.test(texto) || (mes && semMarcoPessoa(pergunta).includes(normalizar(mes)))) return "resumo";
   // "e agosto?": só o nome de um mês também é pergunta sobre os números, quando há um mês para conferir
   if (mes && perguntaSoDoMes(pergunta)) return "resumo";
   return null;
@@ -140,10 +140,14 @@ export function assuntoDoMes(pergunta: string, mes?: string) {
 
 const MESES = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
+// "o Marco", "do Marco": com artigo é gente, não o mês, que vem sem ("em março", "e março?").
+// ponytail: sem artigo ("Marco pode fechar?") ainda vira março; conferir os nomes da equipe resolveria
+function semMarcoPessoa(pergunta: string): string {
+  return normalizar(pergunta).replace(/\b(?:o|do|ao|pelo|pro)\s+marco\b/g, " ");
+}
+
 function mesCitado(pergunta: string): string | undefined {
-  // "o Marco", "do Marco": com artigo é gente, não o mês, que vem sem ("em março", "e março?").
-  // ponytail: sem artigo ("Marco pode fechar?") ainda vira março; conferir os nomes da equipe resolveria
-  const texto = normalizar(pergunta).replace(/\b(?:o|do|ao|pelo|pro)\s+marco\b/g, " ");
+  const texto = semMarcoPessoa(pergunta);
   return MESES.find((mes) => new RegExp(`\\b${mes}\\b`).test(texto));
 }
 
@@ -278,7 +282,7 @@ export function responder(pergunta: string, contexto: Contexto, assunto = assunt
       return { texto: `Nada: ${mes} está pronto para fechar.`, link: FECHAMENTOS };
     }
     if (contexto.divergentes === 0) {
-      return { texto: `Nenhuma pendência.${naoLidas(contexto)}`, link: { href: "/extratos", rotulo: "Ver os extratos" } };
+      return { texto: `Nenhuma pendência.${naoLidas(contexto)}`, link: { href: EXTRATOS_COM_PROBLEMA, rotulo: "Ver os extratos" } };
     }
     const maisCaro = [...contexto.grupos].sort((a, b) => b.valor - a.valor || b.quantidade - a.quantidade)[0];
     const peso =

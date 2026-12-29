@@ -6,6 +6,18 @@ export type IaDaConexao = "chatgpt" | "claude";
 
 export const NOME_DA_IA: Record<IaDaConexao, string> = { chatgpt: "ChatGPT", claude: "Claude" };
 
+/** A autorização e a Política de privacidade descrevem a mesma leitura por empresa. */
+export const DADOS_DA_CONEXAO = [
+  "A razão social e o CNPJ das empresas escolhidas e o nome de exibição de cada uma, se houver. Na empresa individual, a razão social pode ser o nome do dono",
+  "Os meses com conciliação, os totais de cada mês e a data e os números de cada conciliação",
+  "O período de cada extrato, as entradas, as saídas e o saldo final do banco e do sistema, quando disponível",
+  "Todos os lançamentos do mês, inclusive os conciliados, com data, valor, tipo, origem (banco ou sistema), situação e categoria da divergência, se houver",
+  "Os meses fechados e se houve ressalva",
+];
+
+export const RESUMO_DA_CONEXAO =
+  "Os dados das empresas escolhidas, os lançamentos do mês (inclusive os conciliados), as entradas, as saídas, os saldos finais, as conciliações, as divergências e os fechamentos.";
+
 // a ajuda oficial de quem desenha esses menus, para quando o caminho dos passos mudar
 export const DOCUMENTACAO_DA_IA: Record<IaDaConexao, string> = {
   chatgpt: "https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-apps-in-chatgpt",

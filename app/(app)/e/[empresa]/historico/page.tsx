@@ -6,7 +6,7 @@ import { listarExecucoes } from "../conciliacoes/acoes";
 import { formatarInteiro } from "../dashboard/resumo";
 import { Reveal } from "@/app/reveal";
 import { GraficoDeMatch } from "./grafico";
-import { ExportarHistorico, HistoricoPorConciliacao } from "./por-conciliacao";
+import { ExportarHistorico, HistoricoPorConciliacao, LinkDaPagina } from "./por-conciliacao";
 import { TelaCarregada } from "../../../../transicao-de-tela";
 import { Cabecalho } from "../cabecalho";
 import { FalhaAoCarregar } from "../falha-ao-carregar";
@@ -131,16 +131,8 @@ function Historico({
               {`${formatarInteiro(inicio + 1)}–${formatarInteiro(inicio + execucoes.length)} de ${formatarInteiro(total)}`}
             </span>
             <div className="paginacao-botoes">
-              {temAnterior && (
-                <Link href={pagina === 1 ? "/historico" : `/historico?pagina=${pagina - 1}`} className="btn btn-secondary">
-                  Mais recentes
-                </Link>
-              )}
-              {temProxima && (
-                <Link href={`/historico?pagina=${pagina + 1}`} className="btn btn-secondary">
-                  Mais antigas
-                </Link>
-              )}
+              {temAnterior && <LinkDaPagina pagina={pagina - 1}>Mais recentes</LinkDaPagina>}
+              {temProxima && <LinkDaPagina pagina={pagina + 1}>Mais antigas</LinkDaPagina>}
             </div>
           </nav>
         )}
