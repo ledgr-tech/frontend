@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect } from "vitest";
-import { PASSOS, lembrarPlano, passoDoPlano, planoDoVolume, planoLembrado, rotuloDoVolume, ULTIMO_PASSO, unidade, volumeDoPasso } from "./medidor-de-planos";
+import { DETALHES, PASSOS, lembrarPlano, passoDoPlano, planoDoVolume, planoLembrado, rotuloDoVolume, ULTIMO_PASSO, unidade, volumeDoPasso } from "./medidor-de-planos";
 
 afterEach(() => sessionStorage.clear());
 
@@ -42,5 +42,21 @@ describe("o medidor de planos", () => {
     expect(planoLembrado()).toBe("avancado");
     sessionStorage.setItem("ledgr:plano-escolhido", "escala");
     expect(planoLembrado()).toBeNull();
+  });
+
+  it("mostra a conexão com o ChatGPT e o Claude sem 'em breve', e deixa o assistente como futuro", () => {
+    expect(DETALHES.avancado.itens).toEqual([
+      ["Tudo do Padrão"],
+      ["Convites para a equipe"],
+      ["Assistente de IA no Ledgr", true],
+      ["Conexão com o ChatGPT e o Claude"],
+    ]);
+    expect(DETALHES.volume.itens).toEqual([
+      ["Tudo do Avançado"],
+      ["Conexão com o ChatGPT e o Claude"],
+      ["Assistente de IA no Ledgr", true],
+    ]);
+    expect(DETALHES.essencial.itens.some(([item]) => item.includes("ChatGPT"))).toBe(false);
+    expect(DETALHES.padrao.itens.some(([item]) => item.includes("ChatGPT"))).toBe(false);
   });
 });

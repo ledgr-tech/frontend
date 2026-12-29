@@ -87,6 +87,27 @@ describe("CadastroPage", () => {
     expect(screen.getByRole("list", { name: "Etapas do cadastro" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Voltar" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/login");
+    expect(screen.queryByRole("button", { name: "Continuar com o Google" })).not.toBeInTheDocument();
+  });
+
+  it("offers Google at the start only when Google sign-in is on, and reuses the existing flow", async () => {
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_GOOGLE", "1");
+    entrarComGoogle.mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    render(<CadastroPage />);
+    await user.click(screen.getByRole("button", { name: "Continuar com o Google" }));
+    expect(entrarComGoogle).toHaveBeenCalledTimes(1);
+    expect(cadastrar).not.toHaveBeenCalled();
+  });
+
+  it("does not offer Google on the company step after the password access", async () => {
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_GOOGLE", "1");
+    const user = userEvent.setup();
+    render(<CadastroPage />);
+    await preencher(user, ACESSO);
+    await continuar(user);
+    expect(await screen.findByLabelText("Razão social")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Continuar com o Google" })).not.toBeInTheDocument();
   });
 
   it("types the step title, with the underline following it and then returning to its resting width", () => {

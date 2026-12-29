@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { DIVERGENCIAS } from "@/lib/adaptadores";
 import { carregarPrecos } from "@/app/(app)/e/[empresa]/assinatura/acoes";
+import { cobrancaNoSite } from "@/lib/assinatura";
 import { depoimentosDaLanding } from "@/lib/depoimentos";
 import { AbrirAosPoucos } from "./abrir-aos-poucos";
 import { CabecalhoSite } from "./cabecalho-site";
@@ -249,6 +250,15 @@ const PERGUNTAS = [
       "Sim, sem multa nem aviso prévio: é só pedir por e-mail. E por enquanto ninguém paga nada, porque a cobrança ainda não está no ar.",
   },
 ];
+
+// lida na hora do render: o teste liga NEXT_PUBLIC_LEDGR_COBRANCA depois de importar a página
+function respostaDoCancelamento() {
+  // com a cobrança ligada, o cancelamento é o do app (portal da Stripe, período já pago até o fim)
+  // e o encerramento da conta continua o dos Termos (pedido por e-mail)
+  return cobrancaNoSite()
+    ? "Sim, sem multa. O administrador cancela em Assinatura, no portal da Stripe, e o período já pago vale até o fim. O encerramento da conta e a exclusão dos dados podem ser pedidos por e-mail, como dizem os Termos."
+    : "Sim, sem multa nem aviso prévio: é só pedir por e-mail. E por enquanto ninguém paga nada, porque a cobrança ainda não está no ar.";
+}
 
 const RODAPE_COLUNAS = [
   {
@@ -616,13 +626,78 @@ export default async function LandingPage() {
           depoimento real; os de exemplo, só no preview e no local (lib/depoimentos.ts) */}
       <Depoimentos depoimentos={depoimentos} />
 
-      {/* perguntas, com o mascote que lia o panfleto no antigo convite: o convite repetia o que os
-          passos, os números e a FAQ já diziam, e saiu. O fundo de superfície também veio dele, para
-          as faixas continuarem alternando (a onda de cima é a cor da seção anterior: a faixa escura
-          dos depoimentos, ou a Regra de ouro, papel, enquanto não há depoimento) */}
+      {/* para quem é (#233): os perfis que o Ledgr atende, logo antes do preço e do "Começar agora".
+          Papel. A onda de cima é a cor da seção anterior: a faixa escura dos depoimentos, ou a
+          Regra de ouro, papel, enquanto não há depoimento */}
+      <section
+        id="para-quem"
+        className={depoimentos.length > 0 ? "onda onda-escura" : "onda onda-papel"}
+        style={{ background: "var(--color-bg)" }}
+      >
+        <div style={{ maxWidth: 1600, margin: "0 auto", padding: "clamp(64px, 9vw, 96px) clamp(20px, 4.2vw, 56px)" }}>
+          <ParaQuem />
+        </div>
+      </section>
+
+      {/* preço: o que vem em todo plano, numa trilha vertical como a de "Por dentro", até a régua dos
+          planos, e o convite embaixo. overflow: clip, e não hidden: hidden faria da seção o contêiner
+          de rolagem do título parado (sticky), e ele deixaria de grudar */}
+      <section
+        id="preco"
+        className="onda onda-papel grao"
+        style={{ position: "relative", overflow: "clip", backgroundColor: "var(--faixa-escura)" }}
+      >
+        {/* marca d'água atrás dos botões, saindo pela borda de baixo: no meio da seção ela ficaria
+            atrás dos cards */}
+        <Image
+          src="/mascotes/mascote-comemorando.png"
+          alt=""
+          aria-hidden="true"
+          width={1000}
+          height={1000}
+          sizes="(max-width: 760px) 300px, 480px"
+          className="preco-mascote"
+        />
+        <div className="preco-conteudo">
+          <Precos banco={EXTRATO_BANCO} destaque="Pagamento fornecedor #1082" resumo={AGOSTO} precos={precos}>
+            <span className="eyebrow preco-capitulo">Cap. V · Começar</span>
+            <h2 className="titulo-misto preco-titulo">
+              Preço fechado, <em>pelo tamanho do mês.</em>
+            </h2>
+            <div className="preco-filete" aria-hidden="true" />
+            <p className="preco-texto">
+              Um plano mensal pelo tamanho do seu mês. Não tem fidelidade, taxa de implantação nem
+              cobrança por usuário.
+            </p>
+            {!cobrancaNoSite() && (
+              <p className="preco-texto">A cobrança ainda não está no ar.</p>
+            )}
+          </Precos>
+          <div className="preco-acoes">
+            <Link
+              href="/cadastro"
+              className="btn btn-primary"
+              style={{
+                fontSize: 15.5,
+                padding: "13px 24px",
+                borderColor: "var(--color-accent-400)",
+                color: "var(--color-accent-300)",
+              }}
+            >
+              Começar agora
+            </Link>
+            <a href="#telas" className="btn btn-ghost" style={{ fontSize: 15, color: "var(--color-neutral-300)" }}>
+              Ver o sistema por dentro
+            </a>
+          </div>
+        </div>
+      </section>
+
+      {/* perguntas, depois do preço: o mascote que lia o panfleto no antigo convite. Superfície, com
+          a onda da faixa escura do preço */}
       <section
         id="perguntas"
-        className={depoimentos.length > 0 ? "onda onda-escura" : "onda onda-papel"}
+        className="onda onda-escura"
         style={{ position: "relative", overflow: "hidden", background: "var(--color-surface)" }}
       >
         <Image
@@ -667,7 +742,9 @@ export default async function LandingPage() {
               <Reveal key={item.pergunta} delay={i * 0.05}>
                 <details className="faq-item">
                   <summary className="faq-question">{item.pergunta}</summary>
-                  <p className="faq-answer">{item.resposta}</p>
+                  <p className="faq-answer">
+                    {item.pergunta === "Posso cancelar quando quiser?" ? respostaDoCancelamento() : item.resposta}
+                  </p>
                 </details>
               </Reveal>
             ))}
@@ -675,67 +752,8 @@ export default async function LandingPage() {
         </div>
       </section>
 
-      {/* para quem é (#233): os perfis que o Ledgr atende, logo antes do preço e do "Começar agora".
-          Papel, entre a superfície das perguntas e a faixa escura do preço */}
-      <section id="para-quem" className="onda onda-superficie" style={{ background: "var(--color-bg)" }}>
-        <div style={{ maxWidth: 1600, margin: "0 auto", padding: "clamp(64px, 9vw, 96px) clamp(20px, 4.2vw, 56px)" }}>
-          <ParaQuem />
-        </div>
-      </section>
-
-      {/* preço: o que vem em todo plano, numa trilha vertical como a de "Por dentro", até a régua dos
-          planos, e o convite embaixo. overflow: clip, e não hidden: hidden faria da seção o contêiner
-          de rolagem do título parado (sticky), e ele deixaria de grudar */}
-      <section
-        id="preco"
-        className="onda onda-papel grao"
-        style={{ position: "relative", overflow: "clip", backgroundColor: "var(--faixa-escura)" }}
-      >
-        {/* marca d'água atrás dos botões, saindo pela borda de baixo: no meio da seção ela ficaria
-            atrás dos cards */}
-        <Image
-          src="/mascotes/mascote-comemorando.png"
-          alt=""
-          aria-hidden="true"
-          width={1000}
-          height={1000}
-          sizes="(max-width: 760px) 300px, 480px"
-          className="preco-mascote"
-        />
-        <div className="preco-conteudo">
-          <Precos banco={EXTRATO_BANCO} destaque="Pagamento fornecedor #1082" resumo={AGOSTO} precos={precos}>
-            <span className="eyebrow preco-capitulo">Cap. V · Começar</span>
-            <h2 className="titulo-misto preco-titulo">
-              Preço fechado, <em>pelo tamanho do mês.</em>
-            </h2>
-            <div className="preco-filete" aria-hidden="true" />
-            <p className="preco-texto">
-              Um plano mensal pelo tamanho do seu mês. Não tem fidelidade, taxa de implantação nem
-              cobrança por usuário.
-            </p>
-          </Precos>
-          <div className="preco-acoes">
-            <Link
-              href="/cadastro"
-              className="btn btn-primary"
-              style={{
-                fontSize: 15.5,
-                padding: "13px 24px",
-                borderColor: "var(--color-accent-400)",
-                color: "var(--color-accent-300)",
-              }}
-            >
-              Começar agora
-            </Link>
-            <a href="#telas" className="btn btn-ghost" style={{ fontSize: 15, color: "var(--color-neutral-300)" }}>
-              Ver o sistema por dentro
-            </a>
-          </div>
-        </div>
-      </section>
-
       {/* rodapé */}
-      <footer className="onda onda-escura" style={{ background: "var(--color-surface)" }}>
+      <footer className="onda onda-superficie" style={{ background: "var(--color-surface)" }}>
         <div
           style={{
             maxWidth: 1600,

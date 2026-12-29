@@ -27,18 +27,19 @@ describe("LandingPage with testimonials", () => {
     lista.depoimentos = [];
   });
 
-  it("puts the testimonials between the golden rule and the FAQ, where the design export had them", async () => {
+  it("puts the testimonials right after the golden rule, where the design export had them", async () => {
     lista.depoimentos = [UM];
     const { container } = render(await LandingPage());
     const ids = idsDasSecoes(container);
-    expect(ids.slice(ids.indexOf("regra"), ids.indexOf("regra") + 3)).toEqual(["regra", "depoimentos", "perguntas"]);
+    expect(ids.slice(ids.indexOf("regra"), ids.indexOf("regra") + 3)).toEqual(["regra", "depoimentos", "para-quem"]);
     expect(within(container.querySelector("footer")!).getByRole("link", { name: "Avaliações" })).toHaveAttribute("href", "#depoimentos");
   });
 
-  it("keeps the bands alternating: the dark band takes the golden rule's paper wave, and the FAQ takes its dark one", async () => {
+  it("keeps the bands alternating: the dark band takes the golden rule's paper wave, and Para quem takes its dark one", async () => {
     lista.depoimentos = [UM];
     render(await LandingPage());
     expect(document.getElementById("depoimentos")).toHaveClass("onda", "onda-papel");
+    expect(document.getElementById("para-quem")).toHaveClass("onda", "onda-escura");
     expect(document.getElementById("perguntas")).toHaveClass("onda", "onda-escura");
     expect(document.getElementById("perguntas")).not.toHaveClass("onda-papel");
   });
@@ -47,7 +48,8 @@ describe("LandingPage with testimonials", () => {
     const { container } = render(await LandingPage());
     expect(idsDasSecoes(container)).not.toContain("depoimentos");
     expect(within(container.querySelector("footer")!).queryByRole("link", { name: "Avaliações" })).toBeNull();
-    expect(document.getElementById("perguntas")).toHaveClass("onda", "onda-papel");
-    expect(document.getElementById("perguntas")).not.toHaveClass("onda-escura");
+    expect(document.getElementById("para-quem")).toHaveClass("onda", "onda-papel");
+    expect(document.getElementById("perguntas")).toHaveClass("onda", "onda-escura");
+    expect(document.getElementById("perguntas")).not.toHaveClass("onda-papel");
   });
 });

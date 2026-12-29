@@ -70,11 +70,11 @@ export const DETALHES: Record<Indicado, { para: string; itens: [texto: string, e
   },
   avancado: {
     para: "Para o escritório com equipe.",
-    itens: [["Tudo do Padrão"], ["Convites para a equipe"], ["Assistente de IA no Ledgr", true], ["Conexão com o ChatGPT e o Claude", true]],
+    itens: [["Tudo do Padrão"], ["Convites para a equipe"], ["Assistente de IA no Ledgr", true], ["Conexão com o ChatGPT e o Claude"]],
   },
   volume: {
     para: "Acima de 125 conciliações por mês, para a indústria e quem concilia muitos bancos, o plano e o preço são combinados com a gente.",
-    itens: [["Tudo do Avançado"], ["Assistente de IA e conexão com o ChatGPT e o Claude", true]],
+    itens: [["Tudo do Avançado"], ["Conexão com o ChatGPT e o Claude"], ["Assistente de IA no Ledgr", true]],
   },
 };
 
