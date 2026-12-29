@@ -38,7 +38,7 @@ const TELA_QUE_ROLA = {
   position: "absolute", inset: 0, overflow: "hidden", scrollBehavior: "smooth", "--app-topo-altura": "0px",
 } as CSSProperties;
 // Fechamentos encolhe para o painel do mês caber inteiro. Com scale, e não com o zoom do globals.css: a posição do cursor
-// se mede, e os navegadores não concordam sobre a medida dentro do zoom
+// se mede, e navegadores de uns anos atrás medem de outro jeito dentro do zoom
 const TELA_INTEIRA: CSSProperties = { zoom: 1, scale: "0.82", transformOrigin: "0 0", width: `${100 / 0.82}%` };
 
 type Cenas = typeof import("./cenas");
