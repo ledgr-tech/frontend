@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { fonteDestaque } from "./fonte-destaque";
-import LandingPage from "./page";
+import LandingPage, { metadata } from "./page";
 
 // a landing aqui é a de sempre, sem depoimentos: nem a lista real, quando eles chegarem, nem os de
 // exemplo (que dependem do ambiente) podem mudar estes testes. A landing com depoimentos é
@@ -221,7 +221,8 @@ describe("LandingPage", () => {
 
   it("promises only what production does: the accountant joins the team, the search exists, and nobody approves yet", async () => {
     render(await LandingPage());
-    expect(screen.getByText(/^Sim, no plano Avançado, que tem convites para a equipe: como analista, o contador/)).toBeInTheDocument();
+    expect(screen.getByText(/^Sim, com convites para a equipe\. Em qualquer plano/)).toBeInTheDocument();
+    expect(screen.queryByText(/plano Avançado, que tem convites/)).not.toBeInTheDocument();
     expect(screen.queryByText(/login só/)).not.toBeInTheDocument();
     expect(screen.getByText(/A busca do topo \(Ctrl K, ou ⌘K no Mac\) procura por valor, data ou palavras da descrição/)).toBeInTheDocument();
     // a aprovação de justificativas está desligada em produção: o gestor fecha o mês, não aprova
@@ -745,5 +746,10 @@ describe("LandingPage", () => {
     expect(footer.getByRole("link", { name: "LGPD" })).toHaveAttribute("href", "/privacidade#direitos");
     // sem ano: a página fica pronta no build, e um ano escrito ali envelhece
     expect(screen.getByText("© Ledgr · Passo Fundo, RS")).toBeInTheDocument();
+  });
+
+  it("uses the home title for accounting offices, without changing the rest of the metadata", () => {
+    expect(metadata.title).toBe("Ledgr · Conciliação bancária para escritórios de contabilidade");
+    expect(metadata.openGraph).toBeUndefined();
   });
 });

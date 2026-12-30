@@ -200,6 +200,7 @@ describe("Precos", () => {
       arrastarPara(3);
       expect(within(folha()).getByText("R$ 99,00")).toBeInTheDocument();
       expect(within(folha()).getByText("1 empresa · 2 usuários · até 10 conciliações por mês")).toBeInTheDocument();
+      expect(within(folha()).getByText("Convites para a equipe")).toBeInTheDocument();
     });
 
     it("ignores every period but the monthly: no annual value, discount, founder price or coupon", () => {

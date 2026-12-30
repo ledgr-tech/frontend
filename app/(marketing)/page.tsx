@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -226,7 +227,7 @@ const PERGUNTAS = [
   {
     pergunta: "O contador consegue acessar?",
     resposta:
-      "Sim, no plano Avançado, que tem convites para a equipe: como analista, o contador vê as conciliações e justifica as diferenças; como gestor, também fecha o mês. Em qualquer plano, o relatório de cada mês fechado sai em PDF, pronto para mandar.",
+      "Sim, com convites para a equipe. Em qualquer plano, você pode convidar o contador até o limite de usuários. Como analista, ele vê as conciliações e justifica as diferenças. Como gestor, também fecha o mês. O relatório do mês fechado sai em PDF. Se a opção de compartilhar por link estiver disponível, quem tiver o link vê o relatório sem conta nem senha. Você escolhe se ele vence em 7, 30 ou 90 dias e pode revogar o acesso antes.",
   },
   {
     pergunta: "Consigo achar um lançamento de meses atrás?",
@@ -279,6 +280,10 @@ const RODAPE_COLUNAS = [
     ],
   },
 ];
+
+export const metadata: Metadata = {
+  title: "Ledgr · Conciliação bancária para escritórios de contabilidade",
+};
 
 export default async function LandingPage() {
   const depoimentos = depoimentosDaLanding();
