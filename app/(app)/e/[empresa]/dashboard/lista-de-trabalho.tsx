@@ -12,7 +12,7 @@ import { FaixaFiltros } from "../faixa-filtros";
 import { useFiltroNaUrl } from "../filtro-na-url";
 import { AgruparPor, useAgrupamento } from "../agrupar-por";
 import { mostrarPreviaDoEscolhido } from "../grupo";
-import { IconeOrigem } from "../icone-origem";
+import { IconeOrigem, ParParaLeitor } from "../icone-origem";
 import { NomeDoArquivo } from "../nome-do-arquivo";
 import { conciliados, segmentos } from "../historico/execucoes";
 import { BarraDoResultado } from "../historico/por-conciliacao";
@@ -332,7 +332,7 @@ function Folha({
       <span className="conc-folha-par" aria-hidden="true">
         <span className="conc-folha-banco">
           <span className="hist-arquivo">
-            <IconeOrigem origem="banco" tamanho={14} />
+            <IconeOrigem origem="banco" bancoCodigo={execucao.bancoCodigo} tamanho={14} />
             <NomeDoArquivo nome={arquivoBanco} />
           </span>
           <span className="conc-folha-linhas">
@@ -348,7 +348,7 @@ function Folha({
           </span>
         </span>
       </span>
-      <span className="sr-only">{`${arquivoBanco} × ${arquivoSistema}`}</span>
+      <ParParaLeitor banco={arquivoBanco} bancoCodigo={execucao.bancoCodigo} sistema={arquivoSistema} />
       <span className="conc-progresso">
         {execucao.lancamentos > 0 && <BarraDoResultado execucao={execucao} />}
         <span className="conc-folha-pe">
@@ -394,7 +394,7 @@ function Previa({
       <h2 className="conc-previa-titulo" tabIndex={-1}>{titulo}</h2>
       <div className="conc-previa-arquivos">
         <span className="hist-arquivo">
-          <IconeOrigem origem="banco" tamanho={14} />
+          <IconeOrigem origem="banco" bancoCodigo={execucao.bancoCodigo} tamanho={14} />
           <NomeDoArquivo nome={arquivoBanco} />
         </span>
         <span className="hist-arquivo hist-arquivo-sistema">

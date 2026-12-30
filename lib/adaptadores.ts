@@ -404,6 +404,8 @@ export type ExecucaoAPI = {
    */
   periodo_inicio?: string | null;
   periodo_fim?: string | null;
+  /** O BANKID do OFX do banco, só números (backend #321); null em CSV e em extrato antigo, ausente antes dele. */
+  banco_codigo?: string | null;
 };
 
 export type ListaExecucoesAPI = {
@@ -446,6 +448,8 @@ export type Execucao = {
    * dela é o mês da conciliação, no fechamento do backend e em todas as telas. Null sem período.
    */
   periodoInicio: string | null;
+  /** O código do banco lido do OFX (`lib/marcas.ts` o reconhece); ausente quando não se sabe. */
+  bancoCodigo?: string;
 };
 
 /**
@@ -492,6 +496,7 @@ export function adaptarExecucao(item: ExecucaoAPI): Execucao {
     valoresAceitos: item.contagens.valores_aceitos ?? 0,
     valoresAceitosPares: item.contagens.valores_aceitos_pares ?? 0,
     periodoInicio: item.periodo_inicio ?? null,
+    ...(item.banco_codigo && { bancoCodigo: item.banco_codigo }),
   };
 }
 
@@ -628,6 +633,8 @@ export type ItemExtratoAPI = CamposDeSaldoAPI & {
   conciliado: boolean;
   /** O original está guardado e pode ser baixado (backend #139, plano avançado); false com a flag desligada. */
   arquivo_original?: boolean;
+  /** O BANKID do OFX, só números (backend #321); null em CSV, JSON e extrato antigo, ausente antes dele. */
+  banco_codigo?: string | null;
 };
 
 export type ListaExtratosAPI = {
@@ -651,6 +658,8 @@ export type ArquivoConciliado = {
   resultado: string;
   /** Só do extrato do sistema: a rodada da conciliação em que ele entrou, e quantas ela tem. */
   rodada?: { numero: number; total: number };
+  /** Só do extrato do banco, como em `Execucao`. */
+  bancoCodigo?: string;
 };
 
 /**
@@ -669,6 +678,7 @@ export function extratosDasExecucoes(execucoes: Execucao[]): ArquivoConciliado[]
         origem: "banco",
         conciliadoEm,
         resultado: caminhoDaConciliacao(banco),
+        ...(execucao.bancoCodigo && { bancoCodigo: execucao.bancoCodigo }),
       });
     }
     if (!vistos.has(sistema)) {
@@ -744,6 +754,7 @@ export type EmpresaClienteAPI = {
   id: string;
   razao_social: string;
   nome_exibicao?: string | null;
+  sistema_gestao?: string | null;
   cnpj: string;
   cnpj_verificado_em: string | null;
   criado_em: string;
@@ -758,6 +769,8 @@ export type EmpresaCliente = {
   nome: string;
   /** Só com o backend #236: o nome de exibição, ou null quando a empresa mostra a razão social. Ausente, a tela não oferece editar. */
   nomeExibicao?: string | null;
+  /** Só com o backend #321: o sistema de gestão em texto livre, ou null sem ele. Ausente, a tela não o mostra nem oferece editar. */
+  sistemaGestao?: string | null;
   cnpj: string;
   cnpjVerificado: boolean;
   criadaEm: string;
@@ -776,11 +789,18 @@ export function nomeDaEmpresa(razaoSocial: unknown, nomeExibicao: unknown): { no
   return { nome: proprio ?? razao, nomeExibicao: proprio };
 }
 
+/** O sistema de gestão da empresa (backend #321), do `GET /me` e das rotas de empresa. Sem a chave (backend antigo), fica ausente. */
+export function sistemaDaEmpresa(texto: unknown): { sistemaGestao?: string | null } {
+  if (texto === undefined) return {};
+  return { sistemaGestao: (typeof texto === "string" && texto.trim()) || null };
+}
+
 export function adaptarEmpresaCliente(api: EmpresaClienteAPI): EmpresaCliente {
   return {
     id: api.id,
     razaoSocial: api.razao_social.trim(),
     ...nomeDaEmpresa(api.razao_social, api.nome_exibicao),
+    ...sistemaDaEmpresa(api.sistema_gestao),
     cnpj: api.cnpj,
     cnpjVerificado: Boolean(api.cnpj_verificado_em),
     criadaEm: api.criado_em,

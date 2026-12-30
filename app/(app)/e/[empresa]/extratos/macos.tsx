@@ -12,7 +12,7 @@ import { formatarDataHora, formatarInteiro, formatarPercentual } from "../dashbo
 import { FaixaFiltros } from "../faixa-filtros";
 import { useFiltroNaUrl } from "../filtro-na-url";
 import { Grupo, alternarNoConjunto, mostrarPainelDoEscolhido } from "../grupo";
-import { IconeOrigem } from "../icone-origem";
+import { IconeOrigem, useMarca } from "../icone-origem";
 import { NomeDoArquivo } from "../nome-do-arquivo";
 import { AgruparPor, useAgrupamento } from "../agrupar-por";
 import { ConciliarArquivo, extensao, lido, MesFechadoParaConciliar, Painel, ResultadoDaRodada, semente, tolerancia } from "./galeria";
@@ -38,6 +38,7 @@ import {
   type Mes,
 } from "./macos-modelo";
 import { ListaVazia } from "../lista-vazia";
+import { entreParenteses, marcaDoBanco } from "@/lib/marcas";
 
 /**
  * Extratos em maços (desenho em docs/superpowers/specs/2026-12-22-extratos-em-macos-design.md). Cada conciliação é
@@ -66,7 +67,7 @@ function FolhaDoArquivo({ arquivo, rotulo }: { arquivo: ArquivoExtrato; rotulo: 
   return (
     <span className="extrato-folha maco-folha" data-origem={arquivo.origem} data-anterior={versaoAnterior(arquivo) !== null || undefined} aria-hidden="true">
       <span className="maco-folha-topo">
-        <IconeOrigem origem={arquivo.origem} tamanho={13} />
+        <IconeOrigem origem={arquivo.origem} bancoCodigo={arquivo.bancoCodigo} tamanho={13} />
         <span className="extrato-folha-titulo">{rotulo}</span>
       </span>
       {arquivo.origem === "banco" ? (
@@ -109,7 +110,7 @@ function CapaDoMaco({ mes, c, semPares }: { mes: Mes; c: Conciliacao; semPares: 
   const variante = varianteDoMaco(mes, c);
   const lado = (arquivo: ArquivoExtrato | null, origem: "banco" | "sistema") => (
     <span className="maco-capa-item" data-falta={arquivo || semPares ? undefined : ""}>
-      <IconeOrigem origem={origem} tamanho={13} />
+      <IconeOrigem origem={origem} bancoCodigo={arquivo?.bancoCodigo} tamanho={13} />
       <span>
         {origem === "banco" ? "Banco" : "Sistema"}
         {/* as versões anteriores numa etiqueta na linha do sistema: uma linha a mais não cabia na folha */}
@@ -174,7 +175,7 @@ function PainelDaConciliacao({
         <div>
           <dt>Banco</dt>
           <dd className="extrato-par">
-            <IconeOrigem origem="banco" tamanho={14} />
+            <IconeOrigem origem="banco" bancoCodigo={c.banco?.bancoCodigo} tamanho={14} />
             {c.banco?.nome ?? vazio}
           </dd>
         </div>
@@ -243,6 +244,7 @@ export function Galeria({
   // só com tudo lido dá para dizer que o lado sem arquivo não foi enviado (#457)
   const ladoVazio = (c: Conciliacao) => (!semPares ? "não enviado" : parNaoLido(c) ? "não carregado" : "não conciliado");
   // aqui, e não no painel, que é outro a cada arquivo: reabrir um já lido não volta ao servidor
+  const nomeDoSistema = entreParenteses(useMarca("sistema", null));
   const [lerMotivos] = useState(criarLeitorDeMotivos);
   const [filtro, setFiltro] = useFiltroNaUrl("filtro", FILTROS.map((item) => item.id), "todos");
   const filtroAtual = FILTROS.find((item) => item.id === filtro);
@@ -350,7 +352,7 @@ export function Galeria({
       >
         <FolhaDoArquivo arquivo={a} rotulo={papel} />
         <span className="extrato-nome extrato-nome-arquivo">
-          <IconeOrigem origem={a.origem} tamanho={14} />
+          <IconeOrigem origem={a.origem} bancoCodigo={a.bancoCodigo} tamanho={14} />
           <NomeDoArquivo nome={a.nome} />
         </span>
         <span className="extrato-meta">{data}</span>
@@ -367,6 +369,7 @@ export function Galeria({
     const aberta = espalhado === c.chave;
     const fechado = fechadoEm(mes);
     const versoes = versoesDoSistema(c);
+    const nomeDoBanco = entreParenteses(marcaDoBanco(c.banco?.bancoCodigo));
     return (
       <Fragment key={c.chave}>
         <button
@@ -390,7 +393,7 @@ export function Galeria({
           <span className="sr-only">
             {mes.titulo}
             {/* dois maços no mesmo mês (duas contas): o nome do banco os separa também para o leitor de tela */}
-            {varianteDoMaco(mes, c) && `, ${varianteDoMaco(mes, c)}`}: {c.banco && c.sistema ? "banco e sistema" : `${semPares ? "" : "só "}${c.banco ? "o banco" : "o sistema"}`}, {todos.length} {todos.length === 1 ? "arquivo" : "arquivos"}.
+            {varianteDoMaco(mes, c) && `, ${varianteDoMaco(mes, c)}`}: {c.banco && c.sistema ? `banco${nomeDoBanco} e sistema${nomeDoSistema}` : `${semPares ? "" : "só "}${c.banco ? `o banco${nomeDoBanco}` : `o sistema${nomeDoSistema}`}`}, {todos.length} {todos.length === 1 ? "arquivo" : "arquivos"}.
           </span>
           <Selo selo={seloDoMaco(c, fechado, semPares)} />
         </button>
