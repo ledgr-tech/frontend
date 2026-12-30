@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import type { ArquivoExtrato, ListaDeExtratos, Resultado } from "../conciliacoes/acoes";
 import ExtratosPage from "./page";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { saltosDeTitulo } from "@/tests/titulos";
 
 // quem fala com o backend é a action; aqui ela só devolve o que ele responderia
 const listarExtratos = vi.fn<() => Promise<Resultado<ListaDeExtratos>>>();
@@ -67,6 +68,7 @@ describe("ExtratosPage", () => {
     await renderizar();
 
     const titulo = screen.getByRole("heading", { level: 1, name: "Extratos" });
+    expect(saltosDeTitulo()).toEqual([]);
     // a contagem vai no cabeçalho, sob o título (o grupo do mês repete a dele, que aqui é a mesma)
     expect(titulo.nextElementSibling).toHaveTextContent("2 arquivos");
     // "Nova conciliação" já está no menu: o cabeçalho não repete o botão dourado
@@ -96,6 +98,7 @@ describe("ExtratosPage", () => {
     await renderizar();
 
     expect(screen.getByRole("heading", { name: "Nenhum extrato enviado ainda." })).toBeInTheDocument();
+    expect(screen.getByText(/^Envie o extrato do banco e o do sistema\./)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Nova conciliação" })).toHaveAttribute(
       "href",
       "/conciliacoes/nova",

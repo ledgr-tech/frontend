@@ -76,9 +76,9 @@ export function AssinaturaDeDemonstracao() {
 
         <Reveal delay={0.08}>
           <section className="ass-planos-caixa">
-            <h3 id="assinatura-planos" className="ass-titulo">
+            <h2 id="assinatura-planos" className="ass-titulo">
               Planos
-            </h3>
+            </h2>
             {/* os quatro lado a lado (três planos e o Volume): sem o data-quatro, a grade de cinco deixava o Volume sozinho embaixo */}
             <ul className="ass-planos" data-quatro={planos.length === 4 ? "" : undefined} aria-labelledby="assinatura-planos">
               {planos.map((opcao) => {
@@ -86,7 +86,7 @@ export function AssinaturaDeDemonstracao() {
                 return (
                   <li key={opcao.nome} className="ass-plano" data-atual={atual ? "true" : undefined}>
                     <div className="ass-plano-topo">
-                      <h4 className="ass-plano-nome">{opcao.nome}</h4>
+                      <h3 className="ass-plano-nome">{opcao.nome}</h3>
                       {atual && <span className="ass-plano-atual">Atual</span>}
                     </div>
                     {/* sem preço da Stripe, nenhum valor, nem de demonstração (#296) */}

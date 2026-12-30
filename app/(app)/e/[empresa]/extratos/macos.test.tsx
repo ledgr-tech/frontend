@@ -200,6 +200,13 @@ describe("Extratos em maços", () => {
     expect(conciliacao().getByRole("combobox", { name: "Com o extrato do banco" })).toBeInTheDocument();
   });
 
+  it("a capa dá à taxa do motor o mesmo nome do painel (#734)", () => {
+    tela();
+    const [outubro] = document.querySelectorAll(".maco-capa .mes-folha-taxa");
+    expect(outubro).toHaveTextContent(/^88,1% conciliado automaticamente$/);
+    expect(document.querySelector(".extrato-resultado-numero")).toHaveTextContent(/^88,1% conciliado automaticamente$/);
+  });
+
   it("dois maços no mesmo mês mostram o nome do banco na capa", () => {
     tela();
     const capas = [...document.querySelectorAll(".maco-capa .mes-folha-ano")].map((e) => e.textContent);
@@ -244,6 +251,14 @@ describe("Extratos em maços", () => {
     expect(screen.getByText("Nenhum arquivo com problema na leitura.")).toBeInTheDocument();
   });
 
+  it("com um extrato sem par, o vazio de Com pendência não diz que tudo foi conciliado (#734)", async () => {
+    window.localStorage.removeItem("ledgr_extratos_agrupamento");
+    render(<Galeria arquivos={[ARQUIVOS[5]]} mesesFechados={[]} />);
+    expect(screen.getByRole("button", { name: "Incompletos (1)" })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Com pendência (0)" }));
+    expect(screen.getByText("Nos meses abertos, nenhuma divergência espera decisão.")).toBeInTheDocument();
+  });
+
   describe("sem as conciliações lidas (paresIncompletos, F9)", () => {
     // /execucoes fora: nenhum arquivo traz `ligados` nem a rodada, e cada um vira um maço de um lado só
     const semRodadas = ARQUIVOS.map((a) => ({ ...a, ligados: undefined, ultimaRodada: undefined, rodada: undefined }));
@@ -278,7 +293,7 @@ describe("Extratos em maços", () => {
     it("o arquivo que não entrou em conciliação nenhuma aparece como não conciliado, não como par que não carregou", async () => {
       falhou();
       await userEvent.setup().click(screen.getByRole("button", { name: /^Agosto de 2026, erp-ago/ }));
-      expect(conciliacao().getByRole("heading", { name: "Conciliação · não conciliado" })).toBeInTheDocument();
+      expect(conciliacao().getByText("Conciliação · não conciliado")).toBeInTheDocument();
       expect(conciliacao().getByText("Não conciliado")).toBeInTheDocument();
       expect(conciliacao().queryByText("Não carregado")).not.toBeInTheDocument();
     });

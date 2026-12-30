@@ -6,6 +6,7 @@ import type { Conciliacao, Decisao } from "@/lib/mock-data";
 import ConciliacaoPage from "./page";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { naEmpresa, perguntaAoSair } from "@/tests/aviso-ao-sair";
+import { saltosDeTitulo } from "@/tests/titulos";
 
 // hoisted porque a fábrica do vi.mock roda antes das declarações do módulo
 const rota = vi.hoisted(() => ({ id: "conc-1", busca: "", empresa: "empresa-a" }));
@@ -197,6 +198,13 @@ describe("ConciliacaoPage", () => {
     expect(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
   });
 
+  it("os títulos descem um nível de cada vez (#734)", async () => {
+    buscarConciliacao.mockReturnValue(conciliacaoEmAndamento);
+    render(<ConciliacaoPage />);
+    await screen.findByRole("heading", { level: 1 });
+    expect(saltosDeTitulo()).toEqual([]);
+  });
+
   it("splits the table into the bank sheet and the system sheet", async () => {
     buscarConciliacao.mockReturnValue(conciliacaoEmAndamento);
     render(<ConciliacaoPage />);
@@ -205,10 +213,12 @@ describe("ConciliacaoPage", () => {
     // data, descrição e valor do banco ficam na mesma folha
     expect(banco).toHaveAttribute("colspan", "3");
     expect(banco.querySelector('[data-origem="banco"]')).not.toBeNull();
-    const sistema = screen.getByRole("columnheader", { name: /Sistema de gestão/ });
+    const sistema = screen.getByRole("columnheader", { name: "Extrato do sistema" });
     // e a do sistema também: o mesmo lançamento pode ter outro dia e outro nome no ERP
     expect(sistema).toHaveAttribute("colspan", "3");
     expect(sistema.querySelector('[data-origem="sistema"]')).not.toBeNull();
+    // o nome lido e o nome à vista são o mesmo (#734)
+    expect(within(sistema).getByText("Extrato do sistema")).toBeInTheDocument();
   });
 
   it("shows the system's own date and description next to the bank's", async () => {
@@ -658,6 +668,7 @@ describe("ConciliacaoPage", () => {
 
     const espia = screen.getByRole("dialog", { name: "Boleto Aço Norte Bobinas" });
     expect(espia.tagName).toBe("DIALOG");
+    expect(within(espia).getByRole("heading", { level: 2, name: "Boleto Aço Norte Bobinas" })).toBeInTheDocument();
     // o backend não registra eventos: sem evento, sem tabela "Quando / Evento" vazia
     expect(within(espia).queryByRole("columnheader", { name: "Quando" })).not.toBeInTheDocument();
 
@@ -677,8 +688,9 @@ describe("ConciliacaoPage", () => {
     buscarConciliacao.mockReturnValue(conciliacaoFechada);
     render(<ConciliacaoPage />);
     expect(
-      await screen.findByText("Setembro 2026 fechou sem divergência pendente.")
+      await screen.findByRole("heading", { level: 1, name: "Setembro 2026 fechou sem divergência pendente." })
     ).toBeInTheDocument();
+    expect(screen.getByText("Conciliados automaticamente")).toBeInTheDocument();
   });
 
   it("não fecha o mês pela comparação: fechar é do mês inteiro, em Fechamentos (#505)", async () => {
@@ -814,14 +826,14 @@ describe("ConciliacaoPage", () => {
       doBackend({ rodada: RODADA_2, mudancas: { passaramABater: 4, continuamDivergindo: 2, novas: 1 } });
       const { unmount } = render(<ConciliacaoPage />);
       expect(
-        await screen.findByText("Desde a rodada 1: 4 passaram a bater · 2 continuam divergindo · 1 nova divergência"),
+        await screen.findByText("Desde a rodada 1: 4 deixaram de divergir · 2 continuam divergindo · 1 nova divergência"),
       ).toBeInTheDocument();
       unmount();
 
       doBackend({ rodada: RODADA_2, mudancas: { passaramABater: 1, continuamDivergindo: 1, novas: 3 } });
       render(<ConciliacaoPage />);
       expect(
-        await screen.findByText("Desde a rodada 1: 1 passou a bater · 1 continua divergindo · 3 novas divergências"),
+        await screen.findByText("Desde a rodada 1: 1 deixou de divergir · 1 continua divergindo · 3 novas divergências"),
       ).toBeInTheDocument();
     });
 
@@ -991,7 +1003,7 @@ describe("ConciliacaoPage", () => {
     expect(screen.getByRole("combobox", { name: "Ordenar lançamentos por" })).toBeInTheDocument();
 
     await user.click(filtro);
-    expect(screen.getByText(/todos os lançamentos bateram/)).toBeInTheDocument();
+    expect(screen.getByText(/todos os lançamentos foram conciliados/)).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Ordenar lançamentos por" })).not.toBeInTheDocument();
   });
 
@@ -1125,7 +1137,7 @@ describe("ConciliacaoPage", () => {
 
     it("mostra o saldo inicial no cabeçalho do sistema como descrição acessível", async () => {
       render(<ConciliacaoPage />);
-      const sistema = await screen.findByRole("columnheader", { name: "Sistema de gestão" });
+      const sistema = await screen.findByRole("columnheader", { name: "Extrato do sistema" });
       expect(within(sistema).getByText("Saldo inicial")).toBeInTheDocument();
       expect(sistema).toHaveTextContent(/R\$\s*1\.250,75/);
       expect(sistema).toHaveAttribute("aria-describedby", "saldo-inicial-do-sistema");
@@ -1153,7 +1165,7 @@ describe("ConciliacaoPage", () => {
     it("sem saldoSistema, deixa a coluna como no backend antigo", async () => {
       buscarConciliacao.mockReturnValue({ ...conciliacaoMista, saldo: { inicial: 100, final: 7467.15, data: "2026-10-01" } });
       render(<ConciliacaoPage />);
-      const sistema = await screen.findByRole("columnheader", { name: "Sistema de gestão" });
+      const sistema = await screen.findByRole("columnheader", { name: "Extrato do sistema" });
       expect(sistema).not.toHaveTextContent(/Saldo/);
       // sem o saldo, o cabeçalho não aponta para um id que não existe
       expect(sistema).not.toHaveAttribute("aria-describedby");
@@ -1165,7 +1177,7 @@ describe("ConciliacaoPage", () => {
     it("com saldoSistema null, avisa só no pé do sistema e deixa o eixo vazio", async () => {
       buscarConciliacao.mockReturnValue({ ...conciliacaoMista, saldoSistema: null, diferencaSaldo: { valor: null, motivo: "sem_saldo_sistema" } });
       render(<ConciliacaoPage />);
-      const sistema = await screen.findByRole("columnheader", { name: "Sistema de gestão" });
+      const sistema = await screen.findByRole("columnheader", { name: "Extrato do sistema" });
       expect(sistema).not.toHaveTextContent(/Saldo/);
       const pe = screen.getByRole("table").querySelector("tfoot")!;
       expect(pe.querySelector(".folha-sistema")).toHaveTextContent("Saldo não informado no arquivo");
@@ -1633,7 +1645,7 @@ describe("ConciliacaoPage", () => {
       // e o nome está escrito, curto ("Visto"), com a dica do que marcar (antes era só um ícone)
       const cabecalho = screen.getByRole("columnheader", { name: "Visto" });
       expect(cabecalho).toHaveTextContent("Visto");
-      expect(cabecalho).toHaveAttribute("title", "Marque as divergências que você já olhou. As que bateram não precisam.");
+      expect(cabecalho).toHaveAttribute("title", "Marque as divergências que você já olhou. As conciliadas não precisam.");
     });
 
     it("has no check column where nothing can be decided", async () => {
@@ -1672,7 +1684,7 @@ describe("ConciliacaoPage", () => {
       render(<ConciliacaoPage />);
       await user.click(await screen.findByRole("button", { name: "Só revisão (0)" }));
       // não bateu tudo: o que sobrou está justificado
-      expect(screen.getByText("Nada em revisão nesta competência: o que não bateu está justificado.")).toBeInTheDocument();
+      expect(screen.getByText("Nada em revisão nesta competência: o que não foi conciliado está justificado.")).toBeInTheDocument();
       // sem nada a conferir, "0 de 0 conferidas" não diz nada
       expect(screen.queryByText(/de \d+ conferidas?$/)).not.toBeInTheDocument();
     });

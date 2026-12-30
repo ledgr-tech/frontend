@@ -7,6 +7,7 @@ import { criarLeitorDeMotivos } from "./linhas-nao-lidas";
 import { ProvedorDaConta } from "../conta";
 import type { Papel } from "@/lib/papel";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { saltosDeTitulo } from "@/tests/titulos";
 
 // conciliar um arquivo já enviado chama a action; aqui ela só responde como o backend
 const conciliar = vi.fn();
@@ -135,7 +136,7 @@ describe("O painel do arquivo", () => {
     expect(painel().queryByText("Saldo final")).not.toBeInTheDocument();
   });
 
-  it("resume a conciliação do arquivo: quanto bateu, o que pede decisão, o par e o período", () => {
+  it("resume a conciliação do arquivo: quanto o motor conciliou, o que pede decisão, o par e o período", () => {
     mostrar(
       arquivo({
         id: "b-set",
@@ -144,7 +145,8 @@ describe("O painel do arquivo", () => {
         ultimaRodada: { com: "erp-setembro.csv", acerto: 85.4, divergencias: 3, tomPendencias: "atencao", justificadas: 1, toleranciaDias: 2 },
       }),
     );
-    expect(painel().getByText("85,4%")).toBeInTheDocument();
+    // a taxa é só do motor, sem o valor do banco aceito: o nome diz isso (#734)
+    expect(painel().getByText("85,4%")).toHaveTextContent(/^85,4% conciliado automaticamente$/);
     expect(painel().getByText(/2 pendências · 1 justificada/)).toBeInTheDocument();
     expect(painel().getByText("Período").nextSibling).toHaveTextContent("01/09/2026 a 30/09/2026");
     expect(painel().getByText("Conciliado com").nextSibling).toHaveTextContent("erp-setembro.csv");
@@ -164,8 +166,15 @@ describe("O painel do arquivo", () => {
 
   it("sem o resumo da rodada, não inventa resultado nem par", () => {
     mostrar(por("b-set"));
-    expect(painel().queryByText(/bateu/)).not.toBeInTheDocument();
+    expect(painel().queryByText(/conciliado automaticamente/)).not.toBeInTheDocument();
     expect(painel().queryByText("Conciliado com")).not.toBeInTheDocument();
+  });
+
+  // o painel vem depois do ano da lista, que é h2: o arquivo é outro h2, e o que está dentro dele, h3
+  it.each([["com linhas não lidas", "s-set"], ["ainda sem conciliação", "s-ago"]])("%s, os títulos descem um nível de cada vez (#734)", async (_caso, id) => {
+    mostrar(por(id));
+    expect(await painel().findAllByRole("heading")).toHaveLength(2);
+    expect(saltosDeTitulo(document.body, 1)).toEqual([]);
   });
 
   it("não mostra o id interno do arquivo", () => {
@@ -176,7 +185,7 @@ describe("O painel do arquivo", () => {
   it("põe o caminho de volta antes do título e o aviso depois do nome", () => {
     render(<Painel mesesFechados={null} lerMotivos={criarLeitorDeMotivos()} arquivo={por("b-set")} arquivos={ARQUIVOS} antes={<button type="button">Voltar</button>} aviso={<p>Substituída</p>} />);
     const regiao = screen.getByRole("region", { name: "Arquivo selecionado" });
-    const ordem = [...regiao.querySelectorAll("button, h6, h3, p")].map((el) => el.textContent);
+    const ordem = [...regiao.querySelectorAll("button, h2, p")].map((el) => el.textContent);
     expect(ordem.indexOf("Voltar")).toBeLessThan(ordem.findIndex((t) => t?.startsWith("Arquivo ·")));
     expect(ordem.indexOf("Substituída")).toBeGreaterThan(ordem.indexOf("sicredi-setembro.ofx"));
   });

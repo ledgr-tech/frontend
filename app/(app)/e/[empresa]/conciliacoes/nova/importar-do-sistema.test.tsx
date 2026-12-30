@@ -6,6 +6,7 @@ import { ABRIR_CONFIGURACOES } from "@/lib/eventos";
 import type { Papel } from "@/lib/papel";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { perguntaAoSair } from "@/tests/aviso-ao-sair";
+import { saltosDeTitulo } from "@/tests/titulos";
 import { ProvedorDaConta } from "../../conta";
 import { ImportarDoSistema } from "./importar-do-sistema";
 
@@ -319,6 +320,8 @@ describe("ImportarDoSistema", () => {
     await user.click(screen.getByRole("button", { name: "Buscar no sistema" }));
     expect(await screen.findByText("Valor inválido.")).toBeInTheDocument();
     expect(screen.getByText("lancamentos[1].valor")).toBeInTheDocument();
+    // o cartão fica logo abaixo do h1 da Nova conciliação (#734)
+    expect(saltosDeTitulo(document.body, 1)).toEqual([]);
     expect(screen.queryByText(/peça à IA/i)).not.toBeInTheDocument();
     expect(screen.getByText("Ou envie o arquivo CSV manualmente na folha acima.")).toBeInTheDocument();
   });

@@ -27,7 +27,7 @@ export const TUTORIAIS: Record<TelaDoTutorial, TutorialDaTela> = {
     mascote: "/mascotes/mascote-bandeira.webp",
     passos: [
       { alvo: "primeiros-passos", titulo: "Seus primeiros passos.", texto: "Cada bloco desta tela diz o que fazer para enchê-lo, e o passo de agora leva a etiqueta Próximo passo. Os traços aqui marcam o que já foi feito.", mascote: "/mascotes/mascote-bandeira.webp" },
-      { alvo: "estado-do-mes", titulo: "O mês em um número.", texto: "Quantos lançamentos do mês aberto já bateram e quanto ainda está em aberto.", mascote: "/mascotes/mascote-comparando.webp" },
+      { alvo: "estado-do-mes", titulo: "O mês em um número.", texto: "Quantos lançamentos do mês aberto já foram conciliados e quanto ainda está em aberto.", mascote: "/mascotes/mascote-comparando.webp" },
       { alvo: "atalhos", titulo: "Atalhos para o resto.", texto: "Extratos, conciliações, fechamentos e histórico, com o que mudou desde a última vez.", mascote: "/mascotes/mascote-caminhando.png" },
     ],
   },
@@ -37,7 +37,7 @@ export const TUTORIAIS: Record<TelaDoTutorial, TutorialDaTela> = {
     passos: [
       { alvo: "filtros", titulo: "Filtre a fila.", texto: "Veja só o que tem pendência, o que já está sem pendência ou os meses fechados.", mascote: "/mascotes/mascote-caminhando.png" },
       { alvo: "lista", titulo: "Sua fila de conciliações.", texto: "Cada par de folhas é um extrato do banco com o do sistema, na rodada que vale, agrupado pelo mês. Um clique mostra o resumo ao lado; dois abrem a comparação.", mascote: "/mascotes/mascote-lupa.png" },
-      { alvo: "previa", titulo: "A conciliação escolhida.", texto: "A primeira que ainda tem pendência já vem aberta aqui: quanto bate, o que falta, a rodada e o mês. Clique em Abrir a comparação para continuar de onde parou.", mascote: "/mascotes/mascote-explicando.png" },
+      { alvo: "previa", titulo: "A conciliação escolhida.", texto: "A primeira que ainda tem pendência já vem aberta aqui: quanto foi conciliado, o que falta, a rodada e o mês. Clique em Abrir a comparação para continuar de onde parou.", mascote: "/mascotes/mascote-explicando.png" },
     ],
   },
   "nova-conciliacao": {
@@ -55,7 +55,7 @@ export const TUTORIAIS: Record<TelaDoTutorial, TutorialDaTela> = {
       { alvo: "rodadas", titulo: "As rodadas até o fechamento.", texto: "Cada número é um extrato do sistema conciliado com este do banco; o escuro é o que está na tela. Clique num para abrir aquela rodada. A bandeira leva ao fechamento e diz quanto falta.", mascote: "/mascotes/mascote-apresenta.png" },
       { alvo: "resumo", titulo: "O resumo antes da lista.", texto: "Cada categoria diz quantos lançamentos caíram nela e quanto valem. Clique numa para ver só essas linhas.", mascote: "/mascotes/mascote-explicando.png" },
       { alvo: "filtros", titulo: "Escolha o que ver.", texto: "Os filtros mostram tudo, só as pendências ou só o que já foi justificado.", mascote: "/mascotes/mascote-lupa.png" },
-      { alvo: "conferida", titulo: "Marque o que você já olhou.", texto: "A coluna Visto é sua: marque as divergências que já conferiu. As que bateram não precisam.", mascote: "/mascotes/mascote-joinha.png" },
+      { alvo: "conferida", titulo: "Marque o que você já olhou.", texto: "A coluna Visto é sua: marque as divergências que já conferiu. As conciliadas não precisam.", mascote: "/mascotes/mascote-joinha.png" },
       { alvo: "painel", titulo: "Lançamento em foco", texto: "Passe o mouse sobre uma linha. O detalhe da linha aparece aqui.", mascote: "/mascotes/mascote-lupa.png" },
       { alvo: "painel", titulo: "Fixado", texto: "Clique numa linha para fixar.", mascote: "/mascotes/mascote-lupa.png" },
       { alvo: "justificar", requerAlvo: true, titulo: "Justificar", texto: "Clique em Justificar e escreva o motivo. A decisão vai para o fechamento.", mascote: "/mascotes/mascote-explicando.png" },
@@ -83,16 +83,16 @@ export const TUTORIAIS: Record<TelaDoTutorial, TutorialDaTela> = {
     nome: "Histórico",
     mascote: "/mascotes/mascote-sentado.png",
     passos: [
-      { alvo: "grafico", titulo: "Como os meses andaram.", texto: "O gráfico mostra quanto bateu em cada mês.", mascote: "/mascotes/mascote-sentado.png" },
+      { alvo: "grafico", titulo: "Como os meses andaram.", texto: "O gráfico mostra a taxa de conciliação automática de cada mês.", mascote: "/mascotes/mascote-sentado.png" },
       { alvo: "lista", titulo: "Tudo o que foi conciliado.", texto: "Cada conciliação é um par de folhas, agrupadas pelo mês do extrato. Clique numa para ver os detalhes ao lado; dois cliques abrem a comparação.", mascote: "/mascotes/mascote-lupa.png" },
-      { alvo: "previa", titulo: "As rodadas de cada conciliação.", texto: "Ao lado, o que bateu na rodada que vale e cada execução que ela teve, com as anteriores e as refeitas.", mascote: "/mascotes/mascote-explicando.png" },
+      { alvo: "previa", titulo: "As rodadas de cada conciliação.", texto: "Ao lado, o que foi conciliado na rodada que vale e cada execução que ela teve, com as anteriores e as refeitas.", mascote: "/mascotes/mascote-explicando.png" },
     ],
   },
   fechamentos: {
     nome: "Fechamentos",
     mascote: "/mascotes/mascote-comemorando.png",
     passos: [
-      { alvo: "meses", titulo: "Um cartão por mês.", texto: "A cor e a porcentagem mostram o que já bateu. Escolha o mês que quer fechar.", mascote: "/mascotes/mascote-apresenta.png" },
+      { alvo: "meses", titulo: "Um cartão por mês.", texto: "A cor e a porcentagem mostram quanto já foi conciliado. Escolha o mês que quer fechar.", mascote: "/mascotes/mascote-apresenta.png" },
       { alvo: "painel", titulo: "O que falta para fechar.", texto: "Os passos que faltam, o relatório em PDF e o botão de fechar o mês aparecem aqui.", mascote: "/mascotes/mascote-comemorando.png" },
     ],
   },
@@ -111,7 +111,7 @@ export const TUTORIAIS: Record<TelaDoTutorial, TutorialDaTela> = {
     nome: "Configurações",
     mascote: "/mascotes/mascote-laptop.png",
     passos: [
-      { alvo: "tolerancia", titulo: "A sua regra da conciliação.", texto: "A tolerância diz quantos dias de diferença entre o banco e o sistema, para mais ou para menos, ainda contam como bateu. Vale a partir da próxima conciliação.", mascote: "/mascotes/mascote-laptop.png" },
+      { alvo: "tolerancia", titulo: "A sua regra da conciliação.", texto: "A tolerância diz até quantos dias de diferença entre o banco e o sistema, para mais ou para menos, dois lançamentos ainda são conciliados. Vale a partir da próxima conciliação.", mascote: "/mascotes/mascote-laptop.png" },
       { alvo: "fonte-da-verdade", titulo: "O banco é a referência.", texto: "Toda divergência aparece como o sistema divergindo do banco. É no sistema que se corrige.", mascote: "/mascotes/mascote-explicando.png" },
     ],
   },

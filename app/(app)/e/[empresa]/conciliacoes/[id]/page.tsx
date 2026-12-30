@@ -84,14 +84,15 @@ import { anuncioDaSoma, SomaDasSelecionadas } from "./soma-das-selecionadas";
 import { marcarPainelComOTopo, useTopoQueSome } from "./topo-que-some";
 
 /**
- * "Desde a rodada 1: 4 passaram a bater · 2 continuam divergindo · 1 nova divergência".
- * As três partes sempre: num relatório, o zero também informa.
+ * "Desde a rodada 1: 4 deixaram de divergir · 2 continuam divergindo · 1 nova divergência".
+ * As três partes sempre: num relatório, o zero também informa. A que deixou de divergir pode ter saído do
+ * extrato do sistema, e aí ninguém a conciliou (#734).
  */
 function textoDasMudancas(anterior: number, { passaramABater, continuamDivergindo, novas }: Mudancas): string {
   const parte = (quantidade: number, um: string, varios: string) =>
     `${formatarInteiro(quantidade)} ${quantidade === 1 ? um : varios}`;
   const partes = [
-    parte(passaramABater, "passou a bater", "passaram a bater"),
+    parte(passaramABater, "deixou de divergir", "deixaram de divergir"),
     parte(continuamDivergindo, "continua divergindo", "continuam divergindo"),
     parte(novas, "nova divergência", "novas divergências"),
   ];
@@ -114,9 +115,9 @@ function textoDoVazio(
   if (filtro === "justificadas") return "Nenhuma linha justificada nesta conciliação.";
   if (filtro === "aceitas") return "Nenhuma linha com valor do banco aceito nesta conciliação.";
   if (filtro === "aguardando") return "Nenhuma justificativa aguardando aprovação nesta conciliação.";
-  // nem tudo bateu: o que sobrou foi justificado
-  if (justificadas > 0) return "Nada em revisão nesta competência: o que não bateu está justificado.";
-  return "Nada em revisão nesta competência: todos os lançamentos bateram.";
+  // nem tudo foi conciliado: o que sobrou foi justificado
+  if (justificadas > 0) return "Nada em revisão nesta competência: o que não foi conciliado está justificado.";
+  return "Nada em revisão nesta competência: todos os lançamentos foram conciliados.";
 }
 
 // aqui e não em ../acoes: um arquivo "use server" só exporta funções async, e o build recusa o resto
@@ -1219,10 +1220,10 @@ export default function ConciliacaoPage() {
                     </span>
                   </th>
                   <td className="folha-fora" aria-hidden="true" />
-                  <th colSpan={3} scope="colgroup" className="folha-sistema folha-titulo" aria-label="Sistema de gestão" aria-describedby={conciliacao.saldoSistema ? "saldo-inicial-do-sistema" : undefined}>
+                  <th colSpan={3} scope="colgroup" className="folha-sistema folha-titulo" aria-label="Extrato do sistema" aria-describedby={conciliacao.saldoSistema ? "saldo-inicial-do-sistema" : undefined}>
                     <span className="folha-titulo-conteudo">
                       <IconeOrigem origem="sistema" />
-                      <span className="folha-nome">Sistema de gestão</span>
+                      <span className="folha-nome">Extrato do sistema</span>
                       <SaldoDaFolha saldo={conciliacao.saldoSistema} momento="inicial" id="saldo-inicial-do-sistema" />
                     </span>
                   </th>
@@ -1274,7 +1275,7 @@ export default function ConciliacaoPage() {
                   </CabecalhoOrdenavel>
                   {/* a conferência no fim da linha, com nome: depois de ler o par, "já conferi" */}
                   {podeDecidir && (
-                    <th className="th-conferir" data-tutorial="conferida" title="Marque as divergências que você já olhou. As que bateram não precisam.">
+                    <th className="th-conferir" data-tutorial="conferida" title="Marque as divergências que você já olhou. As conciliadas não precisam.">
                       Visto
                     </th>
                   )}
@@ -1652,7 +1653,7 @@ function EspiaDaLinha({
       }}
     >
       <div className="dialog">
-        <span id={idTitulo} className="dialog-title">
+        <span id={idTitulo} role="heading" aria-level={2} className="dialog-title">
           {linha.descricao}
         </span>
         <div style={{ display: "flex", gap: 16 }}>
@@ -2004,11 +2005,11 @@ function Fechamento({
         <div className="rotulo" style={{ marginBottom: 14 }}>
           Mês conciliado
         </div>
-        <h2 style={{ margin: "0 0 12px", fontSize: 42, fontWeight: 400 }}>
+        <h1 style={{ margin: "0 0 12px", fontSize: 42, fontWeight: 400 }}>
           {pendentes === 0
             ? `${conciliacao.mes} fechou sem divergência pendente.`
             : `${conciliacao.mes} fechado com ${pendentes} ${pendentes === 1 ? "item revisado" : "itens revisados"}.`}
-        </h2>
+        </h1>
       </div>
       <div
         style={{
@@ -2024,7 +2025,7 @@ function Fechamento({
         </div>
         <div style={{ padding: "18px 0" }}>
           <span className="rotulo" style={{ display: "block" }}>
-            Batidos automaticamente
+            Conciliados automaticamente
           </span>
           <span className="font-titulo" style={{ fontSize: 34 }}>{batidos}</span>
         </div>

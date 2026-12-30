@@ -146,7 +146,7 @@ describe("adaptarLinha", () => {
       }),
     );
     expect(linha.explicacao).toBe(
-      "Bateu com 1 dia de diferença (08/07 no banco, 07/07 no sistema), dentro da tolerância da empresa.",
+      "Conciliado com 1 dia de diferença (08/07 no banco, 07/07 no sistema), dentro da tolerância da empresa.",
     );
     expect(linha.explicacaoPorIa).toBe(false);
   });
@@ -249,7 +249,7 @@ describe("adaptarLinha", () => {
       "Mesmo boleto nos dois lados.",
     );
     const emBranco = adaptarLinha(item({ explicacao: "  ", gerada_por_ia: true }));
-    expect(emBranco.explicacao).toBe("Bateu: mesmo valor e mesma data nos dois extratos.");
+    expect(emBranco.explicacao).toBe("Conciliado: mesmo valor e mesma data nos dois extratos.");
     expect(emBranco.explicacaoPorIa).toBe(false);
   });
 

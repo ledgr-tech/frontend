@@ -204,9 +204,9 @@ function SuaAssinatura({
 
   return (
     <>
-      <h6 style={{ margin: 0 }}>Sua assinatura · {pendente ? "pagamento pendente" : termina ? "termina no fim do período" : "em dia"}</h6>
+      <p className="rotulo rotulo-secao" style={{ margin: 0 }}>Sua assinatura · {pendente ? "pagamento pendente" : termina ? "termina no fim do período" : "em dia"}</p>
       <div className="extrato-painel-topo">
-        <h3 className="extrato-painel-nome">{NOME_DO_PLANO[plano]}</h3>
+        <h2 className="extrato-painel-nome">{NOME_DO_PLANO[plano]}</h2>
         {!pendente && !termina && <Image src="/mascotes/mascote-joinha.png" alt="" width={1073} height={1173} sizes="56px" className="ass-painel-mascote" />}
       </div>
       {(preco || franquia) && (
@@ -327,9 +327,9 @@ function Comparacao({
 
   return (
     <>
-      <h6 style={{ margin: 0 }}>{planoAtual ? "Comparando com o seu plano" : "Plano"}</h6>
+      <p className="rotulo rotulo-secao" style={{ margin: 0 }}>{planoAtual ? "Comparando com o seu plano" : "Plano"}</p>
       <div className="extrato-painel-topo">
-        <h3 className="extrato-painel-nome">{NOME_DO_PLANO[plano]}</h3>
+        <h2 className="extrato-painel-nome">{NOME_DO_PLANO[plano]}</h2>
       </div>
       <DadosDoPlano
         preco={preco}
@@ -409,9 +409,9 @@ function ParaAssinar({
 
   return (
     <>
-      <h6 style={{ margin: 0 }}>{emTeste || situacao === "sem_plano" ? "Para assinar" : "Para conciliar de novo"}</h6>
+      <p className="rotulo rotulo-secao" style={{ margin: 0 }}>{emTeste || situacao === "sem_plano" ? "Para assinar" : "Para conciliar de novo"}</p>
       <div className="extrato-painel-topo">
-        <h3 className="extrato-painel-nome">{NOME_DO_PLANO[plano]}</h3>
+        <h2 className="extrato-painel-nome">{NOME_DO_PLANO[plano]}</h2>
         {emTeste && <Image src="/mascotes/mascote-explicando.png" alt="" width={1000} height={1000} sizes="56px" className="ass-painel-mascote" />}
       </div>
       <DadosDoPlano preco={preco} franquia={franquia} />

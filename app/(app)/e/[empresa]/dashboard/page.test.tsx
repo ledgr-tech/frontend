@@ -193,7 +193,7 @@ describe("DashboardPage", () => {
     expect(within(lado).getByRole("heading", { level: 2, name: "9 pendências" })).toBeInTheDocument();
     expect(lado).toHaveTextContent("sicredi-set.ofx");
     expect(lado).toHaveTextContent("× erp-set.csv");
-    expect(lado.querySelector(".conc-previa-numero")).toHaveTextContent("12de 22 lançamentos batem");
+    expect(lado.querySelector(".conc-previa-numero")).toHaveTextContent("12 de 22 lançamentos conciliados");
     // a legenda explica a barra com os mesmos tons do Histórico
     expect(within(lado).getByRole("list", { name: "O que a barra mostra" })).toHaveTextContent(
       "12 · Conciliado6 · Valor diverge, Duplicidade4 · Data diverge, Falta",
@@ -227,7 +227,7 @@ describe("DashboardPage", () => {
     const [setembro] = folhas();
     expect(setembro).toHaveAccessibleName(expect.stringContaining("sicredi-set.ofx × erp-set.csv"));
     expect(setembro).toHaveAttribute("aria-pressed", "true");
-    expect(setembro).toHaveTextContent("12 de 22 batem");
+    expect(setembro).toHaveTextContent("12 de 22 conciliados");
     expect(within(setembro).getByText("9 pendências")).toHaveClass("selo", "selo-risco");
     expect(setembro).toHaveTextContent("Rodada 2 de 2");
 
@@ -485,6 +485,7 @@ describe("DashboardPage", () => {
     com({ conciliacoes: [], emAndamento: null });
     await renderizar();
     expect(screen.getByRole("heading", { name: "Nenhuma conciliação ainda." })).toBeInTheDocument();
+    expect(screen.getByText(/^Envie o extrato do banco e o do sistema\. .*o que foi conciliado e o que falta decidir\.$/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Nova conciliação" })).toHaveAttribute("href", "/conciliacoes/nova");
     // vazio é um convite: o mascote aponta para quem vai agir
     expect(document.querySelector("img")?.getAttribute("src")).toContain("mascote-explicando");

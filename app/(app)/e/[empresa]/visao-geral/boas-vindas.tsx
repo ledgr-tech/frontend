@@ -10,7 +10,7 @@ import { useNome, usePreferencias } from "../conta";
 const PASSOS = [
   "Envie o extrato do banco.",
   "Envie o extrato do sistema.",
-  "Revise o que não bateu e feche o mês.",
+  "Revise o que não foi conciliado e feche o mês.",
 ];
 
 /**
@@ -37,7 +37,7 @@ export function BoasVindas({ demonstracao = false }: { demonstracao?: boolean })
 
   return (
     // o molde da comemoração da assinatura (#300), sem o confete: rótulo com filete até o X, título e mascote
-    <ModalDaTela titulo="Boas-vindas" aoFechar={() => fechar(false)} classe="comemoracao">
+    <ModalDaTela titulo="Boas-vindas" soRotulo aoFechar={() => fechar(false)} classe="comemoracao">
       <BotaoFecharJanela aoFechar={() => fechar(false)} className="comemoracao-fechar" aria-label="Fechar">
         <X size={18} aria-hidden="true" />
       </BotaoFecharJanela>

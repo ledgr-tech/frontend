@@ -426,11 +426,11 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
         data-abaixo={abaixo || undefined}
       >
       <div ref={conteudo} className="fech-conteudo">
-      <h6 style={{ margin: 0 }}>
+      <p className="rotulo rotulo-secao" style={{ margin: 0 }}>
         Fechamento · {!podeFechar ? MES_INDISPONIVEL.toLowerCase() : fechado ? "fechado" : mes.pronto ? "pronto para fechar" : "em aberto"}
-      </h6>
+      </p>
       <div className="extrato-painel-topo">
-        <h3 className="extrato-painel-nome" tabIndex={-1}>{mes.titulo}</h3>
+        <h2 className="extrato-painel-nome" tabIndex={-1}>{mes.titulo}</h2>
         {/* fechado, o mês tem cadeado; pronto para fechar, um joinha */}
         {podeFechar && resolvido(mes) && (
           <Image

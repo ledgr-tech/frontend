@@ -411,7 +411,7 @@ describe("LandingPage", () => {
       // as cinco linhas de agosto e a escala do mês, a mesma do relatório de Preços
       expect(lista("Extrato do banco")).toHaveLength(6);
       expect(linha("Extrato do banco", "mais 4.213 lançamentos")).toBeInTheDocument();
-      expect(lista("Sistema de gestão").some((item) => item.textContent!.includes("R$ 12.604,00"))).toBe(true);
+      expect(lista("Extrato do sistema").some((item) => item.textContent!.includes("R$ 12.604,00"))).toBe(true);
       expect(within(problema()).queryByText("Valor diverge")).not.toBeInTheDocument();
       expect(within(problema()).queryByRole("tooltip")).not.toBeInTheDocument();
       expect(problema().querySelector(".janela-conciliacao")).toBeNull();
@@ -421,12 +421,12 @@ describe("LandingPage", () => {
       render(await LandingPage());
       expect(marca(linha("Extrato do banco", "mais 4.213 lançamentos"))).toBe("1");
       expect(marca(linha("Extrato do banco", "Crédito cartão D+30"))).toBe("2");
-      expect(marca(linha("Sistema de gestão", "Crédito cartão D+30"))).toBe("2");
+      expect(marca(linha("Extrato do sistema", "Crédito cartão D+30"))).toBe("2");
       expect(marca(linha("Extrato do banco", "Tarifa de manutenção da conta"))).toBe("3");
       expect(marca(linha("Extrato do banco", "Pagamento fornecedor #1082"))).toBeUndefined();
       // a linha por trás de uma dor acende, para o olho achar as três de cara
       expect(linha("Extrato do banco", "Crédito cartão D+30")).toHaveAttribute("data-marcada");
-      expect(linha("Sistema de gestão", "Crédito cartão D+30")).toHaveAttribute("data-marcada");
+      expect(linha("Extrato do sistema", "Crédito cartão D+30")).toHaveAttribute("data-marcada");
       expect(linha("Extrato do banco", "mais 4.213 lançamentos")).toHaveAttribute("data-marcada");
       expect(linha("Extrato do banco", "Pagamento fornecedor #1082")).not.toHaveAttribute("data-marcada");
     });
@@ -482,7 +482,7 @@ describe("LandingPage", () => {
     const demonstracao = () => within(document.querySelector<HTMLElement>("#como .tabela-folhas")!);
     // uma linha por par, como no app: o selo aparece uma vez, na coluna de status
     // a Alfa Comércio de "O problema" e as cinco que bateram no mesmo trecho de agosto
-    expect(demonstracao().getAllByText("Match exato")).toHaveLength(6);
+    expect(demonstracao().getAllByText("Conciliado por valor e data")).toHaveLength(6);
     expect(demonstracao().getAllByText("Valor diverge na mesma data")).toHaveLength(2);
     expect(demonstracao().getAllByText("Mesmo valor em outra data")).toHaveLength(1);
     // a tarifa só do lado do banco é a categoria própria do motor, não uma sobra qualquer
@@ -545,7 +545,7 @@ describe("LandingPage", () => {
 
     const painel = within(document.querySelector<HTMLElement>("#como .comp-painel")!);
     expect(painel.getByText("Fixado")).toBeInTheDocument();
-    expect(painel.getByText("Bateu: mesmo valor e mesma data nos dois extratos.")).toBeInTheDocument();
+    expect(painel.getByText("Conciliado: mesmo valor e mesma data nos dois extratos.")).toBeInTheDocument();
   });
 
 

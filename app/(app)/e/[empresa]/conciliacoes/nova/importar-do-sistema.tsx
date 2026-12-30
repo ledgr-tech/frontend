@@ -169,9 +169,9 @@ export function ImportarDoSistema({
   if (!configurada) {
     return (
       <section className="nova-sistema-card" aria-labelledby={idTitulo}>
-        <h3 id={idTitulo} className="font-titulo">
+        <h2 id={idTitulo} className="font-titulo">
           Importar de um sistema
-        </h3>
+        </h2>
         {gerencia ? (
           <>
             <p>Busque o extrato do sistema direto pelo mês da conciliação, sem baixar arquivo.</p>
@@ -195,9 +195,9 @@ export function ImportarDoSistema({
 
   return (
     <section className="nova-sistema-card" aria-labelledby={idTitulo}>
-      <h3 id={idTitulo} className="font-titulo">
+      <h2 id={idTitulo} className="font-titulo">
         Importar de um sistema
-      </h3>
+      </h2>
       <p>
         Busque o extrato do sistema direto pelo período da conciliação. Você confere as linhas antes de confirmar.
       </p>
@@ -412,7 +412,7 @@ export function ImportarDoSistema({
                       erro={falha.erro}
                       erros={falha.erros}
                       totalErros={falha.totalErros}
-                      nivelTitulo="h4"
+                      nivelTitulo="h3"
                       orientacao="Confira os pontos abaixo na resposta do sistema de gestão e tente de novo, ou envie o arquivo CSV."
                     />
                   </>

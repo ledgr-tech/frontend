@@ -87,9 +87,9 @@ export const PAGINAS: PaginaDeAjuda[] = [
         titulo: "Primeiros passos",
         faz: "Um roteiro com o caminho até o primeiro mês fechado. Cada passo se marca sozinho quando você o faz.",
         passos: [
-          "Responda **Quantos dias de diferença ainda contam como bateu?**: aceite o padrão em **Usar 2 dias** ou mude o número e salve.",
+          "Responda **Até quantos dias de diferença dois lançamentos ainda são conciliados?**: aceite o padrão em **Usar 2 dias** ou mude o número e salve.",
           "Clique em **Nova conciliação** e envie o extrato do banco e o do sistema.",
-          "Clique em **Resolver as divergências** para conferir ou justificar o que não bateu.",
+          "Clique em **Resolver as divergências** para conferir ou justificar o que não foi conciliado.",
           "Com o mês pronto, clique em **Fechar o mês** para ir a Fechamentos.",
         ],
         nota: "O roteiro some depois do primeiro mês fechado. Para tirá-lo antes, clique em **Já sei usar**.",
@@ -108,7 +108,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "atalhos",
         titulo: "Atalhos e atividade recente",
-        faz: "Os atalhos são **Extratos**, **Conciliações**, **Fechamentos** e **Histórico**, cada um com a sua situação. A tela mostra também a tendência da taxa de match e, num bloco à parte, a **Atividade recente**: uma tabela com **Executada em**, **Arquivos** (banco × sistema, com o número da rodada), **Lançamentos** e **Match**.",
+        faz: "Os atalhos são **Extratos**, **Conciliações**, **Fechamentos** e **Histórico**, cada um com a sua situação. A tela mostra também a tendência da taxa de conciliação automática e, num bloco à parte, a **Atividade recente**: uma tabela com **Executada em**, **Arquivos** (banco × sistema, com o número da rodada), **Lançamentos** e **Conciliação automática**.",
         passos: [
           "Clique num atalho para abrir a tela.",
           "Em **Atividade recente**, clique em **Ver** para abrir a comparação daquela conciliação.",
@@ -147,7 +147,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "arquivos",
         titulo: "Os maços de cada mês",
-        faz: "Cada conciliação é um maço: o extrato do banco e os do sistema do mês. A primeira folha do maço diz o mês, quantos lançamentos tem cada lado e quanto bateu. Ao clicar, as folhas se espalham logo abaixo: o banco à parte e as versões do sistema da primeira à **Em uso**, na ponta. As substituídas aparecem escurecidas, com o carimbo. Em **Agrupar por**, troque para nenhum grupo.",
+        faz: "Cada conciliação é um maço: o extrato do banco e os do sistema do mês. A primeira folha do maço diz o mês, quantos lançamentos tem cada lado e quanto foi conciliado automaticamente. Ao clicar, as folhas se espalham logo abaixo: o banco à parte e as versões do sistema da primeira à **Em uso**, na ponta. As substituídas aparecem escurecidas, com o carimbo. Em **Agrupar por**, troque para nenhum grupo.",
         passos: [
           "Ache o mês pela primeira folha do maço; o selo embaixo diz se há pendência, problema na leitura ou se o mês está fechado.",
           "Clique no maço para ver a conciliação no painel e as folhas espalhadas; clique de novo para fechar (ou **Esc**).",
@@ -169,7 +169,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "painel",
         titulo: "O painel da conciliação e do arquivo",
-        faz: "No maço, o painel mostra a conciliação do mês: quanto bateu, as pendências, o banco, o sistema em uso e as versões, com **Abrir a conciliação** (sempre a versão em uso) e **Enviar nova versão do sistema**, que só aparece com o mês aberto. Numa folha, mostra o arquivo: origem, período, lançamentos, quando foi enviado e conciliado, com qual arquivo e a tolerância. Nos arquivos do banco, também o saldo final e a data do saldo.",
+        faz: "No maço, o painel mostra a conciliação do mês: quanto foi conciliado automaticamente, as pendências, o banco, o sistema em uso e as versões, com **Abrir a conciliação** (sempre a versão em uso) e **Enviar nova versão do sistema**, que só aparece com o mês aberto. Numa folha, mostra o arquivo: origem, período, lançamentos, quando foi enviado e conciliado, com qual arquivo e a tolerância. Nos arquivos do banco, também o saldo final e a data do saldo.",
         passos: [
           "Clique no maço para ver a conciliação, ou numa folha para ver o arquivo.",
           "Numa versão substituída, o painel diz qual a substituiu; clique em **Ver a versão em uso** para ir a ela.",
@@ -210,7 +210,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "fila",
         titulo: "A fila",
-        faz: "Cada par de folhas é um extrato do banco com a rodada que vale: o último extrato do sistema conciliado com ele. A barra mostra o que bateu e o que diverge, e o selo diz quantas pendências ainda há.",
+        faz: "Cada par de folhas é um extrato do banco com a rodada que vale: o último extrato do sistema conciliado com ele. A barra mostra o que foi conciliado e o que diverge, e o selo diz quantas pendências ainda há.",
         passos: [
           "Clique numa folha para ver o resumo dela ao lado.",
           "Clique duas vezes para abrir direto a comparação.",
@@ -221,7 +221,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "previa",
         titulo: "O resumo da escolhida",
-        faz: "Ao lado das folhas, o resumo da conciliação escolhida: quantos lançamentos batem, a barra com a legenda, a situação, a rodada e o mês. A primeira que ainda tem pendência já vem escolhida, para você continuar de onde parou; só nela aparecem também as **Conferidas**.",
+        faz: "Ao lado das folhas, o resumo da conciliação escolhida: quantos lançamentos foram conciliados, a barra com a legenda, a situação, a rodada e o mês. A primeira que ainda tem pendência já vem escolhida, para você continuar de onde parou; só nela aparecem também as **Conferidas**.",
         passos: [
           "Clique em **Abrir a comparação** para decidir as linhas.",
           "Corrigiu o sistema de gestão? Clique em **Enviar nova versão** para conciliar de novo com o mesmo extrato do banco.",
@@ -374,7 +374,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Quando os dois lados batem, aparece **Fecha: a diferença zera**.",
           "Clique em **Limpar seleção**, na faixa, para recomeçar.",
         ],
-        nota: "Só as divergências aceitam seleção, justificadas ou não; as que bateram e as com o valor do banco aceito ficam de fora. A seleção continua ao trocar de filtro, some ao trocar de rodada e não grava nada.",
+        nota: "Só as divergências aceitam seleção, justificadas ou não; as conciliadas e as com o valor do banco aceito ficam de fora. A seleção continua ao trocar de filtro, some ao trocar de rodada e não grava nada.",
         figura: { largura: 1132, altura: 448 },
       },
       {
@@ -393,7 +393,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "conferir",
         titulo: "Marcar como conferida",
-        faz: "A coluna Visto é sua: marque as divergências que já olhou. As que bateram não precisam.",
+        faz: "A coluna Visto é sua: marque as divergências que já olhou. As conciliadas não precisam.",
         nota: "Ocultar não muda as contagens dos filtros. Ao trocar de rodada ou de conciliação, a busca e o **Ocultar conferidas** voltam ao começo.",
         passos: [
           "Clique no círculo da coluna **Visto** na linha que você já olhou.",
@@ -446,7 +446,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "explicar",
         titulo: "Explicar esta divergência",
-        faz: "O Ledgr explica, em linguagem simples, por que a linha não casou.",
+        faz: "O Ledgr explica, em linguagem simples, por que a linha não foi conciliada.",
         passos: [
           "Escolha uma divergência e clique em **Explicar esta divergência** quando o botão aparecer. Em telas estreitas, abra o detalhe.",
           "Leia o provável motivo e confira no seu sistema de gestão antes de decidir.",
@@ -490,7 +490,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
       //   titulo: "Agrupamento por soma",
       //   faz: "Quando um lançamento de um lado é a soma de vários do outro, como um lote pago de uma vez, os lançamentos aparecem juntos, sob uma linha que resume o lote, e já entram como conciliados.",
       //   passos: ["Os lançamentos do lote ficam seguidos na comparação, com o lançamento único primeiro."],
-      //   nota: "O Ledgr agrupa automaticamente um lançamento de um lado com vários do outro quando a soma bate exatamente, ao centavo, e as datas estão dentro da tolerância de data da empresa. Não agrupa quando há mais de uma combinação possível, quando a soma tem diferença de um centavo que seja (tarifa, desconto, juros, retenção ou taxa de maquininha), quando os lançamentos têm sinais diferentes ou quando um pagamento individual do banco já casou com um lançamento do lote. Esses casos continuam como divergência para você justificar.",
+      //   nota: "O Ledgr agrupa automaticamente um lançamento de um lado com vários do outro quando a soma bate exatamente, ao centavo, e as datas estão dentro da tolerância de data da empresa. Não agrupa quando há mais de uma combinação possível, quando a soma tem diferença de um centavo que seja (tarifa, desconto, juros, retenção ou taxa de maquininha), quando os lançamentos têm sinais diferentes ou quando um pagamento individual do banco já foi conciliado com um lançamento do lote. Esses casos continuam como divergência para você justificar.",
       // },
       // descomentar no dia em que o backend ligar APROVACAO_JUSTIFICATIVAS_HABILITADA (#132)
       // {
@@ -535,14 +535,14 @@ export const PAGINAS: PaginaDeAjuda[] = [
         titulo: "O provável motivo",
         // ponytail: o texto de hoje, com a IA desligada em produção (o "Explicar" devolve o texto padrão do Ledgr).
         // No dia em que ela ligar (backend #140, depois da política revisada em #190/#197), volta este:
-        //   faz: "Quando a conciliação roda, o Ledgr lê os dois lados de cada divergência e explica, em linguagem simples, por que a linha não casou.",
+        //   faz: "Quando a conciliação roda, o Ledgr lê os dois lados de cada divergência e explica, em linguagem simples, por que a linha não foi conciliada.",
         //   passos: [
         //     "Abra a linha e leia a explicação, marcada como “Gerada por IA”.",
         //     "Se a explicação ainda não estiver pronta, clique em **Explicar esta divergência**.",
         //     "Confira no seu sistema de gestão antes de decidir.",
         //   ],
         //   nota: "Dados resumidos de cada divergência são enviados à OpenAI ao conciliar; linhas conciliadas não são. A IA explica; quem decide é você.",
-        faz: "O Ledgr explica, em linguagem simples, por que a linha não casou.",
+        faz: "O Ledgr explica, em linguagem simples, por que a linha não foi conciliada.",
         passos: [
           "Abra a linha e clique em **Explicar esta divergência**.",
           "Leia o provável motivo e confira no seu sistema de gestão antes de decidir.",
@@ -595,7 +595,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "meses",
         titulo: "Um cartão por mês",
-        faz: "A cor e a porcentagem mostram quanto do mês já bateu, e o selo diz se está com pendência ou fechado.",
+        faz: "A cor e a porcentagem mostram quanto do mês já foi conciliado, e o selo diz se está com pendência ou fechado.",
         passos: [
           "Filtre por **Todos**, **Prontos para fechar**, **Com pendência** ou **Fechados**.",
           "Em **Agrupar por**, deixe os meses juntos por **Ano** ou em **Nenhum** grupo.",
@@ -666,13 +666,13 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "grafico",
         titulo: "Como os meses andaram",
-        faz: "O gráfico mostra quanto bateu em cada mês.",
+        faz: "O gráfico mostra a taxa de conciliação automática de cada mês: o que o Ledgr conciliou sozinho. O valor do banco que você aceita conta no total conciliado, não nela.",
         figura: { largura: 961, altura: 284 },
       },
       {
         id: "lista",
         titulo: "As conciliações",
-        faz: "Cada conciliação é um par de folhas, a do banco e a do sistema, agrupadas pelo mês do extrato do banco. Cada folha mostra quanto bateu na rodada que vale, quantas pendências sobraram, quando rodou e as rodadas que teve.",
+        faz: "Cada conciliação é um par de folhas, a do banco e a do sistema, agrupadas pelo mês do extrato do banco. Cada folha mostra quanto foi conciliado automaticamente na rodada que vale, quantas pendências sobraram, quando rodou e as rodadas que teve.",
         passos: [
           "Filtre por **Todas** ou **Com pendência**.",
           "Clique numa folha para ver os detalhes ao lado; dois cliques abrem a comparação.",
@@ -684,7 +684,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "rodadas",
         titulo: "As rodadas de uma conciliação",
-        faz: "Ao lado das folhas fica a conciliação escolhida: quanto bateu na rodada que vale, as pendências, a tolerância usada e cada execução que ela teve.",
+        faz: "Ao lado das folhas fica a conciliação escolhida: quanto foi conciliado na rodada que vale, as pendências, a tolerância usada e cada execução que ela teve.",
         passos: [
           "Clique em **Abrir a comparação** para ver a rodada que vale.",
           "Numa rodada **Anterior**, ou com o selo **Vigência não confirmada**, clique em **Ver** para abrir aquela rodada.",
@@ -854,14 +854,14 @@ export const PAGINAS: PaginaDeAjuda[] = [
       {
         id: "tolerancia",
         titulo: "Tolerância de data",
-        faz: "Até quantos dias de diferença, para mais ou para menos, dois lançamentos de mesmo valor ainda contam como bateu. É a única regra da conciliação que você ajusta: o valor precisa bater. A mesma seção mostra a fonte da verdade (o extrato do banco) e como funcionam as explicações por IA.",
+        faz: "Até quantos dias de diferença, para mais ou para menos, dois lançamentos de mesmo valor ainda são conciliados. É a única regra da conciliação que você ajusta: o valor precisa bater. A mesma seção mostra a fonte da verdade (o extrato do banco) e como funcionam as explicações por IA.",
         passos: [
           "Abra **Conciliação**.",
           "Escolha os dias com − e +, de 0 até o limite da tela.",
           "Clique em **Salvar**, ou em **Descartar** para voltar ao valor salvo. Os dois só aparecem depois de mudar o valor.",
           "Se a tolerância nunca foi salva e você quer manter o padrão, clique em **Usar N dias**, com o número da tela.",
         ],
-        nota: "Vale a partir da próxima conciliação. Com 0, só casam lançamentos do mesmo dia.",
+        nota: "Vale a partir da próxima conciliação. Com 0, só lançamentos do mesmo dia são conciliados.",
         figura: { largura: 1120, altura: 736 },
       },
       {

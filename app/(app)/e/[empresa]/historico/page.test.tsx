@@ -6,6 +6,7 @@ import type { Execucao } from "@/lib/adaptadores";
 import type { BuscaDoHistorico, ListaExecucoes, MesesDoHistorico, Resultado } from "../conciliacoes/acoes";
 import HistoricoPage from "./page";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { saltosDeTitulo } from "@/tests/titulos";
 
 // quem fala com o backend é a action; aqui ela só devolve o que ele responderia
 const listarExecucoes = vi.fn<(pagina?: number, competencia?: string) => Promise<Resultado<ListaExecucoes>>>();
@@ -219,6 +220,7 @@ describe("HistoricoPage", () => {
     com([comTaxa("e3", "B", "2026-09-24T17:02:11Z", 4), comTaxa("e1", "A", "2026-08-02T19:20:00Z", 8)]);
     await renderizar();
     expect(screen.getByRole("heading", { level: 1, name: "Histórico" })).toBeInTheDocument();
+    expect(saltosDeTitulo()).toEqual([]);
     expect(screen.getByText("96,0% em setembro")).toBeInTheDocument();
     // de 92% em agosto para 96% em setembro
     expect(screen.getByText("Subiu 4,0 pontos desde agosto.")).toBeInTheDocument();
@@ -290,7 +292,7 @@ describe("HistoricoPage", () => {
     expect(setembro).toHaveTextContent("erp-setembro-v2.csv");
     expect(setembro).toHaveTextContent("Rodada 2 de 2");
     // 12 de 22 pelas contagens, como o gráfico e a lista de Conciliações
-    expect(setembro).toHaveTextContent("54,5% bateu");
+    expect(setembro).toHaveTextContent("54,5% conciliado automaticamente");
     expect(setembro.querySelector("time")).toHaveTextContent("24/09 14:02");
     expect(agosto).toHaveTextContent("Rodada 1 de 1");
   });
@@ -303,9 +305,17 @@ describe("HistoricoPage", () => {
     expect(setembro).toHaveAttribute("aria-pressed", "true");
     const painel = previa();
     expect(within(painel).getByRole("heading", { level: 2 })).toHaveTextContent("Rodada 2 de 2");
-    expect(painel).toHaveTextContent("12de 22 lançamentos batem");
+    expect(painel).toHaveTextContent("12 de 22 lançamentos conciliados");
     // pelo endereço só do banco, que abre a rodada mais recente
     expect(within(painel).getByRole("link", { name: "Abrir a comparação" })).toHaveAttribute("href", "/conciliacoes/B");
+  });
+
+  it("com um valor do banco aceito, cada número tem o seu nome: o do motor na folha, o total no painel (#734)", async () => {
+    com([{ ...RODADAS[0], valoresAceitos: 2, valoresAceitosPares: 1 }]);
+    await renderizar();
+
+    expect(conciliacoes()[0]).toHaveTextContent("54,5% conciliado automaticamente");
+    expect(previa()).toHaveTextContent("13 de 22 lançamentos conciliados");
   });
 
   it("lists every execution of the chosen conciliation in the panel", async () => {
@@ -316,7 +326,7 @@ describe("HistoricoPage", () => {
     const [vale, refeita, anterior] = within(lista).getAllByRole("listitem");
     expect(vale).toHaveTextContent("Rodada 2 · erp-setembro-v2.csv");
     expect(within(vale).getByText("Vale")).toBeInTheDocument();
-    expect(refeita).toHaveTextContent("41,7%");
+    expect(refeita).toHaveTextContent("41,7% conciliado automaticamente");
     expect(within(refeita).getByText("Substituída")).toBeInTheDocument();
     // o backend só guarda o resultado mais novo do par: não há o que abrir da refeita
     expect(within(refeita).queryByRole("link")).toBeNull();
@@ -438,7 +448,7 @@ describe("HistoricoPage", () => {
     com([execucao({ id: "e1", acerto: null, lancamentos: 0 })]);
     await renderizar();
     const [folha] = conciliacoes();
-    expect(folha).toHaveTextContent("— bateu");
+    expect(folha).toHaveTextContent("— conciliado automaticamente");
     expect(folha.querySelector(".hist-resultado-barra")).toBeNull();
   });
 

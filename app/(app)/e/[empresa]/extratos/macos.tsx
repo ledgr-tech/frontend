@@ -95,7 +95,7 @@ function FolhaDoArquivo({ arquivo, rotulo }: { arquivo: ArquivoExtrato; rotulo: 
 }
 
 /**
- * A capa do maço: a folha de calendário de Fechamentos (o mês grande, o ano, quanto bateu) com o sumário do que tem
+ * A capa do maço: a folha de calendário de Fechamentos (o mês grande, o ano, a taxa automática) com o sumário do que tem
  * dentro, para achar o mês e ver como ele está sem abrir. Com mais de um maço no mesmo mês (duas contas, ou o extrato
  * do banco reenviado), o nome do arquivo do banco ocupa o lugar do ano e separa as capas.
  */
@@ -129,7 +129,7 @@ function CapaDoMaco({ mes, c, semPares }: { mes: Mes; c: Conciliacao; semPares: 
       {acerto !== null && (
         <>
           <span className="mes-folha-taxa">
-            {formatarPercentual(acerto)} <span className="maco-capa-bateu">bateu</span>
+            {formatarPercentual(acerto)} <span className="maco-capa-bateu">conciliado automaticamente</span>
           </span>
           <span className="vg-progresso">
             <span className="vg-progresso-feito" style={{ "--feito": `${acerto}%` } as CSSProperties} />
@@ -165,9 +165,9 @@ function PainelDaConciliacao({
   const vazio = !semPares ? "Não enviado" : parNaoLido(c) ? "Não carregado" : "Não conciliado";
   return (
     <section className="extrato-painel" aria-label="Conciliação selecionada" data-tutorial="painel">
-      <h6 style={{ margin: 0 }}>Conciliação · {seloDoMaco(c, fechado, semPares).rotulo.toLowerCase()}</h6>
+      <p className="rotulo rotulo-secao" style={{ margin: 0 }}>Conciliação · {seloDoMaco(c, fechado, semPares).rotulo.toLowerCase()}</p>
       <div className="extrato-painel-topo">
-        <h3 className="extrato-painel-nome">{mes.titulo}</h3>
+        <h2 className="extrato-painel-nome">{mes.titulo}</h2>
       </div>
       {rodada && <ResultadoDaRodada rodada={rodada} />}
       <dl className="extrato-campos">

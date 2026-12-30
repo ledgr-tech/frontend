@@ -9,6 +9,7 @@ import { ProvedorDaConta } from "../conta";
 import type { DadosDoRoteiro } from "./roteiro";
 import type { ConexaoMcp } from "../conexoes-mcp/acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { saltosDeTitulo } from "@/tests/titulos";
 
 // quem fala com o backend é a action; aqui ela só devolve o que ele responderia
 const carregarVisaoGeral = vi.fn<() => Promise<Resultado<VisaoGeral>>>();
@@ -271,6 +272,13 @@ describe("VisaoGeralPage", () => {
     expect(screen.queryByRole("link", { name: "Nova conciliação" })).not.toBeInTheDocument();
   });
 
+  it("os títulos descem um nível de cada vez (#734)", async () => {
+    com();
+    // sem a janela de boas-vindas, que abre por cima e deixa a tela fora do leitor de tela
+    await renderizar({ tutoriaisDispensados: [], roteiroDispensado: false, boasVindasVista: true });
+    expect(saltosDeTitulo()).toEqual([]);
+  });
+
   it("works as a hub: one shortcut per screen, each with where that screen stands", async () => {
     com();
     await renderizar();
@@ -298,7 +306,7 @@ describe("VisaoGeralPage", () => {
     const historico = within(atalhos).getByRole("link", { name: /Histórico/ });
     expect(historico).toHaveAttribute("href", "/historico");
     expect(historico).toHaveTextContent("7 execuções");
-    expect(historico).toHaveTextContent("Match de 54,5% na última");
+    expect(historico).toHaveTextContent("54,5% conciliado automaticamente na última");
   });
 
   it("counts a new version of the system extrato as the same conciliação, not another one", async () => {
@@ -520,6 +528,7 @@ describe("VisaoGeralPage", () => {
     await renderizar();
 
     expect(screen.getByText("Nenhuma pendência agora.")).toBeInTheDocument();
+    expect(screen.getByText("Nenhuma divergência do mês espera decisão.")).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Pendências" })).not.toBeInTheDocument();
     expect(screen.getByText("Nenhum valor em aberto")).toBeInTheDocument();
     // tudo certo é um joinha; a festa fica para os momentos grandes
@@ -573,6 +582,9 @@ describe("VisaoGeralPage", () => {
     const tabela = screen.getByRole("table", { name: "Atividade recente" });
     const linhas = within(tabela).getAllByRole("row").slice(1);
     expect(linhas).toHaveLength(5);
+    // a coluna é a taxa do motor, a mesma do gráfico (#734)
+    expect(within(tabela).getByRole("columnheader", { name: "Conciliação automática" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Tendência da taxa de conciliação automática" })).toBeInTheDocument();
     expect(within(linhas[0]).getByText("24/09/2026 14:02")).toBeInTheDocument();
     expect(linhas[0]).toHaveTextContent("sicredi-e7.ofx × erp-e7.csv");
     // pelo endereço só do banco, que abre a rodada que vale, como no histórico
@@ -638,7 +650,7 @@ describe("VisaoGeralPage", () => {
     expect(screen.getByRole("link", { name: "Nova conciliação" })).toHaveAttribute("href", "/conciliacoes/nova");
     // sem a situação da conta no /me, o plano fica de fora: 5 passos
     expect(await screen.findByText("Primeiros passos 0 de 5")).toBeInTheDocument();
-    const tolerancia = screen.getByRole("heading", { name: "Quantos dias de diferença ainda contam como bateu?" }).closest("section")!;
+    const tolerancia = screen.getByRole("heading", { name: "Até quantos dias de diferença dois lançamentos ainda são conciliados?" }).closest("section")!;
     expect(within(tolerancia).getByText("Próximo passo · 1 de 5")).toBeInTheDocument();
     // quem concorda com o padrão confirma ali mesmo (o passo 2 travava sem isso)
     expect(within(tolerancia).getByRole("button", { name: "Usar 2 dias" })).toBeInTheDocument();
@@ -696,7 +708,7 @@ describe("VisaoGeralPage", () => {
     expect(within(pendencias).getByRole("heading", { name: "Nada pendente por enquanto" })).toBeInTheDocument();
     expect(
       within(pendencias).getByText(
-        "Lançamentos que não bateram e justificativas esperando aprovação aparecem aqui depois da primeira conciliação.",
+        "Lançamentos não conciliados e justificativas esperando aprovação aparecem aqui depois da primeira conciliação.",
       ),
     ).toBeInTheDocument();
     expect(pendencias.querySelector("img")?.getAttribute("src")).toContain("mascote-checklist");
@@ -730,7 +742,7 @@ describe("VisaoGeralPage", () => {
     await renderizar();
 
     expect(await screen.findByRole("button", { name: "Usar 2 dias" })).toBeInTheDocument();
-    expect(document.querySelector(".vg-blocos-lado")).toHaveTextContent("Quantos dias de diferença");
+    expect(document.querySelector(".vg-blocos-lado")).toHaveTextContent("Até quantos dias de diferença");
   });
 
   it("sem a pergunta (dispensada), saldo e aprovação sobem para a coluna ao lado", async () => {

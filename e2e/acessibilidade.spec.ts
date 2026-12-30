@@ -2,8 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { ehViolacaoConhecida } from "./acessibilidade-conhecidas";
 
-// Conjunto pequeno e estável: landing, login, cadastro e a Visão geral depois de entrar.
-// As telas do app que o outro trabalho está mudando ficam de fora de propósito.
+// As regras da WCAG passam por um conjunto pequeno e estável: landing, login, cadastro e a Visão geral depois de
+// entrar. A ordem dos títulos (#734) passa pelas telas do app.
 
 const EMAIL = "financeiro@telhacerta.com.br";
 const SENHA = "ledgr2026";
@@ -24,6 +24,19 @@ async function pularTutorial(page: Page) {
     await pular.click();
     await expect(pular).not.toBeVisible();
   }
+}
+
+/** Entra e fecha o que abre por cima da tela (as boas-vindas e o tutorial). Devolve a empresa aberta. */
+async function entrarSemJanelas(page: Page) {
+  await entrar(page);
+  await pularTutorial(page);
+  const boasVindas = page.getByRole("dialog", { name: "Boas-vindas" });
+  if (await boasVindas.isVisible().catch(() => false)) {
+    await boasVindas.getByRole("button", { name: "Agora não", exact: true }).click();
+    // só fica marcada como vista depois de sair: antes disso, abriria de novo por cima da próxima tela
+    await expect(boasVindas).not.toBeVisible();
+  }
+  return new URL(page.url()).pathname.split("/")[2];
 }
 
 async function violacoesNovas(page: Page, tela: string) {
@@ -49,13 +62,7 @@ test("landing, login e cadastro não ganham violação nova de acessibilidade", 
 });
 
 test("a Visão geral não ganha violação nova de acessibilidade", async ({ page }) => {
-  await entrar(page);
-  await pularTutorial(page);
-  const boasVindas = page.getByRole("dialog", { name: "Boas-vindas" });
-  if (await boasVindas.isVisible().catch(() => false)) {
-    await boasVindas.getByRole("button", { name: "Agora não", exact: true }).click();
-  }
-  const empresa = new URL(page.url()).pathname.split("/")[2];
+  const empresa = await entrarSemJanelas(page);
   const tela = `/e/${empresa}/visao-geral`;
   const resposta = await page.goto(tela);
   expect(resposta?.ok()).toBe(true);
@@ -64,4 +71,22 @@ test("a Visão geral não ganha violação nova de acessibilidade", async ({ pag
   // A tela de falha também tem o título "Visão geral". A tabela exige os dados da empresa.
   await expect(page.getByRole("table", { name: "Atividade recente" })).toBeVisible();
   expect(await violacoesNovas(page, "visao-geral")).toEqual([]);
+});
+
+// a tela inteira montada (menu, ajuda e painéis): os testes de cada tela só veem a parte deles (#734)
+test("nas telas do app, os títulos descem um nível de cada vez", async ({ page }) => {
+  const empresa = await entrarSemJanelas(page);
+  await page.goto(`/e/${empresa}/dashboard`);
+  const comparacao = await page.getByRole("link", { name: /^Abrir a comparação/ }).first().getAttribute("href");
+  for (const tela of [
+    ...["visao-geral", "extratos", "dashboard", "conciliacoes/nova", "conciliacoes/nova/ia", "fechamentos", "historico", "empresas", "assinatura"]
+      .map((nome) => `/e/${empresa}/${nome}`),
+    comparacao!,
+  ]) {
+    await page.goto(tela);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const { violations } = await new AxeBuilder({ page }).withRules(["heading-order"]).analyze();
+    expect.soft(violations.flatMap((violacao) => violacao.nodes.map((no) => no.html)), tela).toEqual([]);
+  }
 });

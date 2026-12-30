@@ -127,7 +127,7 @@ describe("Precos", () => {
     renderPrecos();
     const demo = demonstracao(cards()[0]);
     expect([...demo.querySelectorAll(".selo")].map((selo) => selo.textContent)).toEqual([
-      "Match exato",
+      "Conciliado por valor e data",
       "Valor diverge na mesma data",
       "Tarifa bancária",
       "Mesmo valor em outra data",

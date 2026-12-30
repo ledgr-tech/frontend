@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BoasVindas } from "./boas-vindas";
 import { ProvedorDaConta } from "../conta";
@@ -27,6 +27,12 @@ describe("BoasVindas", () => {
     montar();
     expect(await screen.findByText("Boas-vindas, Ana")).toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  });
+
+  it("o título da janela é o cumprimento: o rótulo acima dele não conta como título (#734)", async () => {
+    montar();
+    const dialogo = await screen.findByRole("dialog", { name: "Boas-vindas" });
+    expect(within(dialogo).getAllByRole("heading").map((titulo) => titulo.textContent)).toEqual(["Boas-vindas, Ana", "Seus primeiros passos"]);
   });
 
   it("oferece o aceno só com movimento permitido e volta à imagem se falhar", async () => {

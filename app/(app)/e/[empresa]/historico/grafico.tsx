@@ -40,9 +40,9 @@ export function GraficoDeMatch({
     <div className="hist-grafico-bloco" data-tutorial="grafico">
       <div className="hist-grafico-topo">
         <div>
-          <h6 className="hist-grafico-titulo">
+          <h2 className="hist-grafico-titulo rotulo rotulo-secao">
             {parcial ? "Taxa de conciliação automática nesta página" : "Taxa de conciliação automática"}
-          </h6>
+          </h2>
           <div className="hist-destaque">
             {formatarPercentual(atual.taxa)} em {mesNaFrase(atual.chave)}
           </div>

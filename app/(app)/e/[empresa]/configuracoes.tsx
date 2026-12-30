@@ -294,11 +294,11 @@ function estadoDasRegras(resposta: Resultado<RegrasDaEmpresa>): EstadoDasRegras 
 }
 
 /** O que a tolerância faz, sem o limite: enquanto as regras carregam, se falharam ou com o backend sem a rota. */
-const SOBRE_A_TOLERANCIA = "Até quantos dias de diferença, para mais ou para menos, dois lançamentos de mesmo valor ainda casam.";
+const SOBRE_A_TOLERANCIA = "Até quantos dias de diferença, para mais ou para menos, dois lançamentos de mesmo valor ainda são conciliados.";
 
 /** A frase da linha da tolerância: o que ela faz, o limite e quem mudou por último. */
 function descricaoDaTolerancia(regras: RegrasDaEmpresa): string {
-  const base = `Até quantos dias de diferença, para mais ou para menos, dois lançamentos de mesmo valor ainda casam, de 0 a ${regras.toleranciaDiasMaximo} dias. Vale a partir da próxima conciliação.`;
+  const base = `Até quantos dias de diferença, para mais ou para menos, dois lançamentos de mesmo valor ainda são conciliados, de 0 a ${regras.toleranciaDiasMaximo} dias. Vale a partir da próxima conciliação.`;
   return regras.atualizadoPor && regras.atualizadoEm
     ? `${base} Alterada por ${regras.atualizadoPor} em ${formatarDataHora(regras.atualizadoEm)}.`
     : base;

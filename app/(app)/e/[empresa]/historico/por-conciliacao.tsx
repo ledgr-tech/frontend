@@ -46,7 +46,7 @@ type Filtro = "todas" | "pendentes";
 
 const FILTROS: { id: Filtro; rotulo: string; vazio: string; dica?: string }[] = [
   { id: "todas", rotulo: "Todas", vazio: "Nenhuma conciliação nesta página." },
-  { id: "pendentes", rotulo: "Com pendência", vazio: "Nenhuma conciliação com pendência nesta página.", dica: "Nos meses abertos, o que está nela bateu ou já tem decisão." },
+  { id: "pendentes", rotulo: "Com pendência", vazio: "Nenhuma conciliação com pendência nesta página.", dica: "Nos meses abertos, o que está nela foi conciliado ou já tem decisão." },
 ];
 
 // abaixo disso a prévia sobe para antes das folhas (o mesmo corte do .conc-mesa em globals.css)
@@ -446,7 +446,7 @@ const Folha = memo(function Folha({
       <span className="conc-progresso">
         {execucao.lancamentos > 0 && <BarraDoResultado execucao={execucao} />}
         <span className="conc-folha-pe">
-          <span className="hist-taxa">{`${matchNaTela(execucao)} bateu`}</span>
+          <span className="hist-taxa">{`${matchNaTela(execucao)} conciliado automaticamente`}</span>
           <span className={`selo selo-${selo.tom}`}>{selo.rotulo}</span>
         </span>
       </span>
@@ -494,7 +494,7 @@ function Previa({
       <div className="extrato-resultado">
         <p className="conc-previa-numero">
           <strong>{formatarInteiro(conciliados(execucao))}</strong>
-          {`de ${plural(execucao.lancamentos, "lançamento bate", "lançamentos batem")}`}
+          {` de ${plural(execucao.lancamentos, "lançamento conciliado", "lançamentos conciliados")}`}
         </p>
         {execucao.lancamentos > 0 && (
           <>
@@ -534,7 +534,7 @@ function Previa({
                   <span className={selo.classe}>{selo.rotulo}</span>
                   <span className="hist-previa-execucao-numeros">
                     <time dateTime={item.executadaEm}>{quandoRodou(item.executadaEm, ano)}</time>
-                    {` · ${matchNaTela(item)} · ${plural(paraRevisar(item), "pendência", "pendências")}`}
+                    {` · ${matchNaTela(item)} conciliado automaticamente · ${plural(paraRevisar(item), "pendência", "pendências")}`}
                   </span>
                   {/* a rodada anterior ainda abre, com o aviso de que há uma mais recente; a refeita não:
                       o backend só guarda o resultado mais novo de cada par */}
@@ -623,7 +623,7 @@ export function linhasDoHistorico(execucoes: Execucao[], parcial = false): Valor
   );
   return execucoes.map((execucao) => {
     const item = porId.get(execucao.id)!;
-    // pelas contagens, como as telas: o mesmo número da coluna Conciliados
+    // A taxa é automática. A coluna Conciliados também soma os pares aceitos manualmente.
     const taxa = taxaDeMatch(execucao);
     return [
       tituloDaCompetencia(competencia(execucao.periodoInicio, execucao.executadaEm)),
