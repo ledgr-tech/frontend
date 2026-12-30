@@ -11,6 +11,7 @@ import {
 import * as m from "motion/react-m";
 import { Fragment, useRef, type CSSProperties, type ReactNode } from "react";
 import { useMovimentoReduzido } from "@/app/reveal";
+import { cobrancaNoSite } from "@/lib/assinatura";
 import { Cena } from "./cena";
 import { useProgressoDaRolagem } from "./progresso-da-rolagem";
 import { DicaDeArrastar, LARGURA_DO_CELULAR, usePasseioNoCelular } from "./rolagem-lateral";
@@ -213,6 +214,22 @@ export function Hero({ vitrine }: { vitrine: ReactNode }) {
             <Link href="/login" className="btn btn-ghost hero-entrar">
               Entrar
             </Link>
+            <p
+              style={{
+                margin: "10px 0 0",
+                fontSize: 13,
+                lineHeight: 1.5,
+                color: "color-mix(in srgb, var(--color-text) 68%, transparent)",
+              }}
+            >
+              O Ledgr não pede a senha do banco.
+              {cobrancaNoSite() && (
+                <>
+                  <br />
+                  14 dias grátis, sem cartão
+                </>
+              )}
+            </p>
           </div>
         </div>
       </div>

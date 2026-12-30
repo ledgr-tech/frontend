@@ -4,6 +4,17 @@ import { DETALHES, PASSOS, lembrarPlano, passoDoPlano, planoDoVolume, planoLembr
 afterEach(() => sessionStorage.clear());
 
 describe("o medidor de planos", () => {
+  it("inclui a conexão a partir do Padrão e mantém só o assistente como futuro", () => {
+    const conexao = "Conexão com o ChatGPT e o Claude";
+    expect(DETALHES.essencial.itens.some(([item]) => item === conexao)).toBe(false);
+    for (const plano of [DETALHES.padrao, DETALHES.avancado, DETALHES.volume]) {
+      expect(plano.itens).toContainEqual([conexao]);
+    }
+    for (const plano of [DETALHES.avancado, DETALHES.volume]) {
+      expect(plano.itens).toContainEqual(["Assistente de IA no Ledgr", true]);
+    }
+  });
+
   it("indica o plano pelo teto de conciliações de cada um, e acima de 125 o combinado com a equipe", () => {
     expect([1, 10, 11, 50, 51, 125, 126, 200].map(planoDoVolume)).toEqual([
       "essencial",

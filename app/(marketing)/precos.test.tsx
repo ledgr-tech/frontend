@@ -244,6 +244,21 @@ describe("Precos", () => {
       expect(folha().textContent).not.toContain("R$");
     });
 
+    it("lists the ChatGPT and Claude connection without 'em breve', and keeps the assistant as coming soon", () => {
+      renderPrecos();
+      expect(within(folha()).getByRole("heading", { name: "O seu plano é o Padrão." })).toBeInTheDocument();
+      expect(within(folha()).getByText("Conexão com o ChatGPT e o Claude").closest("li")).not.toHaveTextContent("em breve");
+      arrastarPara(13);
+      expect(within(folha()).getByRole("heading", { name: "O seu plano é o Avançado." })).toBeInTheDocument();
+      const conexao = within(folha()).getByText("Conexão com o ChatGPT e o Claude").closest("li")!;
+      expect(conexao).not.toHaveTextContent("em breve");
+      expect(within(folha()).getByText("Assistente de IA no Ledgr").closest("li")).toHaveTextContent("em breve");
+      arrastarPara(14);
+      expect(within(folha()).getByText("Conexão com o ChatGPT e o Claude").closest("li")).not.toHaveTextContent("em breve");
+      expect(within(folha()).getByText("Assistente de IA no Ledgr").closest("li")).toHaveTextContent("em breve");
+      expect(folha().textContent).not.toContain("Assistente de IA e conexão");
+    });
+
     it("starting keeps the plan for the Assinatura and goes to the signup", () => {
       sessionStorage.clear();
       renderPrecos();

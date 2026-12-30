@@ -87,6 +87,50 @@ describe("CadastroPage", () => {
     expect(screen.getByRole("list", { name: "Etapas do cadastro" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Voltar" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/login");
+    expect(screen.queryByRole("button", { name: "Continuar com o Google" })).not.toBeInTheDocument();
+  });
+
+  it("offers Google at the start only when Google sign-in is on, and reuses the existing flow", async () => {
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_GOOGLE", "1");
+    entrarComGoogle.mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    render(<CadastroPage />);
+    await user.click(screen.getByRole("button", { name: "Continuar com o Google" }));
+    expect(entrarComGoogle).toHaveBeenCalledTimes(1);
+    expect(cadastrar).not.toHaveBeenCalled();
+    const continuar = screen.getByRole("button", { name: "Continuar" });
+    const google = screen.getByRole("button", { name: "Continuar com o Google" });
+    expect(continuar).toBeDisabled();
+    expect(google).toBeDisabled();
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
+    expect(continuar).toBeEnabled();
+    expect(google).toBeEnabled();
+  });
+
+  it("libera o cadastro por senha quando o Google falha e limpa o aviso ao avançar", async () => {
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_GOOGLE", "1");
+    entrarComGoogle.mockRejectedValueOnce(new Error("rede"));
+    const user = userEvent.setup();
+    render(<CadastroPage />);
+    await user.click(screen.getByRole("button", { name: "Continuar com o Google" }));
+    const erro = /Não foi possível entrar com o Google/;
+    expect(await screen.findByText(erro)).toBeInTheDocument();
+    await preencher(user, ACESSO);
+    await continuar(user);
+    await user.click(await screen.findByRole("button", { name: "Voltar" }));
+    expect(screen.queryByText(erro)).not.toBeInTheDocument();
+  });
+
+  it("does not offer Google on the company step after the password access", async () => {
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_GOOGLE", "1");
+    const user = userEvent.setup();
+    render(<CadastroPage />);
+    await preencher(user, ACESSO);
+    await continuar(user);
+    expect(await screen.findByLabelText("Razão social")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Continuar com o Google" })).not.toBeInTheDocument();
   });
 
   it("types the step title, with the underline following it and then returning to its resting width", () => {
