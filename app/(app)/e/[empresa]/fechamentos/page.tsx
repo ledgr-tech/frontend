@@ -1,9 +1,6 @@
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { carregarFechamentos } from "../conciliacoes/acoes";
-import { formatarInteiro } from "../dashboard/resumo";
-import { agruparPorMes } from "./fechamento";
-import { Reveal } from "@/app/reveal";
-import { MesaDeFechamento } from "./mesa";
+import { Fechamentos } from "./fechamentos";
 import { TelaCarregada } from "../../../../transicao-de-tela";
 import { Cabecalho } from "../cabecalho";
 import { FalhaAoCarregar } from "../falha-ao-carregar";
@@ -31,37 +28,20 @@ export default async function FechamentosPage({
   const resposta = await carregarFechamentos();
   if (!resposta.ok && resposta.status === 401) await redirecionarNoApp("/login");
 
-  const meses = resposta.ok
-    ? agruparPorMes(resposta.dados.pares, resposta.dados.fechamentos ?? [], resposta.dados.naoLidasIndisponivel)
-    : [];
+  const temMeses =
+    resposta.ok && (resposta.dados.pares.length > 0 || resposta.dados.corte !== null || resposta.dados.naoLidasIndisponivel);
   // ?mes=AAAA-MM: a linha das rodadas de uma conciliação chega aqui no mês dela
   const { mes } = await searchParams;
 
   return (
     <TelaCarregada>
-      <Cabecalho
-        titulo="Fechamentos"
-        contexto={[
-          meses.length > 0 &&
-            `${formatarInteiro(meses.length)} ${meses.length === 1 ? "competência" : "competências"}`,
-        ]}
-      />
-
-      {!resposta.ok ? (
-        <FalhaAoCarregar oQue="os fechamentos" status={resposta.status} />
-      ) : meses.length === 0 && !resposta.dados.historicoIncompleto && !resposta.dados.naoLidasIndisponivel ? (
-        <SemConciliacao />
+      {temMeses ? (
+        <Fechamentos daAbertura={resposta.dados} inicial={typeof mes === "string" ? mes : undefined} />
       ) : (
-        <Reveal style={{ padding: "28px 0 56px" }}>
-          <MesaDeFechamento
-            meses={meses}
-            historicoIncompleto={resposta.dados.historicoIncompleto}
-            naoLidasIndisponivel={resposta.dados.naoLidasIndisponivel}
-            inicial={typeof mes === "string" ? mes : undefined}
-            // sem a lista de fechamentos não dá para saber o que já está fechado: a mesa só mostra
-            podeFechar={resposta.dados.fechamentos !== null}
-          />
-        </Reveal>
+        <>
+          <Cabecalho titulo="Fechamentos" contexto={[]} />
+          {resposta.ok ? <SemConciliacao /> : <FalhaAoCarregar oQue="os fechamentos" status={resposta.status} />}
+        </>
       )}
     </TelaCarregada>
   );

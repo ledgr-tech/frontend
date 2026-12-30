@@ -14,6 +14,7 @@ import type { LinkDoRelatorio } from "./links";
 
 // quem fala com o backend é a action; aqui ela só devolve o que ele responderia
 const carregarFechamentos = vi.fn<() => Promise<Resultado<DadosDoFechamento>>>();
+const carregarFechamentosAnteriores = vi.fn<(alcance: number) => Promise<Resultado<Omit<DadosDoFechamento, "fechamentos">>>>();
 const fecharMes = vi.fn<(competencia: string, ressalva?: string) => Promise<Resultado<Fechamento>>>();
 const reabrirMes = vi.fn<(competencia: string) => Promise<Resultado<Fechamento>>>();
 const aprovarPendentes = vi.fn<(competencia: string) => Promise<Resultado<{ processadas: number; ignoradas: number }>>>();
@@ -22,6 +23,7 @@ vi.mock("../conciliacoes/acoes", () => ({
   aprovarPendentes: (competencia: string) => aprovarPendentes(competencia),
   rejeitarPendentes: (competencia: string, motivo?: string) => rejeitarPendentes(competencia, motivo),
   carregarFechamentos: () => carregarFechamentos(),
+  carregarFechamentosAnteriores: (alcance: number) => carregarFechamentosAnteriores(alcance),
   fecharMes: (competencia: string, ressalva?: string) => fecharMes(competencia, ressalva),
   reabrirMes: (competencia: string) => reabrirMes(competencia),
 }));
@@ -109,7 +111,7 @@ async function renderizar(
   busca: Record<string, string> = {},
   fechamentos: Fechamento[] | null = [],
 ) {
-  carregarFechamentos.mockResolvedValue({ ok: true, dados: { pares, fechamentos } });
+  carregarFechamentos.mockResolvedValue({ ok: true, dados: { pares, fechamentos, corte: null } });
   return render(await FechamentosPage({ searchParams: Promise.resolve(busca) }));
 }
 
@@ -118,7 +120,7 @@ async function renderizarInativa(
   busca: Record<string, string> = {},
   fechamentos: Fechamento[] | null = [],
 ) {
-  carregarFechamentos.mockResolvedValue({ ok: true, dados: { pares, fechamentos } });
+  carregarFechamentos.mockResolvedValue({ ok: true, dados: { pares, fechamentos, corte: null } });
   const pagina = await FechamentosPage({ searchParams: Promise.resolve(busca) });
   return render(<ProvedorDaConta preferencias={null} contaInativa>{pagina}</ProvedorDaConta>);
 }
@@ -185,21 +187,88 @@ describe("FechamentosPage", () => {
     fechado.unmount();
   });
 
-  it("avisa sobre o histórico incompleto e mostra os meses carregados", async () => {
-    carregarFechamentos.mockResolvedValue({
-      ok: true,
-      dados: { pares: [SETEMBRO_EM_ABERTO], fechamentos: [], historicoIncompleto: true },
-    });
-    render(await FechamentosPage({ searchParams: Promise.resolve({}) }));
+  describe("carregar meses anteriores (#730)", () => {
+    const JULHO = par("jul", { extratoBancoId: "banco-jul", executadaEm: "2026-08-02T10:00:00Z", periodoInicio: "2026-07-01" });
+    const botao = (name = "Carregar meses anteriores") => screen.getByRole("button", { name });
 
-    expect(screen.getByText("Esta tela mostra os meses mais recentes. Fale com o Ledgr se precisar de um mês mais antigo.")).toBeInTheDocument();
-    expect(within(painel()).getByRole("heading", { name: "Setembro de 2026" })).toBeInTheDocument();
+    async function abrirCortada(pares: ParDoFechamento[], mesInteiro: string | null, mes = "2026-08") {
+      carregarFechamentos.mockResolvedValue({
+        ok: true,
+        dados: { pares, fechamentos: [fechamento("2026-07")], corte: { mesInteiro, lidoAte: "2026-08-20T12:00:00Z" } },
+      });
+      return render(await FechamentosPage({ searchParams: Promise.resolve({ mes }) }));
+    }
+
+    beforeEach(() => {
+      carregarFechamentosAnteriores.mockReset().mockResolvedValue({
+        ok: true,
+        dados: { pares: [SETEMBRO_EM_ABERTO, AGOSTO_PRONTO, JULHO], corte: null, naoLidasIndisponivel: false },
+      });
+    });
+
+    it("traz os meses que faltavam com a situação deles, sem trocar o mês aberto no painel", async () => {
+      const user = userEvent.setup();
+      await abrirCortada([SETEMBRO_EM_ABERTO, AGOSTO_PRONTO], "2026-08");
+      expect(screen.getByText("2 competências · desde agosto de 2026")).toBeInTheDocument();
+      expect(screen.getByText("Os meses anteriores a agosto de 2026 ainda não foram carregados.")).toBeInTheDocument();
+      expect(screen.queryByText(/Fale com o Ledgr/)).not.toBeInTheDocument();
+
+      await user.click(botao());
+
+      expect(await screen.findByText("Todos os meses foram carregados.")).toHaveFocus();
+      // a abertura já leu as mil primeiras execuções: o clique lê até a segunda milhar
+      expect(carregarFechamentosAnteriores).toHaveBeenCalledExactlyOnceWith(2);
+      expect(screen.getByText("3 competências")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Todos (3)" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Fechados (1)" })).toBeInTheDocument();
+      expect(within(painel()).getByRole("heading", { name: "Agosto de 2026" })).toBeInTheDocument();
+    });
+
+    it("se a carga falha, os meses continuam na tela e dá para tentar de novo", async () => {
+      const user = userEvent.setup();
+      await abrirCortada([SETEMBRO_EM_ABERTO, AGOSTO_PRONTO], "2026-08");
+      carregarFechamentosAnteriores.mockResolvedValueOnce({ ok: false, status: 0, erro: SEM_SERVIDOR });
+      await user.click(botao());
+
+      expect(await screen.findByText("Não foi possível carregar os meses anteriores.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Todos (2)" })).toBeInTheDocument();
+      await user.click(botao("Tentar de novo"));
+      expect(await screen.findByText("Todos os meses foram carregados.")).toBeInTheDocument();
+      expect(carregarFechamentosAnteriores.mock.calls).toEqual([[2], [2]]);
+    });
+
+    it("o mês pedido no endereço que ainda não veio abre no painel quando chega", async () => {
+      const user = userEvent.setup();
+      await abrirCortada([SETEMBRO_EM_ABERTO, AGOSTO_PRONTO], "2026-08", "2026-07");
+      expect(within(painel()).getByRole("heading", { name: "Setembro de 2026" })).toBeInTheDocument();
+
+      await user.click(botao());
+
+      expect(await within(painel()).findByRole("heading", { name: "Julho de 2026" })).toBeInTheDocument();
+    });
+
+    it("com meses por carregar, o filtro vazio fala só dos carregados", async () => {
+      const user = userEvent.setup();
+      await abrirCortada([SETEMBRO_EM_ABERTO], "2026-09");
+      await user.click(screen.getByRole("button", { name: "Fechados (0)" }));
+      // julho está fechado, e ainda não veio
+      expect(screen.queryByText("Nenhum mês fechado ainda.")).not.toBeInTheDocument();
+      expect(screen.getByText("Nenhum mês em “Fechados” entre os carregados.")).toBeInTheDocument();
+    });
+
+    it("sem nenhum mês certo, não diz que não há mês: diz que falta carregar", async () => {
+      await abrirCortada([], null);
+      expect(screen.queryByText("Nenhum mês para fechar ainda.")).not.toBeInTheDocument();
+      expect(screen.queryByText("Nenhum mês.")).not.toBeInTheDocument();
+      expect(screen.getByText("Esta lista está incompleta: pode faltar o que foi conciliado até 20/08/2026.")).toBeInTheDocument();
+      expect(botao()).toBeInTheDocument();
+    });
   });
 
   it.each([true as const, undefined])("avisa e impede que o mês apareça pronto se faltou conferir os extratos (%s)", async (naoLidasIndisponivel) => {
     carregarFechamentos.mockResolvedValue({
       ok: true,
-      dados: { pares: [AGOSTO_PRONTO], fechamentos: [], naoLidasIndisponivel },
+      dados: { pares: [AGOSTO_PRONTO], fechamentos: [], corte: null, naoLidasIndisponivel },
     });
     render(await FechamentosPage({ searchParams: Promise.resolve({}) }));
 
@@ -383,6 +452,7 @@ describe("FechamentosPage", () => {
       carregarFechamentos.mockResolvedValue({
         ok: true,
         dados: {
+          corte: null,
           pares: [SETEMBRO_EM_ABERTO, AGOSTO_PRONTO],
           fechamentos: [fechamento("2026-08", { estado: "reaberto", reabertoPor: "Ana", reabertoEm: "2026-10-07T10:00:00Z" })],
         },
@@ -398,7 +468,7 @@ describe("FechamentosPage", () => {
       // fechado de novo, o aviso daquele intervalo sai
       carregarFechamentos.mockResolvedValue({
         ok: true,
-        dados: { pares: [SETEMBRO_EM_ABERTO, AGOSTO_PRONTO], fechamentos: [fechamento("2026-08")] },
+        dados: { pares: [SETEMBRO_EM_ABERTO, AGOSTO_PRONTO], fechamentos: [fechamento("2026-08")], corte: null },
       });
       tela.rerender(await FechamentosPage({ searchParams: Promise.resolve({ mes: "2026-08" }) }));
       await user.click(screen.getByRole("button", { name: /Agosto de 2026/ }));
@@ -640,7 +710,7 @@ describe("FechamentosPage", () => {
 
     describe("o aviso do navegador ao fechar a aba com uma ressalva pela metade", () => {
       const tela = async (fechamentos: Fechamento[] = []) => {
-        carregarFechamentos.mockResolvedValue({ ok: true, dados: { pares: [SETEMBRO_EM_ABERTO, AGOSTO_PRONTO], fechamentos } });
+        carregarFechamentos.mockResolvedValue({ ok: true, dados: { pares: [SETEMBRO_EM_ABERTO, AGOSTO_PRONTO], fechamentos, corte: null } });
         return naEmpresa(await FechamentosPage({ searchParams: Promise.resolve({}) }));
       };
       async function escrever(user: ReturnType<typeof userEvent.setup>) {
@@ -692,7 +762,7 @@ describe("FechamentosPage", () => {
         status: 409,
         erro: "Há 2 justificativas aguardando aprovação nesta competência. Aprove ou rejeite antes de fechar.",
       });
-      carregarFechamentos.mockResolvedValue({ ok: true, dados: { pares: [SETEMBRO_EM_ABERTO], fechamentos: [] } });
+      carregarFechamentos.mockResolvedValue({ ok: true, dados: { pares: [SETEMBRO_EM_ABERTO], fechamentos: [], corte: null } });
       const renderizado = render(await FechamentosPage({ searchParams: Promise.resolve({}) }));
 
       await user.click(within(painel()).getByRole("button", { name: "Fechar mesmo assim" }));
@@ -700,7 +770,7 @@ describe("FechamentosPage", () => {
       expect(within(painel()).queryByLabelText("Ressalva")).not.toBeInTheDocument();
 
       const aguardando = par("set", { acerto: 98.6, divergencias: { divergente_valor: 2 }, justificadas: 0, aguardandoAprovacao: 2 });
-      carregarFechamentos.mockResolvedValue({ ok: true, dados: { pares: [aguardando, AGOSTO_PRONTO], fechamentos: [] } });
+      carregarFechamentos.mockResolvedValue({ ok: true, dados: { pares: [aguardando, AGOSTO_PRONTO], fechamentos: [], corte: null } });
       renderizado.rerender(await FechamentosPage({ searchParams: Promise.resolve({}) }));
 
       expect(within(painel()).queryByLabelText("Ressalva")).not.toBeInTheDocument();
@@ -708,7 +778,7 @@ describe("FechamentosPage", () => {
       expect(within(painel()).getByRole("alert")).toHaveTextContent("Há 2 justificativas aguardando aprovação nesta competência.");
 
       // aprovadas as duas, a contagem volta a zero e o 409 que falava delas sai
-      carregarFechamentos.mockResolvedValue({ ok: true, dados: { pares: [SETEMBRO_EM_ABERTO, AGOSTO_PRONTO], fechamentos: [] } });
+      carregarFechamentos.mockResolvedValue({ ok: true, dados: { pares: [SETEMBRO_EM_ABERTO, AGOSTO_PRONTO], fechamentos: [], corte: null } });
       renderizado.rerender(await FechamentosPage({ searchParams: Promise.resolve({}) }));
       expect(within(painel()).queryByRole("alert")).not.toBeInTheDocument();
       expect(within(painel()).getByRole("button", { name: "Fechar mesmo assim" })).toBeInTheDocument();
@@ -776,7 +846,7 @@ describe("FechamentosPage", () => {
       const { rerender } = await renderizar(undefined, {}, [fechamento("2026-08")]);
       await user.click(screen.getByRole("button", { name: "Fechados (1)" }));
 
-      carregarFechamentos.mockResolvedValue({ ok: true, dados: { pares: [SETEMBRO_EM_ABERTO, AGOSTO_PRONTO], fechamentos: null } });
+      carregarFechamentos.mockResolvedValue({ ok: true, dados: { pares: [SETEMBRO_EM_ABERTO, AGOSTO_PRONTO], fechamentos: null, corte: null } });
       rerender(await FechamentosPage({ searchParams: Promise.resolve({}) }));
 
       expect(screen.queryByText("Nenhum mês fechado ainda.")).not.toBeInTheDocument();

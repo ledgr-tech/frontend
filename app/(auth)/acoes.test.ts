@@ -1031,6 +1031,13 @@ describe("contaDaSessao", () => {
     expect(conta.integracaoSistemaHabilitada).toBe(false);
     expect(conta.empresas[0].integracaoSistemaConfigurada).toBe(false);
   });
+
+  it("diz à tela quando a conta é a de demonstração (#730)", async () => {
+    fetch.mockImplementation(async () => Response.json(EU));
+    expect((await contaDaSessao()).demonstracao).toBeUndefined();
+    vi.stubEnv("LEDGR_CONTA_TESTE_EMAIL", EU.email);
+    expect((await contaDaSessao()).demonstracao).toBe(true);
+  });
 });
 
 describe("salvarPreferencias", () => {

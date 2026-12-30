@@ -38,6 +38,7 @@ export function Shell({
   contaInativa = false,
   mcpLiberado = true,
   indisponivel,
+  demonstracao,
   children,
 }: {
   /** Os avisos, que o layout começa a ler no servidor; a tela não espera por eles. */
@@ -72,6 +73,8 @@ export function Shell({
   mcpLiberado?: boolean;
   /** O `GET /me` falhou: as telas dizem isso, em vez de afirmar papel, plano ou cobrança. */
   indisponivel?: boolean;
+  /** A conta de demonstração, ou uma que o `GET /me` não deixou identificar: nada da pessoa fica no navegador. */
+  demonstracao?: boolean;
   children: ReactNode;
 }) {
   const [naoSaiu, setNaoSaiu] = useState(false);
@@ -101,6 +104,7 @@ export function Shell({
         contaInativa={contaInativa}
         mcpLiberado={mcpLiberado}
         indisponivel={indisponivel}
+        demonstracao={demonstracao}
       >
         <LucideProvider strokeWidth={TRACO_ICONE}>
           {/* o primeiro Tab da tela: quem usa só o teclado pula o menu e a barra de cima */}

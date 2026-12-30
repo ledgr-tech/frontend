@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Revisao } from "./revisao";
 import type { Rascunho } from "../acoes";
@@ -35,6 +35,8 @@ vi.mock("../acoes", () => ({
 const LINHA = { id: "linha-1", numero: 1, data: "2026-10-01", descricao: "Recebimento inicial", valor: "200" };
 const INICIAL: Rascunho = {
   id: "importacao-1",
+  pagina: 1,
+  porPagina: 1000,
   total: 2,
   itens: [LINHA, { id: "linha-2", numero: 2, data: "2026-10-15", descricao: "Recebimento mantido", valor: "100" }],
   resumo: {
@@ -93,7 +95,11 @@ describe("Revisao da importação via IA", () => {
     await user.click(screen.getByRole("button", { name: "Acrescentar linha" }));
     await user.type(screen.getByLabelText("Valor (nova linha)"), "999");
     await user.click(screen.getByRole("button", { name: "Corrigir linha 2" }));
+    expect(screen.getByLabelText("Valor (nova linha)")).toHaveValue("999");
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    await user.click(screen.getByRole("button", { name: "Corrigir linha 2" }));
     expect(screen.getByLabelText("Valor (linha 2)")).toHaveValue("100");
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
     await user.click(screen.getByRole("button", { name: "Corrigir linha 1" }));
     expect(screen.getByLabelText("Valor (linha 1)")).toHaveValue("200");
     expect(confirmar()).toBeDisabled();
@@ -165,7 +171,7 @@ describe("Revisao da importação via IA", () => {
 
     await removerLinha1(user);
 
-    expect(acoes.carregar).toHaveBeenCalledWith(INICIAL.id);
+    expect(acoes.carregar).toHaveBeenCalledWith(INICIAL.id, 1);
     expect(confirmar()).toHaveAccessibleName("Confirmar 1 lançamento");
     expect(resumo().getByText(/Saldo final do arquivo:/)).toHaveTextContent(/R\$\s*1\.234,56 em 15\/10\/2026/);
     expect(resumo().getByText(/R\$\s*100,00/)).toBeVisible();
@@ -302,6 +308,7 @@ describe("Revisao da importação via IA", () => {
     await user.click(screen.getByRole("button", { name: "Corrigir linha 1" }));
     await user.click(screen.getByRole("button", { name: "Salvar" }));
     expect(screen.getByRole("button", { name: "Cancelar" })).toBeDisabled();
+    expect(screen.getByLabelText("Valor (linha 1)")).toBeDisabled();
 
     terminar({ ok: true, dados: { linha: { ...LINHA, valor: "150" }, resumo: INICIAL.resumo } });
     expect(await screen.findByText(/R\$\s*150,00/)).toBeVisible();
@@ -328,7 +335,7 @@ describe("Revisao da importação via IA", () => {
 
     await removerLinha1(user);
     expect(acoes.remover).toHaveBeenCalledWith(INICIAL.id, LINHA.id);
-    expect(acoes.carregar).toHaveBeenCalledWith(INICIAL.id);
+    expect(acoes.carregar).toHaveBeenCalledWith(INICIAL.id, 1);
     expect(screen.queryByText("Recebimento inicial")).not.toBeInTheDocument();
     expect(resumo().getByText(/R\$\s*100,00/)).toBeVisible();
     expect(resumo().getByText("15/10/2026 a 15/10/2026")).toBeVisible();
@@ -350,7 +357,7 @@ describe("Revisao da importação via IA", () => {
     expect(await resumo().findByText(/R\$\s*4\.499,00/)).toBeVisible();
     expect(resumo().getByText(/R\$\s*9\.000,00/)).toBeVisible();
     expect(resumo().getByText("02/10/2026 a 15/10/2026")).toBeVisible();
-    expect(confirmar()).toHaveAccessibleName("Confirmar 1001 lançamentos");
+    expect(confirmar()).toHaveAccessibleName("Confirmar 1.001 lançamentos");
   });
 
   it("mantém linha e resumo se a exclusão falha", async () => {
@@ -384,6 +391,262 @@ describe("Revisao da importação via IA", () => {
     expect(acoes.carregar).toHaveBeenCalledTimes(2);
     expect(acoes.remover).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("Revisao em páginas (#730)", () => {
+  /** Um rascunho de verdade atrás das actions: página, numeração e resumo saem das mesmas linhas, como no backend. */
+  function rascunhoCom(quantas: number, porPagina: number) {
+    let linhas = Array.from({ length: quantas }, (_, i) => ({ id: `l-${i + 1}`, data: "2026-10-01", descricao: `Lançamento ${i + 1}`, valor: "1.00" }));
+    const resumo = () => ({ ...INICIAL.resumo, quantidade: linhas.length, totalEntradas: `${linhas.length}.00` });
+    const linha = (i: number) => ({ ...linhas[i], numero: i + 1 });
+    const pagina = (pedida: number): Rascunho => {
+      const servida = Math.max(1, Math.min(pedida, Math.ceil(linhas.length / porPagina)));
+      const inicio = (servida - 1) * porPagina;
+      return {
+        id: INICIAL.id, pagina: servida, porPagina, total: linhas.length, resumo: resumo(),
+        itens: linhas.slice(inicio, inicio + porPagina).map((_, i) => linha(inicio + i)),
+      };
+    };
+    acoes.carregar.mockImplementation(async (_id: string, pedida = 1) => ({ ok: true, dados: pagina(pedida) }));
+    acoes.corrigir.mockImplementation(async (_id: string, linhaId: string, campos: object) => {
+      linhas = linhas.map((l) => (l.id === linhaId ? { ...l, ...campos } : l));
+      return { ok: true, dados: { linha: linha(linhas.findIndex((l) => l.id === linhaId)), resumo: resumo() } };
+    });
+    acoes.remover.mockImplementation(async (_id: string, linhaId: string) => {
+      linhas = linhas.filter((l) => l.id !== linhaId);
+      return { ok: true, dados: null };
+    });
+    acoes.acrescentar.mockImplementation(async (_id: string, campos: { data: string; valor: string; descricao: string }) => {
+      linhas = [...linhas, { id: "nova", ...campos }];
+      return { ok: true, dados: { linha: linha(linhas.length - 1), resumo: resumo() } };
+    });
+    return pagina(1);
+  }
+
+  const paginas = () => within(screen.getByRole("navigation", { name: "Páginas do rascunho" }));
+  const irPara = (nome: "Anterior" | "Próxima") => fireEvent.click(paginas().getByRole("button", { name: nome }));
+  const linhasNaTela = () => within(screen.getByRole("table", { name: "Linhas importadas" })).getAllByRole("row").length - 1;
+  /** Desligado com aria-disabled: o disabled de verdade tiraria o foco do botão no navegador. */
+  function esperaDesligado(botao: HTMLElement) {
+    expect(botao).toHaveAttribute("aria-disabled", "true");
+    expect(botao).toBeEnabled();
+  }
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    acoes.confirmar.mockResolvedValue({ ok: true, dados: { extratoId: "extrato-1" } });
+  });
+
+  it("num rascunho de 1.250 linhas, a 1.250ª pode ser vista e corrigida, e a confirmação vale para todas", async () => {
+    render(<Revisao inicial={rascunhoCom(1250, 1000)} />);
+    expect(paginas().getByText("Linhas 1 a 1.000 de 1.250")).toBeVisible();
+    expect(linhasNaTela()).toBe(1000);
+    expect(screen.queryByText(/entram junto na confirmação/)).not.toBeInTheDocument();
+
+    irPara("Próxima");
+
+    expect(await paginas().findByText("Linhas 1.001 a 1.250 de 1.250")).toBeVisible();
+    expect(acoes.carregar).toHaveBeenCalledExactlyOnceWith(INICIAL.id, 2);
+    expect(linhasNaTela()).toBe(250);
+    expect(screen.queryByText("Lançamento 1000")).not.toBeInTheDocument();
+    esperaDesligado(paginas().getByRole("button", { name: "Próxima" }));
+
+    fireEvent.click(screen.getByLabelText("Corrigir linha 1250"));
+    fireEvent.change(screen.getByLabelText("Descrição (linha 1250)"), { target: { value: "Corrigida no fim" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+
+    expect(await screen.findByText("Corrigida no fim")).toBeVisible();
+    expect(acoes.corrigir).toHaveBeenCalledWith(INICIAL.id, "l-1250", expect.objectContaining({ descricao: "Corrigida no fim" }));
+    // continua na página da linha corrigida, e o botão conta o rascunho inteiro
+    expect(paginas().getByText("Linhas 1.001 a 1.250 de 1.250")).toBeVisible();
+    expect(confirmar()).toHaveAccessibleName("Confirmar 1.250 lançamentos");
+  });
+
+  it("enquanto a página não chega, diz que está carregando, e o segundo clique não pede outra", async () => {
+    const inicial = rascunhoCom(7, 3);
+    render(<Revisao inicial={inicial} />);
+    const servir = acoes.carregar.getMockImplementation()!;
+    let chegar!: () => void;
+    acoes.carregar.mockImplementationOnce((id: string, pedida: number) => new Promise((resolve) => { chegar = () => resolve(servir(id, pedida)); }));
+
+    irPara("Próxima");
+    expect(await paginas().findByText("Carregando…")).toBeVisible();
+    expect(screen.getByText("Lançamento 1")).toBeVisible();
+    irPara("Próxima");
+    await act(async () => chegar());
+
+    expect(paginas().getByText("Linhas 4 a 6 de 7")).toBeVisible();
+    expect(acoes.carregar).toHaveBeenCalledOnce();
+  });
+
+  it("com uma página só, não mostra a paginação", () => {
+    render(<Revisao inicial={rascunhoCom(3, 3)} />);
+    expect(screen.queryByRole("navigation", { name: "Páginas do rascunho" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["uma correção", "Corrigir linha 1", "Descrição (linha 1)"],
+    ["uma linha nova", "Acrescentar linha", "Descrição (nova linha)"],
+  ])("com %s aberta, não troca de página e diz por quê", async (_nome, abrir, campo) => {
+    const user = userEvent.setup();
+    render(<Revisao inicial={rascunhoCom(5, 3)} />);
+    await user.click(screen.getByRole("button", { name: abrir }));
+    await user.type(screen.getByLabelText(campo), " pela metade");
+    const outraLinha = screen.getByRole("button", { name: "Corrigir linha 2" });
+    expect(outraLinha).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remover linha 2" })).toBeDisabled();
+
+    const proxima = paginas().getByRole("button", { name: "Próxima" });
+    esperaDesligado(proxima);
+    expect(proxima).toHaveAccessibleDescription("Salve ou cancele a edição da linha antes de trocar de página.");
+    await user.click(proxima);
+    expect(acoes.carregar).not.toHaveBeenCalled();
+    expect((screen.getByLabelText(campo) as HTMLInputElement).value).toContain("pela metade");
+
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(proxima).not.toHaveAttribute("aria-disabled");
+    expect(outraLinha).toBeEnabled();
+  });
+
+  it("na última página o foco continua no botão, e o clique nele não pede página que não existe", async () => {
+    const user = userEvent.setup();
+    render(<Revisao inicial={rascunhoCom(5, 3)} />);
+    const proxima = paginas().getByRole("button", { name: "Próxima" });
+    esperaDesligado(paginas().getByRole("button", { name: "Anterior" }));
+    await user.click(proxima);
+    await screen.findByText("Lançamento 5");
+
+    expect(proxima).toHaveFocus();
+    esperaDesligado(proxima);
+    await user.keyboard("{Enter}");
+    expect(acoes.carregar).toHaveBeenCalledOnce();
+  });
+
+  it("com uma remoção em andamento, os botões das páginas mostram que esperam", async () => {
+    render(<Revisao inicial={rascunhoCom(5, 3)} />);
+    const remover = acoes.remover.getMockImplementation()!;
+    let terminar!: () => void;
+    acoes.remover.mockImplementationOnce((id: string, linha: string) => new Promise((resolve) => { terminar = () => resolve(remover(id, linha)); }));
+    fireEvent.click(screen.getByLabelText("Remover linha 1"));
+    fireEvent.click(screen.getByLabelText("Remover de vez a linha 1"));
+
+    const proxima = paginas().getByRole("button", { name: "Próxima" });
+    esperaDesligado(proxima);
+    await act(async () => terminar());
+
+    expect(await paginas().findByText("Linhas 1 a 3 de 4")).toBeVisible();
+    expect(proxima).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("se outra aba encurtou o rascunho para uma página, ainda dá para voltar à primeira", async () => {
+    render(<Revisao inicial={rascunhoCom(5, 3)} />);
+    irPara("Próxima");
+    await screen.findByText("Lançamento 5");
+    acoes.corrigir.mockResolvedValueOnce({ ok: true, dados: { linha: { ...LINHA, id: "l-5", numero: 2 }, resumo: { ...INICIAL.resumo, quantidade: 2 } } });
+    fireEvent.click(screen.getByLabelText("Corrigir linha 5"));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(confirmar()).toHaveAccessibleName("Confirmar 2 lançamentos"));
+
+    irPara("Anterior");
+    expect(await screen.findByText("Lançamento 1")).toBeVisible();
+  });
+
+  it("acrescentar leva à página em que a linha entrou, que é a última", async () => {
+    const user = userEvent.setup();
+    render(<Revisao inicial={rascunhoCom(6, 3)} />);
+    await user.click(screen.getByRole("button", { name: "Acrescentar linha" }));
+    fireEvent.change(screen.getByLabelText("Data (nova linha)"), { target: { value: "2026-10-31" } });
+    await user.type(screen.getByLabelText("Descrição (nova linha)"), "Tarifa esquecida");
+    await user.type(screen.getByLabelText("Valor (nova linha)"), "-9,90");
+    await user.click(screen.getByRole("button", { name: "Salvar" }));
+
+    // seis linhas em duas páginas cheias: a sétima abre a terceira
+    expect(await screen.findByText("Tarifa esquecida")).toBeVisible();
+    expect(paginas().getByText("Linhas 7 a 7 de 7")).toBeVisible();
+    expect(acoes.acrescentar).toHaveBeenCalledOnce();
+    expect(screen.queryByLabelText("Descrição (nova linha)")).not.toBeInTheDocument();
+  });
+
+  it("se a página da linha nova não abre, diz que ela entrou, para ninguém acrescentar de novo", async () => {
+    const user = userEvent.setup();
+    render(<Revisao inicial={rascunhoCom(6, 3)} />);
+    acoes.carregar.mockResolvedValue({ ok: false, status: 503, erro: "Fora do ar." });
+    await user.click(screen.getByRole("button", { name: "Acrescentar linha" }));
+    await user.click(screen.getByRole("button", { name: "Salvar" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("A linha foi acrescentada no fim do rascunho, mas não foi possível abrir a página dela.");
+    expect(screen.queryByLabelText("Descrição (nova linha)")).not.toBeInTheDocument();
+    expect(screen.getByText("Lançamento 1")).toBeVisible();
+    expect(confirmar()).toHaveAccessibleName("Confirmar 7 lançamentos");
+  });
+
+  it("excluir no meio puxa a linha seguinte para a página, sem repetir nem pular nenhuma", async () => {
+    render(<Revisao inicial={rascunhoCom(5, 3)} />);
+    fireEvent.click(screen.getByLabelText("Remover linha 2"));
+    fireEvent.click(screen.getByLabelText("Remover de vez a linha 2"));
+
+    expect(await screen.findByText("Lançamento 4")).toBeVisible();
+    expect(screen.queryByText("Lançamento 2")).not.toBeInTheDocument();
+    expect(paginas().getByText("Linhas 1 a 3 de 4")).toBeVisible();
+
+    irPara("Próxima");
+    expect(await screen.findByText("Lançamento 5")).toBeVisible();
+    expect(screen.queryByText("Lançamento 4")).not.toBeInTheDocument();
+  });
+
+  it("excluir a única linha da última página volta à anterior", async () => {
+    render(<Revisao inicial={rascunhoCom(7, 3)} />);
+    irPara("Próxima");
+    await screen.findByText("Lançamento 4");
+    irPara("Próxima");
+    await screen.findByText("Lançamento 7");
+
+    fireEvent.click(screen.getByLabelText("Remover linha 7"));
+    fireEvent.click(screen.getByLabelText("Remover de vez a linha 7"));
+
+    expect(await screen.findByText("Lançamento 6")).toBeVisible();
+    expect(paginas().getByText("Linhas 4 a 6 de 6")).toBeVisible();
+    esperaDesligado(paginas().getByRole("button", { name: "Próxima" }));
+    expect(confirmar()).toHaveAccessibleName("Confirmar 6 lançamentos");
+  });
+
+  it("a página que não abre deixa a atual na tela, com o motivo, e dá para tentar de novo", async () => {
+    render(<Revisao inicial={rascunhoCom(5, 3)} />);
+    acoes.carregar.mockRejectedValueOnce(new Error("rede"));
+    irPara("Próxima");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(SEM_SERVIDOR);
+    expect(screen.getByText("Lançamento 1")).toBeVisible();
+    expect(paginas().getByText("Linhas 1 a 3 de 5")).toBeVisible();
+    expect(confirmar()).toBeEnabled();
+
+    irPara("Próxima");
+    expect(await screen.findByText("Lançamento 5")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("a remoção que esperava confirmação não passa para outra página", async () => {
+    render(<Revisao inicial={rascunhoCom(5, 3)} />);
+    fireEvent.click(screen.getByLabelText("Remover linha 1"));
+    irPara("Próxima");
+    await screen.findByText("Lançamento 5");
+    irPara("Anterior");
+
+    expect(await screen.findByText("Lançamento 1")).toBeVisible();
+    expect(screen.queryByLabelText("Remover de vez a linha 1")).not.toBeInTheDocument();
+    expect(acoes.remover).not.toHaveBeenCalled();
+  });
+
+  it("com a conta inativa, ainda dá para ver todas as páginas", async () => {
+    render(
+      <ProvedorDaConta preferencias={null} contaInativa>
+        <Revisao inicial={rascunhoCom(5, 3)} />
+      </ProvedorDaConta>,
+    );
+    irPara("Próxima");
+    expect(await screen.findByText("Lançamento 5")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Corrigir linha 5" })).toBeDisabled();
   });
 });
 

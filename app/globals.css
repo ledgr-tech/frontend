@@ -238,7 +238,7 @@ p.eyebrow {
 /* o aperto responde ao clique na hora, antes de a página reagir */
 .btn:active:not(:disabled) { transform: scale(0.97); }
 /* desligado, mas legível: a 45% o rótulo sumia no tema claro ("Baixar PDF", os planos da Assinatura) */
-.btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn:disabled, button.btn[aria-disabled="true"] { opacity: 0.6; cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {
   .btn { transition: none; }
   .faq-item::details-content { transition: none; }
@@ -598,9 +598,11 @@ p.eyebrow {
 .ia-erros-topo { display: flex; align-items: center; gap: 10px; }
 .ia-erros p { margin: 0; font-size: var(--texto-corpo); }
 .ia-erros .table { font-size: var(--texto-corpo); }
-.ia-rolavel { overflow-x: auto; min-width: 0; }
-.ia-rev { min-width: 0; border: 1px solid var(--color-divider); border-radius: var(--radius-sm); background: var(--folha-sistema); box-shadow: var(--shadow-md); overflow: hidden; }
-.ia-rev-cabeca { display: flex; flex-direction: column; gap: 3px; padding: 16px 20px; border-bottom: 1px solid var(--color-divider); }
+/* relative: o "Ações" só do leitor de tela rola com a tabela, em vez de alargar a página no celular */
+.ia-rolavel { overflow-x: auto; min-width: 0; position: relative; }
+/* clip, e não hidden: com hidden a faixa das páginas grudaria na folha, e não na janela */
+.ia-rev { min-width: 0; border: 1px solid var(--color-divider); border-radius: var(--radius-sm); background: var(--folha-sistema); box-shadow: var(--shadow-md); overflow: clip; }
+.ia-rev-cabeca { display: flex; flex-direction: column; gap: 3px; padding: 16px 20px; border-bottom: 1px solid var(--color-divider); scroll-margin-top: calc(var(--app-topo-altura, 78px) + 12px); }
 .ia-rev-cabeca .rotulo { display: flex; align-items: center; gap: 6px; }
 .ia-rev-cabeca > span:last-child { font-size: var(--texto-destaque); font-weight: 600; overflow-wrap: anywhere; }
 .ia-rev .table { width: 100%; min-width: 520px; font-size: var(--texto-corpo); background: transparent; }
@@ -608,6 +610,11 @@ p.eyebrow {
 .ia-rev-pe { display: flex; flex-direction: column; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--color-divider); }
 .ia-rev-nota { margin: 0; padding: 10px 20px; border-bottom: 1px solid var(--color-divider); font-size: var(--texto-corpo); color: var(--texto-apagado); }
 .ia-rev .input { width: 100%; }
+/* as páginas do rascunho (#730): presas sob a barra do topo, porque uma página tem até mil linhas */
+.ia-rev-paginas { position: sticky; top: var(--app-topo-altura, 0px); z-index: 5; padding: 10px 20px; border-bottom: 1px solid var(--color-divider); background: var(--folha-sistema); }
+.ia-rev-paginas > :is(.nova-nota, .campo-erro) { flex-basis: 100%; }
+/* o Shift+Tab não deixa o focado atrás da faixa: a folga cobre a faixa com a nota ou o erro (WCAG 2.4.11) */
+.ia-rev > .ia-rev-paginas ~ :is(.ia-rolavel, .ia-rev-pe) :is(button, input) { scroll-margin-top: calc(var(--app-topo-altura, 78px) + 130px); }
 
 /* estreito: as folhas mais baixas e quase inteiras, o card da IA com o mascote embaixo */
 /* sem sobreposição: o texto de uma folha nunca fica por baixo da outra; o elo vai ao meio, entre as duas */
@@ -5885,6 +5892,8 @@ html[data-tema="escuro"] .app-shell {
   margin: 0; padding: 10px 14px; border-radius: var(--radius-md); border: 1px solid var(--color-divider);
   font-size: var(--texto-corpo); line-height: 1.6; color: var(--texto-apagado);
 }
+/* o fim de Conciliações e de Fechamentos (#730): no celular o botão desce sem colar na frase */
+.meses-anteriores { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* a revisão no fim da conciliação: o mesmo filete neutro, porque é convite a conferir, e não sucesso */
 /* o papel, a sombra e a borda vêm do .card, como nos outros cartões principais do app */
 .revisao {

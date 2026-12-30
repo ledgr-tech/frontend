@@ -219,7 +219,7 @@ const PERGUNTAS = [
   {
     pergunta: "E se o CSV do meu sistema vier em outro formato?",
     resposta:
-      "Funciona também: na importação você aponta qual coluna é data, descrição e valor, e o Ledgr ajusta o arquivo. Por enquanto, esse passo se repete a cada importação.",
+      "Funciona também: na importação você aponta qual coluna é data, descrição e valor, e o Ledgr ajusta o arquivo. No mesmo navegador, ele lembra essa escolha: no próximo arquivo com o mesmo cabeçalho, as colunas já vêm preenchidas e você só confere.",
   },
   {
     pergunta: "Quem decide o que é divergência?",

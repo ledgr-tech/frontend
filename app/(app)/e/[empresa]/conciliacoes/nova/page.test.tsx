@@ -672,6 +672,74 @@ describe("NovaConciliacaoPage", () => {
       await waitFor(() => expect(push).toHaveBeenCalledWith("/conciliacoes/extrato-banco?sistema=extrato-sistema"));
     });
 
+    describe("as colunas da última vez (#730)", () => {
+      const OUTRO_MES = [
+        "DT_LANC;HISTORICO;DOC;DEB;CRED",
+        "02/10/2026;Aluguel;00093;4.200,00;0,00",
+      ].join("\n");
+      const EMPRESA = { id: "3f1c0d5e-8a42-4b77-9c31-0d9e4a6f1b20", razaoSocial: "Telha Certa Ltda", nome: "Telha Certa", cnpj: "" };
+      const OUTRA = { ...EMPRESA, id: "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d", nome: "Mercadinho" };
+
+      async function enviar(csv: string, { empresa = EMPRESA, demonstracao = false } = {}) {
+        cleanup();
+        enviarExtrato.mockClear();
+        const user = userEvent.setup();
+        render(
+          <ProvedorDaEmpresa ativa={empresa} empresas={[empresa]}>
+            <ProvedorDaConta preferencias={null} email="ana@telhacerta.com.br" demonstracao={demonstracao}>
+              <NovaConciliacaoPage />
+            </ProvedorDaConta>
+          </ProvedorDaEmpresa>,
+        );
+        await user.upload(screen.getByLabelText("Extrato do banco"), arquivo("banco.ofx"));
+        await user.upload(screen.getByLabelText("Extrato do sistema"), arquivo("razao.csv", 0, csv));
+        await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
+        return user;
+      }
+
+      async function mapearPelaPrimeiraVez(opcoes?: Parameters<typeof enviar>[1]) {
+        const user = await enviar(CSV_CIGAM, opcoes);
+        await user.click(await screen.findByRole("button", { name: "Apontar as colunas" }));
+        for (const coluna of ["DEB", "CRED"]) {
+          await user.click(within(screen.getByRole("group", { name: `Papel da coluna ${coluna}` })).getByRole("button", { name: "Valor" }));
+        }
+        await user.click(screen.getByRole("button", { name: "Confirmar mapeamento" }));
+        await waitFor(() => expect(enviarExtrato).toHaveBeenCalledTimes(2));
+      }
+
+      beforeEach(() => {
+        window.localStorage.clear();
+        // dois meses seguidos: o envio responde todas as vezes, não só as duas primeiras
+        enviarExtrato.mockReset();
+        enviarExtrato.mockImplementation(async (dados: FormData) => ({ ok: true, dados: { extratoId: `extrato-${dados.get("origem")}` } }));
+      });
+
+      it("vêm prontas no mês seguinte, e só sobem depois de a pessoa confirmar", async () => {
+        await mapearPelaPrimeiraVez();
+
+        const user = await enviar(OUTRO_MES);
+        expect(await screen.findByText(/já vêm preenchidas com a sua última escolha/)).toBeInTheDocument();
+        expect(enviarExtrato).not.toHaveBeenCalled();
+
+        await user.click(screen.getByRole("button", { name: "Confirmar mapeamento" }));
+        await waitFor(() => expect(enviarExtrato).toHaveBeenCalledTimes(2));
+        expect(await textoEnviado(1)).toBe("data;valor;descricao\n2026-10-02;-4200.00;Aluguel\n");
+      });
+
+      it("não passam para outra empresa", async () => {
+        await mapearPelaPrimeiraVez();
+        await enviar(OUTRO_MES, { empresa: OUTRA });
+        expect(await screen.findByRole("heading", { name: "Não deu para conciliar" })).toBeInTheDocument();
+      });
+
+      it("não são guardadas na conta de demonstração", async () => {
+        await mapearPelaPrimeiraVez({ demonstracao: true });
+        expect(JSON.stringify(Object.keys(window.localStorage))).not.toContain("colunas");
+        await enviar(OUTRO_MES, { demonstracao: true });
+        expect(await screen.findByRole("heading", { name: "Não deu para conciliar" })).toBeInTheDocument();
+      });
+    });
+
     it("volta ao formulário sem o arquivo quando a pessoa prefere subir outro", async () => {
       const user = await enviarOsDois(arquivo("razao.csv", 0, CSV_CIGAM));
 
