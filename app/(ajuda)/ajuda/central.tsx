@@ -1,4 +1,4 @@
-import { CONTATO } from "@/lib/medidor-de-planos";
+import { SUPORTE, escreverPara } from "@/lib/contatos";
 import { PAGINAS, paginaDeAjuda, type PaginaDeAjuda } from "./paginas";
 import { TelaDaCentral, type PaginaNoMenu } from "./tela-da-central";
 
@@ -21,8 +21,8 @@ export function CentralDeAjuda({ id, endereco = null }: { id: string; endereco?:
       telas={TELAS}
       endereco={endereco}
       contato={
-        <a href={`mailto:${CONTATO}`} className="ajd-link">
-          {CONTATO}
+        <a href={escreverPara(SUPORTE)} className="ajd-link">
+          {SUPORTE}
         </a>
       }
     />

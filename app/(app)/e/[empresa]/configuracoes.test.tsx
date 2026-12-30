@@ -688,7 +688,7 @@ describe("Configuracoes", () => {
     const linha = linhaDe("Excluir os dados da empresa");
     expect(within(linha).getByRole("link", { name: "Pedir por e-mail" })).toHaveAttribute(
       "href",
-      "mailto:ledgrtech@gmail.com?subject=Excluir%20dados%20da%20empresa",
+      "mailto:contato@ledgrfinance.com.br?subject=Excluir%20dados%20da%20empresa",
     );
     expect(within(linha).getByText(/a partir do e-mail da conta/)).toBeInTheDocument();
   });

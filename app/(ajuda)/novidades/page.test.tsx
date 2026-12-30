@@ -99,6 +99,6 @@ describe("a página de Novidades", () => {
     const { pedidos, total } = contarPedidos(EDICOES);
     const card = screen.getByRole("region", { name: /O que falta no seu dia a dia/ });
     expect(card).toHaveTextContent(`${pedidos} das ${total} novidades destas edições começaram como pedido de cliente.`);
-    expect(within(card).getByRole("link", { name: "Enviar uma sugestão" }).getAttribute("href")).toMatch(/^mailto:ledgrtech@gmail\.com\?subject=/);
+    expect(within(card).getByRole("link", { name: "Enviar uma sugestão" }).getAttribute("href")).toMatch(/^mailto:suporte@ledgrfinance\.com\.br\?subject=/);
   });
 });

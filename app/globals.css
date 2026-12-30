@@ -1991,7 +1991,7 @@ html[data-abrindo="topo"]:not(:has(:target)) .landing > :is(section:nth-of-type(
 .regua-mede-em-breve::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--color-accent); }
 .regua-mede-acao { width: 100%; margin-top: 22px; padding: 12px 18px; color: var(--color-accent-700); border-color: var(--color-accent); }
 .regua-mede-acao:hover { background: color-mix(in srgb, var(--color-accent) 12%, transparent); }
-.regua-mede-rodape { margin: 10px 0 0; text-align: center; font-size: var(--texto-nota); color: color-mix(in srgb, #201f1d 58%, transparent); }
+.regua-mede-rodape { margin: 10px -14px 0; text-align: center; font-size: var(--texto-nota); color: color-mix(in srgb, #201f1d 58%, transparent); }
 @media (prefers-reduced-motion: no-preference) {
   /* a cada plano indicado, a folha desliza até a nova altura e o miolo entra de novo, os itens em cascata */
   .regua-mede-corpo { transition: height var(--dur-entrada) var(--ease-out); }
@@ -6643,14 +6643,14 @@ html[data-tema="escuro"] .ajd-barra-menu {
 .ajd-fig[data-na-camada] .ajd-demo-camada { background: none; backdrop-filter: none; }
 .ajd-fig[data-na-camada] :is(.mockup-principal, .vitrine-menu) { visibility: hidden; }
 .ajd-funcao .ajd-como { margin-top: 20px; font-size: var(--texto-legenda); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-apagado); }
-.ajd-passos { display: flex; flex-direction: column; gap: 12px; margin: 10px 0 0; padding: 0; list-style: none; counter-reset: passo; }
+.ajd-passos { display: flex; flex-direction: column; gap: 12px; margin: 10px 0 0; padding: 0; list-style: none; counter-reset: passo; overflow-wrap: anywhere; }
 .ajd-passos li { counter-increment: passo; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; }
 .ajd-passos li::before {
   content: counter(passo); display: grid; place-items: center; width: 26px; height: 26px; margin-top: 1px; border-radius: 50%;
   font-family: var(--font-titulo); font-size: var(--texto-destaque); font-weight: 600; color: var(--color-accent-700); border: 1.5px solid var(--color-accent);
 }
 .ajd-funcao .ajd-nota {
-  margin-top: 18px; padding: 12px 16px; border-left: 2px solid var(--color-accent); border-radius: 0 10px 10px 0;
+  overflow-wrap: anywhere; margin-top: 18px; padding: 12px 16px; border-left: 2px solid var(--color-accent); border-radius: 0 10px 10px 0;
   background: var(--color-surface); font-size: var(--texto-destaque);
 }
 

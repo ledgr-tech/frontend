@@ -127,7 +127,7 @@ describe("BarraSuperior", () => {
     await screen.findByRole("button", { name: /Avisos \d/ });
     const aviso = screen.getByRole("link", { name: "Conta inativa · falar com o Ledgr" });
     expect(aviso).toHaveClass("selo-risco");
-    expect(aviso).toHaveAttribute("href", "mailto:ledgrtech@gmail.com?subject=Reativar%20a%20conta");
+    expect(aviso).toHaveAttribute("href", "mailto:suporte@ledgrfinance.com.br?subject=Reativar%20a%20conta");
   });
 
   it("com a conta ativa, não fala de conta inativa", async () => {

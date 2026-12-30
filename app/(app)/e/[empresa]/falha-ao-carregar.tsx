@@ -1,13 +1,14 @@
 "use client";
 
 import { useTransition, type ReactNode } from "react";
+import { SUPORTE, escreverPara } from "@/lib/contatos";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
 import { TelaDeAviso } from "@/app/tela-de-aviso";
 
-const SUPORTE = (
+const SE_CONTINUAR = (
   <>
-    Se continuar, escreva para <a href="mailto:ledgrtech@gmail.com">ledgrtech@gmail.com</a>.
+    Se continuar, escreva para <a href={escreverPara(SUPORTE)}>{SUPORTE}</a>.
   </>
 );
 
@@ -30,9 +31,9 @@ export function causaDaFalha(status?: number, releitura = false): {
     };
   }
   if (status === undefined || status === 0 || status >= 500) {
-    return { texto: <>O Ledgr não conseguiu falar com o servidor agora. {nadaMudou}{SUPORTE}</>, mascote: "tomadas" };
+    return { texto: <>O Ledgr não conseguiu falar com o servidor agora. {nadaMudou}{SE_CONTINUAR}</>, mascote: "tomadas" };
   }
-  return { texto: <>O pedido não deu certo desta vez. {nadaMudou}{SUPORTE}</>, mascote: "neutro" };
+  return { texto: <>O pedido não deu certo desta vez. {nadaMudou}{SE_CONTINUAR}</>, mascote: "neutro" };
 }
 
 /**

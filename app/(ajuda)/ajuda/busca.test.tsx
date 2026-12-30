@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { CONTATO } from "@/lib/medidor-de-planos";
+import { SUPORTE } from "@/lib/contatos";
 import { buscarNaAjuda, prepararBusca } from "./buscar";
 import { CentralDeAjuda } from "./central";
 import { conteudoDaAjuda } from "./conteudo";
@@ -104,7 +104,7 @@ describe("a busca da Central", () => {
   /** O módulo novo a cada teste: o texto lido fica guardado nele. */
   async function abrir() {
     const { BuscaDaCentral } = await import("./busca");
-    render(<BuscaDaCentral contato={<a href={`mailto:${CONTATO}`}>{CONTATO}</a>} />);
+    render(<BuscaDaCentral contato={<a href={`mailto:${SUPORTE}`}>{SUPORTE}</a>} />);
     return { user: userEvent.setup(), campo: screen.getByRole("combobox", { name: "Buscar na Central de ajuda" }) };
   }
 
@@ -207,7 +207,7 @@ describe("a busca da Central", () => {
     await user.type(campo, "xadrez");
     expect(await screen.findByText(/^Nada encontrado\. Tente outra palavra/)).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Nada encontrado");
-    expect(screen.getByRole("link", { name: CONTATO })).toHaveAttribute("href", `mailto:${CONTATO}`);
+    expect(screen.getByRole("link", { name: SUPORTE })).toHaveAttribute("href", `mailto:${SUPORTE}`);
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
@@ -240,8 +240,8 @@ describe("as páginas da Central", () => {
     const telas = screen.getByRole("navigation", { name: "Telas do Ledgr" });
     expect(within(telas).getByRole("combobox", { name: "Buscar na Central de ajuda" })).toBeInTheDocument();
     const fim = container.querySelector(".ajd-artigo")!.lastElementChild as HTMLElement;
-    expect(fim).toHaveTextContent(`Não achou o que procurava? Escreva para ${CONTATO}.`);
-    expect(within(fim).getByRole("link", { name: CONTATO })).toHaveAttribute("href", `mailto:${CONTATO}`);
+    expect(fim).toHaveTextContent(`Não achou o que procurava? Escreva para ${SUPORTE}.`);
+    expect(within(fim).getByRole("link", { name: SUPORTE })).toHaveAttribute("href", `mailto:${SUPORTE}`);
   });
 
   it("chegar pela âncora leva o foco à seção; sem âncora, ao título", async () => {

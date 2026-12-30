@@ -50,7 +50,7 @@ describe("ErroInesperado", () => {
     expect(document.querySelector("img")?.getAttribute("src")).toContain("mascote-neutro");
     expect(screen.getByText("3141592653")).toBeInTheDocument();
     expect(screen.queryByText(/does not exist/)).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "ledgrtech@gmail.com" })).toHaveAttribute("href", "mailto:ledgrtech@gmail.com");
+    expect(screen.getByRole("link", { name: "suporte@ledgrfinance.com.br" })).toHaveAttribute("href", "mailto:suporte@ledgrfinance.com.br");
     expect(screen.getByRole("link", { name: "Ir para a visão geral" })).toHaveAttribute("href", "/visao-geral");
 
     await user.click(screen.getByRole("button", { name: "Tentar de novo" }));

@@ -24,6 +24,7 @@ import { ConferenciaAMao, type Dor } from "./conferencia-a-mao";
 import { Depoimentos } from "./depoimentos";
 import { DicaDoMouse } from "./dica-do-mouse";
 import { Hero } from "./hero";
+import { CONTATO, escreverPara } from "@/lib/contatos";
 import { InkHover, MotionRoot, Reveal } from "../reveal";
 import { fonteDestaque } from "./fonte-destaque";
 import { PorDentro } from "./por-dentro";
@@ -237,7 +238,7 @@ function respostaDoCancelamento() {
   // e o encerramento da conta continua o dos Termos (pedido por e-mail)
   return cobrancaNoSite()
     ? "Sim, sem multa. O administrador cancela em Assinatura, no portal da Stripe, e o período já pago vale até o fim. O encerramento da conta e a exclusão dos dados podem ser pedidos por e-mail, como dizem os Termos."
-    : "Sim, sem multa nem aviso prévio: é só pedir por e-mail. E por enquanto ninguém paga nada, porque a cobrança ainda não está no ar.";
+    : `Sim, sem multa nem aviso prévio: é só pedir em ${CONTATO}. E por enquanto ninguém paga nada, porque a cobrança ainda não está no ar.`;
 }
 
 const RODAPE_COLUNAS = [
@@ -255,8 +256,8 @@ const RODAPE_COLUNAS = [
     titulo: "Empresa",
     itens: [
       { rotulo: "Preços", href: "#preco" },
-      { rotulo: "Contato", href: "mailto:ledgrtech@gmail.com" },
-      { rotulo: "ledgrtech@gmail.com", href: "mailto:ledgrtech@gmail.com" },
+      { rotulo: "Contato", href: escreverPara(CONTATO) },
+      { rotulo: CONTATO, href: escreverPara(CONTATO) },
       { rotulo: "Segurança", href: "/privacidade#seguranca" },
     ],
   },
@@ -716,7 +717,7 @@ export default async function LandingPage() {
                   color: "color-mix(in srgb, var(--color-text) 68%, transparent)",
                 }}
               >
-                Qualquer outra dúvida: ledgrtech@gmail.com
+                Qualquer outra dúvida: <a href={escreverPara(CONTATO)}>{CONTATO}</a>
               </span>
             </Reveal>
           </div>

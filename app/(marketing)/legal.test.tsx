@@ -14,7 +14,9 @@ describe("Termos e Privacidade", () => {
     expect(screen.getByRole("note")).toHaveTextContent("Em revisão jurídica.");
     // o que depende do jurídico aparece no lugar, não escondido
     expect(screen.getAllByText("Em definição:").length).toBeGreaterThan(0);
-    expect(screen.getByRole("link", { name: "ledgrtech@gmail.com" })).toBeInTheDocument();
+    for (const link of screen.getAllByRole("link", { name: "contato@ledgrfinance.com.br" })) {
+      expect(link).toHaveAttribute("href", "mailto:contato@ledgrfinance.com.br");
+    }
   });
 
   it("gives the sections the anchors the site footer's LGPD and Segurança links point to", () => {
@@ -37,6 +39,18 @@ describe("Termos e Privacidade", () => {
     expect(screen.getByText(/em até 15 dias, numa declaração completa/)).toBeInTheDocument();
     expect(screen.getByText(/reclamar à Autoridade Nacional de Proteção de Dados/)).toBeInTheDocument();
     expect(screen.getByText(/opor-se a um tratamento/)).toBeInTheDocument();
+  });
+
+  it("names who handles the e-mails people send us, and for how long", () => {
+    render(<PrivacidadePage />);
+    expect(screen.getByText(/o ImprovMX, que recebe os e-mails enviados aos endereços do Ledgr/)).toHaveTextContent(/dono do Gmail/);
+    expect(screen.getByText(/ficam 7 dias nos registros dele/)).toBeInTheDocument();
+  });
+
+  it("sends a Termos reader whose password leaked to support", () => {
+    render(<TermosPage />);
+    expect(screen.getByRole("link", { name: "suporte@ledgrfinance.com.br" })).toHaveAttribute("href", "mailto:suporte@ledgrfinance.com.br");
+    expect(screen.getByText(/Mantenha a senha só com você/)).toHaveTextContent("ou escreva para suporte@ledgrfinance.com.br.");
   });
 
   it("sends the Termos reader to that section", () => {

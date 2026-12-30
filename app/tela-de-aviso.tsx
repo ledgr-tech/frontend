@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { SUPORTE, escreverPara } from "@/lib/contatos";
 
 /**
  * A tela do mascote para quando a tela pedida não pode aparecer: o 404
@@ -83,7 +84,7 @@ export function ErroInesperado({
       texto={
         <>
           Tente de novo. Se continuar, escreva para{" "}
-          <a href="mailto:ledgrtech@gmail.com">ledgrtech@gmail.com</a>
+          <a href={escreverPara(SUPORTE)}>{SUPORTE}</a>
           {error.digest ? (
             <>
               {" "}

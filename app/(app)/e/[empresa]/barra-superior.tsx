@@ -9,6 +9,7 @@ import { MenuDeAjuda } from "./ajuda/menu-de-ajuda";
 import { diasRestantes, fraseCurtaDoTeste, fraseDoTeste } from "@/lib/assinatura";
 import { useAssinatura } from "./conta";
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
+import { SUPORTE, escreverPara } from "@/lib/contatos";
 import { useTeclaDeAtalho } from "@/lib/plataforma";
 import { usePresenca } from "@/lib/troca-suave";
 import { formatarMoeda, type LinhaComparacao } from "@/lib/mock-data";
@@ -384,7 +385,7 @@ export function BarraSuperior({
       {/* a conta inativa (backend #156), que o GET /me diz (backend #214) */}
       {contaInativa && (
         <a
-          href="mailto:ledgrtech@gmail.com?subject=Reativar%20a%20conta"
+          href={escreverPara(SUPORTE, "Reativar a conta")}
           className="selo selo-risco app-teste"
           aria-label="Conta inativa · falar com o Ledgr"
         >

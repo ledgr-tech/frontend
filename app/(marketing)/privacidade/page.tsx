@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DADOS_DA_CONEXAO } from "@/lib/conexao-ia";
+import { CONTATO, escreverPara } from "@/lib/contatos";
 import { DocumentoLegal, EmDefinicao } from "../documento-legal";
 
 export const metadata: Metadata = {
@@ -61,6 +62,10 @@ export default function PrivacidadePage() {
           e-mail. Sem erro, nada é enviado.
         </li>
         <li>
+          <strong>E-mails que você nos envia:</strong> o seu endereço de e-mail, o assunto e o que você
+          escrever ou anexar, para responder a você.
+        </li>
+        <li>
           <strong>Endereço IP:</strong> quando você entra, se cadastra, pede uma senha nova, aceita um
           convite ou faz outra ação com limite de tentativas, o servidor do app repassa ao servidor do
           Ledgr o endereço IP do seu navegador, para limitar as tentativas e proteger as contas.
@@ -86,7 +91,7 @@ export default function PrivacidadePage() {
       </p>
       <EmDefinicao>
         a base legal das finalidades que não são o contrato, como a proteção das contas, a contagem de
-        visitas e saber em que regiões estão os clientes.
+        visitas, a resposta a quem nos escreve e saber em que regiões estão os clientes.
       </EmDefinicao>
 
       <h2>Cookies</h2>
@@ -231,6 +236,12 @@ export default function PrivacidadePage() {
         atuam como suboperadores, com a autorização prevista nos{" "}
         <Link href="/termos">Termos de uso</Link>.
       </p>
+      <p>
+        Quando você nos escreve, a mensagem passa por mais dois fornecedores, que também processam dados fora do
+        Brasil: o ImprovMX, que recebe os e-mails enviados aos endereços do Ledgr e os encaminha, e o Google,
+        dono do Gmail, onde a equipe lê e guarda as mensagens. A nossa resposta sai pelo Resend. Não mande extratos
+        por e-mail: envie pelo app.
+      </p>
       <EmDefinicao>
         o registro das cláusulas-padrão de transferência internacional com cada fornecedor (Resolução
         CD/ANPD nº 19/2024).
@@ -262,8 +273,13 @@ export default function PrivacidadePage() {
           O que vai para a OpenAI para gerar uma explicação fica até 30 dias nos registros de
           monitoramento de abuso dela.
         </li>
+        <li>
+          O ImprovMX apaga o e-mail que você nos envia depois de entregar. O remetente, o destinatário e o assunto
+          ficam 7 dias nos registros dele.
+        </li>
       </ul>
       <EmDefinicao>o prazo de exclusão dos dados depois que a conta é encerrada.</EmDefinicao>
+      <EmDefinicao>por quanto tempo a equipe guarda os e-mails que você nos envia.</EmDefinicao>
       <EmDefinicao>
         a guarda dos registros de acesso (data, hora e endereço IP) por 6 meses, como pede o Marco Civil da
         Internet (art. 15).
@@ -286,7 +302,7 @@ export default function PrivacidadePage() {
         também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD), pelo site gov.br/anpd.
       </p>
       <p>
-        Por enquanto, os pedidos são feitos por e-mail. Nas configurações, você desativa a sua conta: o
+        Por enquanto, os pedidos são feitos por e-mail, em <a href={escreverPara(CONTATO)}>{CONTATO}</a>. Nas configurações, você desativa a sua conta: o
         acesso acaba e o e-mail fica livre. A exclusão dos dados da empresa é feita a pedido, por e-mail.
         Nos extratos, em que a sua empresa é a controladora, o pedido de uma
         pessoa citada numa descrição é atendido pela sua empresa, com a ajuda do Ledgr.
@@ -299,6 +315,10 @@ export default function PrivacidadePage() {
         os <Link href="/termos">Termos de uso</Link>.
       </p>
       <ul>
+        <li>
+          30 de dezembro de 2026: os endereços de contato passaram para o domínio do Ledgr, e entraram o
+          ImprovMX, que encaminha esses e-mails, e o Gmail, onde a equipe os lê.
+        </li>
         <li>
           30 de dezembro de 2026: o cadastro não pede mais o sistema de gestão, que nunca foi enviado
           nem guardado.

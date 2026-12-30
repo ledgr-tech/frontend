@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CONTATO, escreverPara } from "@/lib/contatos";
 import { CabecalhoSite } from "./cabecalho-site";
 
 /**
@@ -25,7 +26,7 @@ export function DocumentoLegal({ titulo, versao, children }: { titulo: string; v
           </p>
           {children}
           <p className="legal-contato">
-            Dúvidas e pedidos: <a href="mailto:ledgrtech@gmail.com">ledgrtech@gmail.com</a>
+            Dúvidas e pedidos: <a href={escreverPara(CONTATO)}>{CONTATO}</a>
           </p>
         </article>
       </main>

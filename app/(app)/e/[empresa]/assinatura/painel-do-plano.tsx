@@ -16,6 +16,7 @@ import {
   type PlanoId,
   type PrecoDoPlano,
 } from "@/lib/assinatura";
+import { COMERCIAL, escreverPara } from "@/lib/contatos";
 import { textoDoLimite, type Limite, type LimitesDaConta } from "@/lib/limites";
 import { useRoteador } from "@/lib/roteador";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
@@ -356,7 +357,7 @@ function Comparacao({
       )}
       <p className="fech-passo-texto ass-painel-texto">Para trocar de plano, fale com a gente.</p>
       <div className="conc-previa-acoes">
-        <a href="mailto:ledgrtech@gmail.com?subject=Trocar%20de%20plano" className="btn btn-primary">
+        <a href={escreverPara(COMERCIAL, "Trocar de plano")} className="btn btn-primary">
           Fale com a gente para trocar
         </a>
       </div>

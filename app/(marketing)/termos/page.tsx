@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CONTATO, SUPORTE, escreverPara } from "@/lib/contatos";
 import { DocumentoLegal, EmDefinicao } from "../documento-legal";
 
 export const metadata: Metadata = {
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function TermosPage() {
   return (
-    <DocumentoLegal titulo="Termos de uso" versao="25 de dezembro de 2026">
+    <DocumentoLegal titulo="Termos de uso" versao="30 de dezembro de 2026">
       <h2>O serviço</h2>
       <p>
         O Ledgr concilia o extrato do banco com o extrato do sistema de gestão da sua empresa: casa os
@@ -27,8 +28,8 @@ export default function TermosPage() {
       <ul>
         <li>Quem cria a conta, ou cadastra uma empresa nela, declara que pode agir em nome dessa empresa.</li>
         <li>
-          Mantenha a senha só com você. Se desconfiar que mais alguém sabe, troque a senha ou escreva para
-          o suporte.
+          Mantenha a senha só com você. Se desconfiar que mais alguém sabe, troque a senha ou escreva para{" "}
+          <a href={escreverPara(SUPORTE)}>{SUPORTE}</a>.
         </li>
         <li>
           Uma conta pode ter várias empresas e várias pessoas, cada uma com um papel: administrador, gestor
@@ -104,7 +105,8 @@ export default function TermosPage() {
 
       <h2>Encerramento</h2>
       <p>
-        Você pode pedir o encerramento da conta e a exclusão dos dados a qualquer momento, por e-mail.
+        Você pode pedir o encerramento da conta e a exclusão dos dados a qualquer momento, por e-mail, em{" "}
+        <a href={escreverPara(CONTATO)}>{CONTATO}</a>.
       </p>
 
       <EmDefinicao>
@@ -114,6 +116,9 @@ export default function TermosPage() {
 
       <h2>Mudanças</h2>
       <ul>
+        <li>
+          30 de dezembro de 2026: os endereços de contato passaram para o domínio do Ledgr.
+        </li>
         <li>
           Em 25 de dezembro de 2026, esclarecemos o que o ChatGPT ou o Claude pode consultar em uma ou
           várias empresas escolhidas por quem autoriza. Retiramos os exemplos de telas de demonstração.

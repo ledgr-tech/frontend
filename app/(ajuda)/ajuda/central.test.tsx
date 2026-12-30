@@ -157,7 +157,7 @@ describe("o conteúdo da ajuda", () => {
       expect(cadastrar.passos?.join(" "), botao).toContain(botao);
     }
     const passosDoLimite = empresas.funcoes.find((funcao) => funcao.id === "limite")!.passos?.join(" ") ?? "";
-    expect(passosDoLimite).toContain("ledgrtech@gmail.com");
+    expect(passosDoLimite).toContain("comercial@ledgrfinance.com.br");
     expect(passosDoLimite).not.toContain("**Assinatura**");
 
     // a equipe mudou das Configurações para a aba Equipe desta página
