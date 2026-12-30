@@ -50,7 +50,7 @@ O cadastro usa a mesma cena
 
 - **Reações.** `reacaoDoMascote()`, em `cadastro/formulario.tsx`: `esperar` na conferência do CNPJ e na criação da conta, `consolar` no erro da etapa, `tapar` e `espiar` na senha, e `entrou` (joinha, depois palmas, depois braços para o alto) ao passar de etapa, por `JOINHA_MS` ou até a pessoa entrar em um campo, e com a conta criada. Nada disso atrasa a troca de etapa.
 - **Dados.** O número de letras vale para o campo em uso, menos a senha, da qual nada é passado.
-- **Altura.** `--cartao`, em `.cadastro-coluna`, é a mesma nas três etapas: o cartão cresce para baixo e o mascote não sai do lugar. Do tablet para cima ela reserva a linha dos três erros do passo de acesso, que cabem sem rolagem. No celular, com vários erros juntos, a tela rola. `data-google` soma o campo do nome.
+- **Altura.** `--cartao`, em `.cadastro-coluna`, é a mesma nas duas etapas: o cartão cresce para baixo e o mascote não sai do lugar. Do tablet para cima ela reserva a linha dos três erros do passo de acesso, que cabem sem rolagem. No celular, com vários erros juntos, a tela rola. `data-google` soma o campo do nome.
 - **Dica.** Fica ao lado do cartão e some abaixo de 1080 px de largura.
 
 ## Movimento do mascote

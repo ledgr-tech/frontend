@@ -129,8 +129,12 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
   const visiveis = useMemo(() => ordenadas.filter(
     (empresa) => (filtro === "todas" || empresa.situacao === filtro) && combina(empresa, termo),
   ), [ordenadas, filtro, termo]);
-  // a escolhida que o filtro ou a busca escondeu dá lugar à primeira à vista
-  const atual = visiveis.find((empresa) => empresa.id === escolhida) ?? visiveis[0] ?? null;
+  // a escolhida que o filtro ou a busca escondeu dá lugar à empresa ativa, se ela estiver à vista, senão à primeira
+  const atual =
+    visiveis.find((empresa) => empresa.id === escolhida) ??
+    visiveis.find((empresa) => empresa.id === ativa?.id) ??
+    visiveis[0] ??
+    null;
   useTrocaSuave(previa, atual?.id);
   const lista = useRef<HTMLDivElement>(null);
   useTrocaSuave(lista, filtro);

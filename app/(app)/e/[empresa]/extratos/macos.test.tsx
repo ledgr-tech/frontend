@@ -104,6 +104,7 @@ describe("Extratos em maços", () => {
     tela();
     expect(conciliacao().getByRole("heading", { name: "Outubro de 2026" })).toBeInTheDocument();
     expect(conciliacao().getByRole("link", { name: /Abrir a conciliação/ })).toHaveAttribute("href", "/conciliacoes/b-out");
+    expect(conciliacao().getByText("Abre sempre a versão em uso. Clique duas vezes no maço para ir direto.")).toBeInTheDocument();
     expect(conciliacao().getByRole("link", { name: /Enviar nova versão do sistema/ })).toHaveAttribute(
       "href",
       "/conciliacoes/nova?banco=b-out&sistemaAnterior=s-out-2",
@@ -182,6 +183,26 @@ describe("Extratos em maços", () => {
     (document.activeElement as HTMLElement | null)?.blur();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("group", { name: "Arquivos de Outubro de 2026" })).not.toBeInTheDocument());
+  });
+
+  it("no toque, a dica do maço fala em toque duplo", async () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((consulta: string) => ({
+      matches: consulta.includes("pointer: coarse"),
+      media: consulta,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+      onchange: null,
+    })) as typeof window.matchMedia;
+    try {
+      tela();
+      expect(await screen.findByText("Abre sempre a versão em uso. Toque duas vezes no maço para ir direto.")).toBeInTheDocument();
+    } finally {
+      window.matchMedia = original;
+    }
   });
 
   it("o clique duplo no maço abre a conciliação", async () => {

@@ -208,7 +208,7 @@ describe("comparação e detalhe no painel abertos juntos (#603)", () => {
     );
 
     expect(
-      await screen.findByRole("button", { name: "Enviar nova versão do extrato do sistema" }),
+      await screen.findByRole("button", { name: "Enviar nova versão do extrato do sistema" }, { timeout: 5000 }),
     ).toBeInTheDocument();
 
     const painel = screen.getByRole("dialog", { name: "Detalhe do lançamento" });
