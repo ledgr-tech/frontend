@@ -5,7 +5,9 @@
  *
  * - comum (globals.css, em toda rota): o que serve a mais de um grupo, o que não tem classe e toda dúvida;
  * - telas: só a landing (que tem réplicas do app) e o app usam;
- * - site, acesso e app: um grupo só usa;
+ * - site e acesso: um grupo só usa;
+ * - app: também entra na ajuda, que carrega as réplicas do app;
+ * - ajuda: só a Central e as Novidades usam;
  * - cabecalho: o menu do site, também carregado sob demanda pela 404.
  *
  * As folhas carregam nessa ordem, e a ordem decide empates de especificidade. Por isso uma regra que perderia um empate
@@ -18,14 +20,14 @@ import { dirname, join, resolve } from "node:path";
 export const GRUPOS = {
   site: ["app/(marketing)"],
   acesso: ["app/(auth)"],
-  // o resto que mostra telas do app; as gravações da Central são HTML dele
-  app: ["app/(app)", "app/(ajuda)", "app/(admin)", "app/(publico)", "app/(sem-empresa)", "public/ajuda"],
+  app: ["app/(app)", "app/(admin)", "app/(publico)", "app/(sem-empresa)"],
+  ajuda: ["app/(ajuda)", "public/ajuda"],
 };
-const ORDEM = { comum: 0, telas: 1, site: 2, acesso: 2, app: 2, cabecalho: 2 };
+const ORDEM = { comum: 0, telas: 1, site: 2, acesso: 2, app: 2, ajuda: 3, cabecalho: 2 };
 /** Quais folhas carregam juntas na mesma tela. */
 const JUNTAS = {
   telas: ["comum"], site: ["comum", "telas"], app: ["comum", "telas"], acesso: ["comum"],
-  cabecalho: ["comum", "telas"],
+  cabecalho: ["comum", "telas"], ajuda: ["comum", "telas", "app"],
 };
 
 const FONTE = /\.(tsx?|m?js|json)$/;
@@ -290,7 +292,11 @@ export function repartir(postcss, raiz, texto = readFileSync(join(raiz, "app/glo
       const grupos = Object.keys(GRUPOS).filter((g) => podeCasar(seletor, usos[g]));
       // A 404 faz parte da raiz, mas só o CabecalhoSite usa .site-* e traz a folha dele.
       const folha = seletor.startsWith(".site-") ? "cabecalho"
-        : podeCasar(seletor, emToda) || !grupos.length ? "comum" : grupos.length === 1 ? grupos[0] : grupos.join() === "site,app" ? "telas" : "comum";
+        : podeCasar(seletor, emToda) || !grupos.length ? "comum"
+        : grupos.length === 1 ? grupos[0]
+        : grupos.includes("acesso") ? "comum"
+        // A ajuda já carrega telas e app. Compartilhar com ela não leva o estilo para o login.
+        : grupos.includes("site") ? "telas" : "app";
       regras.push({ regra, seletor, grupos, folha, props, peso: especificidade(seletor), alvos: alvos(seletor) });
     }
   });
@@ -341,7 +347,7 @@ export default function estilosPorRota() {
   return {
     postcssPlugin: "estilos-por-rota",
     Once(raizCss, { postcss, result }) {
-      const [, raiz, folha = "comum"] = resolve(result.opts.from ?? "").replaceAll("\\", "/").match(/^(.*)\/app\/(?:globals|estilos\/(telas|site|acesso|app|cabecalho))\.css$/) ?? [];
+      const [, raiz, folha = "comum"] = resolve(result.opts.from ?? "").replaceAll("\\", "/").match(/^(.*)\/app\/(?:globals|estilos\/(telas|site|acesso|app|ajuda|cabecalho))\.css$/) ?? [];
       if (!raiz) return;
       const { folhas, arquivos } = repartirUmaVez(postcss, raiz);
       raizCss.removeAll();

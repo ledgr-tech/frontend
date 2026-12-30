@@ -1,9 +1,20 @@
 import { afterEach, describe, it, expect } from "vitest";
-import { PASSOS, lembrarPlano, passoDoPlano, planoDoVolume, planoLembrado, rotuloDoVolume, ULTIMO_PASSO, unidade, volumeDoPasso } from "./medidor-de-planos";
+import { DETALHES, PASSOS, lembrarPlano, passoDoPlano, planoDoVolume, planoLembrado, rotuloDoVolume, ULTIMO_PASSO, unidade, volumeDoPasso } from "./medidor-de-planos";
 
 afterEach(() => sessionStorage.clear());
 
 describe("o medidor de planos", () => {
+  it("inclui a conexão a partir do Padrão e mantém só o assistente como futuro", () => {
+    const conexao = "Conexão com o ChatGPT e o Claude";
+    expect(DETALHES.essencial.itens.some(([item]) => item === conexao)).toBe(false);
+    for (const plano of [DETALHES.padrao, DETALHES.avancado, DETALHES.volume]) {
+      expect(plano.itens).toContainEqual([conexao]);
+    }
+    for (const plano of [DETALHES.avancado, DETALHES.volume]) {
+      expect(plano.itens).toContainEqual(["Assistente de IA no Ledgr", true]);
+    }
+  });
+
   it("indica o plano pelo teto de conciliações de cada um, e acima de 125 o combinado com a equipe", () => {
     expect([1, 10, 11, 50, 51, 125, 126, 200].map(planoDoVolume)).toEqual([
       "essencial",
@@ -42,5 +53,13 @@ describe("o medidor de planos", () => {
     expect(planoLembrado()).toBe("avancado");
     sessionStorage.setItem("ledgr:plano-escolhido", "escala");
     expect(planoLembrado()).toBeNull();
+  });
+
+  it("lists team invites on every plan, without pinning the user limits the API already gives", () => {
+    expect(DETALHES.essencial.itens.map(([item]) => item)).toContain("Convites para a equipe");
+    expect(DETALHES.padrao.itens.map(([item]) => item)).toContain("Tudo do Essencial");
+    expect(DETALHES.avancado.itens.map(([item]) => item)).toContain("Tudo do Padrão");
+    expect(DETALHES.avancado.itens.map(([item]) => item)).not.toContain("Convites para a equipe");
+    expect(JSON.stringify(DETALHES)).not.toMatch(/\b(2|5|10) usuários\b/);
   });
 });
