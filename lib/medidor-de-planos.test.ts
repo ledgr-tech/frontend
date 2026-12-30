@@ -54,4 +54,12 @@ describe("o medidor de planos", () => {
     sessionStorage.setItem("ledgr:plano-escolhido", "escala");
     expect(planoLembrado()).toBeNull();
   });
+
+  it("lists team invites on every plan, without pinning the user limits the API already gives", () => {
+    expect(DETALHES.essencial.itens.map(([item]) => item)).toContain("Convites para a equipe");
+    expect(DETALHES.padrao.itens.map(([item]) => item)).toContain("Tudo do Essencial");
+    expect(DETALHES.avancado.itens.map(([item]) => item)).toContain("Tudo do Padrão");
+    expect(DETALHES.avancado.itens.map(([item]) => item)).not.toContain("Convites para a equipe");
+    expect(JSON.stringify(DETALHES)).not.toMatch(/\b(2|5|10) usuários\b/);
+  });
 });

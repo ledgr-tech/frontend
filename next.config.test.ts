@@ -64,6 +64,24 @@ describe("cabeçalhos de segurança", () => {
   });
 });
 
+describe("atalhos públicos do site", () => {
+  const destino = async (caminho: string) => {
+    const { getRedirectUrl, unstable_getResponseFromNextConfig } = await import("next/experimental/testing/server");
+    const { default: nextConfig } = await import("./next.config");
+    const resposta = await unstable_getResponseFromNextConfig({ url: `http://localhost${caminho}`, nextConfig });
+    return { status: resposta.status, url: getRedirectUrl(resposta) };
+  };
+
+  it("leva /precos e /seguranca ao destino que já existe, sem pedir login", async () => {
+    expect(await destino("/precos")).toEqual({ status: 308, url: "http://localhost/#preco" });
+    expect(await destino("/seguranca")).toEqual({ status: 308, url: "http://localhost/privacidade#seguranca" });
+  });
+
+  it("não inventa destino para /sobre, que a landing não tem", async () => {
+    expect(await destino("/sobre")).toEqual({ status: 200, url: null });
+  });
+});
+
 describe("o painel interno (#333)", () => {
   it("sai sem cache em toda tela do /admin, e só nelas", async () => {
     const { unstable_getResponseFromNextConfig } = await import("next/experimental/testing/server");
