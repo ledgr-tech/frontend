@@ -39,7 +39,7 @@ describe("CabecalhoSite", () => {
       secao.scrollIntoView = vi.fn();
       const posicao = vi.spyOn(secao, "getBoundingClientRect").mockReturnValue({ top: 72 } as DOMRect);
       fireEvent.click(screen.getByRole("button", { name: "Abrir menu" }));
-      const link = within(menu()!).getByRole("link", { name: /Assinatura/ });
+      const link = within(menu()!).getByRole("link", { name: /Preços/ });
       link.addEventListener("click", (e) => e.preventDefault());
       fireEvent.click(link);
       history.replaceState(null, "", "#preco");
@@ -80,7 +80,7 @@ describe("CabecalhoSite", () => {
   it("draws the gold line that loads on hover under the section links, like the login links", () => {
     render(<CabecalhoSite />);
     const principal = within(screen.getByRole("navigation", { name: "Navegação principal" }));
-    for (const secao of ["O problema", "Como funciona", "Com a sua IA", "Assinatura"]) {
+    for (const secao of ["O problema", "Como funciona", "Com a sua IA", "Preços"]) {
       // sem o filete cinza do login: em repouso o link fica limpo, e a linha só aparece no hover
       expect(principal.getByRole("link", { name: secao })).toHaveClass("link-animado", "sem-filete");
     }
@@ -102,8 +102,8 @@ describe("CabecalhoSite", () => {
     expect(opcoes.getByRole("link", { name: /Como funciona/ })).toHaveAttribute("href", "#como");
     expect(opcoes.getByRole("link", { name: /Com a sua IA/ })).toHaveAttribute("href", "#conexao-ia");
     expect(opcoes.getByRole("link", { name: /Com a sua IA/ })).toHaveTextContent("Cap. IV");
-    expect(opcoes.getByRole("link", { name: /Assinatura/ })).toHaveAttribute("href", "#preco");
-    expect(opcoes.getByRole("link", { name: /Assinatura/ })).toHaveTextContent("Cap. V");
+    expect(opcoes.getByRole("link", { name: /Preços/ })).toHaveAttribute("href", "#preco");
+    expect(opcoes.getByRole("link", { name: /Preços/ })).toHaveTextContent("Cap. V");
     expect(opcoes.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/login");
     expect(opcoes.getByRole("link", { name: "Começar agora" })).toHaveAttribute("href", "/cadastro");
   });

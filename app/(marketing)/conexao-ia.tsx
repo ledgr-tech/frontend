@@ -97,7 +97,7 @@ export function quadroDaLanding(t: number): {
 const PROMESSAS = [
   ["I", "Só leitura.", "A IA não confere, não justifica e não fecha mês."],
   ["II", "A descrição dos lançamentos nunca sai.", "Nem as justificativas, nem o nome de quem usa."],
-  ["III", "Você autoriza e você revoga.", "Uma empresa por conexão, desligada num clique."],
+  ["III", "Você autoriza e você revoga.", "Uma ou várias empresas por conexão, desligada num clique."],
 ];
 
 export function ConexaoIa() {

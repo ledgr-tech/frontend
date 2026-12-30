@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // #575 (WCAG 2.4.11): voltando com Shift+Tab, o navegador rola o foco até o topo da tela. Sem o
 // scroll-margin-top dos focáveis do conteúdo, ele parava embaixo da barra que gruda ali (.app-topo em tela larga,
@@ -128,3 +128,63 @@ for (const largura of [390, 1440]) {
     }
   });
 }
+
+// Na landing, a faixa "Por que o Ledgr" anda de lado com a rolagem da página. Para mostrar um link dela, o navegador
+// empurrava a faixa (scrollLeft): ela ficava torta dali em diante, e com Shift+Tab o foco parava fora da tela.
+test.describe("faixa presa da landing", () => {
+  test.use({ viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+
+  test("o Tab mostra os links da faixa na ida e na volta, sem empurrar a faixa", async ({ page }) => {
+    await page.goto("/");
+    const faixa = page.locator("#por-que");
+    await expect(faixa).toHaveAttribute("data-presa", "");
+    const planos = faixa.getByRole("link", { name: "Ver os planos" });
+    const comecar = faixa.getByRole("link", { name: "Começar agora" });
+    const andarAte = async (tecla: "Tab" | "Shift+Tab", link: Locator) => {
+      // o mascote do fim da faixa também recebe o foco, quando já carregou
+      for (let i = 0; i < 2 && !(await link.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press(tecla);
+      await expect(link).toBeFocused();
+      await expect(link).toBeInViewport({ ratio: 1 });
+      expect(await page.locator(".kin-lat-fixo").evaluate((caixa) => caixa.scrollLeft)).toBe(0);
+    };
+
+    await page.getByRole("button", { name: "Começar a animação" }).focus();
+    await andarAte("Tab", planos);
+    await andarAte("Tab", comecar);
+    await andarAte("Shift+Tab", planos);
+
+    // trocar de janela devolve o foco ao link sem mexer na página, que a pessoa pode ter rolado
+    const y = await planos.evaluate(async (link) => {
+      link.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      window.scrollTo({ top: 0, behavior: "instant" });
+      link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      await new Promise((pronto) => requestAnimationFrame(() => requestAnimationFrame(pronto)));
+      return window.scrollY;
+    });
+    expect(y).toBe(0);
+  });
+
+  // a faixa só prende se os cartões couberem na altura; mais estreitos, eles crescem para baixo
+  for (const [width, height] of [[1280, 720], [1366, 768], [1440, 900]]) {
+    test(`a faixa continua presa com dois motivos na tela (${width}x${height})`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      await expect(page.locator("#por-que")).toHaveAttribute("data-presa", "");
+      const motivos = await page.locator("article.kin-motivo").evaluateAll((lista) => lista.slice(0, 2).map((e) => (e as HTMLElement).offsetWidth));
+      expect(motivos[0] + motivos[1]).toBeLessThanOrEqual(width);
+    });
+  }
+
+  test("o Tab acerta a faixa também quando nada tinha o foco antes", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#por-que")).toHaveAttribute("data-presa", "");
+    // apertado, o botão desliga e o foco se perde
+    await page.getByRole("button", { name: "Começar a animação" }).press("Enter");
+    await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    await page.keyboard.press("Tab");
+    const planos = page.getByRole("link", { name: "Ver os planos" });
+    await expect(planos).toBeFocused();
+    await expect(planos).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => page.locator(".kin-lat-fixo").evaluate((caixa) => caixa.scrollLeft)).toBe(0);
+  });
+});

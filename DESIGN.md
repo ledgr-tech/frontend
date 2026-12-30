@@ -26,8 +26,8 @@ preenchimento**, filete carregando a estrutura, identidade tipográfica.
   (`.btn-ghost`), link de ação dentro de lista ("Revisar") e numeral decorativo
   não são dourados. Fora da lista, por serem sinal pequeno e não acento: as etiquetas
   "Próximo passo", "Ativa" e "Aberta agora" e o contador de Avisos usam o dourado claro
-  (`.tag-accent`). Na landing o dourado também leva o olho: numerais romanos, fio das
-  trilhas, sublinhado do hero e links do rodapé.
+  (`.tag-accent`). Na landing o dourado também leva o olho: numerais romanos, fio da
+  trilha, sublinhado do hero e links do rodapé.
 - **Duas fontes:** títulos (`h1`–`h3` a partir de ~20px) e números em destaque em
   Newsreader (`--font-titulo`, com tamanho óptico); o resto em Inter. A Cormorant
   Garamond (`--font-display`) fica só na landing, e a itálica dela só no trecho em
@@ -122,9 +122,10 @@ preenchimento**, filete carregando a estrutura, identidade tipográfica.
     endireitada, fica sem transformação.
   - **Cap. II:** as folhas chegam de lados opostos, as linhas descem, os marcadores estalam e o
     4.218 conta do zero.
-  - **Trilhas de Por dentro e Preço:** o fio desenha com a rolagem, e a etapa entra quando a
+  - **Trilha de Por dentro:** o fio desenha com a rolagem, e a etapa entra quando a
     ponta dele chega a 60% da tela.
-  - **Por que o Ledgr:** a seção fica presa e os painéis correm de lado.
+  - **Por que o Ledgr:** a seção fica presa e os painéis correm de lado, dois por vez a partir de
+    1280px.
   - **Janela animada:** toca só quando está na tela, com cursor e clique desenhados e as telas
     de verdade.
   - **Barra do topo:** transparente no começo da página; com fundo, desfoque e filete depois de
