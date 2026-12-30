@@ -28,7 +28,7 @@ export default function TermosPage() {
       <ul>
         <li>Quem cria a conta, ou cadastra uma empresa nela, declara que pode agir em nome dessa empresa.</li>
         <li>
-          Mantenha a senha só com você. Se desconfiar que mais alguém sabe, troque a senha ou escreva para
+          Mantenha a senha só com você. Se desconfiar que mais alguém sabe, troque a senha ou escreva para{" "}
           <a href={escreverPara(SUPORTE)}>{SUPORTE}</a>.
         </li>
         <li>

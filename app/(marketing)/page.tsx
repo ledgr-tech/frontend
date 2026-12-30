@@ -259,7 +259,7 @@ function respostaDoCancelamento() {
   // e o encerramento da conta continua o dos Termos (pedido por e-mail)
   return cobrancaNoSite()
     ? "Sim, sem multa. O administrador cancela em Assinatura, no portal da Stripe, e o período já pago vale até o fim. O encerramento da conta e a exclusão dos dados podem ser pedidos por e-mail, como dizem os Termos."
-    : "Sim, sem multa nem aviso prévio: é só pedir por e-mail. E por enquanto ninguém paga nada, porque a cobrança ainda não está no ar.";
+    : `Sim, sem multa nem aviso prévio: é só pedir em ${CONTATO}. E por enquanto ninguém paga nada, porque a cobrança ainda não está no ar.`;
 }
 
 const RODAPE_COLUNAS = [

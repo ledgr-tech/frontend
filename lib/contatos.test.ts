@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { CONTATO, escreverPara } from "./contatos";
+import { CONTATO, SUPORTE, escreverPara } from "./contatos";
 
 function arquivos(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entrada) => {
@@ -23,5 +23,10 @@ describe("os endereços de contato", () => {
       .map((arquivo) => arquivo.split(path.sep).join("/"))
       .filter((arquivo) => arquivo !== "lib/contatos.ts" && /ledgrtech@|@ledgrfinance\.com\.br|mailto:ledgr/.test(fs.readFileSync(arquivo, "utf8")));
     expect(ofensores).toEqual([]);
+  });
+
+  it("são os mesmos na tela gravada de Configurações, na Central", () => {
+    const gravados = fs.readFileSync("public/ajuda/configuracoes.json", "utf8").match(/[\w.]+@(?:ledgrfinance\.com\.br|gmail\.com)/g);
+    expect([...new Set(gravados)]).toEqual([SUPORTE]);
   });
 });

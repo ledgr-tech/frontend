@@ -6796,7 +6796,7 @@ html[data-tema="escuro"] .ajd-barra-menu {
   .ajd-demo .mockup-app, .ajd-demo .mockup-cena, .ajd-demo-anel, .ajd-demo .mockup-cursor { transition: none; animation: none; }
 }
 
-.ajd-funcao { padding-top: 48px; scroll-margin-top: 88px; overflow-wrap: anywhere; }
+.ajd-funcao { padding-top: 48px; scroll-margin-top: 88px; }
 /* o foco do teclado não para atrás da barra flutuante (WCAG 2.4.11, #608), na Central e em Novidades: a
    mesma margem das seções, que já descontam a pílula; fora as janelas modais, que rolam por dentro */
 .ajd-sistema main :is(a, button, input, select, textarea, summary, [tabindex]):not(dialog *) { scroll-margin-top: 88px; }
@@ -6833,14 +6833,14 @@ html[data-tema="escuro"] .ajd-barra-menu {
 .ajd-fig[data-na-camada] .ajd-demo-camada { background: none; backdrop-filter: none; }
 .ajd-fig[data-na-camada] :is(.mockup-principal, .vitrine-menu) { visibility: hidden; }
 .ajd-funcao .ajd-como { margin-top: 20px; font-size: var(--texto-legenda); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-apagado); }
-.ajd-passos { display: flex; flex-direction: column; gap: 12px; margin: 10px 0 0; padding: 0; list-style: none; counter-reset: passo; }
+.ajd-passos { display: flex; flex-direction: column; gap: 12px; margin: 10px 0 0; padding: 0; list-style: none; counter-reset: passo; overflow-wrap: anywhere; }
 .ajd-passos li { counter-increment: passo; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; }
 .ajd-passos li::before {
   content: counter(passo); display: grid; place-items: center; width: 26px; height: 26px; margin-top: 1px; border-radius: 50%;
   font-family: var(--font-titulo); font-size: var(--texto-destaque); font-weight: 600; color: var(--color-accent-700); border: 1.5px solid var(--color-accent);
 }
 .ajd-funcao .ajd-nota {
-  margin-top: 18px; padding: 12px 16px; border-left: 2px solid var(--color-accent); border-radius: 0 10px 10px 0;
+  overflow-wrap: anywhere; margin-top: 18px; padding: 12px 16px; border-left: 2px solid var(--color-accent); border-radius: 0 10px 10px 0;
   background: var(--color-surface); font-size: var(--texto-destaque);
 }
 

@@ -50,6 +50,7 @@ describe("Termos e Privacidade", () => {
   it("sends a Termos reader whose password leaked to support", () => {
     render(<TermosPage />);
     expect(screen.getByRole("link", { name: "suporte@ledgrfinance.com.br" })).toHaveAttribute("href", "mailto:suporte@ledgrfinance.com.br");
+    expect(screen.getByText(/Mantenha a senha só com você/)).toHaveTextContent("ou escreva para suporte@ledgrfinance.com.br.");
   });
 
   it("sends the Termos reader to that section", () => {

@@ -62,6 +62,10 @@ export default function PrivacidadePage() {
           e-mail. Sem erro, nada é enviado.
         </li>
         <li>
+          <strong>E-mails que você nos envia:</strong> o seu endereço de e-mail, o assunto e o que você
+          escrever ou anexar, para responder a você.
+        </li>
+        <li>
           <strong>Endereço IP:</strong> quando você entra, se cadastra, pede uma senha nova, aceita um
           convite ou faz outra ação com limite de tentativas, o servidor do app repassa ao servidor do
           Ledgr o endereço IP do seu navegador, para limitar as tentativas e proteger as contas.
@@ -88,7 +92,7 @@ export default function PrivacidadePage() {
       </p>
       <EmDefinicao>
         a base legal das finalidades que não são o contrato, como a proteção das contas, a contagem de
-        visitas e saber em que regiões estão os clientes.
+        visitas, a resposta a quem nos escreve e saber em que regiões estão os clientes.
       </EmDefinicao>
 
       <h2>Cookies</h2>
