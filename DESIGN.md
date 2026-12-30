@@ -124,7 +124,8 @@ preenchimento**, filete carregando a estrutura, identidade tipográfica.
     4.218 conta do zero.
   - **Trilha de Por dentro:** o fio desenha com a rolagem, e a etapa entra quando a
     ponta dele chega a 60% da tela.
-  - **Por que o Ledgr:** a seção fica presa e os painéis correm de lado.
+  - **Por que o Ledgr:** a seção fica presa e os painéis correm de lado, dois por vez a partir de
+    1280px.
   - **Janela animada:** toca só quando está na tela, com cursor e clique desenhados e as telas
     de verdade.
   - **Barra do topo:** transparente no começo da página; com fundo, desfoque e filete depois de

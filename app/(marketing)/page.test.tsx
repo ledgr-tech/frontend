@@ -60,10 +60,10 @@ describe("LandingPage", () => {
 
   it("uses one label for every link into the signup", async () => {
     const { container } = render(await LandingPage());
-    // navegações desktop e móvel, hero, o fim da faixa do "Por que o Ledgr", a conexão com IA e preço; a régua de Preços
+    // navegação, barra e menu do celular, hero, o fim da faixa do "Por que o Ledgr", a conexão com IA e preço; a régua de Preços
     // nomeia o plano que leva ao cadastro, de propósito
     const rotulos = [...container.querySelectorAll('a[href="/cadastro"]:not(.regua-mede-acao)')].map((link) => link.textContent);
-    expect(rotulos).toHaveLength(6);
+    expect(rotulos).toHaveLength(7);
     expect(new Set(rotulos)).toEqual(new Set(["Começar agora"]));
     expect(container.querySelector(".regua-mede-acao")).toHaveTextContent(/^Começar com o /);
   });
@@ -276,7 +276,7 @@ describe("LandingPage", () => {
     expect(header.getByRole("link", { name: "Começar agora" })).toHaveAttribute("href", "/cadastro");
     expect(header.getByRole("link", { name: "O problema" })).toHaveAttribute("href", "#problema");
     expect(header.getByRole("link", { name: "Como funciona" })).toHaveAttribute("href", "#como");
-    expect(header.getByRole("link", { name: "Assinatura" })).toHaveAttribute("href", "#preco");
+    expect(header.getByRole("link", { name: "Preços" })).toHaveAttribute("href", "#preco");
   });
 
   it("shows the numbers right below the hero, and only what is a quantity", async () => {
@@ -794,7 +794,7 @@ describe("LandingPage", () => {
     expect(footer.getByRole("link", { name: "Regra de ouro" })).toHaveAttribute("href", "#regra");
     expect(footer.getByRole("link", { name: "Perguntas" })).toHaveAttribute("href", "#perguntas");
     expect(footer.getByText("Empresa")).toBeInTheDocument();
-    expect(footer.getByRole("link", { name: "Assinatura" })).toHaveAttribute("href", "#preco");
+    expect(footer.getByRole("link", { name: "Preços" })).toHaveAttribute("href", "#preco");
     expect(footer.getByRole("link", { name: "Contato" })).toHaveAttribute("href", "mailto:ledgrtech@gmail.com");
     expect(footer.getByRole("link", { name: "ledgrtech@gmail.com" })).toHaveAttribute("href", "mailto:ledgrtech@gmail.com");
     expect(footer.getByText("Legal")).toBeInTheDocument();

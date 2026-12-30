@@ -1330,14 +1330,14 @@ html[data-abrindo]:not(:has(:target)) .landing > :is(section:nth-of-type(n + 2),
    Sem elas, um salto ao rodapé parava no meio do caminho. A primeira medida real substitui a estimativa (auto). */
 .landing > #como[data-adiada] { contain-intrinsic-block-size: auto 3000px; }
 .landing > #por-dentro[data-adiada] { contain-intrinsic-block-size: auto 2100px; }
-.landing > #para-quem[data-adiada] { contain-intrinsic-block-size: auto 1950px; }
+.landing > #para-quem[data-adiada] { contain-intrinsic-block-size: auto 1250px; }
 .landing > :is(#por-que, #regra)[data-adiada] { contain-intrinsic-block-size: auto 650px; }
 html[data-abrindo="topo"]:not(:has(:target)) .landing > :is(section:nth-of-type(n + 2), footer) { content-visibility: hidden; }
 
 /* ---------- landing em telas menores ---------- */
 
 /* cabeçalho: acima de 960px, navegação completa; abaixo, a marca vai para a direita e abre um menu de opções */
-.site-opcoes { display: none; }
+.site-opcoes, .site-convite { display: none; }
 .site-menu-botao::-webkit-details-marker { display: none; }
 .site-menu {
   position: absolute; top: 100%; left: 0; right: 0;
@@ -1382,7 +1382,8 @@ html[data-abrindo="topo"]:not(:has(:target)) .landing > :is(section:nth-of-type(
 .site-opcoes[open] > .site-menu-botao .barra-3 { transform: translate(143px, -478px) rotate(-45deg) scale(0.86, 0.62); }
 @media (max-width: 960px) {
   .site-nav, .site-logo-marca { display: none !important; }
-  .site-cabecalho-conteudo { padding-block: 12px !important; flex-wrap: nowrap !important; }
+  .site-cabecalho-conteudo { padding-block: 12px !important; flex-wrap: nowrap !important; gap: 8px !important; }
+  .site-convite { display: inline-flex; min-height: 44px; margin-left: auto; padding: 0 14px; font-size: var(--texto-corpo); white-space: nowrap; }
   .site-opcoes { display: block; flex: none; }
   .site-menu-botao {
     display: grid; place-items: center; list-style: none;
@@ -1400,7 +1401,8 @@ html[data-abrindo="topo"]:not(:has(:target)) .landing > :is(section:nth-of-type(
 @media (min-width: 961px) and (max-width: 1180px) {
   .site-slogan { display: none; }
 }
-@media (max-width: 380px) {
+/* no celular, o lugar do slogan é do convite */
+@media (max-width: 600px) {
   .site-slogan { display: none; }
 }
 
@@ -6881,8 +6883,17 @@ html[data-tema="escuro"] .ajd-barra-menu {
   .para-quem-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 36px; }
 }
 @media (max-width: 560px) {
-  .para-quem-grade { grid-template-columns: minmax(0, 1fr); }
-  .para-quem-mascote { height: 118px; }
+  .para-quem-grade { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  /* o mascote fica em pé ao lado, por cima da borda da folha: três perfis cabem na tela */
+  .para-quem-perfil { flex-direction: row; align-items: flex-end; }
+  .para-quem-mascote { flex: none; width: 92px; height: 92px; margin: 0 -24px 10px 0; }
+  .para-quem-folha { min-width: 0; padding: 16px 16px 14px 38px; }
+  .para-quem-nome, .para-quem-medida { text-align: left; }
+  .para-quem-nome { font-size: 25px; }
+  .para-quem-medida { margin-top: 3px; }
+  .para-quem-quem { margin-top: 10px; padding-top: 10px; font-size: var(--texto-destaque); }
+  .para-quem-detalhe { margin-top: 4px; font-size: var(--texto-corpo); line-height: 1.5; }
+  .para-quem-folha .meu-plano { padding-top: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .para-quem-mascote { transition: none; }
@@ -7140,7 +7151,7 @@ html[data-tema="escuro"] .ajd-barra-menu {
 /* os textos grandes crescem com a largura, mas a faixa só fica presa se os cartões couberem na altura
    (por-que.tsx): o min(vw, vh) segura o tamanho nas telas largas e baixas, senão viram tira com barra */
 .kin-lat { position: relative; background: var(--color-surface); }
-.kin-lat-fixo { position: relative; overflow-x: auto; scroll-snap-type: x mandatory; padding: clamp(64px, 9vw, 96px) 0; }
+.kin-lat-fixo { position: relative; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: clamp(20px, 4.2vw, 56px); padding: clamp(64px, 9vw, 96px) 0; }
 .kin-lat[data-presa] .kin-lat-fixo { position: sticky; top: 0; height: 100vh; overflow: hidden; scroll-snap-type: none; padding: 77px 0 16vh; display: flex; flex-direction: column; justify-content: center; }
 .kin-lat-trilho { display: flex; width: max-content; align-items: stretch; padding: 0 clamp(20px, 4.2vw, 56px); }
 .kin-lat:not([data-presa]) .kin-lat-trilho { transform: none !important; }
@@ -7191,6 +7202,14 @@ html[data-tema="escuro"] .ajd-barra-menu {
   .kin-motivo[data-cena="sim"] .kin-motivo-hoje div { animation: kin-entra-esq 0.7s var(--ease-out) 0.5s backwards; }
   .kin-motivo[data-cena="sim"] .kin-motivo-hoje div + div { animation-delay: 0.64s; }
   .kin-motivo[data-cena="sim"] .kin-motivo-hoje div::before { animation: kin-fio-v var(--dur-entrada) var(--ease-out) 0.6s backwards; }
+}
+/* tela larga: dois motivos por vez. As medidas cabem na altura de um notebook (1280x720, 1366x768): se passassem, a
+   faixa deixava de ficar presa (por-que.tsx) */
+@media (min-width: 1280px) {
+  article.kin-motivo { width: min(46vw, 760px); padding-inline: clamp(24px, 2.4vw, 48px); }
+  .kin-motivo-intro { width: min(50vw, 860px); }
+  .kin-motivo-ledgr { font-size: clamp(32px, min(3.6vw, 6vh), 62px); }
+  .kin-motivo-mascote { width: clamp(100px, min(9vw, 20vh), 180px); }
 }
 @media (max-width: 760px) {
   .kin-motivo { width: 88vw; grid-template-columns: minmax(0, 1fr); }

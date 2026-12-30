@@ -9,7 +9,7 @@ const SECOES = [
   { rotulo: "O problema", href: "#problema", capitulo: "Cap. II" },
   { rotulo: "Como funciona", href: "#como", capitulo: "Cap. III" },
   { rotulo: "Com a sua IA", href: "#conexao-ia", capitulo: "Cap. IV" },
-  { rotulo: "Assinatura", href: "#preco", capitulo: "Cap. V" },
+  { rotulo: "Preços", href: "#preco", capitulo: "Cap. V" },
 ];
 
 // mesma largura do globals.css: a partir dela volta a navegação completa, então o menu de opções fecha
@@ -94,7 +94,7 @@ function BarrasLedgr() {
 
 /**
  * Cabeçalho do site. Em telas largas, marca à esquerda e navegação completa; no celular e no tablet,
- * a marca (as barras do logo) vai para a direita e abre um menu de opções.
+ * a marca (as barras do logo) vai para a direita e abre um menu de opções, com o convite ao lado.
  */
 export function CabecalhoSite({ foraDaLanding = false }: { foraDaLanding?: boolean }) {
   const inicio = foraDaLanding ? "/" : "";
@@ -255,6 +255,11 @@ export function CabecalhoSite({ foraDaLanding = false }: { foraDaLanding?: boole
             Começar agora
           </Link>
         </nav>
+
+        {/* em tela estreita a navegação some, e o convite fica à mão na barra */}
+        <Link href="/cadastro" className="btn btn-primary site-convite">
+          Começar agora
+        </Link>
 
         {/* A abertura nativa funciona desde o HTML. O único atributo que pode mudar
             antes da hidratação é open. O React lê a escolha, sem sobrescrevê-la. */}

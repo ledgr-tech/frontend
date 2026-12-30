@@ -164,6 +164,17 @@ test.describe("faixa presa da landing", () => {
     expect(y).toBe(0);
   });
 
+  // a faixa só prende se os cartões couberem na altura; mais estreitos, eles crescem para baixo
+  for (const [width, height] of [[1280, 720], [1366, 768], [1440, 900]]) {
+    test(`a faixa continua presa com dois motivos na tela (${width}x${height})`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      await expect(page.locator("#por-que")).toHaveAttribute("data-presa", "");
+      const motivos = await page.locator("article.kin-motivo").evaluateAll((lista) => lista.slice(0, 2).map((e) => (e as HTMLElement).offsetWidth));
+      expect(motivos[0] + motivos[1]).toBeLessThanOrEqual(width);
+    });
+  }
+
   test("o Tab acerta a faixa também quando nada tinha o foco antes", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("#por-que")).toHaveAttribute("data-presa", "");

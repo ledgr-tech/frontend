@@ -254,7 +254,7 @@ const RODAPE_COLUNAS = [
   {
     titulo: "Empresa",
     itens: [
-      { rotulo: "Assinatura", href: "#preco" },
+      { rotulo: "Preços", href: "#preco" },
       { rotulo: "Contato", href: "mailto:ledgrtech@gmail.com" },
       { rotulo: "ledgrtech@gmail.com", href: "mailto:ledgrtech@gmail.com" },
       { rotulo: "Segurança", href: "/privacidade#seguranca" },
