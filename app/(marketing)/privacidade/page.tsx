@@ -240,7 +240,8 @@ export default function PrivacidadePage() {
       <p>
         Quando você nos escreve, a mensagem passa por mais dois fornecedores, que também processam dados fora do
         Brasil: o ImprovMX, que recebe os e-mails enviados aos endereços do Ledgr e os encaminha, e o Google,
-        dono do Gmail, onde a equipe lê e guarda as mensagens. Não mande extratos por e-mail: envie pelo app.
+        dono do Gmail, onde a equipe lê e guarda as mensagens. A nossa resposta sai pelo Resend. Não mande extratos
+        por e-mail: envie pelo app.
       </p>
       <EmDefinicao>
         o registro das cláusulas-padrão de transferência internacional com cada fornecedor (Resolução
