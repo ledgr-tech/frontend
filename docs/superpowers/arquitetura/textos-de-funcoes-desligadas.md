@@ -50,7 +50,7 @@ Já conta com as duas:
 - `app/(marketing)/privacidade/page.tsx`: "Cada divergência vem com uma explicação gerada por IA."
 - `app/(marketing)/termos/page.tsx`: "As explicações por IA são geradas pela OpenAI quando a conciliação roda"
 - `app/(app)/e/[empresa]/conciliacoes/[id]/painel-do-extrato.tsx` e `app/(app)/e/[empresa]/conciliacoes/[id]/[linha]/explicacao.tsx`: "Ao conciliar, o Ledgr já explica as divergências"
-- a demonstração do site, com o selo "Gerada por IA" (`app/(marketing)/cenas/index.ts`, `comparacao.tsx`, `tabela-folhas.tsx` e `precos.tsx`)
+- a demonstração do site, com o selo "Gerada por IA" (`app/(marketing)/cenas/index.ts`, `comparacao.tsx` e `tabela-folhas.tsx`)
 
 ## Assistente "Fale com o Ledgr"
 
@@ -79,7 +79,7 @@ Chave: `APROVACAO_JUSTIFICATIVAS_HABILITADA`, no backend.
 | `app/(ajuda)/ajuda/ajuda-contextual.ts`, Fechar o mês | "o mês aparece como **Fechado com ressalva**" | volta a frase do comentário: a ressalva não libera o que espera aprovação |
 | `app/(marketing)/page.tsx`, "O contador consegue acessar?" | "Como gestor, também fecha o mês" | o gestor também aprova |
 | `app/(marketing)/para-quem.tsx`, Escritório contábil | "O analista justifica; o gestor fecha o mês" | o mesmo |
-| `app/(marketing)/por-dentro.tsx`, etapa V | "Com tudo decidido, o mês fecha num clique" | antes de fechar, falta aprovar |
+| `app/(marketing)/por-dentro.tsx`, etapa III | "Com tudo decidido, o mês fecha num clique" | antes de fechar, falta aprovar |
 | `app/(marketing)/cenas/index.ts` | a justificativa vale na hora e o mês fecha em seguida | gravar as cenas de novo |
 
 ## Link público do relatório
@@ -104,8 +104,8 @@ Chave: `INTEGRACAO_SISTEMA_HABILITADA`, no backend.
 |---|---|---|
 | `app/(ajuda)/ajuda/paginas.ts`, Nova conciliação e Configurações | não falam dela, de propósito (`conciliacao.md`) | escrever "Importar de um sistema" e Configurações › Integração |
 | `app/(marketing)/privacidade/page.tsx`, Que dados tratamos | não fala dela | entram o endereço e a chave do sistema de gestão e os lançamentos trazidos de lá |
-| `app/(marketing)/precos.tsx` | "Você sobe dois arquivos: o extrato do banco e o do sistema." | deixa de ser o único caminho |
-| `app/(marketing)/por-que.tsx` | "Subir dois arquivos." | o mesmo |
+| `app/(marketing)/hero.tsx` | "Suba o extrato do banco e o do sistema" | deixa de ser o único caminho |
+| `app/(marketing)/por-que.tsx` | "Dois arquivos por mês." | o mesmo |
 | `app/(marketing)/para-quem.tsx` | "Dois arquivos e a comparação abre sozinha" | o mesmo |
 | `app/(marketing)/cenas/index.ts` | gravadas sem "Importar de um sistema", que `cenas.test.ts` recusa | gravar de novo e tirar o texto da recusa |
 

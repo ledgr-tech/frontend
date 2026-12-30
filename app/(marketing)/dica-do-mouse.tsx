@@ -3,20 +3,11 @@ import type { CSSProperties, ReactNode } from "react";
 /**
  * A dica de que um bloco reage ao mouse: o ícone do mouse, com um anel que se expande e some e a
  * rodinha descendo, e o texto ao lado (globals.css, .hover-hint). `children` é o texto. Para dizer
- * outra coisa no toque, use .so-mouse e .so-toque dentro dele; quando no toque não há o que pedir,
- * className="so-mouse" esconde a dica inteira.
+ * outra coisa no toque, use .so-mouse e .so-toque dentro dele.
  */
-export function DicaDoMouse({
-  children,
-  className,
-  style,
-}: {
-  children: ReactNode;
-  className?: string;
-  style?: CSSProperties;
-}) {
+export function DicaDoMouse({ children, style }: { children: ReactNode; style?: CSSProperties }) {
   return (
-    <div className={className ? `hover-hint ${className}` : "hover-hint"} style={style}>
+    <div className="hover-hint" style={style}>
       <span className="hover-hint-icone">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.25} strokeLinecap="round">
           <rect x="7" y="3" width="10" height="17" rx="5" />

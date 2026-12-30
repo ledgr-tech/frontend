@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSpring, useTransform } from "motion/react";
 import { useProgressoDaRolagem } from "./progresso-da-rolagem";
 import * as m from "motion/react-m";
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import { LogoBarras } from "@/app/(app)/e/[empresa]/logo-barras";
 import { useMovimentoReduzido } from "@/app/reveal";
 import { Cena } from "./cena";
@@ -20,7 +20,7 @@ import type { Reacao } from "./mascote-vivo/motor";
 type Motivo = {
   pergunta: string;
   /** a resposta do Ledgr: o que responde à pergunta, e o resto da frase */
-  ledgr: [destaque: string, resto: string];
+  ledgr: [destaque: string, resto: ReactNode];
   /** conferir à mão e migrar para um sistema com conciliação */
   hoje: [mao: string, migrar: string];
   /** `sizes` igual ao de outra seção que já mostra o mesmo mascote, para a imagem baixar uma vez só */
@@ -33,7 +33,10 @@ export const MOTIVOS: Motivo[] = [
   {
     pergunta: "Trocar de sistema",
     ledgr: ["Não precisa.", "Funciona com o sistema que você já usa."],
-    hoje: ["Não precisa.", "Precisa. A empresa inteira passa para o sistema novo."],
+    hoje: [
+      "Não precisa. É a planilha de sempre.",
+      "Precisa. A empresa inteira passa para o sistema novo: migra cadastros, contas e histórico, e treina a equipe.",
+    ],
     mascote: { src: "/mascotes/mascote-laptop.png", width: 824, height: 720 },
   },
   {
@@ -46,14 +49,8 @@ export const MOTIVOS: Motivo[] = [
     mascote: { src: "/mascotes/mascote-explicando.png", width: 1000, height: 1000, sizes: "(max-width: 760px) 280px, 480px" },
   },
   {
-    pergunta: "Para começar",
-    ledgr: ["Subir dois arquivos.", "O extrato do banco e o do sistema."],
-    hoje: ["A planilha de sempre.", "Migrar cadastros, contas e histórico, e treinar a equipe."],
-    mascote: { src: "/mascotes/mascote-arquivo.png", width: 758, height: 720 },
-  },
-  {
     pergunta: "O que custa",
-    ledgr: ["Um plano mensal, pelo tamanho do mês.", "Sem fidelidade nem taxa de implantação."],
+    ledgr: ["Um plano mensal, pelo tamanho do mês.", <a key="planos" href="#preco">Ver os planos</a>],
     hoje: ["As horas de quem confere, em todo fechamento.", "A mensalidade do sistema novo, mais o trabalho da migração."],
     mascote: { src: "/mascotes/mascote-maleta.png", width: 778, height: 720 },
   },
@@ -154,6 +151,24 @@ export function PorQueOLedgr() {
   const fioDaSeta = useTransform(scrollYProgress, [ate, desce], ["inset(0 0 100% 0)", "inset(0 0 0% 0)"]);
   const ponta = useTransform(scrollYProgress, [desce, 1], [0, 1]);
 
+  // Presa, a faixa só anda com a rolagem da página: o Tab leva a página ao painel do link. Sem isso o navegador
+  // empurrava a faixa (scrollLeft), que ficava torta dali em diante, e na volta o foco parava fora da tela.
+  const saiuDaJanela = useRef(false);
+  function levarAoPainel({ target }: FocusEvent<HTMLElement>) {
+    const painel = target.closest<HTMLElement>(".kin-motivo");
+    // voltar para a janela devolve o foco ao mesmo link, mas a pessoa não andou pela página
+    const voltaDaJanela = saiuDaJanela.current;
+    saiuDaJanela.current = false;
+    if (!presa || !painel || voltaDaJanela || !target.matches(":focus-visible")) return;
+    // no quadro seguinte, depois da rolagem que o próprio navegador faz para o foco
+    requestAnimationFrame(() => {
+      if (!fixo.current || !secao.current) return;
+      fixo.current.scrollLeft = 0;
+      const topo = secao.current.getBoundingClientRect().top + window.scrollY;
+      window.scrollTo({ top: topo + Math.min(painel.offsetLeft, medidas.distancia), behavior: "instant" });
+    });
+  }
+
   return (
     <section
       id="por-que"
@@ -163,7 +178,15 @@ export function PorQueOLedgr() {
       style={presa ? { height: medidas.altura } : undefined}
       aria-labelledby="por-que-titulo"
     >
-      <div className="kin-lat-fixo" ref={fixo}>
+      <div
+        className="kin-lat-fixo"
+        ref={fixo}
+        onFocus={levarAoPainel}
+        // quando é a janela que perde o foco, o link continua sendo o elemento ativo
+        onBlur={({ target }) => {
+          saiuDaJanela.current = document.activeElement === target;
+        }}
+      >
         <m.div className="kin-lat-trilho" ref={trilho} style={presa ? { x } : undefined}>
           <div className="kin-motivo kin-motivo-intro">
             <p className="rotulo-parte rotulo-parte-ledgr" style={{ marginBottom: 18 }}>

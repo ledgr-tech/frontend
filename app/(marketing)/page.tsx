@@ -30,23 +30,17 @@ import { PorDentro } from "./por-dentro";
 import { PorQueOLedgr } from "./por-que";
 import { ParaQuem } from "./para-quem";
 import { PausaForaDaTela } from "./pausa-fora-da-tela";
-import { Precos, type ResumoDoMes } from "./precos";
+import { Precos } from "./precos";
 import { RedesSociais } from "./redes-sociais";
 import { Vitrine } from "./vitrine";
 
-// O agosto da demonstração, no relatório do último card de Preços
-// quantos lançamentos o extrato do banco tem no agosto do exemplo: a escala do Cap. II e de Preços
+// quantos lançamentos o extrato do banco tem no agosto do exemplo: a escala do Cap. II
 const LANCAMENTOS_DE_AGOSTO = 4218;
-const AGOSTO: ResumoDoMes = {
-  periodo: "Agosto · 2026",
-  conciliado: "96,3%",
-  paraRevisar: `157 de ${LANCAMENTOS_DE_AGOSTO.toLocaleString("pt-BR")} para revisar`,
-};
 
 // A faixa logo abaixo do hero: o título diz o assunto e a lista é a prova, só com o que é quantidade,
 // e por extenso (algarismo solto em tamanho grande ficava com cara de letra). Abre com o argumento
-// central do pitch (não trocar de sistema); o zero de credenciais bancárias continua na FAQ e no
-// rodapé. Rótulos curtos e do mesmo tamanho, para a lista ler como uma coisa só.
+// central do pitch (não trocar de sistema); a senha do banco fica no hero e na FAQ.
+// Rótulos curtos e do mesmo tamanho, para a lista ler como uma coisa só.
 const NUMEROS = [
   { valor: "Zero", rotulo: "sistemas para trocar" },
   { valor: "Minutos", rotulo: "para o relatório ficar pronto" },
@@ -59,7 +53,7 @@ const NUMEROS = [
 // 01/10 no DESIGN.md ("Dívidas pontuais anotadas pelo caminho"). Se o lançamento
 // for sem IA, troque pelos motivos fixos.
 // Lançamentos que aparecem, com os mesmos valores, nos dois extratos.
-// Agosto/2026: mês já fechado (hoje é setembro/2026), coerente com o relatório de Preços.
+// Agosto/2026: mês já fechado, o mesmo na página inteira.
 const TRANSACOES_CASADAS: LinhaExtrato[] = [
   {
     data: "03/08",
@@ -137,7 +131,7 @@ const OUTRAS_BATIDAS: LinhaExtrato[] = [
 ];
 
 // As três dores do Cap. II, uma por número nas telas, com os números dos próprios lançamentos: a
-// escala do mês (a mesma de Preços), os cinco centavos do cartão e a tarifa que só o banco tem
+// escala do mês, os cinco centavos do cartão e a tarifa que só o banco tem
 const CARTAO = TRANSACOES_CASADAS[2];
 const emReais = (valor: string) => Number(valor.replace(/[^\d,]/g, "").replace(",", "."));
 // no formato dos outros valores da página ("R$ 0,05", com espaço comum: o Intl poria um não separável)
@@ -180,7 +174,7 @@ const PASSOS: { num: string; titulo: string; texto: string; formatos?: string[];
   {
     num: "I",
     titulo: "Suba o extrato do banco",
-    texto: "OFX ou CSV, direto do internet banking. Quando os dois lados discordam, vale o que está nesse extrato.",
+    texto: "O arquivo que o internet banking já exporta. Você não instala nada.",
     formatos: ["OFX", "CSV"],
   },
   {
@@ -200,17 +194,12 @@ const PASSOS: { num: string; titulo: string; texto: string; formatos?: string[];
 
 const PERGUNTAS = [
   {
-    pergunta: "Preciso instalar algo no meu banco?",
-    resposta:
-      "Não. O Ledgr lê o arquivo que o internet banking já exporta, em OFX ou CSV, e não pede nenhuma credencial bancária.",
-  },
-  {
     // só o que a política de privacidade (seção Segurança e "Por quanto tempo") já afirma
     pergunta: "É seguro subir os meus extratos?",
     resposta: (
       <>
-        O Ledgr não pede nenhuma credencial bancária, e o arquivo que você sobe não fica guardado: ficam os
-        lançamentos lidos dele, que só a sua empresa vê. Os registros do servidor não guardam o valor nem a
+        O Ledgr lê apenas os arquivos que você envia e não pede nenhuma credencial bancária. O arquivo não fica
+        guardado: ficam os lançamentos lidos dele, que só a sua empresa vê. Os registros do servidor não guardam o valor nem a
         descrição completa dos lançamentos. Os detalhes estão na{" "}
         <Link href="/privacidade#seguranca">política de privacidade</Link>.
       </>
@@ -222,14 +211,9 @@ const PERGUNTAS = [
       "Funciona também: na importação você aponta qual coluna é data, descrição e valor, e o Ledgr ajusta o arquivo. No mesmo navegador, ele lembra essa escolha: no próximo arquivo com o mesmo cabeçalho, as colunas já vêm preenchidas e você só confere.",
   },
   {
-    pergunta: "Quem decide o que é divergência?",
-    resposta:
-      "Você. O Ledgr mostra cada caso com a categoria e o motivo provável, mas aceitar o valor do banco ou corrigir no sistema é decisão sua.",
-  },
-  {
     pergunta: "O contador consegue acessar?",
     resposta:
-      "Sim, com convites para a equipe. Em qualquer plano, você pode convidar o contador até o limite de usuários. Como analista, ele vê as conciliações e justifica as diferenças. Como gestor, também fecha o mês. O relatório do mês fechado sai em PDF. Se a opção de compartilhar por link estiver disponível, quem tiver o link vê o relatório sem conta nem senha. Você escolhe se ele vence em 7, 30 ou 90 dias e pode revogar o acesso antes.",
+      "Sim, com convites para a equipe. Em qualquer plano, você pode convidar o contador até o limite de usuários. Como analista, ele vê as conciliações e justifica as diferenças. Como gestor, também fecha o mês. O relatório do mês fechado sai em PDF, e o de cada conciliação, em CSV. Se a opção de compartilhar por link estiver disponível, quem tiver o link vê o relatório do mês sem conta nem senha. Você escolhe se ele vence em 7, 30 ou 90 dias e pode revogar o acesso antes.",
   },
   {
     pergunta: "Consigo achar um lançamento de meses atrás?",
@@ -240,11 +224,6 @@ const PERGUNTAS = [
     pergunta: "Consigo conciliar mais de um banco ao mesmo tempo?",
     resposta:
       "Sim, uma conta por vez: cada conciliação cruza o extrato de uma conta com o do sistema no mesmo período, então exporte do sistema só os lançamentos daquela conta. Em Fechamentos, as conciliações do mesmo mês aparecem juntas.",
-  },
-  {
-    pergunta: "Existe fidelidade ou taxa de implantação?",
-    resposta:
-      "Não. Você paga um plano mensal pelo tamanho do seu mês, sem contrato de fidelidade, taxa de implantação ou cobrança por usuário adicional.",
   },
   {
     pergunta: "Posso cancelar quando quiser?",
@@ -645,16 +624,14 @@ export default async function LandingPage() {
         </div>
       </section>
 
-      {/* preço: o que vem em todo plano, numa trilha vertical como a de "Por dentro", até a régua dos
-          planos, e o convite embaixo. overflow: clip, e não hidden: hidden faria da seção o contêiner
-          de rolagem do título parado (sticky), e ele deixaria de grudar */}
+      {/* preço: o título, os planos numa régua pelo volume do mês e o convite embaixo */}
       <section
         id="preco"
         className="onda onda-superficie grao"
         style={{ position: "relative", overflow: "clip", backgroundColor: "var(--faixa-escura)" }}
       >
         {/* marca d'água atrás dos botões, saindo pela borda de baixo: no meio da seção ela ficaria
-            atrás dos cards */}
+            atrás dos planos */}
         <Image
           src="/mascotes/mascote-comemorando.png"
           alt=""
@@ -665,20 +642,20 @@ export default async function LandingPage() {
           className="preco-mascote"
         />
         <div className="preco-conteudo">
-          <Precos banco={EXTRATO_BANCO} destaque="Pagamento fornecedor #1082" resumo={AGOSTO} precos={precos}>
+          <Reveal>
             <span className="eyebrow preco-capitulo">Cap. V · Começar</span>
             <h2 className="titulo-misto preco-titulo">
               Preço fechado, <em>pelo tamanho do mês.</em>
             </h2>
             <div className="preco-filete" aria-hidden="true" />
             <p className="preco-texto">
-              Um plano mensal pelo tamanho do seu mês. Não tem fidelidade, taxa de implantação nem
-              cobrança por usuário.
+              Um plano mensal, sem fidelidade, taxa de implantação ou cobrança por usuário.
             </p>
             {!cobrancaNoSite() && (
               <p className="preco-texto">A cobrança ainda não está no ar.</p>
             )}
-          </Precos>
+          </Reveal>
+          <Precos precos={precos} />
           <div className="preco-acoes">
             <Link
               href="/cadastro"
@@ -775,8 +752,7 @@ export default async function LandingPage() {
               <span style={{ fontFamily: "var(--font-heading)", fontSize: 19, fontWeight: 600 }}>Ledgr</span>
             </div>
             <span style={{ fontSize: 14, lineHeight: 1.7, maxWidth: "40ch", color: "color-mix(in srgb, var(--color-text) 68%, transparent)" }}>
-              Conciliação bancária sem planilha, para quem fecha o mês com o extrato na mão. Passo
-              Fundo, RS.
+              Conciliação bancária sem planilha, para quem fecha o mês com o extrato na mão.
             </span>
             <RedesSociais />
           </div>
@@ -798,16 +774,11 @@ export default async function LandingPage() {
             style={{
               borderTop: "1px solid var(--color-divider)",
               paddingTop: 16,
-              display: "flex",
-              flexWrap: "wrap",
-              justifyContent: "space-between",
-              gap: "8px 24px",
               fontSize: 13,
               color: "color-mix(in srgb, var(--color-text) 68%, transparent)",
             }}
           >
-            <span>© Ledgr · Passo Fundo, RS</span>
-            <span>Lemos apenas os arquivos que você envia · nenhuma credencial bancária</span>
+            © Ledgr · Passo Fundo, RS
           </div>
         </div>
       </footer>

@@ -57,6 +57,8 @@ describe("o medidor de planos", () => {
 
   it("lists team invites on every plan, without pinning the user limits the API already gives", () => {
     expect(DETALHES.essencial.itens.map(([item]) => item)).toContain("Convites para a equipe");
+    // o do mês fechado é só PDF; o CSV é o de cada conciliação
+    expect(DETALHES.essencial.itens.map(([item]) => item)).toContain("Fechamento do mês com relatório em PDF");
     expect(DETALHES.padrao.itens.map(([item]) => item)).toContain("Tudo do Essencial");
     expect(DETALHES.avancado.itens.map(([item]) => item)).toContain("Tudo do Padrão");
     expect(DETALHES.avancado.itens.map(([item]) => item)).not.toContain("Convites para a equipe");
