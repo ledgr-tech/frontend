@@ -39,6 +39,7 @@ import { avisosDoMes, type Aviso } from "../avisos";
 import { montarContexto, type Contexto } from "../assistente/respostas";
 import { decisoesLigadas, situacaoDaLinha } from "./[id]/situacao";
 import { competencia } from "../fechamentos/fechamento";
+import { execucoesDoArquivo } from "../historico/busca";
 import type { ConciliacaoDoPar } from "../fechamentos/relatorio";
 import type { DadosDoRoteiro } from "../visao-geral/roteiro";
 import { contaDaSessao } from "../../../../(auth)/acoes";
@@ -216,7 +217,11 @@ type ListaPaginada = ListaConciliacaoAPI | ListaExecucoesAPI | ListaExtratosAPI;
 
 // Um envio entre páginas desloca os offsets. Nunca some a mesma linha duas vezes nem
 // misture o cabeçalho (saldos, aprovações) da primeira leitura com as linhas da segunda.
-async function todasAsPaginas<T extends ListaPaginada>(caminho: (numero: number) => string, relendo = false): Promise<T> {
+async function todasAsPaginas<T extends ListaPaginada>(
+  caminho: (numero: number) => string,
+  maximo = MAXIMO_DE_PAGINAS,
+  relendo = false,
+): Promise<T> {
   // Sem opções, chamarBackend reaproveita a página no mesmo render. Na única repetição
   // precisamos buscar inclusive o offset zero de novo, mantendo a sessão e a empresa.
   const ler = (numero: number) => relendo ? chamarBackend<T>(caminho(numero), {}) : chamarBackend<T>(caminho(numero));
@@ -225,7 +230,7 @@ async function todasAsPaginas<T extends ListaPaginada>(caminho: (numero: number)
 
   const itens = [...inicial.itens];
   let total = inicial.total;
-  for (let numero = 1; itens.length < total && numero < MAXIMO_DE_PAGINAS; numero += 1) {
+  for (let numero = 1; itens.length < total && numero < maximo; numero += 1) {
     const proxima = await ler(numero);
     if (proxima.total > total) total = proxima.total;
     if (proxima.itens.length === 0) break;
@@ -240,7 +245,7 @@ async function todasAsPaginas<T extends ListaPaginada>(caminho: (numero: number)
     return true;
   });
   if (!relendo && (unicos.length !== itens.length || total !== inicial.total)) {
-    return todasAsPaginas<T>(caminho, true);
+    return todasAsPaginas<T>(caminho, maximo, true);
   }
   // Se o deslocamento persistir, a diferença entre itens e total aciona os avisos
   // de lista parcial e as proteções de fechamento e reenvio dos consumidores.
@@ -576,8 +581,8 @@ export async function carregarContextoDoReenvio(
   };
 }
 
-// 50 por página (o backend aceita até 100). As telas que resumem — visão geral,
-// fechamentos, extratos — leem só a primeira; o histórico pagina.
+// 50 por página (o backend aceita até 100). A visão geral e Conciliações abrem só com a primeira;
+// o histórico pagina, e Conciliações carrega os meses anteriores a pedido (#730).
 const EXECUCOES_POR_PAGINA = 50;
 
 export type ListaExecucoes = {
@@ -587,14 +592,32 @@ export type ListaExecucoes = {
   porPagina: number;
 };
 
+/** AAAA-MM com mês de 01 a 12, o formato que o backend aceita. Vai no caminho do DELETE. */
+const COMPETENCIA = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+const COMPETENCIA_INVALIDA: Falha = {
+  ok: false,
+  status: 422,
+  erro: "A competência deve estar no formato AAAA-MM, com mês de 01 a 12.",
+};
+
+function competenciaPedida(valor: unknown): string | undefined | null {
+  if (valor === undefined || valor === null || valor === "") return undefined;
+  if (typeof valor !== "string" || !COMPETENCIA.test(valor)) return null;
+  return valor;
+}
+
 /** Mais recente primeiro, incluindo as rodadas que foram refeitas depois. */
-export async function listarExecucoes(pagina = 0): Promise<Resultado<ListaExecucoes>> {
+export async function listarExecucoes(pagina = 0, competencia?: string): Promise<Resultado<ListaExecucoes>> {
   // Server Action é endpoint público: a página vira offset na URL do backend,
   // então só entra inteiro não negativo
   const offset = Number.isSafeInteger(pagina) && pagina > 0 ? pagina * EXECUCOES_POR_PAGINA : 0;
+  const mes = competenciaPedida(competencia);
+  if (mes === null) return COMPETENCIA_INVALIDA;
+  const filtro = mes ? `&competencia=${encodeURIComponent(mes)}` : "";
   try {
     const lista = await chamarBackend<ListaExecucoesAPI>(
-      `/execucoes?limit=${EXECUCOES_POR_PAGINA}&offset=${offset}`,
+      `/execucoes?limit=${EXECUCOES_POR_PAGINA}&offset=${offset}${filtro}`,
     );
     return {
       ok: true,
@@ -604,6 +627,61 @@ export async function listarExecucoes(pagina = 0): Promise<Resultado<ListaExecuc
         porPagina: EXECUCOES_POR_PAGINA,
       },
     };
+  } catch (erro) {
+    return traduzir(erro);
+  }
+}
+
+export type MesesDoHistorico = {
+  meses: string[];
+  incompleto: boolean;
+};
+
+/**
+ * Os meses (AAAA-MM) que o Histórico pode escolher, do mais recente ao mais antigo. Lê as páginas de
+ * `/execucoes` (até o teto). O filtro do backend exclui extratos sem período, mesmo que a tela
+ * sem filtro os agrupe pelo mês da execução.
+ */
+export async function listarMesesDoHistorico(): Promise<Resultado<MesesDoHistorico>> {
+  const porPagina = 100;
+  const pagina = (numero: number) => `/execucoes?limit=${porPagina}&offset=${numero * porPagina}`;
+  try {
+    const { itens, total } = await todasAsPaginas<ListaExecucoesAPI>(pagina);
+    const meses = [
+      ...new Set(itens.flatMap(({ periodo_inicio }) => (periodo_inicio ? [periodo_inicio.slice(0, 7)] : []))),
+    ].sort((a, b) => b.localeCompare(a));
+    return { ok: true, dados: { meses, incompleto: itens.length < total } };
+  } catch (erro) {
+    return traduzir(erro);
+  }
+}
+
+export type BuscaDoHistorico = {
+  execucoes: Execucao[];
+  incompleto: boolean;
+};
+
+const BUSCA_ATE = 100;
+
+/**
+ * Busca do Histórico pelo nome do arquivo. O backend não filtra por arquivo: a action lê as páginas
+ * de `/execucoes` (e `?competencia=` quando há mês) e devolve as execuções das conciliações cujo
+ * arquivo do banco ou do sistema contém o termo. O termo não vai ao endereço.
+ */
+export async function buscarNoHistorico(termo: unknown, competencia?: unknown): Promise<Resultado<BuscaDoHistorico>> {
+  if (typeof termo !== "string") return { ok: false, status: 422, erro: "Não foi possível buscar no histórico." };
+  const busca = termo.trim().slice(0, BUSCA_ATE);
+  const mes = competenciaPedida(competencia);
+  if (mes === null) return COMPETENCIA_INVALIDA;
+  if (!busca) return { ok: true, dados: { execucoes: [], incompleto: false } };
+
+  const porPagina = 100;
+  const filtro = mes ? `&competencia=${encodeURIComponent(mes)}` : "";
+  const pagina = (numero: number) => `/execucoes?limit=${porPagina}&offset=${numero * porPagina}${filtro}`;
+  try {
+    const { itens, total } = await todasAsPaginas<ListaExecucoesAPI>(pagina);
+    const execucoes = itens.map(adaptarExecucao);
+    return { ok: true, dados: { execucoes: execucoesDoArquivo(execucoes, busca), incompleto: itens.length < total } };
   } catch (erro) {
     return traduzir(erro);
   }
@@ -625,39 +703,47 @@ export type ListaDeConciliacoes = {
     justificadas: number;
     conferidas: number | null;
   } | null;
-  /** O backend tem mais execuções que a primeira página, a única que a lista enxerga. */
-  parcial: boolean;
+  corte: Corte | null;
 };
+
+/** Onde a leitura das execuções parou antes do fim (#730). Null, nas telas, quando vieram todas. */
+export type Corte = {
+  /** AAAA-MM do mês mais antigo que veio inteiro: os anteriores ainda não foram carregados. Null se nenhum mês é certo. */
+  mesInteiro: string | null;
+  /** Quando foi feita a execução mais antiga das que vieram (ISO). */
+  lidoAte: string;
+};
+
+/**
+ * As execuções dos meses que vieram inteiros. `/execucoes` vem da mais recente para a mais antiga, então quem corta
+ * a lista é a data da execução, não o mês do extrato. Nenhum extrato é conciliado antes de o mês dele começar: só os
+ * meses depois daquele em que a última execução lida foi feita vieram inteiros com certeza. Do próprio mês dela, e dos
+ * anteriores, pode haver execução por ler, mesmo que nada do que veio diga isso.
+ */
+function mesesInteiros({ execucoes, total }: ExecucoesLidas): { inteiras: Execucao[]; corte: Corte | null } {
+  const ultima = execucoes.at(-1);
+  if (!ultima || execucoes.length >= total) return { inteiras: execucoes, corte: null };
+  const mes = ({ periodoInicio, executadaEm }: Execucao) => competencia(periodoInicio, executadaEm);
+  const parouEm = competencia(null, ultima.executadaEm);
+  const inteiras = execucoes.filter((execucao) => mes(execucao) > parouEm);
+  return { inteiras, corte: { mesInteiro: inteiras.map(mes).sort()[0] ?? null, lidoAte: ultima.executadaEm } };
+}
 
 /**
  * A tela Conciliações como lista de trabalho (spec 2026-10-02-conciliacao-em-rodadas): cada
  * extrato do banco na rodada que vale, com o mês do extrato, e as linhas da primeira da fila que
  * ainda pede decisão, que `/execucoes` não conta (ele não sabe das conferidas).
  *
- * ponytail: só a primeira página de `/execucoes`.
+ * Abre só com a primeira página de `/execucoes`; os meses anteriores vêm por `carregarConciliacoesAnteriores`.
  */
 export async function carregarConciliacoes(): Promise<Resultado<ListaDeConciliacoes>> {
   const [lista, fechamentos] = await Promise.all([listarExecucoes(), listarFechamentos()]);
   if (!lista.ok) return lista;
-  const { execucoes, total } = lista.dados;
-  const parcial = total > execucoes.length;
-
-  const conciliacoes = porConciliacao(execucoes)
-    .filter(({ principal }) => principal.situacao === "vale")
-    .map(({ extratoBancoId, arquivoBanco, competencia: mes, rodadas, principal: { execucao, rodada } }) => ({
-      extratoBancoId,
-      extratoSistemaId: execucao.extratoSistemaId,
-      arquivoBanco,
-      arquivoSistema: execucao.arquivoSistema,
-      competencia: mes,
-      rodada,
-      rodadas,
-      execucao,
-    }));
+  const { conciliacoes, corte } = conciliacoesDaLista(lista.dados);
 
   const [primeira] = ordemDeTrabalho(conciliacoes);
   if (!primeira || pedemDecisao(primeira) === 0) {
-    return { ok: true, dados: { conciliacoes, fechamentos, emAndamento: null, parcial } };
+    return { ok: true, dados: { conciliacoes, fechamentos, emAndamento: null, corte } };
   }
   const aberta = await carregarConciliacao(primeira.extratoBancoId, primeira.extratoSistemaId);
   // sem as linhas, ou só com parte delas, o cartão conta pelo que `/execucoes` sabe
@@ -670,7 +756,41 @@ export async function carregarConciliacoes(): Promise<Resultado<ListaDeConciliac
         justificadas: primeira.execucao.justificadas,
         conferidas: null,
       };
-  return { ok: true, dados: { conciliacoes, fechamentos, emAndamento, parcial } };
+  return { ok: true, dados: { conciliacoes, fechamentos, emAndamento, corte } };
+}
+
+function conciliacoesDaLista(lidas: ExecucoesLidas): Pick<ListaDeConciliacoes, "conciliacoes" | "corte"> {
+  const { inteiras, corte } = mesesInteiros(lidas);
+  // sem nenhum mês certo, a fila com o que veio (e o aviso de que falta) serve mais que uma tela vazia
+  const conciliacoes = porConciliacao(inteiras.length > 0 ? inteiras : lidas.execucoes)
+    .filter(({ principal }) => principal.situacao === "vale")
+    .map(({ extratoBancoId, arquivoBanco, competencia: mes, rodadas, principal: { execucao, rodada } }) => ({
+      extratoBancoId,
+      extratoSistemaId: execucao.extratoSistemaId,
+      arquivoBanco,
+      arquivoSistema: execucao.arquivoSistema,
+      competencia: mes,
+      rodada,
+      rodadas,
+      execucao,
+    }));
+  return { conciliacoes, corte };
+}
+
+/**
+ * "Carregar meses anteriores" (#730): a mesma lista relida do começo, com até mil execuções por `alcance`. Reler, em
+ * vez de somar a página seguinte, é o que não deixa um mês ou uma conciliação cortados entre páginas repetir.
+ */
+export async function carregarConciliacoesAnteriores(
+  alcance: number,
+): Promise<Resultado<Pick<ListaDeConciliacoes, "conciliacoes" | "corte">>> {
+  const lidas = await todasAsExecucoes(alcancePedido(alcance));
+  return lidas.ok ? { ok: true, dados: conciliacoesDaLista(lidas.dados) } : lidas;
+}
+
+/** Server Action é endpoint público: o alcance vira número de páginas, então só entra inteiro positivo. */
+function alcancePedido(alcance: number): number {
+  return Number.isSafeInteger(alcance) && alcance > 0 ? alcance : 1;
 }
 
 /** O que já foi decidido na conciliação aberta, contado pelas linhas dela. */
@@ -879,8 +999,8 @@ const EXTRATOS_POR_PAGINA = 100;
 const paginaDeExtratos = (numero: number) =>
   `/extratos?limit=${EXTRATOS_POR_PAGINA}&offset=${numero * EXTRATOS_POR_PAGINA}`;
 
-async function listarExtratosDoBackend(): Promise<ListaExtratosAPI> {
-  return todasAsPaginas<ListaExtratosAPI>(paginaDeExtratos);
+async function listarExtratosDoBackend(alcance = 1): Promise<ListaExtratosAPI> {
+  return todasAsPaginas<ListaExtratosAPI>(paginaDeExtratos, alcance * MAXIMO_DE_PAGINAS);
 }
 
 /**
@@ -894,9 +1014,9 @@ async function listarExtratosDoBackend(): Promise<ListaExtratosAPI> {
  */
 export async function listarExtratos(): Promise<Resultado<ListaDeExtratos>> {
   let lista: ListaExtratosAPI;
-  let execucoes: Awaited<ReturnType<typeof listarExecucoesDosFechamentos>>;
+  let execucoes: Resultado<ExecucoesLidas>;
   try {
-    [lista, execucoes] = await Promise.all([listarExtratosDoBackend(), listarExecucoesDosFechamentos()]);
+    [lista, execucoes] = await Promise.all([listarExtratosDoBackend(), todasAsExecucoes()]);
   } catch (erro) {
     return traduzir(erro);
   }
@@ -904,7 +1024,7 @@ export async function listarExtratos(): Promise<Resultado<ListaDeExtratos>> {
   // sem as execuções a lista ainda serve: o extrato do sistema fica sem saber onde abre, e a tela avisa que os
   // pares podem faltar (paresIncompletos), em vez de mostrar meio maço como se faltasse um lado
   const doBackend = execucoes.ok ? execucoes.dados.execucoes : [];
-  const paresIncompletos = !execucoes.ok || execucoes.dados.historicoIncompleto || lista.itens.length < lista.total;
+  const paresIncompletos = !execucoes.ok || doBackend.length < execucoes.dados.total || lista.itens.length < lista.total;
   const conciliacoes = new Map(extratosDasExecucoes(doBackend).map((arquivo) => [arquivo.id, arquivo]));
   // o mês de um extrato do sistema conciliado é o da conciliação, que é o do extrato do banco (o
   // período do sistema pode começar antes, numa linha que o banco não tem); vale a mais recente
@@ -1271,8 +1391,8 @@ export type ParDoFechamento = {
 
 export type DadosDoFechamento = {
   pares: ParDoFechamento[];
-  historicoIncompleto?: true;
-  naoLidasIndisponivel?: true;
+  corte: Corte | null;
+  naoLidasIndisponivel?: boolean;
   /**
    * Os fechamentos da empresa (`GET /fechamentos`), do mais recente para o mais antigo, os
    * reabertos inclusive. Null quando a rota não respondeu: a mesa mostra os meses sem fechar nada.
@@ -1280,15 +1400,16 @@ export type DadosDoFechamento = {
   fechamentos: Fechamento[] | null;
 };
 
-async function listarExecucoesDosFechamentos(): Promise<Resultado<{ execucoes: Execucao[]; historicoIncompleto: boolean }>> {
+/** As execuções lidas, da mais recente para a mais antiga, e quantas o backend tem. */
+type ExecucoesLidas = { execucoes: Execucao[]; total: number };
+
+/** As execuções desde a mais recente, até mil por `alcance`. */
+async function todasAsExecucoes(alcance = 1): Promise<Resultado<ExecucoesLidas>> {
   const porPagina = 100;
   const pagina = (numero: number) => `/execucoes?limit=${porPagina}&offset=${numero * porPagina}`;
   try {
-    const { itens, total } = await todasAsPaginas<ListaExecucoesAPI>(pagina);
-    return {
-      ok: true,
-      dados: { execucoes: itens.map(adaptarExecucao), historicoIncompleto: itens.length < total },
-    };
+    const { itens, total } = await todasAsPaginas<ListaExecucoesAPI>(pagina, alcance * MAXIMO_DE_PAGINAS);
+    return { ok: true, dados: { execucoes: itens.map(adaptarExecucao), total } };
   } catch (erro) {
     return traduzir(erro);
   }
@@ -1303,16 +1424,30 @@ async function listarExecucoesDosFechamentos(): Promise<Resultado<{ execucoes: E
  * A lista de extratos traz a contagem de linhas não lidas e o saldo em lote.
  */
 export async function carregarFechamentos(): Promise<Resultado<DadosDoFechamento>> {
-  const [lista, fechamentos, extratos] = await Promise.all([
-    listarExecucoesDosFechamentos(),
-    listarFechamentos(),
-    listarExtratosDoBackend().catch(() => null),
+  const [pares, fechamentos] = await Promise.all([paresDosFechamentos(1), listarFechamentos()]);
+  if (!pares.ok) return pares;
+  const { naoLidasIndisponivel, ...dados } = pares.dados;
+  return { ok: true, dados: { ...dados, fechamentos, ...(naoLidasIndisponivel && { naoLidasIndisponivel }) } };
+}
+
+/** "Carregar meses anteriores" (#730): os pares relidos do começo, como em `carregarConciliacoesAnteriores`. */
+export async function carregarFechamentosAnteriores(alcance: number): Promise<Resultado<Omit<DadosDoFechamento, "fechamentos">>> {
+  return paresDosFechamentos(alcancePedido(alcance));
+}
+
+async function paresDosFechamentos(alcance: number): Promise<Resultado<Omit<DadosDoFechamento, "fechamentos">>> {
+  const [lista, extratos] = await Promise.all([
+    todasAsExecucoes(alcance),
+    // cada par tem dois arquivos; na abertura a lista continua com o teto de sempre
+    listarExtratosDoBackend(alcance > 1 ? alcance * 2 : 1).catch(() => null),
   ]);
   if (!lista.ok) return lista;
 
   const porId = new Map(extratos?.itens.map((item) => [item.extrato_id, item]));
+  // um mês pela metade poderia parecer pronto para fechar: aqui ele nunca aparece, nem quando é o único
+  const { inteiras, corte } = mesesInteiros(lista.dados);
   // a versão nova do extrato do sistema substitui a antiga: um par por extrato do banco
-  const vigentes = execucoesVigentes(lista.dados.execucoes);
+  const vigentes = execucoesVigentes(inteiras);
   const naoLidasIndisponivel = extratos === null || (
     extratos.itens.length < extratos.total &&
     vigentes.some(({ extratoBancoId, extratoSistemaId }) => !porId.has(extratoBancoId) || !porId.has(extratoSistemaId))
@@ -1328,15 +1463,7 @@ export async function carregarFechamentos(): Promise<Resultado<DadosDoFechamento
     const saldo = banco ? adaptarSaldo(banco) : undefined;
     return { execucao, naoLidas, ...(saldo !== undefined && { saldo }) };
   });
-  return {
-    ok: true,
-    dados: {
-      pares,
-      fechamentos,
-      ...(lista.dados.historicoIncompleto && { historicoIncompleto: true }),
-      ...(naoLidasIndisponivel && { naoLidasIndisponivel: true }),
-    },
-  };
+  return { ok: true, dados: { pares, corte, naoLidasIndisponivel } };
 }
 
 /**
@@ -1359,15 +1486,6 @@ async function listarFechamentos(): Promise<Fechamento[] | null> {
     return null;
   }
 }
-
-/** AAAA-MM com mês de 01 a 12, o formato que o backend aceita. Vai no caminho do DELETE. */
-const COMPETENCIA = /^\d{4}-(0[1-9]|1[0-2])$/;
-
-const COMPETENCIA_INVALIDA: Falha = {
-  ok: false,
-  status: 422,
-  erro: "A competência deve estar no formato AAAA-MM, com mês de 01 a 12.",
-};
 
 /**
  * Fecha o mês (`POST /fechamentos`). Com pendências e sem ressalva, o backend responde 409 com o

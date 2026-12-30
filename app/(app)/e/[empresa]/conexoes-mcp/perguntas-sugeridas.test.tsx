@@ -9,7 +9,7 @@ describe("PerguntasSugeridas", () => {
   it("mostra as nove perguntas por tema e termina com o link para a Central", () => {
     render(<PerguntasSugeridas />);
     expect(screen.getByRole("heading", { name: "Perguntas que você pode fazer" })).toBeInTheDocument();
-    expect(screen.getAllByRole("heading", { level: 5 }).map((titulo) => titulo.textContent))
+    expect(screen.getAllByRole("heading", { level: 4 }).map((titulo) => titulo.textContent))
       .toEqual(["Visão do mês", "Divergências", "Lançamentos", "Fechamento", "Resumo"]);
     expect(within(screen.getByRole("list", { name: "Visão do mês" })).getAllByRole("button")).toHaveLength(3);
     expect(within(screen.getByRole("list", { name: "Divergências" })).getAllByRole("button")).toHaveLength(2);

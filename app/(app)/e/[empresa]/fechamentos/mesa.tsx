@@ -14,6 +14,7 @@ import { useAvisoDeRolagem } from "../conciliacoes/aviso-de-rolagem";
 import { ExportarCsv } from "../conciliacoes/[id]/exportar-csv";
 import { formatarDataHora, formatarInteiro, formatarPercentual } from "../dashboard/resumo";
 import { paraRevisar } from "../historico/execucoes";
+import { LinhaDoTempo } from "./linha-do-tempo";
 import { LinkPublico } from "./link-publico";
 import { ConfirmarReabertura } from "./confirmar-reabertura";
 import { chegarNaRolagem } from "@/lib/chegada-na-rolagem";
@@ -129,17 +130,21 @@ function resumoDoAno(meses: MesDeFechamento[], situacaoConhecida: boolean): stri
 export function MesaDeFechamento({
   meses,
   inicial,
-  historicoIncompleto = false,
   naoLidasIndisponivel = false,
   podeFechar,
+  parcial = false,
+  children,
 }: {
   meses: MesDeFechamento[];
   /** A competência (AAAA-MM) que abre no painel; sem ela, ou sem esse mês, a mais recente. */
   inicial?: string;
-  historicoIncompleto?: boolean;
   naoLidasIndisponivel?: boolean;
   /** Falso quando os fechamentos não carregaram: sem saber o que está fechado, a mesa só mostra. */
   podeFechar: boolean;
+  /** Há meses anteriores ainda por carregar. */
+  parcial?: boolean;
+  /** O fim da lista: o aviso e o botão dos meses anteriores. */
+  children?: ReactNode;
 }) {
   const router = useRoteador();
   const [filtroEscolhido, setFiltro] = useState<Filtro>("todos");
@@ -161,9 +166,8 @@ export function MesaDeFechamento({
     if (!fechadoAgora && !avisoDoLink.reabertoVisto) setAvisoDoLink({ ...avisoDoLink, reabertoVisto: true });
     else if (fechadoAgora && avisoDoLink.reabertoVisto) setAvisoDoLink(null);
   }
-  const [selecionado, setSelecionado] = useState<string | null>(
-    () => meses.find((mes) => mes.chave === inicial)?.chave ?? meses[0]?.chave ?? null,
-  );
+  // o mês do endereço que ainda não veio abre quando os meses anteriores chegam; até lá, vale o primeiro da lista
+  const [selecionado, setSelecionado] = useState<string | null>(inicial ?? meses[0]?.chave ?? null);
   // os anos passados que a pessoa abriu para ver também os meses prontos
   const [prontosAbertos, setProntosAbertos] = useState<ReadonlySet<string>>(new Set());
   // os anos recolhidos inteiros pelo título, para chegar ao seguinte sem rolar por eles
@@ -193,9 +197,6 @@ export function MesaDeFechamento({
 
   return (
     <div className="extratos-corpo">
-      {historicoIncompleto && (
-        <p className="vg-nota">Esta tela mostra os meses mais recentes. Fale com o Ledgr se precisar de um mês mais antigo.</p>
-      )}
       {naoLidasIndisponivel && (
         <p className="vg-nota">Não foi possível conferir as linhas não lidas dos extratos. Tente de novo antes de fechar o mês.</p>
       )}
@@ -229,13 +230,19 @@ export function MesaDeFechamento({
       )}
 
       {aberto === null ? (
-        <ListaVazia titulo={filtroAtual?.vazio ?? ""} texto={filtroAtual?.dica}>
-          {filtro !== "todos" && (
-            <button type="button" className="btn btn-secondary" onClick={() => setFiltro("todos")}>
-              Ver todos
-            </button>
-          )}
-        </ListaVazia>
+        // com meses por carregar, o vazio não fala pela empresa inteira; sem nenhum mês, basta o aviso do fim
+        !(parcial && filtro === "todos") && (
+          <ListaVazia
+            titulo={parcial ? `Nenhum mês em “${filtroAtual?.rotulo}” entre os carregados.` : filtroAtual?.vazio ?? ""}
+            texto={parcial ? undefined : filtroAtual?.dica}
+          >
+            {filtro !== "todos" && (
+              <button type="button" className="btn btn-secondary" onClick={() => setFiltro("todos")}>
+                Ver todos
+              </button>
+            )}
+          </ListaVazia>
+        )
       ) : (
         <div className="extratos-area fech-area">
           <div ref={lista} className="grupos" data-tutorial="meses">
@@ -311,6 +318,7 @@ export function MesaDeFechamento({
           />
         </div>
       )}
+      {children}
     </div>
   );
 }
@@ -418,11 +426,11 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
         data-abaixo={abaixo || undefined}
       >
       <div ref={conteudo} className="fech-conteudo">
-      <h6 style={{ margin: 0 }}>
+      <p className="rotulo rotulo-secao" style={{ margin: 0 }}>
         Fechamento · {!podeFechar ? MES_INDISPONIVEL.toLowerCase() : fechado ? "fechado" : mes.pronto ? "pronto para fechar" : "em aberto"}
-      </h6>
+      </p>
       <div className="extrato-painel-topo">
-        <h3 className="extrato-painel-nome" tabIndex={-1}>{mes.titulo}</h3>
+        <h2 className="extrato-painel-nome" tabIndex={-1}>{mes.titulo}</h2>
         {/* fechado, o mês tem cadeado; pronto para fechar, um joinha */}
         {podeFechar && resolvido(mes) && (
           <Image
@@ -436,25 +444,8 @@ function Painel({ mes, podeFechar, naoLidasIndisponivel, linkSemCriacao, aoFicar
         )}
       </div>
 
-      {fechado && (
-        <div className="fech-encerrado">
-          <p className="fech-passo-texto" style={{ margin: 0 }}>
-            {`Fechado em ${formatarDataHora(fechado.fechadoEm)} por ${fechado.fechadoPor}.`}
-          </p>
-          {fechado.ressalva && (
-            <blockquote className="fech-ressalva">
-              <span className="fech-ressalva-rotulo">Ressalva</span>
-              <span>{fechado.ressalva}</span>
-            </blockquote>
-          )}
-        </div>
-      )}
-      {/* reaberto: foi fechado e alguém abriu de novo; fechar outra vez cria outro registro */}
-      {mes.fechamento?.estado === "reaberto" && mes.fechamento.reabertoEm && (
-        <p className="fech-passo-texto" style={{ margin: 0 }}>
-          {`Reaberto em ${formatarDataHora(mes.fechamento.reabertoEm)} por ${mes.fechamento.reabertoPor}.`}
-        </p>
-      )}
+      {/* a chave: os mais antigos, abertos num mês, não ficam abertos no seguinte */}
+      <LinhaDoTempo key={mes.chave} registros={mes.registros} />
 
       {avisoDoLink && <p role="alert" className="fech-passo-texto">{avisoDoLink}</p>}
 

@@ -91,7 +91,7 @@ export function FolhaDeExtrato({
       <span className="rotulo nova-folha-rotulo">
         {/* o ícone de cada lado vira ✓ quando o arquivo entra */}
         <span className="nova-folha-icone">{arquivo ? <Check aria-hidden="true" /> : <IconeOrigem origem={origem} />}</span>
-        {origem === "banco" ? "Banco" : "Sistema de gestão"}
+        {origem === "banco" ? "Banco" : "Sistema"}
       </span>
       <strong className="nova-folha-titulo">{arquivo ? arquivo.name : titulo}</strong>
       {arquivo ? (

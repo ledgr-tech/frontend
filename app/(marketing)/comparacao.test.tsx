@@ -83,6 +83,7 @@ describe("JanelaDaConciliacao", () => {
       "Sistema",
       "Visto",
     ]);
+    expect(screen.getByRole("columnheader", { name: "Visto" })).toHaveAttribute("title", "Marque as divergências que você já olhou. As conciliadas não precisam.");
     // ordenada pela data, como a comparação abre
     expect(descricoes()).toEqual(["Recebimento cliente Alfa Comércio", "Pagamento fornecedor #1082", "Tarifa de manutenção da conta", "Aluguel sede agosto"]);
     const banco = screen.getByRole("columnheader", { name: /Extrato do banco/ });
@@ -100,7 +101,7 @@ describe("JanelaDaConciliacao", () => {
 
   it("shows the system balance and the difference of the final balances, as the app does (#474)", () => {
     montar();
-    const sistema = screen.getByRole("columnheader", { name: /Sistema de gestão/ });
+    const sistema = screen.getByRole("columnheader", { name: /Extrato do sistema/ });
     expect(within(sistema).getByText("R$ 52.380,47")).toBeInTheDocument();
     const pe = document.querySelector<HTMLElement>("tfoot[role='rowgroup']")!;
     expect(within(pe.querySelector<HTMLElement>(".folha-sistema")!).getByText("R$ 61.985,07")).toBeInTheDocument();
@@ -126,6 +127,18 @@ describe("JanelaDaConciliacao", () => {
     await user.click(faixa.getByRole("button", { name: "Justificar" }));
     expect(screen.queryByRole("region", { name: "Linhas selecionadas" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Justificadas (2)" })).toBeInTheDocument();
+  });
+
+  it("com tudo justificado, a tabela vazia diz o mesmo que a do app (#734)", async () => {
+    const user = userEvent.setup();
+    montar();
+    await user.click(screen.getByRole("button", { name: "Só revisão (3)" }));
+    for (const caixa of within(document.querySelector("tbody")!).getAllByRole("checkbox")) await user.click(caixa);
+    const faixa = within(screen.getByRole("region", { name: "Linhas selecionadas" }));
+    await user.click(faixa.getByRole("button", { name: "Justificar as 3 linhas selecionadas" }));
+    await user.type(faixa.getByRole("textbox", { name: "Motivo da justificativa" }), "Acertado com o financeiro");
+    await user.click(faixa.getByRole("button", { name: "Justificar" }));
+    expect(screen.getByText("Nada em revisão nesta competência: o que não foi conciliado está justificado.")).toBeInTheDocument();
   });
 
   it("marks the diverging field, the missing side and the other day as the app does", () => {

@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import NovaConciliacaoPage from "./page";
 import { ProvedorDaConta } from "../../conta";
+import { saltosDeTitulo } from "@/tests/titulos";
 
 // O reenvio do extrato do sistema é a Nova conciliação com ?banco=&sistemaAnterior= (era uma janela da comparação).
 const BANCO = "3f1c0d5e-8a42-4b77-9c31-0d9e4a6f1b20";
@@ -152,6 +153,7 @@ describe("Nova conciliação em modo reenvio", () => {
 
     expect(carregarContextoDoReenvio).toHaveBeenCalledWith(BANCO, ANTERIOR);
     expect(screen.getByRole("heading", { name: "Nova versão do extrato do sistema" })).toBeInTheDocument();
+    expect(saltosDeTitulo()).toEqual([]);
     expect(screen.getByText(/Setembro de 2026 · rodada 3/)).toBeInTheDocument();
     expect(screen.getByText(/rodada 3, com o mesmo extrato do banco/)).toBeInTheDocument();
     // a folha do banco só mostra qual é: não há onde soltar nem escolher arquivo do banco

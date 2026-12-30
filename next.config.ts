@@ -1,4 +1,6 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
+import { opcoesDoBuildDoSentry } from "./lib/sentry-build";
 
 const nextConfig: NextConfig = {
   // o indicador do next dev nasce no canto inferior esquerdo, em cima da conta
@@ -18,6 +20,13 @@ const nextConfig: NextConfig = {
       // envelope multipart.
       bodySizeLimit: "4.5mb",
     },
+  },
+  async redirects() {
+    // atalhos públicos: o destino é fixo, sem login. /sobre fica de fora: a landing não tem seção Sobre.
+    return [
+      { source: "/precos", destination: "/#preco", permanent: true },
+      { source: "/seguranca", destination: "/privacidade#seguranca", permanent: true },
+    ];
   },
   async headers() {
     return [
@@ -58,4 +67,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, opcoesDoBuildDoSentry());

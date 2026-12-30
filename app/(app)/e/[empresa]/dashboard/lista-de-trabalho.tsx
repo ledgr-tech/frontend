@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useDeferredValue, useRef, useState, type ReactNode } from "react";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
 import type { Fechamento } from "@/lib/adaptadores";
@@ -41,7 +41,7 @@ import { ListaVazia } from "../lista-vazia";
  */
 
 const FILTROS: { id: FiltroDaLista; rotulo: string; vazio: string; dica?: string }[] = [
-  { id: "pendentes", rotulo: "Com pendência", vazio: "Nenhuma conciliação com pendência.", dica: "Nos meses abertos, tudo o que você conciliou bateu ou já tem decisão." },
+  { id: "pendentes", rotulo: "Com pendência", vazio: "Nenhuma conciliação com pendência.", dica: "Nos meses abertos, nenhuma divergência espera decisão." },
   { id: "prontas", rotulo: "Sem pendência", vazio: "Toda conciliação de mês aberto ainda tem alguma pendência.", dica: "Quando você decidir as divergências de uma delas, ela aparece aqui." },
   { id: "fechadas", rotulo: "Mês fechado", vazio: "Nenhum mês fechado ainda.", dica: "Quando você fechar um mês em Fechamentos, as conciliações dele ficam aqui." },
   { id: "todas", rotulo: "Todas", vazio: "Nenhuma conciliação." },
@@ -83,28 +83,37 @@ function textoDaRodada({ rodada, rodadas }: ConciliacaoNaLista): string {
 
 export function ListaDeTrabalho({
   conciliacoes,
+  naAbertura = conciliacoes,
   fechamentos,
   parcial,
   emAndamento,
+  children,
 }: {
   conciliacoes: ConciliacaoNaLista[];
+  /** As que a página trouxe ao abrir: é delas que sai o filtro inicial, e não do que foi carregado depois. */
+  naAbertura?: ConciliacaoNaLista[];
   fechamentos: Fechamento[] | null;
+  /** Há meses anteriores ainda por carregar. */
   parcial: boolean;
   /** A primeira da fila que pede decisão, com as conferidas (que só ela traz). */
   emAndamento: Contagem | null;
+  /** O fim da lista: o aviso e o botão dos meses anteriores. */
+  children?: ReactNode;
 }) {
   const router = useRoteador();
   const situacaoConhecida = fechamentos !== null;
   const meses = agruparPorMes(conciliacoes, fechamentos);
-  const contar = (filtro: FiltroDaLista) =>
-    meses.reduce(
+  const contar = (filtro: FiltroDaLista, em = meses) =>
+    em.reduce(
       (soma, mes) => soma + mes.conciliacoes.filter((item) => passaNoFiltro(item, situacaoConhecida ? mes.fechamento !== null : null, filtro)).length,
       0,
     );
   // abre no que pede trabalho; sem nada pendente, em todas
-  const [filtroEscolhido, setFiltro] = useFiltroNaUrl("filtro", FILTROS.map((item) => item.id), contar("pendentes") > 0 ? "pendentes" : "todas");
+  const [filtroEscolhido, setFiltro] = useFiltroNaUrl("filtro", FILTROS.map((item) => item.id), contar("pendentes", agruparPorMes(naAbertura, fechamentos)) > 0 ? "pendentes" : "todas");
   const filtro = situacaoConhecida ? filtroEscolhido : "todas";
-  const [termo, setTermo] = useState("");
+  const [digitado, setTermo] = useState("");
+  // com mil folhas, trocar a lista demora: a letra aparece antes, e a lista vem em seguida
+  const termo = useDeferredValue(digitado);
   const termoLimpo = termo.trim();
   const campoBusca = useRef<HTMLInputElement>(null);
   const [escolhida, setEscolhida] = useState<string | null>(emAndamento?.extratoBancoId ?? null);
@@ -123,17 +132,19 @@ export function ListaDeTrabalho({
   const emVista = visiveis.flatMap(({ mes, linhas }) => linhas.map((conciliacao) => ({ conciliacao, mes })));
   const atual = emVista.find((item) => item.conciliacao.extratoBancoId === escolhida) ?? emVista[0] ?? null;
   const filtroAtual = FILTROS.find((item) => item.id === filtro);
+  // com meses por carregar, o vazio não fala pela empresa inteira
+  const nosCarregados = parcial ? " nos meses carregados" : "";
   const soMesesFechados = (filtro === "prontas" || filtro === "pendentes") &&
     meses.length > 0 && meses.every((mes) => mes.fechamento !== null);
   useTrocaSuave(previa, atual?.conciliacao.extratoBancoId);
   const lista = useRef<HTMLDivElement>(null);
   useTrocaSuave(lista, `${filtro}:${agrupamento}`);
 
-  function escolher(id: string, peloTeclado: boolean) {
+  const escolher = useCallback((id: string, peloTeclado: boolean) => {
     setEscolhida(id);
     // com a prévia acima das folhas, escolher sem ver o que mudou não diria nada
     if (!window.matchMedia?.(PREVIA_AO_LADO).matches) mostrarPreviaDoEscolhido(previa.current, peloTeclado);
-  }
+  }, []);
 
   return (
     <div className="extratos-corpo">
@@ -161,7 +172,7 @@ export function ListaDeTrabalho({
             aria-label="Buscar por arquivo ou mês"
             placeholder="Buscar por arquivo ou mês"
             autoComplete="off"
-            value={termo}
+            value={digitado}
             onChange={(evento) => setTermo(evento.target.value)}
           />
           <AgruparPor id="conc" opcoes={AGRUPAMENTOS} valor={agrupamento} onEscolher={escolherAgrupamento} />
@@ -184,10 +195,12 @@ export function ListaDeTrabalho({
       {!atual ? (
         termoLimpo === "" ? (
           <ListaVazia
-            titulo={soMesesFechados ? "Todos os meses desta lista estão fechados." : filtroAtual?.vazio ?? ""}
+            titulo={soMesesFechados
+              ? `Todos os meses ${parcial ? "carregados" : "desta lista"} estão fechados.`
+              : parcial ? `Nenhuma conciliação em “${filtroAtual?.rotulo}”${nosCarregados}.` : filtroAtual?.vazio ?? ""}
             texto={soMesesFechados
               ? "Para ver as conciliações, escolha “Mês fechado”."
-              : parcial && filtro === "pendentes" ? undefined : filtroAtual?.dica}
+              : parcial ? undefined : filtroAtual?.dica}
           >
             {filtro !== "todas" && (
               <button type="button" className="btn btn-secondary" onClick={() => setFiltro("todas")}>
@@ -199,8 +212,8 @@ export function ListaDeTrabalho({
           <div className="tabela-vazia">
             <p>
               {filtro === "todas"
-                ? `Nenhuma conciliação bate com “${termoLimpo}”.`
-                : `Nenhuma conciliação em “${filtroAtual?.rotulo}” bate com “${termoLimpo}”.`}
+                ? `Nenhuma conciliação bate com “${termoLimpo}”${nosCarregados}.`
+                : `Nenhuma conciliação em “${filtroAtual?.rotulo}” bate com “${termoLimpo}”${nosCarregados}.`}
             </p>
             <button
               type="button"
@@ -227,7 +240,7 @@ export function ListaDeTrabalho({
                         conciliacao={conciliacao}
                         mesFechado={mes.fechamento !== null}
                         escolhida={conciliacao.extratoBancoId === atual.conciliacao.extratoBancoId}
-                        onEscolher={(peloTeclado) => escolher(conciliacao.extratoBancoId, peloTeclado)}
+                        onEscolher={escolher}
                       />
                     </li>
                   ))}
@@ -244,11 +257,7 @@ export function ListaDeTrabalho({
           />
         </div>
       )}
-      {parcial && (
-        <p className="vg-nota">
-          A lista mostra as conciliações das últimas 50 execuções. As anteriores estão no histórico.
-        </p>
-      )}
+      {children}
     </div>
   );
 }
@@ -306,8 +315,11 @@ function Selo({ selo }: { selo: { rotulo: string; tom: string } }) {
   return <span className={selo.tom === "neutro" ? "selo" : `selo selo-${selo.tom}`}>{selo.rotulo}</span>;
 }
 
-/** O par de folhas de uma conciliação: a do banco por cima, a do sistema atrás, como na comparação. */
-function Folha({
+/**
+ * O par de folhas de uma conciliação: a do banco por cima, a do sistema atrás, como na comparação. Memoizado porque,
+ * com os meses anteriores carregados, a lista passa de mil folhas, e cada tecla da busca desenharia todas de novo.
+ */
+const Folha = memo(function Folha({
   conciliacao,
   mesFechado,
   escolhida,
@@ -316,7 +328,7 @@ function Folha({
   conciliacao: ConciliacaoNaLista;
   mesFechado: boolean;
   escolhida: boolean;
-  onEscolher: (peloTeclado: boolean) => void;
+  onEscolher: (id: string, peloTeclado: boolean) => void;
 }) {
   const router = useRoteador();
   const { extratoBancoId, arquivoBanco, arquivoSistema, execucao } = conciliacao;
@@ -325,7 +337,7 @@ function Folha({
       type="button"
       className="conc-folha"
       aria-pressed={escolhida}
-      onClick={(evento) => onEscolher(evento.detail === 0)}
+      onClick={(evento) => onEscolher(extratoBancoId, evento.detail === 0)}
       // atalho para a comparação, como o duplo clique na linha dela; o clique simples só escolhe
       onDoubleClick={() => router.push(caminhoDaConciliacao(extratoBancoId))}
     >
@@ -352,7 +364,7 @@ function Folha({
       <span className="conc-progresso">
         {execucao.lancamentos > 0 && <BarraDoResultado execucao={execucao} />}
         <span className="conc-folha-pe">
-          <span>{`${formatarInteiro(conciliados(execucao))} de ${formatarInteiro(execucao.lancamentos)} batem`}</span>
+          <span>{`${formatarInteiro(conciliados(execucao))} de ${plural(execucao.lancamentos, "conciliado", "conciliados")}`}</span>
           <Selo selo={seloDaFolha(conciliacao, mesFechado)} />
         </span>
       </span>
@@ -362,7 +374,7 @@ function Folha({
       </span>
     </button>
   );
-}
+});
 
 /** A conciliação escolhida, ao lado das folhas: o número do que bate, a barra explicada e o caminho. */
 function Previa({
@@ -405,7 +417,7 @@ function Previa({
       <div className="extrato-resultado">
         <p className="conc-previa-numero">
           <strong>{formatarInteiro(conciliados(execucao))}</strong>
-          {`de ${plural(execucao.lancamentos, "lançamento bate", "lançamentos batem")}`}
+          {` de ${plural(execucao.lancamentos, "lançamento conciliado", "lançamentos conciliados")}`}
         </p>
         {execucao.lancamentos > 0 && (
           <>

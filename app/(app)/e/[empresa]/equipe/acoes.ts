@@ -24,6 +24,9 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
  * recusa o papel antes de chamá-lo.
  */
 
+/** `campo: "acesso"`: a recusa é da escolha das empresas, e a tela não marca o e-mail do convite como errado. */
+type RecusaDoConvite = Falha & { campo?: "acesso" };
+
 /** `convites` é null para quem não convida (o analista): a rota responderia 403. */
 export type Equipe = { pessoas: Pessoa[]; convites: Convite[] | null };
 
@@ -47,7 +50,7 @@ function limiteDeTentativas(segundos: number | undefined): string {
  * `contexto`: "convite" tem os textos do convite; "papel" (trocar o papel e transferir a administração)
  * tem o 404 de quem já saiu da conta e o limite de tentativas da transferência.
  */
-function traduzir(erro: unknown, contexto: "geral" | "convite" | "papel" = "geral"): Falha {
+function traduzir(erro: unknown, contexto: "geral" | "convite" | "papel" = "geral"): RecusaDoConvite {
   if (!(erro instanceof ErroBackend)) {
     return { ok: false, status: 0, erro: SEM_SERVIDOR };
   }
@@ -56,7 +59,7 @@ function traduzir(erro: unknown, contexto: "geral" | "convite" | "papel" = "gera
   if (status === 403 && !ehContaInativa(erro)) return { ok: false, status, erro: PAPEL_NEGADO };
   const aoConvidar = contexto === "convite";
   if (status === 409 && erro.codigo === "acesso_por_empresa_desligado")
-    return { ok: false, status, erro: "O acesso por empresa está desativado. Não enviamos o convite." };
+    return { ok: false, status, campo: "acesso", erro: "O acesso por empresa está desativado. Não enviamos o convite." };
   if (aoConvidar && status === 409) return { ok: false, status, erro: "Este e-mail já tem conta no Ledgr." };
   if (aoConvidar && status === 429) return { ok: false, status, erro: limiteDeConvites(erro.segundosParaTentar) };
   if (aoConvidar && status === 503) {
@@ -105,7 +108,11 @@ export async function carregarEquipe(papel: Papel): Promise<Resultado<Equipe>> {
  * mesmo e-mail. O papel é o que a pessoa terá ao aceitar (#133): o admin convida gestor ou analista, o
  * gestor só analista, e o backend recusa o resto com 403.
  */
-export async function convidar(email: string, papel: Papel, acesso?: AcessoConvite): Promise<Resultado<Convite>> {
+export async function convidar(
+  email: string,
+  papel: Papel,
+  acesso?: AcessoConvite,
+): Promise<{ ok: true; dados: Convite } | RecusaDoConvite> {
   // Server Action é endpoint público: ao backend só vai um papel que existe
   if (!ehPapel(papel)) return { ok: false, status: 422, erro: "Escolha o papel da pessoa." };
   const porPapel = recusaPorPapel(await contaDaSessao(), papel === "gestor" ? ehAdmin : podeConvidar, PAPEL_NEGADO);
@@ -113,7 +120,7 @@ export async function convidar(email: string, papel: Papel, acesso?: AcessoConvi
   const recusa = await recusaNaDemonstracao();
   if (recusa) return recusa;
   if (papel === "analista" && acesso?.tipo !== "todas" && (acesso?.tipo !== "empresas" || !selecaoValida(acesso)))
-    return { ok: false, status: 422, erro: "Escolha o acesso do analista e confira as empresas e o prazo." };
+    return { ok: false, status: 422, campo: "acesso", erro: "Escolha o acesso do analista e confira as empresas e o prazo." };
   const dados = acesso?.tipo === "empresas" && papel === "analista"
     ? { tipo: "empresas", empresa_ids: acesso.empresa_ids, ...soPrazo(acesso) }
     : { tipo: "todas" };
@@ -126,6 +133,34 @@ export async function convidar(email: string, papel: Papel, acesso?: AcessoConvi
   } catch (erro) {
     return traduzir(erro, "convite");
   }
+}
+
+/**
+ * Manda de novo um convite pendente: outro igual para o mesmo e-mail, e o backend cancela o anterior. O papel e o acesso
+ * são os que ele tem no backend, não os da tela, que pode estar parada: reenviar não recria o convite que alguém
+ * cancelou nem amplia o acesso.
+ */
+export async function reenviarConvite(id: string): Promise<Resultado<Convite>> {
+  if (!pareceUuid(id)) return { ok: false, status: 404, erro: "Convite não encontrado." };
+  const conta = await contaDaSessao();
+  const porPapel = recusaPorPapel(conta, podeConvidar, PAPEL_NEGADO);
+  if (porPapel) return porPapel;
+  const recusa = await recusaNaDemonstracao();
+  if (recusa) return recusa;
+  let convite: ConviteAPI | undefined;
+  try {
+    const { itens } = await chamarBackend<{ itens: ConviteAPI[] }>("/empresa/convites");
+    convite = itens.find((item) => item.id === id);
+  } catch (erro) {
+    return traduzir(erro);
+  }
+  if (!convite) return { ok: false, status: 404, erro: "Este convite não está mais pendente." };
+  const { email, papel, acesso } = convite;
+  if (acesso?.tipo === "empresas" && acesso.empresa_ids.length === 0) {
+    return { ok: false, status: 422, erro: "As empresas deste convite foram removidas. Cancele o convite e convide de novo." };
+  }
+  // sem o acesso por empresa, todo analista vê todas; com ele ligado, `convidar` recusa um convite que não diz o acesso
+  return convidar(email, papel as Papel, acesso ?? (conta.acessoPorEmpresa ? undefined : { tipo: "todas" }));
 }
 
 export async function cancelarConvite(id: string): Promise<Resultado<null>> {

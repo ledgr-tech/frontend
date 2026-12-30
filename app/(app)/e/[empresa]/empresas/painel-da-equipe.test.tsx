@@ -15,6 +15,7 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 // as ações são a fronteira com o backend; aqui devolvem o que ele responderia
 const carregarEquipe = vi.fn();
 const convidar = vi.fn();
+const reenviarConvite = vi.fn();
 const cancelarConvite = vi.fn();
 const removerPessoa = vi.fn();
 const trocarPapel = vi.fn();
@@ -28,6 +29,7 @@ vi.mock("../equipe/acoes", () => ({
   transferirAdmin: (...args: unknown[]) => transferirAdmin(...args),
   carregarEquipe: (...args: unknown[]) => carregarEquipe(...args),
   convidar: (...args: unknown[]) => convidar(...args),
+  reenviarConvite: (...args: unknown[]) => reenviarConvite(...args),
   cancelarConvite: (...args: unknown[]) => cancelarConvite(...args),
   removerPessoa: (...args: unknown[]) => removerPessoa(...args),
 }));
@@ -142,6 +144,19 @@ describe("acesso por empresa", () => {
     expect(janela.getByText("Conceder às selecionadas")).toBeEnabled();
   });
 
+  it("abrir a janela limpa o erro de antes: a lista se relê ao fechar, e ele tomaria o foco de novo", async () => {
+    listarAcessos.mockResolvedValue({ ok: true, dados: { restrito: true, itens: [acesso] } });
+    reenviarConvite.mockResolvedValue({ ok: false, status: 404, erro: "Este convite não está mais pendente." });
+    montarComAcessos("admin", false);
+    await screen.findByText("caio@x.com", { selector: ".equipe-nome" });
+    fireEvent.click(within(painelDe("caio@x.com")).getByRole("button", { name: "Reenviar" }));
+    await screen.findByText("Este convite não está mais pendente.");
+
+    fireEvent.click(within(painelDe("Bia")).getByRole("button", { name: "Gerenciar acesso" }));
+    expect(await screen.findByLabelText("Restringir às empresas liberadas")).toBeInTheDocument();
+    expect(screen.queryByText("Este convite não está mais pendente.")).not.toBeInTheDocument();
+  });
+
   it("no convite, busca o CNPJ com e sem máscara e mostra o número formatado", async () => {
     montarComAcessos("admin", false, true);
     fireEvent.click(await screen.findByLabelText("Só estas empresas"));
@@ -151,6 +166,35 @@ describe("acesso por empresa", () => {
       expect(screen.getByLabelText("Sol · 12.345.678/0001-90")).toBeEnabled();
       expect(screen.queryByLabelText(/Lua/)).not.toBeInTheDocument();
     }
+  });
+
+  it("no convite, leva o foco ao que falta no acesso: a escolha, as empresas e os dias", async () => {
+    montarComAcessos("admin", false, true);
+    fireEvent.change(await screen.findByLabelText("E-mail da pessoa"), { target: { value: "dani@x.com" } });
+    const enviar = () => fireEvent.submit(screen.getByRole("form", { name: "Convidar pessoa" }));
+
+    enviar();
+    expect(screen.getByLabelText("Todas as empresas")).toHaveFocus();
+    expect(screen.getByRole("group", { name: "Empresas que o analista poderá acessar" })).toHaveAccessibleDescription(
+      "Escolha o acesso e confira as empresas e o prazo.",
+    );
+
+    fireEvent.click(screen.getByLabelText("Só estas empresas"));
+    enviar();
+    expect(screen.getByLabelText("Buscar empresas")).toHaveFocus();
+
+    fireEvent.click(screen.getByLabelText(/^Sol/));
+    fireEvent.change(screen.getByLabelText("Prazo"), { target: { value: "outro" } });
+    fireEvent.change(screen.getByLabelText("Dias (1 a 30)"), { target: { value: "" } });
+    enviar();
+    expect(screen.getByLabelText("Dias (1 a 30)")).toHaveFocus();
+
+    // o campo dos dias continua ali depois de ir e voltar entre "todas" e "só estas"
+    fireEvent.click(screen.getByLabelText("Todas as empresas"));
+    fireEvent.click(screen.getByLabelText("Só estas empresas"));
+    enviar();
+    expect(screen.getByLabelText("Dias (1 a 30)")).toHaveFocus();
+    expect(convidar).not.toHaveBeenCalled();
   });
 });
 
@@ -180,6 +224,7 @@ describe("a equipe", () => {
 
     const cancelar = within(painelDe("caio@x.com")).getByRole("button", { name: "Cancelar convite" });
     expect(cancelar).toBeDisabled();
+    expect(within(painelDe("caio@x.com")).getByRole("button", { name: "Reenviar" })).toBeDisabled();
     const papel = within(painelDe("Bia")).getByRole("button", { name: "Papel de Bia" });
     expect(papel).toHaveAttribute("aria-disabled", "true");
     await userEvent.setup().click(papel);
@@ -418,7 +463,25 @@ describe("a equipe", () => {
     await user.click(screen.getByRole("button", { name: "Enviar convite" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Este e-mail já tem conta no Ledgr.");
-    expect(screen.getByLabelText("E-mail da pessoa")).toHaveValue("bia@x.com");
+    const campo = screen.getByLabelText("E-mail da pessoa");
+    expect(campo).toHaveValue("bia@x.com");
+    expect(campo).toHaveFocus();
+    expect(campo).toBeInvalid();
+  });
+
+  it.each([
+    { status: 503, erro: "O envio de convites está indisponível no momento." },
+    { status: 409, campo: "acesso", erro: "O acesso por empresa está desativado. Não enviamos o convite." },
+  ])("a falha que não é do e-mail ($status) não marca o campo", async (falha) => {
+    const user = userEvent.setup();
+    convidar.mockResolvedValue({ ok: false, ...falha });
+    montar();
+
+    await user.type(await screen.findByLabelText("E-mail da pessoa"), "dani@x.com");
+    await user.click(screen.getByRole("button", { name: "Enviar convite" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(falha.erro);
+    expect(screen.getByLabelText("E-mail da pessoa")).toBeValid();
   });
 
   it("e-mail incompleto não chama a ação", async () => {
@@ -430,6 +493,90 @@ describe("a equipe", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Confira o e-mail: parece incompleto.");
     expect(convidar).not.toHaveBeenCalled();
+    // o erro fica junto do campo: o foco sobe para ele, e no celular o fim do formulário sai da tela
+    const campo = screen.getByLabelText("E-mail da pessoa");
+    expect(campo).toHaveFocus();
+    expect(campo).toHaveAccessibleDescription("Confira o e-mail: parece incompleto.");
+    expect(campo.closest(".field")).toContainElement(screen.getByRole("alert"));
+  });
+
+  describe("reenviar um convite pendente", () => {
+    const NOVO = { ...CONVITE, id: "c2", enviadoEm: "28/12/2026", valeAte: "04/01/2027" };
+    const comConvite = (convite: object) =>
+      carregarEquipe.mockResolvedValue({ ok: true, dados: { pessoas: [ADMIN, BIA], convites: [convite] } });
+    const reenviar = async () => {
+      await screen.findByText("caio@x.com", { selector: ".equipe-nome" });
+      const botao = within(painelDe("caio@x.com")).getByRole("button", { name: "Reenviar" });
+      await userEvent.setup().click(botao);
+      return botao;
+    };
+    // o resultado fica ao lado do botão: no celular, e numa equipe grande, o topo da lista está fora da vista
+    const painelDoConvite = () => within(screen.getByRole("complementary", { name: "Convite escolhido" }));
+
+    it("manda outro no lugar do antigo e diz até quando o link novo vale", async () => {
+      reenviarConvite.mockResolvedValue({ ok: true, dados: NOVO });
+      montar("admin", ADMIN.email, null, false);
+      await reenviar();
+
+      // só o id: o papel e o acesso são os que o convite tem no backend
+      expect(reenviarConvite).toHaveBeenCalledExactlyOnceWith("c1");
+      expect(await painelDoConvite().findByRole("status")).toHaveTextContent(
+        "Convite reenviado. O link novo vale até 04/01/2027, e o anterior deixou de funcionar.",
+      );
+      expect(screen.getAllByText("caio@x.com", { selector: ".equipe-nome" })).toHaveLength(1);
+      // o painel continua no convite, agora com as datas do novo
+      expect(screen.getByRole("complementary", { name: "Convite escolhido" })).toHaveTextContent("28/12/2026");
+      expect(refresh).toHaveBeenCalled();
+      expect(within(painelDe("Bia")).queryByRole("status")).not.toBeInTheDocument();
+    });
+
+    it("o convite que outra pessoa já cancelou sai da lista, e o foco vai ao aviso no topo", async () => {
+      montar("admin", ADMIN.email, null, false);
+      reenviarConvite.mockResolvedValue({ ok: false, status: 404, erro: "Este convite não está mais pendente." });
+      await screen.findByText("caio@x.com", { selector: ".equipe-nome" });
+      carregarEquipe.mockResolvedValue({ ok: true, dados: { pessoas: [ADMIN, BIA], convites: [] } });
+      await reenviar();
+      const aviso = await screen.findByRole("alert");
+      expect(aviso).toHaveTextContent("Este convite não está mais pendente.");
+      await waitFor(() => expect(screen.queryByText("caio@x.com", { selector: ".equipe-nome" })).not.toBeInTheDocument());
+      // o botão que tinha o foco sumiu com o convite, e no celular o topo está fora da vista
+      expect(aviso.parentElement).toHaveFocus();
+    });
+
+    it("se o backend recusa, diz por quê, e o convite de antes continua valendo", async () => {
+      reenviarConvite.mockResolvedValue({ ok: false, status: 429, erro: "Limite de convites por hora atingido. Tente de novo em 12 minutos." });
+      montar("admin", ADMIN.email, null, false);
+      await reenviar();
+      expect(await painelDoConvite().findByRole("alert")).toHaveTextContent("Limite de convites por hora atingido. Tente de novo em 12 minutos.");
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(screen.getByRole("complementary", { name: "Convite escolhido" })).toHaveTextContent("16/10/2026");
+    });
+
+    it("trava os dois botões enquanto envia, e o aviso some na ação seguinte", async () => {
+      let responder!: (resposta: object) => void;
+      reenviarConvite.mockReturnValueOnce(new Promise((resolve) => { responder = resolve; }));
+      cancelarConvite.mockResolvedValue({ ok: false, status: 503, erro: "Fora do ar." });
+      montar("admin", ADMIN.email, null, false);
+      expect(await reenviar()).toBeDisabled();
+      const cancelar = screen.getByRole("button", { name: "Cancelar convite" });
+      expect(cancelar).toBeDisabled();
+
+      await act(async () => responder({ ok: true, dados: NOVO }));
+      expect(painelDoConvite().getByRole("status")).toHaveTextContent("Convite reenviado");
+      fireEvent.click(cancelar);
+      expect(await painelDoConvite().findByRole("alert")).toHaveTextContent("Fora do ar.");
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["o gestor não reenvia convite de gestor", "gestor" as const, { ...CONVITE, papel: "gestor" }],
+      ["sem saber o papel do convite, não há o que reenviar", "admin" as const, { ...CONVITE, papel: null }],
+    ])("%s", async (_caso, papel, convite) => {
+      comConvite(convite);
+      montar(papel, papel === "admin" ? ADMIN.email : GESTOR.email, null, false);
+      await screen.findByText("caio@x.com", { selector: ".equipe-nome" });
+      expect(within(painelDe("caio@x.com")).queryByRole("button", { name: "Reenviar" })).not.toBeInTheDocument();
+    });
   });
 
   it("cancelar um convite tira ele dos pendentes", async () => {
@@ -525,6 +672,21 @@ describe("a equipe", () => {
     await user.click(within(painelDe("Bia")).getByRole("button", { name: "Remover" }));
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/login"));
+  });
+
+  it("a falha ao remover aparece no painel da pessoa e some quando se pede a remoção de novo", async () => {
+    const user = userEvent.setup();
+    removerPessoa.mockResolvedValue({ ok: false, status: 503, erro: "Fora do ar." });
+    montar("admin", ADMIN.email, null, false);
+
+    await screen.findByText("Bia", { selector: ".equipe-nome" });
+    const painel = within(painelDe("Bia"));
+    await user.click(painel.getByRole("button", { name: "Remover" }));
+    await user.click(painel.getByRole("button", { name: "Remover" }));
+
+    expect(await painel.findByRole("alert")).toHaveTextContent("Fora do ar.");
+    await user.click(painel.getByRole("button", { name: "Remover" }));
+    expect(painel.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("404 ao remover relê a equipe", async () => {

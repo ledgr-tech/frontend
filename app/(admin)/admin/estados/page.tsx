@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { formatarInteiro } from "../../../(app)/e/[empresa]/dashboard/resumo";
 import { contarContasPorUf } from "../acoes";
+import { FalhaDoPainel } from "../falha";
 import { NavDoAdmin } from "../navegacao";
 import { UF_NAO_INFORMADA } from "../situacao";
 
@@ -32,7 +33,7 @@ export default async function EstadosPage() {
 
       <div className="extratos-corpo adm-folga-topo">
         {!r.ok ? (
-          <p role="alert">{r.erro}</p>
+          <FalhaDoPainel oQue="a contagem por estado" falha={r} />
         ) : (
           <div className="card adm-cartao-tabela">
             <table className="table" aria-label="Contas por estado">

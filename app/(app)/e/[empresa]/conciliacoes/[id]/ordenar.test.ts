@@ -58,7 +58,7 @@ describe("ordenarLinhas", () => {
 
   it("ordena por status pelo rótulo que aparece na tela", () => {
     const rotulos = ordenarLinhas(lista, { coluna: "status", crescente: true }).map((l) => l.status);
-    // "Match exato" < "Sem correspondência no sistema" < "Valor diverge na mesma data"
+    // "Conciliado por valor e data" < "Sem correspondência no sistema" < "Valor diverge na mesma data"
     expect(rotulos).toEqual(["match_exato", "match_exato", "sem_correspondencia", "divergente_valor"]);
   });
 

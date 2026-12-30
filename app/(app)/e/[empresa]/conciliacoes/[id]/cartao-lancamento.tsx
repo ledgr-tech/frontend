@@ -167,7 +167,7 @@ export function ConteudoCartao({
   return (
     <>
       <div>
-        <h6>Lançamento · {rotulo}</h6>
+        <p className="rotulo">Lançamento · {rotulo}</p>
         <div className="cartao-lancamento-titulo">{titulo}</div>
         <dl>
           <div>

@@ -9,7 +9,7 @@ import {
   type PointerEvent as EventoPonteiro,
 } from "react";
 import Link from "@/lib/link-do-app";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { caminhoSemEmpresa } from "@/lib/rotas";
 import { iniciais as iniciaisDoNome } from "@/lib/iniciais";
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
@@ -38,6 +38,7 @@ import { SeletorDeEmpresa } from "./seletor-de-empresa";
 import { MascoteNoArco, type MascoteNoApp } from "./mascote-no-arco";
 import { RostoDoLedgr } from "./rosto-do-ledgr";
 import { useCobranca } from "./conta";
+import { gravarNoEndereco } from "./gravar-no-endereco";
 import { LogoBarras } from "./logo-barras";
 import { alternarMenu, menuRecolhido } from "./menu";
 import { aplicarTema, temaAtual, type Tema } from "./tema";
@@ -187,9 +188,17 @@ export function MenuLateral({
   const [tema, setTema] = useState<Tema | null>(null);
   const [contaAberta, setContaAberta] = useState(false);
   const conta = usePresenca(contaAberta);
-  const [configAberta, setConfigAberta] = useState(false);
-  // a seção pedida por fora (o "Definir agora" do roteiro da Visão geral)
-  const [secaoPedida, setSecaoPedida] = useState<string | undefined>();
+  // `?configuracoes=conexoes` abre a janela na seção, que ela confere se existe. Vale na chegada: depois, a seção no
+  // endereço de uma janela fechada é a que sobrou numa tela do histórico
+  const secaoDoEndereco = useSearchParams().get("configuracoes");
+  const [configAberta, setConfigAberta] = useState(Boolean(secaoDoEndereco));
+  // a seção pedida por fora: a do endereço ou o "Definir agora" do roteiro da Visão geral
+  const [secaoPedida, setSecaoPedida] = useState(secaoDoEndereco ?? undefined);
+  // fechada, a janela sai do endereço: ao fechar e ao voltar a uma tela que ficou com a seção. A que o Next conhece ele
+  // poria de volta, e por isso precisa saber que ela saiu
+  useEffect(() => {
+    if (!configAberta) gravarNoEndereco("configuracoes", null, secaoDoEndereco ? null : window.history.state);
+  }, [configAberta, secaoDoEndereco]);
   const [assistente, setAssistente] = useState<"novo" | "aberto" | "fechado">("novo");
   const assistenteAberto = assistente === "aberto";
   const alternarAssistente = () => setAssistente((atual) => atual === "aberto" ? "fechado" : "aberto");
@@ -556,7 +565,16 @@ export function MenuLateral({
                   Ctrl ,
                 </span>
               </button>
-              <button type="button" className="app-conta-sair" onClick={onSair}>
+              <button
+                type="button"
+                className="app-conta-sair"
+                onClick={() => {
+                  // o menu fecha antes: se não der para sair, a janela que avisa devolve o foco ao nome da conta
+                  setContaAberta(false);
+                  botaoConta.current?.focus();
+                  onSair();
+                }}
+              >
                 <LogOut {...ICONE} size={16} />
                 Sair
               </button>

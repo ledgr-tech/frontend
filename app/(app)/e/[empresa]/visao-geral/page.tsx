@@ -161,7 +161,7 @@ function Conteudo({
       </Reveal>
 
       <Reveal delay={0.16} className="vg-blocos-par">
-        <section className="vg-bloco vg-tendencia" aria-label="Tendência da taxa de match">
+        <section className="vg-bloco vg-tendencia" aria-label="Tendência da taxa de conciliação automática">
           {/* só a rodada que vale: a refeita e a anterior pareceriam uma queda que não houve */}
           <GraficoDeMatch execucoes={execucoesVigentes(visao.execucoes)} />
         </section>
@@ -476,7 +476,7 @@ function Atalhos({
           numero={plural(visao.total, "execução", "execuções")}
         >
           {execucao.lancamentos > 0 && (
-            <span className="vg-atalho-detalhe">{`Match de ${matchNaTela(execucao)} na última`}</span>
+            <span className="vg-atalho-detalhe">{`${matchNaTela(execucao)} conciliado automaticamente na última`}</span>
           )}
         </Atalho>
       </ul>
@@ -544,7 +544,7 @@ function PedeAtencao({
           />
           <p style={{ margin: 0 }}>
             Nenhuma pendência agora.
-            <span className="vg-nota">As conciliações do mês bateram ou já têm decisão.</span>
+            <span className="vg-nota">Nenhuma divergência do mês espera decisão.</span>
           </p>
         </div>
       ) : (
@@ -627,7 +627,7 @@ function AtividadeRecente({ execucoes, total }: { execucoes: Execucao[]; total: 
               <th role="columnheader" style={{ width: 160 }}>Executada em</th>
               <th role="columnheader">Arquivos</th>
               <th role="columnheader" style={{ width: 120, textAlign: "right" }}>Lançamentos</th>
-              <th role="columnheader" style={{ width: 100, textAlign: "right" }}>Match</th>
+              <th role="columnheader" style={{ width: 100, textAlign: "right" }}>Conciliação automática</th>
               <th role="columnheader" style={{ width: 90 }}>
                 <span className="sr-only">Abrir</span>
               </th>
@@ -646,7 +646,7 @@ function AtividadeRecente({ execucoes, total }: { execucoes: Execucao[]; total: 
                 <td role="cell" data-rotulo="Lançamentos" style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
                   {formatarInteiro(execucao.lancamentos)}
                 </td>
-                <td role="cell" data-rotulo="Match" className="dash-valor-celula">{matchNaTela(execucao)}</td>
+                <td role="cell" data-rotulo="Conciliação automática" className="dash-valor-celula">{matchNaTela(execucao)}</td>
                 <td role="cell" style={{ textAlign: "right" }}>
                   <Link href={caminhoDaConciliacao(extratoBancoId)} className="btn btn-secondary" style={{ whiteSpace: "nowrap" }}>
                     Ver{" "}<span className="sr-only">{arquivoBanco}</span>
@@ -694,8 +694,8 @@ function ContaNova({ roteiro, passos }: { roteiro: DadosDoRoteiro | null; passos
             </h2>
             <span className="vg-nota">
               {enviouBanco
-                ? "O extrato do banco chegou. Agora o CSV do seu sistema de gestão: o Ledgr compara os dois e mostra aqui o quanto bateu."
-                : "Envie o extrato do banco e o extrato do sistema: o Ledgr compara os dois e mostra aqui o quanto bateu e o que ficou em aberto."}
+                ? "O extrato do banco chegou. Agora o CSV do seu sistema de gestão: o Ledgr compara os dois e mostra aqui o quanto foi conciliado."
+                : "Envie o extrato do banco e o extrato do sistema: o Ledgr compara os dois e mostra aqui o quanto foi conciliado e o que ficou em aberto."}
             </span>
             <Link href="/conciliacoes/nova" className="btn btn-primary">
               Nova conciliação
@@ -714,7 +714,7 @@ function ContaNova({ roteiro, passos }: { roteiro: DadosDoRoteiro | null; passos
             <div className="vg-vazio-corpo">
               <h3 className="pp-bloco-titulo">Nada pendente por enquanto</h3>
               <p className="vg-nota">
-                Lançamentos que não bateram e justificativas esperando aprovação aparecem aqui depois da primeira conciliação.
+                Lançamentos não conciliados e justificativas esperando aprovação aparecem aqui depois da primeira conciliação.
               </p>
             </div>
           </div>
@@ -731,7 +731,7 @@ function ContaNova({ roteiro, passos }: { roteiro: DadosDoRoteiro | null; passos
               <span className="vg-atalho-detalhe">A primeira aparece aqui</span>
             </Atalho>
             <Atalho href="/fechamentos" icone={CalendarCheck} nome="Fechamentos" numero="Nenhum mês">
-              <span className="vg-atalho-detalhe">Fecha depois de resolver o que não bateu</span>
+              <span className="vg-atalho-detalhe">Fecha depois de resolver as divergências</span>
             </Atalho>
             <Atalho href="/historico" icone={History} nome="Histórico" numero="Nada ainda">
               <span className="vg-atalho-detalhe">Cada conciliação fica guardada</span>

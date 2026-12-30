@@ -12,7 +12,7 @@ import {
   type ResultadoCadastro,
   type ResultadoVerificacao,
 } from "../acoes";
-import { MENSAGEM_GOOGLE, ehIdaAoGoogle } from "@/lib/google";
+import { MENSAGEM_GOOGLE, ehIdaAoGoogle, googleLigado } from "@/lib/google";
 import { CampoLista, CampoTexto } from "../_compartilhado/campo-texto";
 import { MascoteNoCartao } from "../_compartilhado/mascote-no-cartao";
 import { MensagemErro } from "../_compartilhado/mensagem-erro";
@@ -127,6 +127,18 @@ export function FormularioCadastro({ google }: PropsCadastro) {
   const chaveAtual = useRef("");
   // a cidade e o estado que a Receita preencheu: o passo para uma vez com este aviso
   const [avisoReceita, setAvisoReceita] = useState<string | null>(null);
+  // o Google no primeiro passo: só com o login pelo Google ligado, e nunca no cadastro que já voltou de lá
+  const [indoAoGoogle, setIndoAoGoogle] = useState(false);
+  const [erroGoogle, setErroGoogle] = useState<string>();
+
+  // Como no login, Voltar pode restaurar a página exatamente como estava ao sair para o Google.
+  useEffect(() => {
+    function aoVoltar(evento: PageTransitionEvent) {
+      if (evento.persisted) setIndoAoGoogle(false);
+    }
+    window.addEventListener("pageshow", aoVoltar);
+    return () => window.removeEventListener("pageshow", aoVoltar);
+  }, []);
 
   // o que o mascote precisa saber: onde a pessoa está, se a senha está à mostra e se acabou de passar de etapa
   const [campoEmUso, setCampoEmUso] = useState<string | null>(null);
@@ -154,7 +166,9 @@ export function FormularioCadastro({ google }: PropsCadastro) {
       return;
     }
     titulo.current?.focus();
-  }, [indicePasso]);
+    // concluindo: o formulário some em "Criando sua conta" e volta se o cadastro falhar; o campo recusado
+    // só existe de novo depois dessa volta
+  }, [indicePasso, concluindo]);
 
   // o erro geral não aponta campo: com o formulário recriado, o foco volta ao botão
   useEffect(() => {
@@ -210,18 +224,19 @@ export function FormularioCadastro({ google }: PropsCadastro) {
     const primeiro = passos[destino].campos.find((campo) => ids.includes(campo.id))!;
     setErros(novos);
     tremer(ids);
-    // no mesmo passo o efeito da troca não roda: o foco vai direto
-    if (destino === indicePasso) {
-      campos.current[primeiro.id]?.focus();
+    campoAFocar.current = primeiro.id;
+    if (destino !== indicePasso) {
+      irPara(destino);
       return;
     }
-    campoAFocar.current = primeiro.id;
-    irPara(destino);
+    // no mesmo passo: se o formulário ainda está na tela, o foco vai agora; se ele saiu em "Criando sua
+    // conta", o efeito de `concluindo` foca quando o campo volta
+    campos.current[primeiro.id]?.focus();
   }
 
   /**
    * Ao sair do passo da empresa, o primeiro em que o CNPJ existe, o backend diz se e-mail e CNPJ
-   * estão livres (#78): quem já tem conta descobre aqui, e não depois do sistema. Sem
+   * estão livres (#78): quem já tem conta descobre aqui, antes de criar a conta. Sem
    * resposta, segue: o `/register` confere tudo de novo no fim.
    */
   async function livres(): Promise<boolean> {
@@ -386,7 +401,8 @@ export function FormularioCadastro({ google }: PropsCadastro) {
   }
 
   async function avancar() {
-    if (concluindo || verificando) return;
+    if (concluindo || verificando || indoAoGoogle) return;
+    setErroGoogle(undefined);
     const novos = errosDoPasso();
     const invalidos = passo.campos.filter((campo) => novos[campo.id]);
     if (invalidos.length > 0) {
@@ -398,15 +414,16 @@ export function FormularioCadastro({ google }: PropsCadastro) {
 
     setErros(errosForaDoPasso);
     setErroGeral(undefined);
+    // a conferência do e-mail e do CNPJ é no passo da empresa, que agora é o último
+    if (passo.id === "empresa" && !(await livres())) return;
+    setSugestaoRazao(null);
+    setAvisoReceita(null);
     if (ultimoPasso) {
       setFase("criando");
       setConcluindo(true);
       timer.current = setTimeout(concluir, ATRASO_CONCLUSAO_MS);
       return;
     }
-    if (passo.id === "empresa" && !(await livres())) return;
-    setSugestaoRazao(null);
-    setAvisoReceita(null);
 
     irPara(indicePasso + 1);
     setPassou(true);
@@ -435,9 +452,9 @@ export function FormularioCadastro({ google }: PropsCadastro) {
 
   function reacaoDoMascote() {
     if (concluindo) return fase === "criando" ? "esperar" : "entrou";
-    if (verificando) return "esperar";
+    if (verificando || indoAoGoogle) return "esperar";
     // o erro geral fica na tela depois de lido, mas quem já voltou aos campos não tem de quê ser consolado
-    if (passo.campos.some((campo) => erros[campo.id]) || (erroGeral && !campoEmUso)) return "consolar";
+    if (passo.campos.some((campo) => erros[campo.id]) || ((erroGeral || erroGoogle) && !campoEmUso)) return "consolar";
     // no Safari o clique no olho não dá foco a ele: com a senha à mostra, ele continua espiando
     if (campoEmUso === "senha" || (!campoEmUso && senhaAMostra && valores.senha)) return senhaAMostra ? "espiar" : "tapar";
     return passou && !campoEmUso ? "entrou" : "apoiar";
@@ -445,7 +462,11 @@ export function FormularioCadastro({ google }: PropsCadastro) {
 
   return (
     <MolduraAuth rotulo="Cadastro" larguraConteudo={488} linhaDireitaNaBorda>
-      <div className="login-coluna cadastro-coluna" data-google={google ? "" : undefined}>
+      <div
+        className="login-coluna cadastro-coluna"
+        data-google={google ? "" : undefined}
+        data-google-inicio={!google && googleLigado() ? "" : undefined}
+      >
       {/* fora do formulário: é o mesmo mascote da primeira etapa até a conta criada */}
       <MascoteNoCartao
         surpresa
@@ -607,13 +628,59 @@ export function FormularioCadastro({ google }: PropsCadastro) {
             ref={botaoEnviar}
             type="submit"
             className="btn btn-primary"
-            disabled={verificando}
+            disabled={verificando || indoAoGoogle}
             aria-busy={verificando || undefined}
             style={{ flex: 1, fontSize: 15.5, padding: "clamp(10px, 1.6vh, 13px) 22px" }}
           >
             {verificando ? "Conferindo…" : passo.botao}
           </button>
         </div>
+
+        {/* o mesmo fluxo do login: entrarComGoogle leva ao Google; sem conta, volta em /cadastro/google */}
+        {indicePasso === 0 && !google && googleLigado() && (
+          <>
+            <div className="login-divisor">
+              <span className="login-divisor-fio" />
+              <span className="login-divisor-texto">ou</span>
+              <span className="login-divisor-fio" />
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary login-google"
+              disabled={indoAoGoogle || verificando}
+              aria-busy={indoAoGoogle || undefined}
+              onClick={() => {
+                if (indoAoGoogle) return;
+                setErroGoogle(undefined);
+                setIndoAoGoogle(true);
+                void entrarComGoogle().then(
+                  () => {
+                    setIndoAoGoogle(false);
+                    setErroGoogle(MENSAGEM_GOOGLE.indisponivel);
+                  },
+                  (erro: unknown) => {
+                    if (ehIdaAoGoogle(erro)) return;
+                    setIndoAoGoogle(false);
+                    setErroGoogle(MENSAGEM_GOOGLE.falha);
+                  },
+                );
+              }}
+            >
+              <svg viewBox="0 0 48 48" aria-hidden="true">
+                <path className="g-amarelo" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z" />
+                <path className="g-vermelho" d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z" />
+                <path className="g-verde" d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238C29.211 35.091 26.715 36 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z" />
+                <path className="g-azul" d="M43.611 20.083H42V20H24v8h11.303c-.792 2.237-2.231 4.166-4.087 5.571l.003-.002 6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z" />
+              </svg>
+              Continuar com o Google
+            </button>
+            {erroGoogle && (
+              <div className="login-erro-google">
+                <MensagemErro id="cadastro-erro-google">{erroGoogle}</MensagemErro>
+              </div>
+            )}
+          </>
+        )}
 
         {/* LGPD: o aceite fica claro antes de a pessoa enviar os dados */}
         {indicePasso === 0 && (

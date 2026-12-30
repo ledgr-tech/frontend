@@ -6,8 +6,12 @@ import { COLUNAS_DO_HISTORICO, HistoricoPorConciliacao, linhasDoHistorico } from
 import { serialDoExcel } from "@/lib/planilha";
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({}),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
   useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
+vi.mock("../conciliacoes/acoes", () => ({
+  buscarNoHistorico: vi.fn(),
 }));
 
 function execucao(parcial: Partial<Execucao>): Execucao {

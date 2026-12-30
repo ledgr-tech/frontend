@@ -109,10 +109,10 @@ export function TopoDoLedgr({
       {/* no celular; no computador, o do arco (mascote-no-arco.tsx) */}
       <RostoDoLedgr />
       <div className="asst-topo-texto">
-        <h6 className="asst-chamada">
+        <h2 className="asst-chamada rotulo rotulo-secao">
           <span className="asst-ponto" aria-hidden="true" />
           {status ? `Assistente · ${status}` : "Assistente"}
-        </h6>
+        </h2>
         <span className="asst-nome">Fale com o Ledgr</span>
       </div>
       <div className="asst-acoes">

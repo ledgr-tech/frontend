@@ -96,18 +96,38 @@ it("types into the recorded field and keeps just one abort listener across ten l
   const ouvir = vi.spyOn(AbortSignal.prototype, "addEventListener");
   const soltar = vi.spyOn(AbortSignal.prototype, "removeEventListener");
   fireEvent.click(play());
-  // Abre a justificativa aos 19,5 s. A digitação começa 700 ms depois.
-  await passar(19_600);
+  // Abre a justificativa aos 29,8 s, depois do valor aceito. A digitação começa 700 ms depois.
+  await passar(29_900);
   const campo = container.querySelector<HTMLTextAreaElement>('[data-cena="justificando"] textarea')!;
   expect(campo).toHaveValue("");
+  const contador = container.querySelector('[data-mockup="contador"]');
+  expect(contador).toHaveTextContent("0 de 1.000 caracteres");
   await passar(1_000);
   expect(campo.value.length).toBeGreaterThan(0);
-  await passar(450_000);
+  expect(contador).toHaveTextContent(`${campo.value.length} de 1.000 caracteres`);
+  await passar(540_000);
   const total = ouvir.mock.calls.filter(([nome]) => nome === "abort").length;
   expect(total).toBeGreaterThan(100);
   expect(soltar.mock.calls.filter(([nome]) => nome === "abort")).toHaveLength(total - 1);
   unmount();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it("accepts the bank value, justifies the fee and closes the month, in that order", async () => {
+  const { container } = render(<MockupDemo descricao="Animação do Ledgr" />);
+  await carregarCenas();
+  fireEvent.click(play());
+  const vistas: string[] = [];
+  for (let s = 0; s < 47; s++) {
+    await passar(1_000);
+    const cena = container.querySelector<HTMLElement>(".mockup-cena")!.dataset.cena!;
+    if (vistas.at(-1) !== cena) vistas.push(cena);
+  }
+  expect(vistas).toEqual([
+    "novaVazia", "novaBanco", "novaPronta", "comparando",
+    "comparacao", "comparacaoFoco", "aceitando", "valorAceito",
+    "tarifa", "justificando", "comparacaoJustificada", "fechamentos", "mesFechado",
+  ]);
 });
 
 it("waits for the play: the remote control, the button, or nobody for a while", () => {

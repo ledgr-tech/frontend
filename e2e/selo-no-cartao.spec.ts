@@ -69,6 +69,28 @@ test("Extratos: o selo da versão substituída fica na folha, sem rolagem latera
   await page.locator(".maco", { has: page.locator(".maco-capa-versoes") }).first().click();
   await expect(page.locator(".maco-solta[data-anterior]").first()).toBeVisible();
   await conferirCartoes(page);
+
+  // a 390 px o nome da taxa quebra em três linhas: a capa cresce com ele, sem cortar a barra nem encostar o número
+  // no sumário, e as folhas de trás acompanham (#734)
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(page.locator(".maco-capa").first()).toBeVisible();
+  // o maço de arquivos ainda não conciliados não tem taxa: os fluxos principais, que rodam antes, deixam um
+  const macos = await page.locator(".maco-pilha", { has: page.locator(".mes-folha-taxa") }).evaluateAll((pilhas) =>
+    pilhas.map((pilha) => {
+      const capa = pilha.querySelector<HTMLElement>(".maco-capa")!;
+      const caixa = (seletor: string) => capa.querySelector(seletor)!.getBoundingClientRect();
+      return {
+        cresceu: capa.offsetHeight > (capa.offsetWidth * 4) / 3 + 1,
+        cortou: caixa(".vg-progresso").bottom > capa.getBoundingClientRect().bottom,
+        encostou: caixa(".mes-folha-taxa").top - caixa(".maco-capa-sumario").bottom < 8,
+        folhaCurta: [...pilha.querySelectorAll<HTMLElement>(".maco-atras")].some((folha) => Math.abs(folha.offsetHeight - capa.offsetHeight) > 1),
+      };
+    }),
+  );
+  expect(macos.some((maco) => maco.cresceu), "nesta largura o texto precisa quebrar, ou o teste não prova nada").toBe(true);
+  expect(macos.filter((maco) => maco.cortou), "a barra da taxa fica inteira dentro da capa").toEqual([]);
+  expect(macos.filter((maco) => maco.encostou), "o número não encosta no sumário").toEqual([]);
+  expect(macos.filter((maco) => maco.folhaCurta), "as folhas de trás têm a altura da capa").toEqual([]);
 });
 
 test("Fechamentos: os selos ficam nos cartões sem rolagem lateral em 375 px", async ({ page }) => {

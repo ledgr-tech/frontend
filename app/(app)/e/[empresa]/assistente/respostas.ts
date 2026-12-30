@@ -24,11 +24,11 @@ export type Contexto = {
   mes: string;
   Mes: string;
   processados: number;
-  /** O que o motor casou sozinho, sem os pares com o valor do banco aceito: o "casaram sozinhos". */
+  /** O que o motor casou sozinho, sem os pares com o valor do banco aceito: o "conciliados automaticamente". */
   batidos: number;
   /** O "% conciliado", com os pares aceitos (o anel da Visão geral e a mesa de Fechamentos). */
   taxa: number;
-  /** A taxa só do motor, a do "casaram sozinhos"; sem ela, a `taxa`. */
+  /** A taxa só do motor, a do "conciliados automaticamente"; sem ela, a `taxa`. */
   taxaDoMotor?: number;
   divergentes: number;
   fechado?: boolean;
@@ -61,7 +61,7 @@ export function montarContexto(visao: ConciliacaoRecente): Contexto | null {
     mes: Mes.toLowerCase(),
     Mes,
     processados: resumo.processados,
-    // "casaram sozinhos": só o motor; o par aceito à mão não casou sozinho (backend #217)
+    // "conciliados automaticamente": só o motor; o par aceito à mão não casou sozinho (backend #217)
     batidos: resumo.casadosPeloMotor,
     taxa: resumo.taxaMatch,
     taxaDoMotor: resumo.taxaDoMotor,
@@ -250,7 +250,7 @@ export function responder(pergunta: string, contexto: Contexto, assunto = assunt
     const tarifas = grupo(contexto, "Tarifa bancária");
     if (!tarifas) return { texto: `Nenhuma tarifa bancária sobrou ${onde}.` };
     return {
-      texto: `${plural(tarifas.quantidade, "tarifa bancária", "tarifas bancárias")} ${onde}, somando ${formatarMoedaCurta(tarifas.valor)}. ${tarifas.quantidade === 1 ? "Está" : "Estão"} no extrato do banco e não no sistema de gestão. É a sobra que o Ledgr já sabe explicar, por isso tem categoria própria.`,
+      texto: `${plural(tarifas.quantidade, "tarifa bancária", "tarifas bancárias")} ${onde}, somando ${formatarMoedaCurta(tarifas.valor)}. ${tarifas.quantidade === 1 ? "Está" : "Estão"} no extrato do banco e não no extrato do sistema. É a sobra que o Ledgr já sabe explicar, por isso tem categoria própria.`,
       link: { href: tarifas.href, rotulo: "Ver as tarifas" },
     };
   }
@@ -321,7 +321,7 @@ export function responder(pergunta: string, contexto: Contexto, assunto = assunt
           : varias ? "" : " Nada ficou em aberto.";
     const escopo = varias ? `${pendenciasDoMes(contexto)} Na mais recente` : Mes;
     return {
-      texto: `${escopo}: ${plural(contexto.processados, "lançamento", "lançamentos")}. ${plural(contexto.batidos, "casou sozinho", "casaram sozinhos")} (${formatarPercentual(contexto.taxaDoMotor ?? contexto.taxa)}).${aberto}${naoLidas(contexto)}`,
+      texto: `${escopo}: ${plural(contexto.processados, "lançamento", "lançamentos")}. ${plural(contexto.batidos, "conciliado automaticamente", "conciliados automaticamente")} (${formatarPercentual(contexto.taxaDoMotor ?? contexto.taxa)}).${aberto}${naoLidas(contexto)}`,
       link: { href: contexto.caminho, rotulo: "Abrir a conciliação" },
     };
   }

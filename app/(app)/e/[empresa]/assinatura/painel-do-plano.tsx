@@ -204,9 +204,9 @@ function SuaAssinatura({
 
   return (
     <>
-      <h6 style={{ margin: 0 }}>Sua assinatura · {pendente ? "pagamento pendente" : termina ? "termina no fim do período" : "em dia"}</h6>
+      <p className="rotulo rotulo-secao" style={{ margin: 0 }}>Sua assinatura · {pendente ? "pagamento pendente" : termina ? "termina no fim do período" : "em dia"}</p>
       <div className="extrato-painel-topo">
-        <h3 className="extrato-painel-nome">{NOME_DO_PLANO[plano]}</h3>
+        <h2 className="extrato-painel-nome">{NOME_DO_PLANO[plano]}</h2>
         {!pendente && !termina && <Image src="/mascotes/mascote-joinha.png" alt="" width={1073} height={1173} sizes="56px" className="ass-painel-mascote" />}
       </div>
       {(preco || franquia) && (
@@ -327,9 +327,9 @@ function Comparacao({
 
   return (
     <>
-      <h6 style={{ margin: 0 }}>{planoAtual ? "Comparando com o seu plano" : "Plano"}</h6>
+      <p className="rotulo rotulo-secao" style={{ margin: 0 }}>{planoAtual ? "Comparando com o seu plano" : "Plano"}</p>
       <div className="extrato-painel-topo">
-        <h3 className="extrato-painel-nome">{NOME_DO_PLANO[plano]}</h3>
+        <h2 className="extrato-painel-nome">{NOME_DO_PLANO[plano]}</h2>
       </div>
       <DadosDoPlano
         preco={preco}
@@ -387,6 +387,7 @@ function ParaAssinar({
   motivoId: string | null;
 }) {
   const { situacao, testeTerminaEm } = assinatura;
+  const admin = usePapel() === "admin";
   const emTeste = situacao === "teste";
   const agora = new Date();
   const router = useRoteador();
@@ -408,9 +409,9 @@ function ParaAssinar({
 
   return (
     <>
-      <h6 style={{ margin: 0 }}>{emTeste || situacao === "sem_plano" ? "Para assinar" : "Para conciliar de novo"}</h6>
+      <p className="rotulo rotulo-secao" style={{ margin: 0 }}>{emTeste || situacao === "sem_plano" ? "Para assinar" : "Para conciliar de novo"}</p>
       <div className="extrato-painel-topo">
-        <h3 className="extrato-painel-nome">{NOME_DO_PLANO[plano]}</h3>
+        <h2 className="extrato-painel-nome">{NOME_DO_PLANO[plano]}</h2>
         {emTeste && <Image src="/mascotes/mascote-explicando.png" alt="" width={1000} height={1000} sizes="56px" className="ass-painel-mascote" />}
       </div>
       <DadosDoPlano preco={preco} franquia={franquia} />
@@ -436,7 +437,8 @@ function ParaAssinar({
                 <span className="fech-passo-texto">Extratos, conciliações e fechamentos.</span>
               </Passo>
             )}
-        {preco?.promocao && preco.promocao.fim > agora.getTime() && (
+        {/* os passos de quem paga são só do administrador; os outros leem a quem pedir */}
+        {admin && preco?.promocao && preco.promocao.fim > agora.getTime() && (
           <Passo feito={false} titulo={`Com o código ${preco.promocao.codigo}`}>
             <span className="fech-passo-texto">
               <b>{preco.promocao.valor} na primeira cobrança</b> · {preco.promocao.descricao}.
@@ -445,9 +447,11 @@ function ParaAssinar({
             </span>
           </Passo>
         )}
-        <Passo feito={false} titulo="Primeira cobrança">
+        <Passo feito={false} titulo={admin ? "Primeira cobrança" : "Quem assina"}>
           <span className="fech-passo-texto">
-            {imediata || !testeTerminaEm ? (
+            {!admin ? (
+              "Peça ao administrador do escritório para assinar um plano."
+            ) : imediata || !testeTerminaEm ? (
               <b>É feita agora.</b>
             ) : (
               <>
@@ -463,7 +467,7 @@ function ParaAssinar({
           </Passo>
         )}
       </ol>
-      <AssinarPlano assinatura={assinatura} plano={plano} periodo={periodo} motivoId={motivoId} />
+      {admin && <AssinarPlano assinatura={assinatura} plano={plano} periodo={periodo} motivoId={motivoId} />}
     </>
   );
 }

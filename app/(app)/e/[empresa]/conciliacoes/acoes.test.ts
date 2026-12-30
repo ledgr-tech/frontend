@@ -15,7 +15,9 @@ import {
   carregarMaisLinhas,
   carregarConciliacaoEmRodadas,
   carregarFechamentos,
+  carregarFechamentosAnteriores,
   carregarConciliacoes,
+  carregarConciliacoesAnteriores,
   carregarContextoDoAssistente,
   carregarContextoDoReenvio,
   carregarRegras,
@@ -28,6 +30,8 @@ import {
   carregarDetalhesDaDivergencia,
   fecharMes,
   listarExecucoes,
+  buscarNoHistorico,
+  listarMesesDoHistorico,
   listarExtratos,
   listarMesesFechados,
   reabrirMes,
@@ -234,6 +238,72 @@ describe("listarExecucoes", () => {
       erro: "Sua sessão expirou. Entre de novo para continuar.",
     });
   });
+
+  it("pede o mês pelo filtro competencia do backend e recusa competência inválida", async () => {
+    backendCom([]);
+    await listarExecucoes(0, "2026-08");
+    expect(chamarBackend).toHaveBeenLastCalledWith("/execucoes?limit=50&offset=0&competencia=2026-08");
+
+    expect(await listarExecucoes(0, "agosto")).toEqual({
+      ok: false,
+      status: 422,
+      erro: "A competência deve estar no formato AAAA-MM, com mês de 01 a 12.",
+    });
+  });
+});
+
+describe("buscarNoHistorico", () => {
+  beforeEach(() => {
+    chamarBackend.mockReset();
+  });
+
+  it("lê as páginas e devolve a conciliação cujo arquivo casa, sem ir ao endereço", async () => {
+    backendCom([
+      { ...execucao("e-2", BANCO_RECENTE), nome_arquivo_banco: "sicredi-setembro.ofx" },
+      { ...execucao("e-1", BANCO_ANTERIOR), nome_arquivo_banco: "itau-agosto.ofx" },
+    ]);
+
+    const resultado = await buscarNoHistorico("itau");
+    expect(chamarBackend).toHaveBeenCalledWith("/execucoes?limit=100&offset=0");
+    expect(resultado).toMatchObject({
+      ok: true,
+      dados: { incompleto: false, execucoes: [{ arquivoBanco: "itau-agosto.ofx" }] },
+    });
+  });
+
+  it("recusa termo que não é texto", async () => {
+    expect(await buscarNoHistorico(12)).toEqual({
+      ok: false,
+      status: 422,
+      erro: "Não foi possível buscar no histórico.",
+    });
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+});
+
+describe("listarMesesDoHistorico", () => {
+  beforeEach(() => {
+    chamarBackend.mockReset();
+  });
+
+  it("junta os meses das execuções, do mais recente ao mais antigo", async () => {
+    backendCom([
+      execucao("e-2", BANCO_RECENTE),
+      { ...execucao("e-1", BANCO_ANTERIOR), periodo_inicio: "2026-08-01", executada_em: "2026-08-02T19:20:00Z" },
+    ]);
+    expect(await listarMesesDoHistorico()).toEqual({
+      ok: true,
+      dados: { meses: ["2026-09", "2026-08"], incompleto: false },
+    });
+  });
+
+  it("não oferece o mês de execução de um extrato sem período, que o filtro do backend exclui", async () => {
+    backendCom([{ ...execucao("sem-periodo", BANCO_RECENTE), periodo_inicio: null }]);
+    expect(await listarMesesDoHistorico()).toEqual({
+      ok: true,
+      dados: { meses: [], incompleto: false },
+    });
+  });
 });
 
 describe("carregarMaisLinhas", () => {
@@ -375,7 +445,7 @@ describe("carregarConciliacoes", () => {
     // os fechamentos vêm junto (aqui o backend não os tem: a lista segue sem saber os meses fechados)
     expect(await carregarConciliacoes()).toEqual({
       ok: true,
-      dados: { conciliacoes: [], fechamentos: null, emAndamento: null, parcial: false },
+      dados: { conciliacoes: [], fechamentos: null, emAndamento: null, corte: null },
     });
     expect(chamarBackend.mock.calls.map(([caminho]) => String(caminho).split("?")[0]).sort()).toEqual(["/execucoes", "/fechamentos"]);
   });
@@ -401,7 +471,7 @@ describe("carregarConciliacoes", () => {
     // o mês vem de /execucoes: nenhuma conciliação é aberta só para saber a primeira data
     expect(chamarBackend).not.toHaveBeenCalledWith(expect.stringContaining("?limit=1&"));
     // as quatro execuções vieram numa página só
-    expect(resultado.dados.parcial).toBe(false);
+    expect(resultado.dados.corte).toBeNull();
   });
 
   it("abre as linhas da que está em andamento, para contar o que já foi decidido", async () => {
@@ -449,6 +519,245 @@ describe("carregarConciliacoes", () => {
   it("devolve a falha da lista", async () => {
     chamarBackend.mockRejectedValue(new ErroBackend(401, "Sessão expirada."));
     expect(await carregarConciliacoes()).toMatchObject({ ok: false, status: 401 });
+  });
+});
+
+describe("os meses anteriores de Conciliações e Fechamentos (#730)", () => {
+  beforeEach(() => {
+    chamarBackend.mockReset();
+  });
+
+  /** A conciliação do extrato de `mes`, feita em `dia`. */
+  function feita(id: string, mes: string, dia: string, extra: Partial<ExecucaoAPI> = {}): ExecucaoAPI {
+    return {
+      ...execucao(id, `banco-${id}`),
+      extrato_sistema_id: `sistema-${id}`,
+      periodo_inicio: `${mes}-01`,
+      periodo_fim: `${mes}-28`,
+      executada_em: `${dia}T12:00:00Z`,
+      ...extra,
+    };
+  }
+
+  const mesAntes = (mes: string, quantos = 1) => new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5)) - 1 - quantos, 1)).toISOString().slice(0, 7);
+
+  /** `porMes` conciliações de cada um dos `quantos` meses até novembro de 2026, feitas nos primeiros dias do mês seguinte. */
+  function historico(quantos: number, porMes: number): ExecucaoAPI[] {
+    return Array.from({ length: quantos * porMes }, (_, i) => {
+      const mes = mesAntes("2026-11", Math.floor(i / porMes));
+      return feita(`${mes}-${i % porMes}`, mes, `${mesAntes(mes, -1)}-${String(porMes - (i % porMes)).padStart(2, "0")}`);
+    });
+  }
+
+  /** `/execucoes` e `/extratos` paginados, da execução mais recente para a mais antiga, como no backend. */
+  function backendPaginado(execucoes: ExecucaoAPI[], extratos: Partial<ItemExtratoAPI>[] = []) {
+    const listas: Record<string, unknown[]> = {
+      "/execucoes": [...execucoes].sort((a, b) => b.executada_em.localeCompare(a.executada_em)),
+      "/extratos": extratos,
+    };
+    chamarBackend.mockImplementation(async (caminho: string) => {
+      if (caminho === "/fechamentos") return { itens: [] };
+      const [rota, query] = caminho.split("?");
+      const busca = new URLSearchParams(query);
+      const [limit, offset] = [Number(busca.get("limit")), Number(busca.get("offset"))];
+      return { total: listas[rota].length, limit, offset, itens: listas[rota].slice(offset, offset + limit) };
+    });
+  }
+
+  const lidas = (rota: string) => chamarBackend.mock.calls.map(([caminho]) => String(caminho)).filter((caminho) => caminho.startsWith(rota));
+
+  async function abrir() {
+    const resultado = await carregarConciliacoes();
+    if (!resultado.ok) throw new Error(resultado.erro);
+    return resultado.dados;
+  }
+
+  async function anteriores(alcance = 1) {
+    const resultado = await carregarConciliacoesAnteriores(alcance);
+    if (!resultado.ok) throw new Error(resultado.erro);
+    return resultado.dados;
+  }
+
+  /** Quantas conciliações de cada mês. */
+  function porMes(conciliacoes: { competencia: string }[]) {
+    const contagem: Record<string, number> = {};
+    for (const { competencia } of conciliacoes) contagem[competencia] = (contagem[competencia] ?? 0) + 1;
+    return contagem;
+  }
+
+  describe("Conciliações, com 60 execuções", () => {
+    // 20 meses com 3 conciliações cada: as 50 mais recentes param em 2 de agosto de 2025, no meio das de julho (2 das 3)
+    it("abre com a mesma leitura de sempre, e o que a leitura pode ter cortado espera a carga", async () => {
+      backendPaginado(historico(20, 3));
+
+      const { conciliacoes, corte } = await abrir();
+
+      expect(lidas("/execucoes")).toEqual(["/execucoes?limit=50&offset=0"]);
+      expect(conciliacoes).toHaveLength(45);
+      expect(new Set(Object.values(porMes(conciliacoes)))).toEqual(new Set([3]));
+      expect(corte).toEqual({ mesInteiro: "2025-09", lidoAte: "2025-08-02T12:00:00Z" });
+    });
+
+    it("com exatamente 50 execuções não há corte: a lista está inteira", async () => {
+      backendPaginado(historico(10, 5));
+
+      const { conciliacoes, corte } = await abrir();
+
+      expect(conciliacoes).toHaveLength(50);
+      expect(corte).toBeNull();
+    });
+
+    it("carregar os anteriores relê do começo, e cada mês e cada conciliação aparecem uma vez, inteiros", async () => {
+      // a de julho tem uma rodada de cada lado da fronteira entre as páginas
+      const dasDuas = { extrato_banco_id: "banco-das-duas" };
+      backendPaginado([
+        ...historico(20, 3),
+        feita("rodada-1", "2025-07", "2025-08-01", dasDuas),
+        feita("rodada-2", "2025-07", "2025-08-09", dasDuas),
+      ]);
+      expect((await abrir()).conciliacoes.map((item) => item.extratoBancoId)).not.toContain("banco-das-duas");
+      chamarBackend.mockClear();
+
+      const { conciliacoes, corte } = await anteriores();
+
+      expect(lidas("/")).toEqual(["/execucoes?limit=100&offset=0"]);
+      expect(corte).toBeNull();
+      expect(conciliacoes).toHaveLength(61);
+      expect(new Set(conciliacoes.map((item) => item.extratoBancoId)).size).toBe(61);
+      expect(porMes(conciliacoes)).toMatchObject({ "2026-11": 3, "2025-07": 4, "2025-04": 3 });
+      expect(conciliacoes.find((item) => item.extratoBancoId === "banco-das-duas")).toMatchObject({ rodada: 2, rodadas: 2 });
+    });
+
+    it("um mês antigo refeito há pouco também espera: as outras conciliações dele ficaram para trás", async () => {
+      backendPaginado([...historico(20, 3), feita("refeita", "2025-04", "2026-11-20")]);
+
+      expect(porMes((await abrir()).conciliacoes)).not.toHaveProperty("2025-04");
+      expect(porMes((await anteriores()).conciliacoes)).toHaveProperty("2025-04", 4);
+    });
+
+    it("o mês em que a leitura parou também espera: pode faltar um extrato dele, conciliado antes de ele acabar", async () => {
+      const em = (quantas: number, mes: string, dia: string) => Array.from({ length: quantas }, (_, i) => feita(`${mes}-${i}`, mes, dia));
+      backendPaginado([
+        ...em(4, "2026-11", "2026-12-03"),
+        ...em(45, "2026-10", "2026-11-05"),
+        feita("setembro", "2026-09", "2026-10-20"),
+        // a 51ª: outubro parecia inteiro, e nada do que foi lido diz que falta esta
+        feita("outubro-semana-1", "2026-10", "2026-10-10"),
+      ]);
+
+      const { conciliacoes, corte } = await abrir();
+
+      expect(porMes(conciliacoes)).toEqual({ "2026-11": 4 });
+      expect(corte).toMatchObject({ mesInteiro: "2026-11" });
+    });
+
+    it("quando nenhum mês lido é certo, mostra o que veio e avisa que falta, em vez de esconder o trabalho", async () => {
+      const deNovembro = Array.from({ length: 60 }, (_, i) => feita(`nov-${i}`, "2026-11", `2026-12-${String(28 - Math.floor(i / 3)).padStart(2, "0")}`));
+      backendPaginado(deNovembro);
+
+      const { conciliacoes, corte } = await abrir();
+
+      expect(conciliacoes).toHaveLength(50);
+      expect(corte).toEqual({ mesInteiro: null, lidoAte: "2026-12-12T12:00:00Z" });
+    });
+
+    it("a primeira da fila sai dos meses mostrados, e não do que ficou de fora", async () => {
+      const semPendencia = { ...execucao("x", "x").contagens, match_exato: 2, sem_correspondencia: 0 };
+      // só o mês cortado pede decisão
+      backendPaginado(historico(20, 3).map((item) => (item.periodo_inicio === "2025-07-01" ? item : { ...item, contagens: semPendencia })));
+
+      expect((await abrir()).emAndamento).toBeNull();
+    });
+
+    it("não deixa alcance inválido virar leitura: Server Action é endpoint público", async () => {
+      for (const alcance of [0, -3, 1.5, Number.NaN, "9" as unknown as number]) {
+        backendPaginado(historico(20, 3));
+        chamarBackend.mockClear();
+        expect((await anteriores(alcance)).conciliacoes).toHaveLength(60);
+        expect(lidas("/")).toEqual(["/execucoes?limit=100&offset=0"]);
+      }
+    });
+
+    it("devolve a falha da leitura, para a tela manter o que tinha", async () => {
+      chamarBackend.mockRejectedValue(new ErroBackend(503, "Indisponível"));
+      expect(await carregarConciliacoesAnteriores(1)).toMatchObject({ ok: false, status: 503 });
+    });
+  });
+
+  it("Conciliações lê mais mil execuções a cada pedido", async () => {
+    // 70 meses com 15 cada: as mil primeiras param em junho de 2021, no meio das do 67º mês
+    backendPaginado(historico(70, 15));
+
+    const primeira = await anteriores(1);
+    expect(lidas("/execucoes")).toHaveLength(10);
+    expect(primeira.conciliacoes).toHaveLength(65 * 15);
+    expect(primeira.corte).toMatchObject({ mesInteiro: "2021-07" });
+
+    chamarBackend.mockClear();
+    const segunda = await anteriores(2);
+    expect(lidas("/execucoes")).toHaveLength(11);
+    expect(segunda.conciliacoes).toHaveLength(70 * 15);
+    expect(segunda.corte).toBeNull();
+  });
+
+  describe("Fechamentos, que já abre com mil execuções", () => {
+    it("deixa o mês cortado de fora na abertura, e ele vem inteiro na carga", async () => {
+      backendPaginado(historico(70, 15));
+
+      const abertura = await carregarFechamentos();
+
+      if (!abertura.ok) throw new Error(abertura.erro);
+      expect(lidas("/execucoes")).toHaveLength(10);
+      expect(abertura.dados.pares).toHaveLength(65 * 15);
+      expect(abertura.dados.corte).toMatchObject({ mesInteiro: "2021-07" });
+
+      chamarBackend.mockClear();
+      const carga = await carregarFechamentosAnteriores(2);
+
+      if (!carga.ok) throw new Error(carga.erro);
+      expect(lidas("/execucoes")).toHaveLength(11);
+      // a situação dos meses continua sendo a da tela: a carga não a relê
+      expect(lidas("/fechamentos")).toEqual([]);
+      expect(carga.dados.pares).toHaveLength(70 * 15);
+      expect(carga.dados.corte).toBeNull();
+    });
+
+    it("com exatamente mil execuções não há corte", async () => {
+      backendPaginado(historico(50, 20));
+
+      const abertura = await carregarFechamentos();
+
+      if (!abertura.ok) throw new Error(abertura.erro);
+      expect(lidas("/execucoes")).toHaveLength(10);
+      expect(abertura.dados.pares).toHaveLength(1000);
+      expect(abertura.dados.corte).toBeNull();
+    });
+
+    it("nunca mostra um mês pela metade, nem quando é o único: metade poderia parecer pronta para fechar", async () => {
+      backendPaginado(Array.from({ length: 1001 }, (_, i) => feita(`e-${i}`, "2026-11", "2026-12-10")));
+
+      expect(await carregarFechamentos()).toMatchObject({
+        ok: true,
+        dados: { pares: [], corte: { mesInteiro: null, lidoAte: "2026-12-10T12:00:00Z" } },
+      });
+    });
+
+    it("a carga lê também os extratos dos pares mais antigos, e diz com todas as letras se conferiu", async () => {
+      const execucoes = historico(70, 15);
+      const extratos = execucoes.flatMap((item) => [
+        { extrato_id: item.extrato_banco_id, nome_arquivo: "banco.ofx", linhas_nao_lidas: 0 },
+        { extrato_id: item.extrato_sistema_id, nome_arquivo: "sistema.csv", linhas_nao_lidas: item.id === "2021-02-0" ? 3 : 0 },
+      ]);
+      backendPaginado(execucoes, extratos);
+
+      const carga = await carregarFechamentosAnteriores(2);
+
+      if (!carga.ok) throw new Error(carga.erro);
+      // 2.100 extratos: na abertura a lista para nos mil primeiros
+      expect(lidas("/extratos")).toHaveLength(21);
+      expect(carga.dados.naoLidasIndisponivel).toBe(false);
+      expect(carga.dados.pares.find((par) => par.execucao.id === "2021-02-0")?.naoLidas).toEqual([{ nome: "sistema.csv", linhas: 3 }]);
+    });
   });
 });
 
@@ -2042,21 +2351,8 @@ describe("carregarFechamentos", () => {
   it("não trata execuções repetidas entre páginas como um histórico completo", async () => {
     const primeira = Array.from({ length: 100 }, (_, i) => execucao("e-" + i, BANCO_RECENTE));
     execucoesPaginadas([...primeira, primeira[99]]);
-    expect(await carregarFechamentos()).toMatchObject({ ok: true, dados: { historicoIncompleto: true } });
+    expect(await carregarFechamentos()).toMatchObject({ ok: true, dados: { corte: { lidoAte: primeira[99].executada_em } } });
     expect(chamarBackend.mock.calls.filter(([url]) => url.startsWith("/execucoes?"))).toHaveLength(4);
-  });
-
-  it("devolve os pares disponíveis com aviso quando o histórico passa do limite de páginas", async () => {
-    execucoesPaginadas(Array.from({ length: 1001 }, (_, i) => execucao(`e-${i}`, BANCO_RECENTE)));
-
-    const resultado = await carregarFechamentos();
-
-    expect(resultado).toMatchObject({
-      ok: true,
-      dados: { historicoIncompleto: true, pares: [{ execucao: { id: "e-0" } }] },
-    });
-    expect(chamarBackend.mock.calls.filter(([caminho]) => caminho.startsWith("/execucoes?"))).toHaveLength(10);
-    expect(chamarBackend).not.toHaveBeenCalledWith("/execucoes?limit=100&offset=1000");
   });
 
   it("carrega 300 pares em dez chamadas de lista, sem consultar detalhes", async () => {

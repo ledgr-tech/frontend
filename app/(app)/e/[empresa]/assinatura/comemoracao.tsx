@@ -59,6 +59,7 @@ export function ComemoracaoDaAssinatura({ cobranca, aoFechar }: { cobranca: Cobr
   return (
     <ModalDaTela
       titulo="Assinatura confirmada"
+      soRotulo
       aoFechar={aoFechar}
       classe="comemoracao"
       fundo={animar &&

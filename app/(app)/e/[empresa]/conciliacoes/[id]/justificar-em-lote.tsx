@@ -15,12 +15,15 @@ export function JustificarEmLote({
   quantidade,
   jaJustificadas,
   limite = 500,
+  desligado = false,
   onJustificar,
 }: {
   quantidade: number;
   /** As selecionadas que já têm justificativa (valendo ou aguardando aprovação): a nova substitui. */
   jaJustificadas: number;
   limite?: number;
+  /** Outro lote da faixa está gravando: o botão espera. */
+  desligado?: boolean;
   onJustificar: (texto: string) => Promise<string | null>;
 }) {
   const [aberto, setAberto] = useState(false);
@@ -135,7 +138,7 @@ export function JustificarEmLote({
         </form>
       ) : (
         <div className="fech-acoes">
-          <button ref={botao} type="button" className="btn btn-secondary" disabled={acimaDoLimite} onClick={() => setAberto(true)}>
+          <button ref={botao} type="button" className="btn btn-secondary" disabled={acimaDoLimite || desligado} onClick={() => setAberto(true)}>
             {rotulo}
           </button>
         </div>

@@ -1,13 +1,10 @@
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { carregarConciliacoes } from "../conciliacoes/acoes";
-import { Reveal } from "@/app/reveal";
 import { TelaCarregada } from "../../../../transicao-de-tela";
 import { Cabecalho } from "../cabecalho";
 import { FalhaAoCarregar } from "../falha-ao-carregar";
 import { SemNada } from "../sem-nada";
-import { formatarInteiro, plural } from "./resumo";
-import { agruparPorMes, passaNoFiltro } from "./lista";
-import { ListaDeTrabalho } from "./lista-de-trabalho";
+import { Conciliacoes } from "./conciliacoes";
 
 /**
  * Conciliações como lista de trabalho: cada extrato do banco uma vez, na rodada que vale, agrupada
@@ -19,46 +16,22 @@ export default async function DashboardPage() {
   const resposta = await carregarConciliacoes();
   if (!resposta.ok && resposta.status === 401) await redirecionarNoApp("/login");
 
-  const conciliacoes = resposta.ok ? resposta.dados.conciliacoes : [];
-  // a mesma conta do filtro "Com pendência": num mês fechado nada mais se decide
-  const pendentes = agruparPorMes(conciliacoes, resposta.ok ? resposta.dados.fechamentos : null).reduce(
-    (soma, mes) => soma + mes.conciliacoes.filter((item) => passaNoFiltro(item, mes.fechamento !== null, "pendentes")).length,
-    0,
-  );
-  // a primeira da fila que pede decisão: abre escolhida na prévia, com as conferidas que só ela traz
-  const emAndamento = resposta.ok ? resposta.dados.emAndamento : null;
+  const temLista = resposta.ok && (resposta.dados.conciliacoes.length > 0 || resposta.dados.corte !== null);
 
   return (
     <TelaCarregada>
-      {/* o menu chama esta tela de Conciliações: o título é o mesmo */}
-      <Cabecalho
-        titulo="Conciliações"
-        contexto={[
-          conciliacoes.length > 0 && plural(conciliacoes.length, "conciliação", "conciliações"),
-          pendentes > 0 && `${formatarInteiro(pendentes)} com pendência`,
-        ]}
-      />
-
-      {!resposta.ok ? (
-        <FalhaAoCarregar oQue="suas conciliações" status={resposta.status} />
-      ) : conciliacoes.length === 0 ? (
-        <SemConciliacoes />
+      {temLista ? (
+        <Conciliacoes daAbertura={resposta.dados} />
       ) : (
-        <div className="conc-corpo">
-          <Reveal>
-            <ListaDeTrabalho
-              conciliacoes={conciliacoes}
-              fechamentos={resposta.dados.fechamentos}
-              parcial={resposta.dados.parcial}
-              emAndamento={emAndamento}
-            />
-          </Reveal>
-        </div>
+        <>
+          <Cabecalho titulo="Conciliações" contexto={[]} />
+          {resposta.ok ? <SemConciliacoes /> : <FalhaAoCarregar oQue="suas conciliações" status={resposta.status} />}
+        </>
       )}
     </TelaCarregada>
   );
 }
 
 function SemConciliacoes() {
-  return <SemNada titulo="Nenhuma conciliação ainda." texto="Envie o extrato do banco e o do sistema de gestão. O Ledgr compara os dois e mostra aqui o que bateu e o que falta decidir." />;
+  return <SemNada titulo="Nenhuma conciliação ainda." texto="Envie o extrato do banco e o do sistema. O Ledgr compara os dois e mostra aqui o que foi conciliado e o que falta decidir." />;
 }

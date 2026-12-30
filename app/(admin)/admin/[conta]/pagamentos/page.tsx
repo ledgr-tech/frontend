@@ -4,6 +4,7 @@ import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { formatarDataBrasilia, formatarDataHora } from "../../../../(app)/e/[empresa]/dashboard/resumo";
 import { detalharConta, listarPagamentosDaConta } from "../../acoes";
 import { ROTULO_DO_PAGAMENTO, enderecoDaLista, formatarValor } from "../../cobranca";
+import { FalhaDoPainel } from "../../falha";
 import { Paginacao } from "../../navegacao";
 
 /** O histórico inteiro de pagamentos de uma conta: o detalhe dela traz só os 12 mais recentes. */
@@ -36,7 +37,7 @@ export default async function PagamentosDaContaPage({
 
       <div className="extratos-corpo adm-folga-topo">
         {!r.ok ? (
-          <p role="alert">{r.erro}</p>
+          <FalhaDoPainel oQue="os pagamentos da conta" falha={r} />
         ) : r.dados.itens.length === 0 ? (
           <p>Nenhum pagamento.</p>
         ) : (

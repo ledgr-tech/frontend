@@ -1,7 +1,8 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { DOCUMENTACAO_DA_IA, NOME_DA_IA, PLANO_SEM_MCP, RESUMO_DA_CONEXAO, VOLTA_COM_O_PLANO, type IaDaConexao } from "@/lib/conexao-ia";
+import { copiarOuSelecionar } from "@/lib/copiar";
 import LinkDoApp from "@/lib/link-do-app";
 import { enderecoExterno } from "@/lib/rotas";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
@@ -97,8 +98,13 @@ export function PainelDeConexoes({
   const foraDoPlano = useMcpForaDoPlano();
   const [itens, setItens] = useState(iniciais);
   const [assistente, setAssistente] = useState<Assistente>("chatgpt");
-  // o último texto copiado: o endereço ou o comando do Claude Code
-  const [copiado, setCopiado] = useState<string | null>(null);
+  // a última cópia: o texto (o endereço ou o comando do Claude Code) e se o navegador deixou
+  const [copia, setCopia] = useState<{ texto: string; ok: boolean } | null>(null);
+  const copiado = copia?.ok ? copia.texto : null;
+  const recusado = copia?.ok === false ? copia.texto : null;
+  const enderecoMostrado = useRef<HTMLElement>(null);
+  const comandoMostrado = useRef<HTMLElement>(null);
+  const idRecusa = useId();
   const comando = endereco ? `claude mcp add --transport http ledgr ${endereco}` : null;
   // com uma conexão ativa, os quatro passos já foram feitos
   const conectada = itens.some((conexao) => !conexao.revogadaEm && !conexao.bloqueadaPorPlano);
@@ -110,21 +116,15 @@ export function PainelDeConexoes({
     feito: conectada,
   }));
 
-  async function copiar(texto: string | null) {
-    if (!texto) return;
-    try {
-      await navigator.clipboard.writeText(texto);
-      setCopiado(texto);
-    } catch {
-      // sem permissão da área de transferência, o texto continua à vista para copiar à mão
-    }
+  async function copiar(texto: string, mostrado: HTMLElement | null) {
+    setCopia({ texto, ok: await copiarOuSelecionar(texto, mostrado) });
   }
 
   return (
     <div className="api-chaves conexao-guia">
       {foraDoPlano && (
         <section className="conexao-parte" aria-labelledby="conexao-fora-do-plano">
-          <h4 id="conexao-fora-do-plano" className="conexao-parte-titulo">Fora do seu plano</h4>
+          <h3 id="conexao-fora-do-plano">Fora do seu plano</h3>
           <p className="conexao-texto">{PLANO_SEM_MCP}</p>
           <div className="cfg-form-botoes">
             <LinkDoApp href="/assinatura" className="btn btn-secondary" onClick={onFechar}>Ver planos</LinkDoApp>
@@ -134,7 +134,7 @@ export function PainelDeConexoes({
 
       {!foraDoPlano && (
         <section className="conexao-parte" aria-labelledby="conexao-como-conectar">
-          <h4 id="conexao-como-conectar" className="conexao-parte-titulo">Como conectar</h4>
+          <h3 id="conexao-como-conectar">Como conectar</h3>
           <div className="pills segmentado" role="group" aria-label="Assistente">
             <button type="button" className="pill" aria-pressed={assistente === "chatgpt"} onClick={() => setAssistente("chatgpt")}>
               ChatGPT
@@ -147,16 +147,20 @@ export function PainelDeConexoes({
           {endereco && (
             <div className="conexao-endereco">
               <span className="conexao-endereco-rotulo">Endereço do conector</span>
-              <code>{endereco}</code>
+              <code ref={enderecoMostrado}>{endereco}</code>
               <button
                 type="button"
                 className="btn btn-secondary"
                 aria-label={copiado === endereco ? "Endereço do conector copiado" : "Copiar o endereço do conector"}
-                onClick={() => copiar(endereco)}
+                aria-describedby={recusado === endereco ? idRecusa : undefined}
+                onClick={() => copiar(endereco, enderecoMostrado.current)}
               >
                 {copiado === endereco ? <span className="rotulo-troca">Copiado</span> : "Copiar"}
               </button>
             </div>
+          )}
+          {endereco && recusado === endereco && (
+            <MensagemErro id={idRecusa}>O navegador não deixou copiar: o endereço está selecionado, use Ctrl+C.</MensagemErro>
           )}
           {assistente === "claude" && comando && (
             <details className="recolhivel">
@@ -171,16 +175,20 @@ export function PainelDeConexoes({
                 </p>
                 <div className="conexao-endereco">
                   <span className="conexao-endereco-rotulo">Comando</span>
-                  <code>{comando}</code>
+                  <code ref={comandoMostrado}>{comando}</code>
                   <button
                     type="button"
                     className="btn btn-secondary"
                     aria-label={copiado === comando ? "Comando copiado" : "Copiar o comando"}
-                    onClick={() => copiar(comando)}
+                    aria-describedby={recusado === comando ? idRecusa : undefined}
+                    onClick={() => copiar(comando, comandoMostrado.current)}
                   >
                     {copiado === comando ? <span className="rotulo-troca">Copiado</span> : "Copiar"}
                   </button>
                 </div>
+                {recusado === comando && (
+                  <MensagemErro id={idRecusa}>O navegador não deixou copiar: o comando está selecionado, use Ctrl+C.</MensagemErro>
+                )}
               </div>
             </details>
           )}
@@ -210,7 +218,7 @@ export function PainelDeConexoes({
       {!foraDoPlano && itens.some((conexao) => !conexao.revogadaEm && !conexao.bloqueadaPorPlano) && <PerguntasSugeridas />}
 
       <section className="conexao-parte" aria-labelledby="conexao-suas">
-        <h4 id="conexao-suas" className="conexao-parte-titulo">Suas conexões</h4>
+        <h3 id="conexao-suas">Suas conexões</h3>
         {itens.length === 0 ? (
           <p className="cfg-valor">
             {foraDoPlano ? "Nenhuma conexão." : "Nenhuma conexão ainda. Siga os passos acima e ela aparece aqui."}
@@ -231,7 +239,7 @@ export function PainelDeConexoes({
       </section>
 
       <section className="conexao-parte" aria-labelledby="conexao-como-funciona">
-        <h4 id="conexao-como-funciona" className="conexao-parte-titulo">Como funciona</h4>
+        <h3 id="conexao-como-funciona">Como funciona</h3>
         <p className="conexao-texto">
           Você liga o Ledgr ao ChatGPT ou ao Claude uma vez. Depois, pergunta sobre os meses em português, e ele
           responde com os números da empresa que você escolheu. Por exemplo:

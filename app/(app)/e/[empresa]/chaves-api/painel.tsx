@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useEmpresaAtiva, useEmpresasDaConta } from "@/lib/empresa-ativa";
+import { copiarOuSelecionar } from "@/lib/copiar";
 import { enderecoExterno } from "@/lib/rotas";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
 import { formatarDataHora } from "../dashboard/resumo";
@@ -28,6 +29,9 @@ export function PainelDeChavesApi() {
   // o token da chave recém-criada: some ao fechar a janela das Configurações ou em "Já guardei", e o
   // backend não o devolve de novo
   const [tokenNovo, setTokenNovo] = useState<{ nome: string; token: string } | null>(null);
+  // o nome da que acabou de sair das ativas
+  const [recemRevogada, setRecemRevogada] = useState<string | null>(null);
+  const [tentativa, setTentativa] = useState(0);
   const idFalha = useId();
 
   useEffect(() => {
@@ -43,14 +47,33 @@ export function PainelDeChavesApi() {
     return () => {
       vivo = false;
     };
-  }, []);
+  }, [tentativa]);
 
   if (estado.situacao === "carregando") return <p className="cfg-valor" aria-busy="true">Carregando as chaves…</p>;
   if (estado.situacao === "sem-rota") return <p className="cfg-valor">A API pública ainda não está disponível nesta conta.</p>;
-  if (estado.situacao === "falhou") return <MensagemErro id={idFalha}>{estado.erro}</MensagemErro>;
+  if (estado.situacao === "falhou") {
+    return (
+      <div className="api-chaves">
+        <MensagemErro id={idFalha}>{estado.erro}</MensagemErro>
+        <div className="cfg-form-botoes">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              setEstado({ situacao: "carregando" });
+              setTentativa((n) => n + 1);
+            }}
+          >
+            Tentar de novo
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const { itens, endereco } = estado.dados;
-  const ativas = itens.filter((chave) => !chave.revogadaEm).length;
+  const ativas = itens.filter((chave) => !chave.revogadaEm);
+  const revogadas = itens.filter((chave) => chave.revogadaEm);
 
   function trocar(alterar: (itensAtuais: ChaveApi[]) => ChaveApi[]) {
     setEstado((atual) =>
@@ -60,7 +83,16 @@ export function PainelDeChavesApi() {
     );
   }
 
-  const usada = itens.some((chave) => !chave.revogadaEm && chave.ultimoUsoEm);
+  const linha = (chave: ChaveApi) => (
+    <LinhaDaChave
+      key={chave.id}
+      chave={chave}
+      onRevogada={(revogadaEm) => {
+        trocar((itensAtuais) => itensAtuais.map((item) => (item.id === chave.id ? { ...item, revogadaEm } : item)));
+        setRecemRevogada(chave.nome);
+      }}
+    />
+  );
 
   return (
     <div className="api-chaves">
@@ -70,7 +102,7 @@ export function PainelDeChavesApi() {
           {
             titulo: "Crie a chave",
             texto: "Dê o nome do sistema que vai usá-la e escolha as empresas que ela lê.",
-            feito: ativas > 0,
+            feito: ativas.length > 0,
             figura: (
               <Janela lugar="Ledgr · API">
                 <span className="guia-mono">Nome</span>
@@ -84,7 +116,7 @@ export function PainelDeChavesApi() {
             titulo: "Guarde a chave",
             texto: "Ela aparece uma vez só: copie e guarde num lugar seguro.",
             // com a chave recém-criada ainda na tela, guardar é o passo de agora, não um feito
-            feito: ativas > 0 && !tokenNovo,
+            feito: ativas.length > 0 && !tokenNovo,
             figura: (
               <Janela lugar="Ledgr · Chave criada">
                 <Traco largura="72%" forte />
@@ -96,7 +128,7 @@ export function PainelDeChavesApi() {
           {
             titulo: "Use no seu sistema",
             texto: "Configure a chave e o endereço abaixo no sistema que vai ler. A documentação mostra cada rota.",
-            feito: usada,
+            feito: ativas.some((chave) => chave.ultimoUsoEm),
             figura: (
               <Janela lugar="Seu sistema">
                 <span className="guia-mono">GET /v1/conciliacoes</span>
@@ -128,29 +160,33 @@ export function PainelDeChavesApi() {
 
       <CriarChave
         // o backend aceita no máximo 10 ativas por conta (409); a tela já avisa antes
-        limiteAtingido={ativas >= 10}
+        limiteAtingido={ativas.length >= 10}
         onCriada={(chave, token) => {
+          setRecemRevogada(null);
           trocar((itensAtuais) => [chave, ...itensAtuais]);
           setTokenNovo({ nome: chave.nome, token });
         }}
       />
 
-      {itens.length === 0 ? (
-        <p className="cfg-valor">Nenhuma chave ainda. Crie uma para outro sistema consultar as suas conciliações.</p>
+      {recemRevogada && <p role="status" className="cfg-feito">{`Chave “${recemRevogada}” revogada.`}</p>}
+      {ativas.length === 0 ? (
+        <p className="cfg-valor">
+          {itens.length === 0 ? "Nenhuma chave ainda." : "Nenhuma chave ativa."} Crie uma para outro sistema consultar as suas conciliações.
+        </p>
       ) : (
         <ul className="api-lista" aria-label="Chaves da API">
-          {itens.map((chave) => (
-            <LinhaDaChave
-              key={chave.id}
-              chave={chave}
-              onRevogada={(revogadaEm) =>
-                trocar((itensAtuais) =>
-                  itensAtuais.map((item) => (item.id === chave.id ? { ...item, revogadaEm } : item)),
-                )
-              }
-            />
-          ))}
+          {ativas.map(linha)}
         </ul>
+      )}
+      {revogadas.length > 0 && (
+        <details className="recolhivel">
+          <summary className="recolhivel-titulo">
+            <span className="cfg-valor">{revogadas.length === 1 ? "1 chave revogada" : `${revogadas.length} chaves revogadas`}</span>
+          </summary>
+          <ul className="api-lista" aria-label="Chaves revogadas">
+            {revogadas.map(linha)}
+          </ul>
+        </details>
       )}
     </div>
   );
@@ -162,17 +198,7 @@ function TokenNovo({ nome, token, onFechar }: { nome: string; token: string; onF
   const idAviso = useId();
 
   async function copiar() {
-    try {
-      await navigator.clipboard.writeText(token);
-      setCopiado("sim");
-    } catch {
-      // sem permissão de área de transferência: o token fica selecionado para o Ctrl+C
-      const selecao = window.getSelection();
-      if (valor.current && selecao) {
-        selecao.selectAllChildren(valor.current);
-        setCopiado("manual");
-      }
-    }
+    setCopiado((await copiarOuSelecionar(token, valor.current)) ? "sim" : "manual");
   }
 
   return (

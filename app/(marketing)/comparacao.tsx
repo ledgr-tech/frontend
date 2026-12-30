@@ -34,7 +34,7 @@ export type LinhaExtrato = {
 const RODADA = 1;
 const AUTOR = "você";
 // a frase do app para o que bateu (adaptarLinha, lib/adaptadores.ts)
-const BATEU = "Bateu: mesmo valor e mesma data nos dois extratos.";
+const BATEU = "Conciliado: mesmo valor e mesma data nos dois extratos.";
 // a janela não grava nada: aprovar e rejeitar nem aparecem (a aprovação está desligada em produção)
 const nada = () => Promise.resolve(null);
 
@@ -373,7 +373,7 @@ export function JanelaDaConciliacao({
                     <th colSpan={3} scope="colgroup" className="folha-sistema folha-titulo">
                       <span className="folha-titulo-conteudo">
                         <IconeOrigem origem="sistema" />
-                        <span className="folha-nome">Sistema de gestão</span>
+                        <span className="folha-nome">Extrato do sistema</span>
                         <SaldoDaFolha saldo={saldoSistema} momento="inicial" />
                       </span>
                     </th>
@@ -408,7 +408,7 @@ export function JanelaDaConciliacao({
                     <ColunaOrdenavel coluna="valorSistema" ordem={ordem} onOrdenar={ordenar} folha="sistema" direita>
                       Sistema
                     </ColunaOrdenavel>
-                    <th className="th-conferir" title="Marque as divergências que você já olhou. As que bateram não precisam.">
+                    <th className="th-conferir" title="Marque as divergências que você já olhou. As conciliadas não precisam.">
                       Visto
                     </th>
                   </tr>
@@ -543,7 +543,7 @@ export function JanelaDaConciliacao({
               <p className="tabela-vazia">
                 {filtro === "justificadas"
                   ? "Nenhuma linha justificada nesta conciliação."
-                  : "Nada em revisão nesta competência: o que não bateu está justificado."}
+                  : "Nada em revisão nesta competência: o que não foi conciliado está justificado."}
               </p>
             )}
           </div>
@@ -581,7 +581,7 @@ export function JanelaDaConciliacao({
       </div>
       <figcaption className="sr-only">
         Uma conciliação de agosto aberta na Comparação direta, só a tela, sem o resto do app: o extrato do banco ao
-        lado do sistema de gestão, cada linha com o status, o saldo inicial no topo e o final no pé de cada coluna,
+        lado do extrato do sistema, cada linha com o status, o saldo inicial no topo e o final no pé de cada coluna,
         com a diferença dos saldos finais entre elas, e o painel da direita com o lançamento em foco. Dá para filtrar,
         ordenar, marcar as divergências conferidas, selecionar divergências para ver a soma e justificar uma ou várias de uma vez.
       </figcaption>

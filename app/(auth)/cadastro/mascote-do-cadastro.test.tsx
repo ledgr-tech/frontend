@@ -35,7 +35,8 @@ function abrir() {
   return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 }
 type Usuario = ReturnType<typeof abrir>;
-const continuar = (user: Usuario) => user.click(screen.getByRole("button", { name: "Continuar" }));
+const continuar = (user: Usuario) =>
+  user.click(screen.queryByRole("button", { name: "Continuar" }) ?? screen.getByRole("button", { name: "Concluir cadastro" }));
 async function acesso(user: Usuario) {
   await user.type(campo("Seu nome"), "Ana");
   await user.type(campo("E-mail"), "ana@exemplo.com.br");
@@ -91,13 +92,8 @@ describe("o mascote do cadastro", () => {
     await empresa(user);
     await continuar(user);
     expect(reacao()).toBe("esperar");
-    await act(async () => responder(LIVRES));
-    expect(reacao()).toBe("entrou");
-
     cadastrar.mockResolvedValue({ ok: true, entrou: true });
-    await user.type(campo("Sistema de gestão"), "Omie");
-    expect(reacao()).toBe("apoiar");
-    await user.click(screen.getByRole("button", { name: "Concluir cadastro" }));
+    await act(async () => responder(LIVRES));
     expect(reacao()).toBe("esperar");
     await act(async () => vi.advanceTimersByTime(700));
     expect(reacao()).toBe("entrou");

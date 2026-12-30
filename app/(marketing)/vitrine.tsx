@@ -125,7 +125,7 @@ export function Vitrine({
       </JanelaEmEscala>
       <figcaption className="sr-only">
         A tela Comparação direta do Ledgr com uma conciliação de agosto. Em cima ficam as divergências por
-        categoria; embaixo, o extrato do banco ao lado do sistema de gestão, com a linha “{destaque}” acesa e
+        categoria; embaixo, o extrato do banco ao lado do extrato do sistema, com a linha “{destaque}” acesa e
         o cartão dela aberto com o motivo da diferença.
       </figcaption>
     </figure>

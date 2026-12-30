@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ArrowRight } from "lucide-react";
 import { Cabecalho } from "./cabecalho";
@@ -61,7 +61,7 @@ describe("Shell", () => {
     expect(document.title).toBe("Conciliações · Telha Certa Ltda");
   });
 
-  it("avisa quando não deu para sair, porque a sessão continua aberta", async () => {
+  it("avisa quando não deu para sair, numa janela do app, e a sessão continua aberta", async () => {
     const alerta = vi.spyOn(window, "alert").mockImplementation(() => {});
     sair.mockRejectedValueOnce(new Error("Failed to fetch"));
     const user = userEvent.setup();
@@ -72,8 +72,33 @@ describe("Shell", () => {
     );
     await user.click(await screen.findByRole("button", { name: /Financeiro/ }));
     await user.click(screen.getByRole("button", { name: "Sair" }));
-    await vi.waitFor(() => expect(alerta).toHaveBeenCalledWith(expect.stringContaining("a sua sessão continua aberta")));
+
+    const janela = await screen.findByRole("dialog", { name: "Não foi possível sair agora" });
+    expect(janela.closest(".app-shell")).not.toBeNull(); // só ali valem o tema escuro e a fonte dos títulos
+    const aviso = within(janela);
+    expect(aviso.getByRole("alert")).toHaveTextContent("A sua sessão continua aberta. Recarregue a página e tente de novo.");
+    expect(alerta).not.toHaveBeenCalled();
     alerta.mockRestore();
+
+    // pelo teclado: o foco já está no Fechar, e volta ao nome da conta, porque o Esc fecha também o menu do Sair
+    expect(aviso.getByRole("button", { name: "Fechar" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Não foi possível sair agora" })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: /Financeiro/ })).toHaveFocus();
+  });
+
+  it("o redirect com que a action termina não é falha: nada de aviso enquanto a página troca", async () => {
+    sair.mockRejectedValueOnce(Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;replace;/login;307;" }));
+    const user = userEvent.setup();
+    render(
+      <Shell avisos={AVISOS} email={EMAIL} empresa="Telha Certa Ltda" temSenha papel="admin" preferencias={null}>
+        conteúdo
+      </Shell>,
+    );
+    await user.click(await screen.findByRole("button", { name: /Financeiro/ }));
+    await user.click(screen.getByRole("button", { name: "Sair" }));
+    await act(async () => {});
+    expect(screen.queryByRole("dialog", { name: "Não foi possível sair agora" })).not.toBeInTheDocument();
   });
 
   it("encerra a sessão pelo servidor", async () => {

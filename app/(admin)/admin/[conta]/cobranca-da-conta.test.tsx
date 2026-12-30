@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { AcoesDaAssinatura } from "./cobranca-da-conta";
+import { AcoesDaAssinatura, DarCupom } from "./cobranca-da-conta";
 
-const { cancelarAssinatura, manterAssinatura, refresh } = vi.hoisted(() => ({
-  cancelarAssinatura: vi.fn(), manterAssinatura: vi.fn(), refresh: vi.fn(),
+const { cancelarAssinatura, manterAssinatura, darCupom, listarCupons, refresh } = vi.hoisted(() => ({
+  cancelarAssinatura: vi.fn(), manterAssinatura: vi.fn(), darCupom: vi.fn(), listarCupons: vi.fn(), refresh: vi.fn(),
 }));
-vi.mock("../acoes", () => ({ cancelarAssinatura, manterAssinatura, darCupom: vi.fn(), listarCupons: vi.fn() }));
+vi.mock("../acoes", () => ({ cancelarAssinatura, manterAssinatura, darCupom, listarCupons }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 const ID = "3f1c0d5e-8a42-4b77-9c31-0d9e4a6f1b20";
@@ -118,5 +118,32 @@ describe("AcoesDaAssinatura", () => {
     await user.click(janela.getByRole("button", { name: "Manter assinatura" }));
     expect(manterAssinatura).toHaveBeenCalledExactlyOnceWith(ID, MOTIVO);
     expect(cancelarAssinatura).not.toHaveBeenCalled();
+  });
+});
+
+describe("DarCupom", () => {
+  it("quando o navegador não deixa copiar o código, avisa e o deixa selecionado", async () => {
+    listarCupons.mockResolvedValue({ ok: true, dados: [{ id: "cupom-1", nome: "Cupom de teste", resumo: "20% por 3 meses" }] });
+    darCupom.mockResolvedValue({
+      ok: true,
+      dados: { forma: "codigo", codigo: "TESTE-1234", cupom: "Cupom de teste", desconto: "20%", expiraEm: null, emailEnviado: false },
+    });
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockRejectedValueOnce(new Error("negado")).mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<DarCupom id={ID} nome={NOME} assinaturaViva={false} />);
+
+    await user.click(screen.getByRole("button", { name: "Dar cupom…" }));
+    const janela = within(screen.getByRole("dialog", { name: `Dar um cupom a ${NOME}` }));
+    await janela.findByLabelText("Cupom");
+    await user.click(janela.getByRole("button", { name: "Dar cupom" }));
+
+    await user.click(await janela.findByRole("button", { name: "Copiar código" }));
+    expect(await janela.findByRole("alert")).toHaveTextContent("O navegador não deixou copiar: o código está selecionado, use Ctrl+C.");
+    expect(window.getSelection()?.toString()).toBe("TESTE-1234");
+
+    await user.click(janela.getByRole("button", { name: "Copiar código" }));
+    expect(await janela.findByRole("button", { name: "Copiado" })).toBeInTheDocument();
+    expect(janela.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

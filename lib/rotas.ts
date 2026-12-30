@@ -149,6 +149,7 @@ const PARAMETROS_DAS_TELAS: readonly string[] = [
   "aba",
   "banco",
   "checkout",
+  "configuracoes",
   "direcao",
   "filtro",
   "imprimir",

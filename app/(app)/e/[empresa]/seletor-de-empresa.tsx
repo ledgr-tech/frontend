@@ -10,7 +10,7 @@ import { useRoteador } from "@/lib/roteador";
 import { destinoDaTroca } from "@/lib/rotas";
 import type { SituacaoDaEmpresa } from "@/lib/adaptadores";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
-import { caracteresCnpj, formatarCnpj } from "../../../(auth)/cadastro/passos";
+import { caracteresCnpj, formatarCnpj } from "@/lib/cnpj";
 import { carregarEmpresas, marcarFavorita } from "./empresas/acoes";
 import { ModalDaTela } from "./empresas/modal-da-tela";
 
@@ -132,7 +132,7 @@ export function useFavoritaOtimista() {
  * outra empresa (de uma tela com id, à raiz da seção) e lembra a escolha no cookie que só serve de destino
  * das URLs sem empresa. Ao abrir, a janela mostra as empresas do `GET /me` e lê o `GET /empresas`, que traz
  * as favoritas da pessoa (sempre no topo, com a estrela para marcar) e a situação do mês (backend #157);
- * sem ele (backend anterior, ou se falhar) fica como estava.
+ * se ele falhar, as empresas continuam ali e uma linha diz o que falta, com "Tentar de novo".
  */
 export function SeletorDeEmpresa() {
   const ativa = useEmpresaAtiva();
@@ -170,6 +170,8 @@ export function SeletorDeEmpresa() {
 function JanelaDeEmpresas({ ativa, aoFechar }: { ativa: EmpresaDaConta; aoFechar: () => void }) {
   const daConta = useEmpresasDaConta();
   const [carregadas, setCarregadas] = useState<Linha[] | null>(null);
+  const [naoCarregou, setNaoCarregou] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
   const [erroDaFavorita, setErroDaFavorita] = useState<string | null>(null);
   const favoritaOtimista = useFavoritaOtimista();
   const empresas: Linha[] = carregadas ?? daConta;
@@ -184,16 +186,21 @@ function JanelaDeEmpresas({ ativa, aoFechar }: { ativa: EmpresaDaConta; aoFechar
 
   useEffect(() => {
     let vale = true;
-    carregarEmpresas()
-      .then((resposta) => {
-        if (vale && resposta.ok) setCarregadas(resposta.dados);
-      })
-      // sem resposta, a lista do `GET /me` continua valendo
-      .catch(() => {});
+    carregarEmpresas().then(
+      (resposta) => {
+        if (!vale) return;
+        if (resposta.ok) setCarregadas(resposta.dados);
+        // 404: o backend não tem a rota, e tentar de novo não a traria
+        else setNaoCarregou(resposta.status !== 404);
+      },
+      () => {
+        if (vale) setNaoCarregou(true);
+      },
+    );
     return () => {
       vale = false;
     };
-  }, []);
+  }, [tentativa]);
 
   const ordenadas = useMemo(() => {
     const sentido = ordem.crescente ? 1 : -1;
@@ -245,6 +252,21 @@ function JanelaDeEmpresas({ ativa, aoFechar }: { ativa: EmpresaDaConta; aoFechar
             setPagina(0);
           }}
         />
+        {naoCarregou && (
+          <p role="status" className="seletor-janela-vazio">
+            Não foi possível carregar as favoritas e a situação do mês.{" "}
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                setNaoCarregou(false);
+                setTentativa(tentativa + 1);
+              }}
+            >
+              Tentar de novo
+            </button>
+          </p>
+        )}
         {erroDaFavorita && (
           <p role="alert" className="seletor-janela-vazio">
             {erroDaFavorita}

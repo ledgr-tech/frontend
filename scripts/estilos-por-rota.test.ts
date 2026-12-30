@@ -82,6 +82,17 @@ describe("a divisão por grupo de rotas", () => {
     expect(f.comum).toBe(".todos{color:red} p{color:red} .ninguem{color:red}");
   });
 
+  it("a ajuda usa as folhas do app e leva à parte só o que é dela", () => {
+    const f = dividir(".busca{color:red} .menu{color:blue} .cena{color:green} .link{color:black}", {
+      [LANDING]: '"cena"', [LOGIN]: '"link"', [APP]: '"menu"',
+      "app/(ajuda)/page.tsx": '"busca link"', "public/ajuda/tela.json": '"cena menu"',
+    });
+    expect(f.ajuda).toBe(".busca{color:red}");
+    expect(f.app).toBe(".menu{color:blue}");
+    expect(f.telas).toBe(".cena{color:green}");
+    expect(f.comum).toBe(".link{color:black}");
+  });
+
   it("segue os imports e as classes montadas em pedaços", () => {
     const f = dividir(".selo-ok{color:red} .miolo{color:red}", {
       [LANDING]: 'import { Selo } from "@/lib/selo"; <Selo />',
@@ -150,6 +161,11 @@ describe("o globals.css de verdade", () => {
       expect(doLogin).not.toContain(classe);
       expect(folhas.cabecalho.toString()).toContain(classe);
     }
+  });
+
+  it("a busca da Central só vai para a ajuda", () => {
+    expect(folhas.ajuda.toString()).toContain(".ajd-busca");
+    for (const f of ["comum", "telas", "app"]) expect(folhas[f].toString()).not.toContain(".ajd-busca");
   });
 
   it("a folha comum não volta a crescer sem ninguém ver", () => {

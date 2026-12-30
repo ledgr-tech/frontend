@@ -1,8 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { LucideProvider } from "lucide-react";
 import { sair } from "../../../(auth)/acoes";
+import { MensagemErro } from "../../../(auth)/_compartilhado/mensagem-erro";
 import { ehRedirectDoNext } from "@/lib/redirect-do-next";
 import { AvisoDeAcesso } from "./aviso-de-acesso";
 import { MenuLateral } from "./menu-lateral";
@@ -11,20 +12,13 @@ import { EmpresaDaSessao } from "./cabecalho";
 import { TituloDaAba } from "./titulo-da-aba";
 import { TRACO_ICONE } from "./traco-icone";
 import { ProvedorDaConta } from "./conta";
+import { BotaoFecharJanela, ModalDaTela } from "./empresas/modal-da-tela";
 import { TutorialDaRota } from "./tutorial/tutorial-da-rota";
 import { PainelDaRota } from "./ajuda/painel-de-ajuda";
 import type { Preferencias } from "@/lib/preferencias";
 import type { Assinatura } from "@/lib/assinatura";
 import type { LimitesDaConta } from "@/lib/limites";
 import type { Papel } from "@/lib/papel";
-
-// sem rede, ou com um deploy novo no meio, a sessão continua aberta: quem clicou em Sair precisa saber. O alerta do
-// navegador aparece também por cima da janela de Configurações, que tem o mesmo botão
-function sairDaConta() {
-  sair().catch((erro: unknown) => {
-    if (!ehRedirectDoNext(erro)) window.alert("Não foi possível sair agora: a sua sessão continua aberta. Recarregue a página e tente de novo.");
-  });
-}
 
 export function Shell({
   avisos,
@@ -44,6 +38,7 @@ export function Shell({
   contaInativa = false,
   mcpLiberado = true,
   indisponivel,
+  demonstracao,
   children,
 }: {
   /** Os avisos, que o layout começa a ler no servidor; a tela não espera por eles. */
@@ -78,8 +73,19 @@ export function Shell({
   mcpLiberado?: boolean;
   /** O `GET /me` falhou: as telas dizem isso, em vez de afirmar papel, plano ou cobrança. */
   indisponivel?: boolean;
+  /** A conta de demonstração, ou uma que o `GET /me` não deixou identificar: nada da pessoa fica no navegador. */
+  demonstracao?: boolean;
   children: ReactNode;
 }) {
+  const [naoSaiu, setNaoSaiu] = useState(false);
+
+  // sem rede, ou com um deploy novo no meio, a sessão continua aberta: quem clicou em Sair precisa saber
+  function sairDaConta() {
+    sair().catch((erro: unknown) => {
+      if (!ehRedirectDoNext(erro)) setNaoSaiu(true);
+    });
+  }
+
   return (
     <EmpresaDaSessao value={empresa}>
       <TituloDaAba empresa={empresa} />
@@ -98,6 +104,7 @@ export function Shell({
         contaInativa={contaInativa}
         mcpLiberado={mcpLiberado}
         indisponivel={indisponivel}
+        demonstracao={demonstracao}
       >
         <LucideProvider strokeWidth={TRACO_ICONE}>
           {/* o primeiro Tab da tela: quem usa só o teclado pula o menu e a barra de cima */}
@@ -121,6 +128,17 @@ export function Shell({
               </div>
               <TutorialDaRota />
               <PainelDaRota />
+              {/* uma janela, para aparecer também por cima da de Configurações, que tem o mesmo botão */}
+              {naoSaiu && (
+                <ModalDaTela titulo="Não foi possível sair agora" aoFechar={() => setNaoSaiu(false)}>
+                  <MensagemErro id="nao-saiu">A sua sessão continua aberta. Recarregue a página e tente de novo.</MensagemErro>
+                  <div className="dialog-actions">
+                    <BotaoFecharJanela aoFechar={() => setNaoSaiu(false)} className="btn btn-secondary">
+                      Fechar
+                    </BotaoFecharJanela>
+                  </div>
+                </ModalDaTela>
+              )}
             </main>
           </div>
         </LucideProvider>

@@ -25,7 +25,7 @@ export type ConciliacaoNaLista = {
 };
 
 /** O que ainda pede decisão: diverge e ninguém justificou (a regra de `pedeDecisao`). */
-export function pedemDecisao(conciliacao: ConciliacaoNaLista): number {
+export function pedemDecisao(conciliacao: Pick<ConciliacaoNaLista, "execucao">): number {
   return paraRevisar(conciliacao.execucao);
 }
 
@@ -104,7 +104,11 @@ export function agruparPorMes(lista: ConciliacaoNaLista[], fechamentos: Fechamen
 export type FiltroDaLista = "pendentes" | "prontas" | "fechadas" | "todas";
 
 /** Sem a situação, só "Todas"; num mês fechado, só "Mês fechado" e "Todas". */
-export function passaNoFiltro(conciliacao: ConciliacaoNaLista, mesFechado: boolean | null, filtro: FiltroDaLista): boolean {
+export function passaNoFiltro(
+  conciliacao: Pick<ConciliacaoNaLista, "execucao">,
+  mesFechado: boolean | null,
+  filtro: FiltroDaLista,
+): boolean {
   if (filtro === "todas") return true;
   if (mesFechado === null) return false;
   if (filtro === "fechadas") return mesFechado;

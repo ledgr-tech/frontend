@@ -27,6 +27,8 @@ describe("demonstrações da Central", () => {
         if (typeof marca === "string") expect(ITENS_DO_MENU.some((item) => marca.startsWith(`menu:${item}`)), marca).toBe(true);
         else if (marca != null) expect(tela, `passo de ${passo.t} ms`).toContain(`data-passo="${marca}"`);
       }
+      // a legenda usa os nomes de hoje, mesmo com a tela gravada antes deles (#734)
+      expect(`${passo.texto} ${passo.detalhe ?? ""}`).not.toMatch(/\bbate(u|ram)?\b|\bmatch\b/i);
     }
     // HTML estático: nada que rode nem endereço de uma tela do app
     for (const html of [dados.barra, ...dados.cenas, ...(dados.camadas ?? [])]) {

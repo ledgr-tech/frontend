@@ -110,6 +110,79 @@ function previa() {
 
 beforeEach(() => window.history.replaceState(null, "", "/dashboard"));
 
+it("carregar meses anteriores não troca o filtro, e recarregar a página abre no que foi escolhido (#730)", async () => {
+  const user = userEvent.setup();
+  const lista = (conciliacoes: ConciliacaoNaLista[]) => (
+    <ListaDeTrabalho conciliacoes={conciliacoes} naAbertura={conciliacoes.slice(0, 1)} fechamentos={[]} parcial emAndamento={null} />
+  );
+  const semPendencia = conciliacao("ok", { competencia: "2026-11", arquivoBanco: "b.ofx", arquivoSistema: "s.csv", executadaEm: "2026-12-01T12:00:00Z", divergencias: {} });
+  // na abertura nada pede decisão: a tela abre em "Todas"
+  const tela = render(lista([semPendencia]));
+  tela.rerender(lista([semPendencia, SET_SICREDI]));
+  const filtros = within(screen.getByRole("group", { name: "Filtrar conciliações" }));
+  expect(filtros.getByRole("button", { name: "Todas (2)" })).toHaveAttribute("aria-pressed", "true");
+
+  // "Com pendência" não é onde a página abre de novo, então precisa ir para o endereço
+  await user.click(filtros.getByRole("button", { name: "Com pendência (1)" }));
+  expect(window.location.search).toBe("?filtro=pendentes");
+});
+
+it("com um lançamento só, a folha diz “1 de 1 conciliado” (#734)", () => {
+  const semPendencia = conciliacao("ok", { competencia: "2026-11", arquivoBanco: "b.ofx", arquivoSistema: "s.csv", executadaEm: "2026-12-01T12:00:00Z", divergencias: {} });
+  const umLancamento = { ...semPendencia, execucao: { ...semPendencia.execucao, lancamentos: 1 } };
+  render(<ListaDeTrabalho conciliacoes={[umLancamento]} fechamentos={[]} parcial={false} emAndamento={null} />);
+  expect(screen.getByText("1 de 1 conciliado")).toBeInTheDocument();
+});
+
+it("sem pendência, diz só que nenhuma divergência espera decisão: pode haver extrato sem par no mês (#734)", async () => {
+  const semPendencia = conciliacao("ok", { competencia: "2026-11", arquivoBanco: "b.ofx", arquivoSistema: "s.csv", executadaEm: "2026-12-01T12:00:00Z", divergencias: {} });
+  render(<ListaDeTrabalho conciliacoes={[semPendencia]} fechamentos={[]} parcial={false} emAndamento={null} />);
+  await userEvent.setup().click(screen.getByRole("button", { name: "Com pendência (0)" }));
+  expect(screen.getByText("Nos meses abertos, nenhuma divergência espera decisão.")).toBeInTheDocument();
+});
+
+it("a cada tecla da busca, as folhas que continuam na tela não são redesenhadas: podem ser mil (#730)", async ({ onTestFinished }) => {
+  const user = userEvent.setup();
+  renderizar();
+  await user.click(screen.getByRole("button", { name: /^Todas/ }));
+  const contagem = vi.spyOn(await import("../historico/execucoes"), "conciliados");
+  onTestFinished(() => { contagem.mockRestore(); });
+
+  await user.type(campoDeBusca(), "ofx");
+
+  expect(folhas()).toHaveLength(CONCILIACOES.length);
+  // só a prévia, que mostra a escolhida, conta de novo
+  expect(contagem.mock.calls.filter(([execucao]) => execucao !== NOV_ITAU.execucao)).toEqual([]);
+});
+
+it("com meses por carregar, não diz que tudo está fechado: a pendência pode estar no que não veio (#730)", async () => {
+  window.history.replaceState(null, "", "/dashboard?filtro=pendentes");
+  const lista = (parcial: boolean) => (
+    <ListaDeTrabalho conciliacoes={[AGO_BRADESCO]} fechamentos={[FECHAMENTO_AGOSTO]} parcial={parcial} emAndamento={null} />
+  );
+  const tela = render(lista(true));
+  expect(screen.getByText("Todos os meses carregados estão fechados.")).toBeInTheDocument();
+
+  tela.rerender(lista(false));
+  expect(screen.getByText("Todos os meses desta lista estão fechados.")).toBeInTheDocument();
+});
+
+it("com meses por carregar, filtro e busca vazios falam só do que foi carregado (#730)", async () => {
+  const user = userEvent.setup();
+  render(<ListaDeTrabalho conciliacoes={[SET_SICREDI]} fechamentos={[]} parcial emAndamento={null} />);
+
+  await user.click(screen.getByRole("button", { name: "Mês fechado (0)" }));
+  // pode haver mês fechado entre os que faltam carregar
+  expect(screen.queryByText("Nenhum mês fechado ainda.")).not.toBeInTheDocument();
+  expect(screen.getByText("Nenhuma conciliação em “Mês fechado” nos meses carregados.")).toBeInTheDocument();
+
+  const busca = screen.getByRole("searchbox", { name: "Buscar por arquivo ou mês" });
+  await user.type(busca, "janeiro");
+  expect(screen.getByText("Nenhuma conciliação em “Mês fechado” bate com “janeiro” nos meses carregados.")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Todas (1)" }));
+  expect(screen.getByText("Nenhuma conciliação bate com “janeiro” nos meses carregados.")).toBeInTheDocument();
+});
+
 it("abre no filtro do endereço, e a escolha vai para lá sem a busca (#714)", async () => {
   window.history.replaceState(null, "", "/dashboard?filtro=fechadas");
   const user = userEvent.setup();

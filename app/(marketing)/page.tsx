@@ -1,8 +1,10 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 
 import { DIVERGENCIAS } from "@/lib/adaptadores";
 import { carregarPrecos } from "@/app/(app)/e/[empresa]/assinatura/acoes";
+import { cobrancaNoSite } from "@/lib/assinatura";
 import { depoimentosDaLanding } from "@/lib/depoimentos";
 import { AbrirAosPoucos } from "./abrir-aos-poucos";
 import { CabecalhoSite } from "./cabecalho-site";
@@ -10,6 +12,7 @@ import { seloDoStatus } from "@/app/(app)/e/[empresa]/dashboard/resumo";
 import { QUANTAS_CATEGORIAS } from "./categorias";
 import { Cena } from "./cena";
 import { ConexaoIa } from "./conexao-ia";
+import { DadosEstruturados } from "./dados-estruturados";
 import { MascoteVivo } from "./mascote-vivo/mascote-vivo";
 import { MascoteQueClica } from "./mascote-vivo/mascote-que-clica";
 import { MascoteSentado } from "./mascote-vivo/mascote-sentado";
@@ -27,23 +30,17 @@ import { PorDentro } from "./por-dentro";
 import { PorQueOLedgr } from "./por-que";
 import { ParaQuem } from "./para-quem";
 import { PausaForaDaTela } from "./pausa-fora-da-tela";
-import { Precos, type ResumoDoMes } from "./precos";
+import { Precos } from "./precos";
 import { RedesSociais } from "./redes-sociais";
 import { Vitrine } from "./vitrine";
 
-// O agosto da demonstração, no relatório do último card de Preços
-// quantos lançamentos o extrato do banco tem no agosto do exemplo: a escala do Cap. II e de Preços
+// quantos lançamentos o extrato do banco tem no agosto do exemplo: a escala do Cap. II
 const LANCAMENTOS_DE_AGOSTO = 4218;
-const AGOSTO: ResumoDoMes = {
-  periodo: "Agosto · 2026",
-  conciliado: "96,3%",
-  paraRevisar: `157 de ${LANCAMENTOS_DE_AGOSTO.toLocaleString("pt-BR")} para revisar`,
-};
 
 // A faixa logo abaixo do hero: o título diz o assunto e a lista é a prova, só com o que é quantidade,
 // e por extenso (algarismo solto em tamanho grande ficava com cara de letra). Abre com o argumento
-// central do pitch (não trocar de sistema); o zero de credenciais bancárias continua na FAQ e no
-// rodapé. Rótulos curtos e do mesmo tamanho, para a lista ler como uma coisa só.
+// central do pitch (não trocar de sistema); a senha do banco fica no hero e na FAQ.
+// Rótulos curtos e do mesmo tamanho, para a lista ler como uma coisa só.
 const NUMEROS = [
   { valor: "Zero", rotulo: "sistemas para trocar" },
   { valor: "Minutos", rotulo: "para o relatório ficar pronto" },
@@ -56,7 +53,7 @@ const NUMEROS = [
 // 01/10 no DESIGN.md ("Dívidas pontuais anotadas pelo caminho"). Se o lançamento
 // for sem IA, troque pelos motivos fixos.
 // Lançamentos que aparecem, com os mesmos valores, nos dois extratos.
-// Agosto/2026: mês já fechado (hoje é setembro/2026), coerente com o relatório de Preços.
+// Agosto/2026: mês já fechado, o mesmo na página inteira.
 const TRANSACOES_CASADAS: LinhaExtrato[] = [
   {
     data: "03/08",
@@ -134,7 +131,7 @@ const OUTRAS_BATIDAS: LinhaExtrato[] = [
 ];
 
 // As três dores do Cap. II, uma por número nas telas, com os números dos próprios lançamentos: a
-// escala do mês (a mesma de Preços), os cinco centavos do cartão e a tarifa que só o banco tem
+// escala do mês, os cinco centavos do cartão e a tarifa que só o banco tem
 const CARTAO = TRANSACOES_CASADAS[2];
 const emReais = (valor: string) => Number(valor.replace(/[^\d,]/g, "").replace(",", "."));
 // no formato dos outros valores da página ("R$ 0,05", com espaço comum: o Intl poria um não separável)
@@ -177,7 +174,7 @@ const PASSOS: { num: string; titulo: string; texto: string; formatos?: string[];
   {
     num: "I",
     titulo: "Suba o extrato do banco",
-    texto: "OFX ou CSV, direto do internet banking. Quando os dois lados discordam, vale o que está nesse extrato.",
+    texto: "O arquivo que o internet banking já exporta. Você não instala nada.",
     formatos: ["OFX", "CSV"],
   },
   {
@@ -197,17 +194,12 @@ const PASSOS: { num: string; titulo: string; texto: string; formatos?: string[];
 
 const PERGUNTAS = [
   {
-    pergunta: "Preciso instalar algo no meu banco?",
-    resposta:
-      "Não. O Ledgr lê o arquivo que o internet banking já exporta, em OFX ou CSV, e não pede nenhuma credencial bancária.",
-  },
-  {
     // só o que a política de privacidade (seção Segurança e "Por quanto tempo") já afirma
     pergunta: "É seguro subir os meus extratos?",
     resposta: (
       <>
-        O Ledgr não pede nenhuma credencial bancária, e o arquivo que você sobe não fica guardado: ficam os
-        lançamentos lidos dele, que só a sua empresa vê. Os registros do servidor não guardam o valor nem a
+        O Ledgr lê apenas os arquivos que você envia e não pede nenhuma credencial bancária. O arquivo não fica
+        guardado: ficam os lançamentos lidos dele, que só a sua empresa vê. Os registros do servidor não guardam o valor nem a
         descrição completa dos lançamentos. Os detalhes estão na{" "}
         <Link href="/privacidade#seguranca">política de privacidade</Link>.
       </>
@@ -216,17 +208,12 @@ const PERGUNTAS = [
   {
     pergunta: "E se o CSV do meu sistema vier em outro formato?",
     resposta:
-      "Funciona também: na importação você aponta qual coluna é data, descrição e valor, e o Ledgr ajusta o arquivo. Por enquanto, esse passo se repete a cada importação.",
-  },
-  {
-    pergunta: "Quem decide o que é divergência?",
-    resposta:
-      "Você. O Ledgr mostra cada caso com a categoria e o motivo provável, mas aceitar o valor do banco ou corrigir no sistema é decisão sua.",
+      "Funciona também: na importação você aponta qual coluna é data, descrição e valor, e o Ledgr ajusta o arquivo. No mesmo navegador, ele lembra essa escolha: no próximo arquivo com o mesmo cabeçalho, as colunas já vêm preenchidas e você só confere.",
   },
   {
     pergunta: "O contador consegue acessar?",
     resposta:
-      "Sim, no plano Avançado, que tem convites para a equipe: como analista, o contador vê as conciliações e justifica as diferenças; como gestor, também fecha o mês. Em qualquer plano, o relatório de cada mês fechado sai em PDF, pronto para mandar.",
+      "Sim, com convites para a equipe. Em qualquer plano, você pode convidar o contador até o limite de usuários. Como analista, ele vê as conciliações e justifica as diferenças. Como gestor, também fecha o mês. O relatório do mês fechado sai em PDF, e o de cada conciliação, em CSV. Se a opção de compartilhar por link estiver disponível, quem tiver o link vê o relatório do mês sem conta nem senha. Você escolhe se ele vence em 7, 30 ou 90 dias e pode revogar o acesso antes.",
   },
   {
     pergunta: "Consigo achar um lançamento de meses atrás?",
@@ -239,16 +226,19 @@ const PERGUNTAS = [
       "Sim, uma conta por vez: cada conciliação cruza o extrato de uma conta com o do sistema no mesmo período, então exporte do sistema só os lançamentos daquela conta. Em Fechamentos, as conciliações do mesmo mês aparecem juntas.",
   },
   {
-    pergunta: "Existe fidelidade ou taxa de implantação?",
-    resposta:
-      "Não. Você paga um plano mensal pelo tamanho do seu mês, sem contrato de fidelidade, taxa de implantação ou cobrança por usuário adicional.",
-  },
-  {
     pergunta: "Posso cancelar quando quiser?",
-    resposta:
-      "Sim, sem multa nem aviso prévio: é só pedir por e-mail. E por enquanto ninguém paga nada, porque a cobrança ainda não está no ar.",
+    resposta: respostaDoCancelamento,
   },
 ];
+
+// lida na hora do render: o teste liga NEXT_PUBLIC_LEDGR_COBRANCA depois de importar a página
+function respostaDoCancelamento() {
+  // com a cobrança ligada, o cancelamento é o do app (portal da Stripe, período já pago até o fim)
+  // e o encerramento da conta continua o dos Termos (pedido por e-mail)
+  return cobrancaNoSite()
+    ? "Sim, sem multa. O administrador cancela em Assinatura, no portal da Stripe, e o período já pago vale até o fim. O encerramento da conta e a exclusão dos dados podem ser pedidos por e-mail, como dizem os Termos."
+    : "Sim, sem multa nem aviso prévio: é só pedir por e-mail. E por enquanto ninguém paga nada, porque a cobrança ainda não está no ar.";
+}
 
 const RODAPE_COLUNAS = [
   {
@@ -264,7 +254,7 @@ const RODAPE_COLUNAS = [
   {
     titulo: "Empresa",
     itens: [
-      { rotulo: "Assinatura", href: "#preco" },
+      { rotulo: "Preços", href: "#preco" },
       { rotulo: "Contato", href: "mailto:ledgrtech@gmail.com" },
       { rotulo: "ledgrtech@gmail.com", href: "mailto:ledgrtech@gmail.com" },
       { rotulo: "Segurança", href: "/privacidade#seguranca" },
@@ -280,6 +270,10 @@ const RODAPE_COLUNAS = [
   },
 ];
 
+export const metadata: Metadata = {
+  title: "Ledgr · Conciliação bancária para escritórios de contabilidade",
+};
+
 export default async function LandingPage() {
   const depoimentos = depoimentosDaLanding();
   // o preço mensal de cada plano, do catálogo da Stripe (10 minutos em cache); null sem cobrança ou com o backend fora
@@ -290,6 +284,7 @@ export default async function LandingPage() {
   const precos = aTempo === "demorou" ? chegando : aTempo;
   return (
     <main className={`landing ${fonteDestaque.variable}`}>
+      <DadosEstruturados />
       <MotionRoot>
         <AbrirAosPoucos />
         <PausaForaDaTela />
@@ -526,7 +521,7 @@ export default async function LandingPage() {
       </section>
 
       {/* por dentro do ledgr: o que chega depois do terceiro passo, contado pela vida de uma
-          linha, a #1082 de "O problema", até o sistema de gestão, e a tela inteira do app embaixo.
+          linha, a #1082 de "O problema", até o mês fechado, e a tela inteira do app embaixo.
           overflow: clip, e não hidden: hidden faria da seção o contêiner de rolagem do título
           parado (sticky), e ele deixaria de grudar */}
       <section
@@ -538,7 +533,7 @@ export default async function LandingPage() {
           <div className="por-dentro">
             <PorDentro>
               <h2 className="titulo-misto por-dentro-intro">
-                Cada lançamento, do extrato <em>ao seu sistema.</em>
+                Cada lançamento, do extrato <em>ao mês fechado.</em>
               </h2>
             </PorDentro>
           </div>
@@ -616,14 +611,77 @@ export default async function LandingPage() {
           depoimento real; os de exemplo, só no preview e no local (lib/depoimentos.ts) */}
       <Depoimentos depoimentos={depoimentos} />
 
-      {/* perguntas, com o mascote que lia o panfleto no antigo convite: o convite repetia o que os
-          passos, os números e a FAQ já diziam, e saiu. O fundo de superfície também veio dele, para
-          as faixas continuarem alternando (a onda de cima é a cor da seção anterior: a faixa escura
-          dos depoimentos, ou a Regra de ouro, papel, enquanto não há depoimento) */}
+      {/* para quem é (#233): os perfis que o Ledgr atende, logo antes do preço e do "Começar agora".
+          Superfície, no lugar que a FAQ ocupava entre a Regra de ouro (papel) e o preço. A onda de
+          cima é a cor da seção anterior: a faixa escura dos depoimentos, ou a Regra de ouro */}
+      <section
+        id="para-quem"
+        className={depoimentos.length > 0 ? "onda onda-escura" : "onda onda-papel"}
+        style={{ background: "var(--color-surface)" }}
+      >
+        <div style={{ maxWidth: 1600, margin: "0 auto", padding: "clamp(64px, 9vw, 96px) clamp(20px, 4.2vw, 56px)" }}>
+          <ParaQuem />
+        </div>
+      </section>
+
+      {/* preço: o título, os planos numa régua pelo volume do mês e o convite embaixo */}
+      <section
+        id="preco"
+        className="onda onda-superficie grao"
+        style={{ position: "relative", overflow: "clip", backgroundColor: "var(--faixa-escura)" }}
+      >
+        {/* marca d'água atrás dos botões, saindo pela borda de baixo: no meio da seção ela ficaria
+            atrás dos planos */}
+        <Image
+          src="/mascotes/mascote-comemorando.png"
+          alt=""
+          aria-hidden="true"
+          width={1000}
+          height={1000}
+          sizes="(max-width: 760px) 300px, 480px"
+          className="preco-mascote"
+        />
+        <div className="preco-conteudo">
+          <Reveal>
+            <span className="eyebrow preco-capitulo">Cap. V · Começar</span>
+            <h2 className="titulo-misto preco-titulo">
+              Preço fechado, <em>pelo tamanho do mês.</em>
+            </h2>
+            <div className="preco-filete" aria-hidden="true" />
+            <p className="preco-texto">
+              Um plano mensal, sem fidelidade, taxa de implantação ou cobrança por usuário.
+            </p>
+            {!cobrancaNoSite() && (
+              <p className="preco-texto">A cobrança ainda não está no ar.</p>
+            )}
+          </Reveal>
+          <Precos precos={precos} />
+          <div className="preco-acoes">
+            <Link
+              href="/cadastro"
+              className="btn btn-primary"
+              style={{
+                fontSize: 15.5,
+                padding: "13px 24px",
+                borderColor: "var(--color-accent-400)",
+                color: "var(--color-accent-300)",
+              }}
+            >
+              Começar agora
+            </Link>
+            <a href="#telas" className="btn btn-ghost" style={{ fontSize: 15, color: "var(--color-neutral-300)" }}>
+              Ver o sistema por dentro
+            </a>
+          </div>
+        </div>
+      </section>
+
+      {/* perguntas, depois do preço: o mascote que lia o panfleto no antigo convite. Papel, para
+          alternar com a faixa escura do preço e com a superfície do rodapé */}
       <section
         id="perguntas"
-        className={depoimentos.length > 0 ? "onda onda-escura" : "onda onda-papel"}
-        style={{ position: "relative", overflow: "hidden", background: "var(--color-surface)" }}
+        className="onda onda-escura"
+        style={{ position: "relative", overflow: "hidden", background: "var(--color-bg)" }}
       >
         <Image
           src="/mascotes/mascote-sentado.png"
@@ -667,7 +725,7 @@ export default async function LandingPage() {
               <Reveal key={item.pergunta} delay={i * 0.05}>
                 <details className="faq-item">
                   <summary className="faq-question">{item.pergunta}</summary>
-                  <p className="faq-answer">{item.resposta}</p>
+                  <p className="faq-answer">{typeof item.resposta === "function" ? item.resposta() : item.resposta}</p>
                 </details>
               </Reveal>
             ))}
@@ -675,67 +733,8 @@ export default async function LandingPage() {
         </div>
       </section>
 
-      {/* para quem é (#233): os perfis que o Ledgr atende, logo antes do preço e do "Começar agora".
-          Papel, entre a superfície das perguntas e a faixa escura do preço */}
-      <section id="para-quem" className="onda onda-superficie" style={{ background: "var(--color-bg)" }}>
-        <div style={{ maxWidth: 1600, margin: "0 auto", padding: "clamp(64px, 9vw, 96px) clamp(20px, 4.2vw, 56px)" }}>
-          <ParaQuem />
-        </div>
-      </section>
-
-      {/* preço: o que vem em todo plano, numa trilha vertical como a de "Por dentro", até a régua dos
-          planos, e o convite embaixo. overflow: clip, e não hidden: hidden faria da seção o contêiner
-          de rolagem do título parado (sticky), e ele deixaria de grudar */}
-      <section
-        id="preco"
-        className="onda onda-papel grao"
-        style={{ position: "relative", overflow: "clip", backgroundColor: "var(--faixa-escura)" }}
-      >
-        {/* marca d'água atrás dos botões, saindo pela borda de baixo: no meio da seção ela ficaria
-            atrás dos cards */}
-        <Image
-          src="/mascotes/mascote-comemorando.png"
-          alt=""
-          aria-hidden="true"
-          width={1000}
-          height={1000}
-          sizes="(max-width: 760px) 300px, 480px"
-          className="preco-mascote"
-        />
-        <div className="preco-conteudo">
-          <Precos banco={EXTRATO_BANCO} destaque="Pagamento fornecedor #1082" resumo={AGOSTO} precos={precos}>
-            <span className="eyebrow preco-capitulo">Cap. V · Começar</span>
-            <h2 className="titulo-misto preco-titulo">
-              Preço fechado, <em>pelo tamanho do mês.</em>
-            </h2>
-            <div className="preco-filete" aria-hidden="true" />
-            <p className="preco-texto">
-              Um plano mensal pelo tamanho do seu mês. Não tem fidelidade, taxa de implantação nem
-              cobrança por usuário.
-            </p>
-          </Precos>
-          <div className="preco-acoes">
-            <Link
-              href="/cadastro"
-              className="btn btn-primary"
-              style={{
-                fontSize: 15.5,
-                padding: "13px 24px",
-                borderColor: "var(--color-accent-400)",
-                color: "var(--color-accent-300)",
-              }}
-            >
-              Começar agora
-            </Link>
-            <a href="#telas" className="btn btn-ghost" style={{ fontSize: 15, color: "var(--color-neutral-300)" }}>
-              Ver o sistema por dentro
-            </a>
-          </div>
-        </div>
-      </section>
-
       {/* rodapé */}
-      <footer className="onda onda-escura" style={{ background: "var(--color-surface)" }}>
+      <footer className="onda onda-papel" style={{ background: "var(--color-surface)" }}>
         <div
           style={{
             maxWidth: 1600,
@@ -753,8 +752,7 @@ export default async function LandingPage() {
               <span style={{ fontFamily: "var(--font-heading)", fontSize: 19, fontWeight: 600 }}>Ledgr</span>
             </div>
             <span style={{ fontSize: 14, lineHeight: 1.7, maxWidth: "40ch", color: "color-mix(in srgb, var(--color-text) 68%, transparent)" }}>
-              Conciliação bancária sem planilha, para quem fecha o mês com o extrato na mão. Passo
-              Fundo, RS.
+              Conciliação bancária sem planilha, para quem fecha o mês com o extrato na mão.
             </span>
             <RedesSociais />
           </div>
@@ -776,16 +774,11 @@ export default async function LandingPage() {
             style={{
               borderTop: "1px solid var(--color-divider)",
               paddingTop: 16,
-              display: "flex",
-              flexWrap: "wrap",
-              justifyContent: "space-between",
-              gap: "8px 24px",
               fontSize: 13,
               color: "color-mix(in srgb, var(--color-text) 68%, transparent)",
             }}
           >
-            <span>© Ledgr · Passo Fundo, RS</span>
-            <span>Lemos apenas os arquivos que você envia · nenhuma credencial bancária</span>
+            © Ledgr · Passo Fundo, RS
           </div>
         </div>
       </footer>

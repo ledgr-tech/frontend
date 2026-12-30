@@ -301,6 +301,16 @@ describe("match_agrupado (backend #131)", () => {
     expect(seloDoStatus("match_agrupado")).toEqual({ rotulo: "Conciliado por agrupamento", tom: "ok" });
     expect(rotuloCurto(linha("match_agrupado", null, -5000))).toBe("Conciliado");
   });
+
+  it("os três jeitos de conciliar têm o mesmo nome curto, e o inteiro diz qual foi (#734)", () => {
+    const tipos = ["match_exato", "match_tolerancia", "match_agrupado"] as const;
+    expect(tipos.map((tipo) => rotuloCurto(linha(tipo, 10, 10)))).toEqual(["Conciliado", "Conciliado", "Conciliado"]);
+    expect(tipos.map((tipo) => seloDoStatus(tipo).rotulo)).toEqual([
+      "Conciliado por valor e data",
+      "Conciliado por tolerância de data",
+      "Conciliado por agrupamento",
+    ]);
+  });
 });
 
 describe("plural", () => {

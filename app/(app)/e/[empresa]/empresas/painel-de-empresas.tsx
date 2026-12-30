@@ -13,7 +13,7 @@ import { comEmpresa } from "@/lib/rotas";
 import { useRoteador } from "@/lib/roteador";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
-import { formatarCnpj } from "../../../../(auth)/cadastro/passos";
+import { formatarCnpj } from "@/lib/cnpj";
 import { Cabecalho } from "../cabecalho";
 import type { Resultado } from "../conciliacoes/acoes";
 import { NotaDePapel } from "./nota-de-papel";
@@ -129,8 +129,12 @@ export function PainelDeEmpresas({ empresas: daPagina }: { empresas: EmpresaClie
   const visiveis = useMemo(() => ordenadas.filter(
     (empresa) => (filtro === "todas" || empresa.situacao === filtro) && combina(empresa, termo),
   ), [ordenadas, filtro, termo]);
-  // a escolhida que o filtro ou a busca escondeu dá lugar à primeira à vista
-  const atual = visiveis.find((empresa) => empresa.id === escolhida) ?? visiveis[0] ?? null;
+  // a escolhida que o filtro ou a busca escondeu dá lugar à empresa ativa, se ela estiver à vista, senão à primeira
+  const atual =
+    visiveis.find((empresa) => empresa.id === escolhida) ??
+    visiveis.find((empresa) => empresa.id === ativa?.id) ??
+    visiveis[0] ??
+    null;
   useTrocaSuave(previa, atual?.id);
   const lista = useRef<HTMLDivElement>(null);
   useTrocaSuave(lista, filtro);
@@ -530,8 +534,13 @@ function DetalhesDaPrevia({
         />
         <dt>CNPJ</dt>
         <dd>{formatarCnpj(empresa.cnpj)}</dd>
-        <dt>Na Receita</dt>
-        <dd>{empresa.cnpjVerificado ? "CNPJ verificado" : "Ainda não verificado"}</dd>
+        {/* quem confere na Receita é o backend, no cadastro: sem isso não há o que a pessoa fazer, e a linha some */}
+        {empresa.cnpjVerificado && (
+          <>
+            <dt>Na Receita</dt>
+            <dd>CNPJ verificado</dd>
+          </>
+        )}
         {/* só o dia: os dez primeiros caracteres de "dd/mm/aaaa hh:mm", no fuso de Brasília */}
         <dt>Cadastrada em</dt>
         <dd>{formatarDataHora(empresa.criadaEm).slice(0, 10)}</dd>

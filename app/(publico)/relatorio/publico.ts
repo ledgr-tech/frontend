@@ -2,7 +2,7 @@ import { DIVERGENCIAS, type Divergencia } from "@/lib/adaptadores";
 import { seloDoStatus } from "../../(app)/e/[empresa]/dashboard/resumo";
 import { tituloDaCompetencia } from "../../(app)/e/[empresa]/fechamentos/fechamento";
 import type { LinhaDoRelatorio, RelatorioDoFechamento } from "../../(app)/e/[empresa]/fechamentos/relatorio";
-import { formatarCnpj } from "../../(auth)/cadastro/passos";
+import { formatarCnpj } from "@/lib/cnpj";
 
 /** `POST /relatorios-publicos/consultar` (backend #175): só os campos da lista fechada do backend. */
 type LinhaBaseAPI = {

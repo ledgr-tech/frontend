@@ -317,7 +317,7 @@ describe("a ajuda diz o que a tela mostra (#610)", () => {
       funcao: "primeiros-passos",
       tela: [`${E}/visao-geral/primeiros-passos.tsx`, `${E}/visao-geral/page.tsx`],
       nomes: [
-        "Quantos dias de diferença ainda contam como bateu?",
+        "Até quantos dias de diferença dois lançamentos ainda são conciliados?",
         "Nova conciliação",
         "Resolver as divergências",
         "Fechar o mês",
@@ -338,7 +338,7 @@ describe("a ajuda diz o que a tela mostra (#610)", () => {
         "Executada em",
         "Arquivos",
         "Lançamentos",
-        "Match",
+        "Conciliação automática",
         "Ver",
       ],
     },
@@ -571,6 +571,14 @@ describe("a ajuda diz o que a tela mostra (#610)", () => {
     expect(textoDaSecao("nova-conciliacao", conciliar.id)).toMatch(/\*\*Conciliar mesmo assim\*\*.*\*\*Continuar com linhas válidas\*\*/);
     const conexao = paginaDeAjuda("conectar-ia")!;
     expect(`${conexao.serve} ${textoDaSecao("conectar-ia", "perguntar")}`).not.toMatch(/meses da empresa/);
+  });
+
+  it("dá um nome só ao que foi conciliado: saldos e somas é que batem (#734)", () => {
+    for (const pagina of PAGINAS) {
+      for (const funcao of pagina.funcoes) {
+        expect(textoDaSecao(pagina.id, funcao.id), `${pagina.id}/${funcao.id}`).not.toMatch(/\bbate(u|ram)\b|lançamentos batem|\bmatch\b/i);
+      }
+    }
   });
 
   it("toda citação em exportar-sistema bate com o título exato de importar-via-ia", () => {

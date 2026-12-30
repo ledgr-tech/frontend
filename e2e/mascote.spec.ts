@@ -26,6 +26,17 @@ test.describe("Abertura da landing no celular", () => {
     await expect(botao).toBeFocused();
   });
 
+  test("o convite para o cadastro acompanha a página na barra do topo, sem alargar a tela", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto("/");
+    const convite = page.locator(".site-convite");
+    await page.locator("#como").scrollIntoViewIfNeeded();
+    await expect(convite).toBeInViewport({ ratio: 1 });
+    await expect(convite).toHaveAttribute("href", "/cadastro");
+    await expect(page.getByRole("button", { name: "Abrir menu" })).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  });
+
   test("o menu leva aos planos mesmo com as seções distantes adiadas", async ({ page }) => {
     await page.goto("/");
     const preco = page.locator("#preco");

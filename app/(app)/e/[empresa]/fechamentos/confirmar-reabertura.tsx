@@ -8,7 +8,7 @@ import type { MesDeFechamento } from "./fechamento";
 import { listarLinksDoRelatorio } from "./links";
 
 /**
- * A janela do "Reabrir": diz o que sai do ar antes de reabrir. O backend revoga de vez os links daquele fechamento,
+ * A janela do "Reabrir": diz o que fica e o que sai do ar antes de reabrir. O backend revoga de vez os links daquele fechamento,
  * e fechar de novo não os traz de volta. Eles são lidos na hora, e não do cartão do link: outra pessoa pode ter
  * criado um com esta tela aberta.
  */
@@ -40,9 +40,9 @@ export function ConfirmarReabertura({ mes, enviando, erro, aoFechar, aoConfirmar
       <p className="dialog-body">O mês volta a aceitar conferência, justificativa e nova versão do sistema.</p>
       {fechamento && (
         <p className="dialog-body">
-          {`O registro do fechamento (${formatarDataHora(fechamento.fechadoEm)}, por ${fechamento.fechadoPor}) sai da tela${
+          {`O registro do fechamento (${formatarDataHora(fechamento.fechadoEm)}, por ${fechamento.fechadoPor}) continua no painel${
             fechamento.ressalva ? " com a ressalva" : ""
-          }, e o PDF do relatório só volta quando você fechar o mês de novo.`}
+          }, mas o PDF do relatório só volta quando você fechar o mês de novo.`}
         </p>
       )}
       {links !== 0 && (

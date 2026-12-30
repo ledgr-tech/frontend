@@ -10,6 +10,7 @@ const roteador = { push: vi.fn() };
 vi.mock("next/navigation", () => ({
   usePathname: () => caminho(),
   useRouter: () => roteador,
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 // a janela de configurações lê a tolerância do backend quando abre, e o
@@ -29,13 +30,20 @@ vi.mock("../../../(auth)/acoes", async (original) => ({
 
 const EMAIL = "financeiro@telhacerta.com.br";
 
-function montar(props: Partial<Parameters<typeof MenuLateral>[0]> = {}) {
-  return render(
+function menu(props: Partial<Parameters<typeof MenuLateral>[0]> = {}) {
+  return (
     <ProvedorDaConta cobrancaHabilitada preferencias={{ tutoriaisDispensados: ["configuracoes"], roteiroDispensado: false }}>
       <MenuLateral email={EMAIL} empresa="Telha Certa Ltda" temSenha onSair={vi.fn()} {...props} />
-    </ProvedorDaConta>,
+    </ProvedorDaConta>
   );
 }
+
+function montar(props: Partial<Parameters<typeof MenuLateral>[0]> = {}) {
+  return render(menu(props));
+}
+
+// a janela de Configurações aberta fica no endereço, e abriria no teste seguinte
+afterEach(() => window.history.replaceState(null, "", "/"));
 
 describe("MenuLateral", () => {
   // as configurações são baixadas na primeira abertura; com a suíte inteira rodando, compilá-las passava de
@@ -314,6 +322,42 @@ describe("MenuLateral", () => {
     // O efeito que abre o diálogo também agenda a atualização da seção selecionada.
     const atual = await within(janela).findByRole("button", { name: "Conciliação", current: "page" });
     expect(atual).toHaveAttribute("aria-current", "page");
+  });
+
+  describe("o endereço de uma seção das Configurações", () => {
+    it("abre a janela direto nela, e fechar tira só a seção do endereço", async () => {
+      window.history.replaceState(null, "", "/e/x/extratos?filtro=problema&configuracoes=atalhos");
+      const user = userEvent.setup();
+      montar();
+
+      const janela = within(await screen.findByRole("dialog", { name: "Configurações" }));
+      expect(await janela.findByRole("button", { name: "Atalhos de teclado", current: "page" })).toBeInTheDocument();
+
+      await user.click(janela.getByRole("button", { name: "Fechar configurações" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Fechar configurações" })).not.toBeInTheDocument());
+      expect(window.location.search).toBe("?filtro=problema");
+    });
+
+    it("aberta pelo menu, a janela põe a seção no endereço e fechar a tira", async () => {
+      const user = userEvent.setup();
+      montar();
+      await user.keyboard("{Control>},{/Control}");
+      await screen.findByRole("dialog", { name: "Configurações" });
+      expect(window.location.search).toBe("?configuracoes=aparencia");
+
+      await user.click(screen.getByRole("button", { name: "Fechar configurações" }));
+      await waitFor(() => expect(window.location.search).toBe(""));
+    });
+
+    it("vale na chegada: no Voltar, a tela que ficou com a seção no endereço não abre a janela e a perde", async () => {
+      const { rerender } = montar();
+      // a tela de trás foi sozinha ao resultado com a janela aberta: a entrada antiga do histórico guardou a seção
+      window.history.replaceState(null, "", "/e/x/conciliacoes/nova?banco=1&configuracoes=atalhos");
+      await act(async () => rerender(menu()));
+      expect(screen.queryByRole("dialog", { name: "Configurações" })).not.toBeInTheDocument();
+      // senão recarregar ali, ou mandar o link, abriria a janela sem ninguém pedir
+      expect(window.location.search).toBe("?banco=1");
+    });
   });
 
   it("opens the settings window with Ctrl+comma, and gives the focus back to the account when it closes", async () => {

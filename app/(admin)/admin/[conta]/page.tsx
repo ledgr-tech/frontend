@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
-import { formatarCnpj } from "../../../(auth)/cadastro/passos";
+import { formatarCnpj } from "@/lib/cnpj";
 import { formatarDataBrasilia, formatarDataHora, formatarInteiro } from "../../../(app)/e/[empresa]/dashboard/resumo";
 import { detalharConta } from "../acoes";
 import { ROTULO_DA_SITUACAO, chaveDaSituacao, classeDoSelo, localDaConta } from "../situacao";
 import { ROTULO_DA_ORIGEM, ROTULO_DO_PAGAMENTO, ROTULO_DO_PERIODO, ROTULO_DO_STATUS, formatarValor, origemDoEvento } from "../cobranca";
+import { FalhaDoPainel } from "../falha";
 import { AcoesDaConta } from "./acoes-da-conta";
 import { AcoesDaAssinatura, DarCupom } from "./cobranca-da-conta";
 
@@ -42,7 +43,16 @@ export default async function ContaPage({ params }: { params: Promise<{ conta: s
   const r = await detalharConta(id);
   if (!r.ok && r.status === 401) await redirecionarNoApp("/login");
   if (!r.ok && (r.status === 403 || r.status === 404)) notFound();
-  if (!r.ok) return <p role="alert">{r.erro}</p>;
+  if (!r.ok) {
+    return (
+      <div>
+        <div className="det-kicker">
+          <Link prefetch={false} href="/admin">← Contas</Link> · Painel interno
+        </div>
+        <FalhaDoPainel oQue="a conta" falha={r} nivel="h1" />
+      </div>
+    );
+  }
   const c = r.dados;
   const data = (iso: string | null) => (iso ? formatarDataHora(iso) : "—");
   const chave = chaveDaSituacao(c);

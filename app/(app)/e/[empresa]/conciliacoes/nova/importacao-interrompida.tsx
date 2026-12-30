@@ -15,6 +15,7 @@ import {
   type Mapa,
   type Papel,
 } from "@/lib/csv-extrato";
+import type { EscolhaDeColunas } from "@/lib/colunas-do-csv";
 import { formatarInteiro } from "../../dashboard/resumo";
 import { ListaDeProblemas } from "../lista-de-problemas";
 
@@ -25,8 +26,8 @@ import { ListaDeProblemas } from "../lista-de-problemas";
  * backend lê. A pessoa aponta as colunas; ao confirmar, o arquivo é reescrito
  * aqui mesmo (`lib/csv-extrato.ts`) e segue para o upload com o mesmo nome.
  *
- * Do design ficou de fora "Lembrar deste layout": sem backend para guardar o
- * mapeamento, ele valeria só neste navegador.
+ * `lembradas` é a escolha da última vez para o mesmo cabeçalho (`lib/colunas-do-csv.ts`): a tela abre já no
+ * mapa preenchido, e nada segue sem a pessoa confirmar.
  */
 
 type Parada = Extract<Analise, { motivo: "colunas" | "formato" }>;
@@ -83,23 +84,25 @@ export function ImportacaoInterrompida({
   nome,
   origem,
   analise,
+  lembradas = null,
   onPronto,
   onOutroArquivo,
 }: {
   nome: string;
   origem: "banco" | "sistema";
   analise: Parada;
-  onPronto: (arquivo: File) => void;
+  lembradas?: EscolhaDeColunas | null;
+  onPronto: (arquivo: File, escolha: EscolhaDeColunas) => void;
   onOutroArquivo: () => void;
 }) {
-  const [etapa, setEtapa] = useState<"diagnostico" | "mapa">("diagnostico");
-  const [mapa, setMapa] = useState<Mapa>(analise.mapa);
+  const [etapa, setEtapa] = useState<"diagnostico" | "mapa">(lembradas ? "mapa" : "diagnostico");
+  const [mapa, setMapa] = useState<Mapa>(lembradas?.mapa ?? analise.mapa);
   // null até a pessoa mexer na opção: vale o que a coluna de débito sugere
-  const [escolhaDoSinal, setEscolhaDoSinal] = useState<boolean | null>(null);
+  const [escolhaDoSinal, setEscolhaDoSinal] = useState<boolean | null>(lembradas?.inverterDebito ?? null);
   const titulo = useRef<HTMLHeadingElement>(null);
-  const primeiraVez = useRef(true);
+  const primeiraVez = useRef(!lembradas);
 
-  // ao trocar de etapa o foco vai para o título novo, para o leitor de tela anunciar
+  // ao trocar de etapa (ou ao abrir já no mapa) o foco vai para o título novo, para o leitor de tela anunciar
   useEffect(() => {
     if (primeiraVez.current) {
       primeiraVez.current = false;
@@ -156,12 +159,15 @@ export function ImportacaoInterrompida({
 
   function confirmar() {
     if (!resultado || !pronto) return;
-    onPronto(new File(resultado.partes, nome, { type: "text/csv" }));
+    onPronto(new File(resultado.partes, nome, { type: "text/csv" }), {
+      mapa,
+      inverterDebito: inverterDebito === sugestaoDoSinal ? null : inverterDebito,
+    });
   }
 
   const cabecalho = (
     <>
-      <h6 style={{ margin: "0 0 6px" }}>Importação interrompida</h6>
+      <p className="rotulo rotulo-secao" style={{ margin: "0 0 6px" }}>Importação interrompida</p>
       <span style={{ fontSize: "var(--texto-corpo)", color: "var(--texto-apagado)", overflowWrap: "anywhere" }}>{subtitulo}</span>
     </>
   );
@@ -178,9 +184,9 @@ export function ImportacaoInterrompida({
         </div>
 
         <div>
-          <h3 id="colunas-encontradas" style={{ margin: "0 0 12px", fontSize: 20, fontWeight: 600 }}>
+          <h2 id="colunas-encontradas" style={{ margin: "0 0 12px", fontSize: 20, fontWeight: 600 }}>
             Colunas encontradas no arquivo
-          </h3>
+          </h2>
           <div className="dash-tabela-rolagem">
             <table className="table" aria-labelledby="colunas-encontradas">
               <thead>
@@ -256,14 +262,21 @@ export function ImportacaoInterrompida({
           De quais colunas o Ledgr precisa
         </h1>
         <p className="importacao-texto">
-          O Ledgr precisa de três colunas: data, histórico e valor. Reconhecemos o que deu para
-          reconhecer sozinhos. Confirme ou corrija abaixo.
+          O Ledgr precisa de três colunas: data, histórico e valor.{" "}
+          {lembradas ? (
+            <>
+              <strong>Elas já vêm preenchidas com a sua última escolha</strong> neste navegador para um arquivo com o
+              mesmo cabeçalho. Nada foi enviado: confira e, se precisar, corrija antes de confirmar.
+            </>
+          ) : (
+            "Reconhecemos o que deu para reconhecer sozinhos. Confirme ou corrija abaixo."
+          )}
         </p>
       </div>
 
       <div className="importacao-mapa">
         <div>
-          <h3 style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 600 }}>Colunas do arquivo</h3>
+          <h2 style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 600 }}>Colunas do arquivo</h2>
           {tabela.colunas.map((coluna, indice) => {
             const papel = mapa[indice];
             return (
@@ -319,9 +332,9 @@ export function ImportacaoInterrompida({
 
         <div className="importacao-previa">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-            <h3 id="como-o-ledgr-vai-ler" style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>
+            <h2 id="como-o-ledgr-vai-ler" style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>
               Como o Ledgr vai ler
-            </h3>
+            </h2>
             <span className={pronto ? "selo selo-ok" : "selo selo-atencao"}>
               {pronto ? "Pronto" : calculo && !resultado ? "Conferindo…" : "Incompleto"}
             </span>

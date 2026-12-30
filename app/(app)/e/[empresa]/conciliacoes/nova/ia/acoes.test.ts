@@ -93,6 +93,61 @@ describe("importarViaIa: limite do envio", () => {
   });
 });
 
+describe("carregarRascunho: páginas (#730)", () => {
+  const id = "28bb6ccb-28bf-4a0d-8dd1-4b9c9648c87a";
+
+  /** Pagina como o backend: `numero` é a posição no rascunho, e o resumo é sempre do rascunho inteiro. */
+  function rascunhoCom(total: number) {
+    chamarBackend.mockReset();
+    chamarBackend.mockImplementation(async (caminho: string) => {
+      const busca = new URLSearchParams(caminho.split("?")[1]);
+      const limit = Number(busca.get("limit"));
+      const offset = Number(busca.get("offset") ?? 0);
+      const quantas = Math.max(0, Math.min(limit, total - offset));
+      return {
+        importacao_id: id,
+        total,
+        limit,
+        offset,
+        resumo: { quantidade: total, total_entradas: `${total}.00`, total_saidas: "0", periodo_inicio: "2026-10-01", periodo_fim: "2026-10-31", expira_em: "2026-11-10T12:00:00Z" },
+        itens: Array.from({ length: quantas }, (_, i) => ({ id: `l-${offset + i + 1}`, numero: offset + i + 1, data: "2026-10-01", valor: "1.00", descricao: `Linha ${offset + i + 1}` })),
+      };
+    });
+  }
+
+  it("a segunda página de um rascunho de 1.250 linhas traz da 1.001 à 1.250, com o resumo de todas", async () => {
+    rascunhoCom(1250);
+
+    const resultado = await carregarRascunho(id, 2);
+
+    if (!resultado.ok) throw new Error(resultado.erro);
+    expect(chamarBackend.mock.calls).toEqual([[`/importacoes-ia/${id}?limit=1000&offset=1000`]]);
+    expect(resultado.dados).toMatchObject({ pagina: 2, porPagina: 1000, total: 1250, resumo: { quantidade: 1250, totalEntradas: "1250.00" } });
+    expect(resultado.dados.itens).toHaveLength(250);
+    expect([resultado.dados.itens[0].numero, resultado.dados.itens.at(-1)?.numero]).toEqual([1001, 1250]);
+  });
+
+  it("a página que ficou vazia dá lugar à última que existe", async () => {
+    // a 1.001ª era a única da segunda página, e foi removida
+    rascunhoCom(1000);
+    const resultado = await carregarRascunho(id, 2);
+    if (!resultado.ok) throw new Error(resultado.erro);
+    expect(resultado.dados).toMatchObject({ pagina: 1, total: 1000 });
+    expect(resultado.dados.itens).toHaveLength(1000);
+
+    rascunhoCom(0);
+    expect(await carregarRascunho(id, 2)).toMatchObject({ ok: true, dados: { pagina: 1, total: 0, itens: [] } });
+  });
+
+  it("não deixa página inválida chegar ao backend: Server Action é endpoint público", async () => {
+    for (const pagina of [0, -1, 1.5, Number.NaN, Number.MAX_VALUE, Number.MAX_SAFE_INTEGER, "2&x=1" as unknown as number]) {
+      rascunhoCom(1250);
+      expect(await carregarRascunho(id, pagina)).toMatchObject({ ok: true, dados: { pagina: 1 } });
+      expect(chamarBackend.mock.calls).toEqual([[`/importacoes-ia/${id}?limit=1000`]]);
+    }
+  });
+});
+
 describe("nova versão da importação por IA", () => {
   const banco = "3f1c0d5e-8a42-4b77-9c31-0d9e4a6f1b20";
   const sistemaAnterior = "ea0a9f44-d4d2-4d65-93bf-8494eb235a94";

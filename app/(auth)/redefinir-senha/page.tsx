@@ -75,6 +75,12 @@ export default function RedefinirSenhaPage() {
     setEtapa(token.current ? "formulario" : "sem_token");
   }, []);
 
+  // o primeiro campo com erro recebe o foco depois do render: durante o envio ele está desligado
+  useEffect(() => {
+    const campo = (["senha", "confirmacao"] as const).find((id) => erros[id]);
+    if (campo) document.getElementById(`redefinir-${campo}`)?.focus();
+  }, [erros]);
+
   async function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     if (etapa !== "formulario") return;

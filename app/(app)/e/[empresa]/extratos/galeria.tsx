@@ -19,6 +19,7 @@ import { formatarMoeda } from "@/lib/mock-data";
 import { data, periodo, periodosSemDiaEmComum } from "../saldo";
 import { BotaoFecharJanela, ModalDaTela } from "../empresas/modal-da-tela";
 import { LinhasNaoLidas, type LeitorDeMotivos } from "./linhas-nao-lidas";
+import { useGestoDuplo } from "./gesto-duplo";
 
 /**
  * O painel do arquivo de Extratos: o que aconteceu com ele (quanto bateu, período, conteúdo, saldo, par,
@@ -55,6 +56,7 @@ export function Painel({
   lerMotivos,
   antes,
   aviso,
+  excluir,
 }: {
   arquivo: ArquivoExtrato;
   arquivos: ArquivoExtrato[];
@@ -62,17 +64,19 @@ export function Painel({
   lerMotivos: LeitorDeMotivos;
   antes?: ReactNode;
   aviso?: ReactNode;
+  excluir?: ReactNode;
 }) {
   const selo = situacao(arquivo);
   const guardaOriginal = useGuardaArquivoOriginal();
   // o mesmo papel que fecha o mês; o backend responde 403 ao analista de qualquer jeito
   const podeBaixar = usePodeFechar();
+  const gesto = useGestoDuplo();
   return (
     <section className="extrato-painel" aria-label="Arquivo selecionado" data-tutorial="painel">
       {antes}
-      <h6 style={{ margin: 0 }}>Arquivo · {selo.rotulo.toLowerCase()}</h6>
+      <p className="rotulo rotulo-secao" style={{ margin: 0 }}>Arquivo · {selo.rotulo.toLowerCase()}</p>
       <div className="extrato-painel-topo">
-        <h3 className="extrato-painel-nome">{arquivo.nome}</h3>
+        <h2 className="extrato-painel-nome">{arquivo.nome}</h2>
         <IconeOrigem origem={arquivo.origem} tamanho={22} />
       </div>
       {aviso}
@@ -155,6 +159,8 @@ export function Painel({
 
       {!arquivo.conciliado && lido(arquivo) && <ConciliarArquivo arquivo={arquivo} arquivos={arquivos} mesesFechados={mesesFechados} />}
 
+      {excluir}
+
       {arquivo.resultado && (
         <div className="extrato-abrir">
           {/* a rodada substituída não é o caminho principal: em botão secundário, para ninguém abrir a velha achando que é a que vale */}
@@ -162,7 +168,7 @@ export function Painel({
             {versaoAnterior(arquivo) === null ? "Ver conciliação" : `Ver a rodada ${versaoAnterior(arquivo)}`}
             <ArrowRight size={16} aria-hidden />
           </Link>
-          <span className="extrato-abrir-dica">Ou clique duas vezes no arquivo.</span>
+          <span className="extrato-abrir-dica">{`Ou ${gesto === "Toque" ? "toque" : "clique"} duas vezes no arquivo.`}</span>
         </div>
       )}
     </section>
@@ -231,7 +237,7 @@ export function ResultadoDaRodada({ rodada }: { rodada: ResumoDaRodada }) {
       {rodada.acerto !== null && (
         <>
           <p className="extrato-resultado-numero">
-            {formatarPercentual(rodada.acerto)} <span>bateu</span>
+            {formatarPercentual(rodada.acerto)} <span>conciliado automaticamente</span>
           </p>
           <span className="extrato-resultado-barra" aria-hidden="true">
             <i style={{ width: `${Math.min(Math.max(rodada.acerto, 0), 100)}%` }} />
@@ -358,7 +364,7 @@ export function ConciliarArquivo({
 
   return (
     <div className="extrato-conciliar">
-      <h4>Conciliar este extrato</h4>
+      <h3>Conciliar este extrato</h3>
       <label className="extrato-conciliar-campo">
         <span>{`Com o extrato do ${outroLado}`}</span>
         <select className="input" value={escolhido.id} onChange={(evento) => setEscolha(evento.target.value)}>

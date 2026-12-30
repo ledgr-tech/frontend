@@ -13,7 +13,7 @@ export function ErrosImportacaoIa({
   erros: ErroDeCampo[];
   totalErros: number;
   orientacao?: string;
-  nivelTitulo?: "h2" | "h4";
+  nivelTitulo?: "h2" | "h3";
 }) {
   const titulo = useId();
   const Titulo = nivelTitulo;

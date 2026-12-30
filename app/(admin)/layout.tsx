@@ -2,6 +2,7 @@ import "@/app/estilos/telas.css";
 import "@/app/estilos/app.css";
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { auth } from "@/auth";
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
 
@@ -18,7 +19,14 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   return (
     // o .app-shell é a grade do menu + conteúdo; aqui só interessam os tokens dele, sem a coluna do menu
     <div className="app-shell adm-bloco">
-      <main className="adm-pagina">{children}</main>
+      <main className="adm-pagina">
+        <div className="adm-direita">
+          <Link prefetch={false} href="/visao-geral" className="btn btn-ghost">
+            Voltar ao Ledgr
+          </Link>
+        </div>
+        {children}
+      </main>
     </div>
   );
 }

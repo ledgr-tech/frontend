@@ -1,8 +1,15 @@
 import { createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ModalDaTela } from "./modal-da-tela";
+import { saltosDeTitulo } from "@/tests/titulos";
 
 describe("ModalDaTela", () => {
+  it("o título da janela é o nível 2, acima dos títulos que vêm dentro dela (#734)", () => {
+    render(<ModalDaTela titulo="Empresas removidas" aoFechar={vi.fn()}><h3>Telha Certa</h3></ModalDaTela>);
+    expect(screen.getByRole("heading", { level: 2, name: "Empresas removidas" })).toBeInTheDocument();
+    expect(saltosDeTitulo(screen.getByRole("dialog"), 1)).toEqual([]);
+  });
+
   // com o botão desligado no envio, o foco sai da janela e o Esc chega só como `cancel`
   it("o Esc com o envio em curso não fecha a janela", () => {
     const aoFechar = vi.fn();
