@@ -38,6 +38,7 @@ import {
   type Mes,
 } from "./macos-modelo";
 import { ListaVazia } from "../lista-vazia";
+import { useGestoDuplo } from "./gesto-duplo";
 
 /**
  * Extratos em maços (desenho em docs/superpowers/specs/2026-12-22-extratos-em-macos-design.md). Cada conciliação é
@@ -163,6 +164,7 @@ function PainelDaConciliacao({
   const semPar = c.banco && c.sistema ? null : (c.banco ?? c.sistema);
   const conciliavel = semPar && !semPar.conciliado && lido(semPar) ? semPar : null;
   const vazio = !semPares ? "Não enviado" : parNaoLido(c) ? "Não carregado" : "Não conciliado";
+  const gesto = useGestoDuplo();
   return (
     <section className="extrato-painel" aria-label="Conciliação selecionada" data-tutorial="painel">
       <p className="rotulo rotulo-secao" style={{ margin: 0 }}>Conciliação · {seloDoMaco(c, fechado, semPares).rotulo.toLowerCase()}</p>
@@ -219,7 +221,7 @@ function PainelDaConciliacao({
         {/* o conciliável já avisa pelo banco escolhido no seletor */}
         {!completa && !conciliavel && !parNaoLido(c) && fechado && <MesFechadoParaConciliar mes={mes.chave} />}
         {completa && fechado === null && <p className="vg-nota maco-nota">Não deu para saber se o mês está fechado; enviar nova versão fica para depois.</p>}
-        {completa && <span className="extrato-abrir-dica">Abre sempre a versão em uso. Clique duas vezes no maço para ir direto.</span>}
+        {completa && <span className="extrato-abrir-dica">{`Abre sempre a versão em uso. ${gesto} duas vezes no maço para ir direto.`}</span>}
       </div>
       {semPar && <ExcluirExtrato arquivo={semPar} />}
     </section>

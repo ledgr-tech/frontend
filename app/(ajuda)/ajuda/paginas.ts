@@ -151,7 +151,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         passos: [
           "Ache o mês pela primeira folha do maço; o selo embaixo diz se há pendência, problema na leitura ou se o mês está fechado.",
           "Clique no maço para ver a conciliação no painel e as folhas espalhadas; clique de novo para fechar (ou **Esc**).",
-          "Clique numa folha para ver aquele arquivo. Num maço já conciliado, o duplo clique abre direto a conciliação.",
+          "Clique numa folha para ver aquele arquivo. Num maço já conciliado, o duplo clique ou o toque duplo abre direto a conciliação.",
         ],
         figura: { largura: 613, altura: 624 },
       },
@@ -213,7 +213,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         faz: "Cada par de folhas é um extrato do banco com a rodada que vale: o último extrato do sistema conciliado com ele. A barra mostra o que foi conciliado e o que diverge, e o selo diz quantas pendências ainda há.",
         passos: [
           "Clique numa folha para ver o resumo dela ao lado.",
-          "Clique duas vezes para abrir direto a comparação.",
+          "Clique ou toque duas vezes para abrir direto a comparação.",
           "A lista abre com os meses mais recentes. Se houver outros, o topo da tela diz desde quando ela vale: para ver o resto, clique em **Carregar meses anteriores** no fim dela.",
           "Para começar outra, use **Nova conciliação** no menu lateral.",
         ],

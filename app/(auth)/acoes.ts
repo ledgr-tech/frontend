@@ -222,8 +222,7 @@ function recusaDaReceita(erro: ErroBackend): "cnpj_nao_encontrado" | "cnpj_inati
 
 /**
  * Cria empresa e usuário numa chamada só (`POST /register`) e já entra com a
- * mesma senha. O sistema de gestão, que o formulário também pede, o backend
- * ainda não guarda: fica no navegador.
+ * mesma senha.
  */
 export async function cadastrar(dados: DadosCadastro): Promise<ResultadoCadastro> {
   try {
