@@ -17,18 +17,19 @@ describe("ReguaQueMede: a corrida até o plano de um perfil", () => {
   const traco = () => screen.getByRole("slider") as HTMLInputElement;
   const passo = () => Number(traco().value);
   const numero = () => Number((document.querySelector(".regua-mede-valor output")?.textContent ?? "").replace(/\D/g, ""));
+  // async: o aviso de "visível" do observador chega num microtask
   const escolher = (plano: string) =>
-    act(() => {
+    act(async () => {
       window.dispatchEvent(new CustomEvent(ESCOLHER_PLANO, { detail: plano }));
     });
   const passar = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 
-  it("passa pelos valores do meio e chega ao teto do plano", () => {
+  it("passa pelos valores do meio e chega ao teto do plano", async () => {
     render(<ReguaQueMede precos={null} />);
     expect(passo()).toBe(PASSO_INICIAL);
     expect(numero()).toBe(30);
 
-    escolher("avancado");
+    await escolher("avancado");
     passar(300);
     // no meio do caminho: nem no começo, nem no fim, o traço e o número juntos
     expect(passo()).toBeGreaterThan(PASSO_INICIAL);
@@ -42,9 +43,9 @@ describe("ReguaQueMede: a corrida até o plano de um perfil", () => {
     expect(screen.getByRole("heading", { name: /Avançado/ })).toBeTruthy();
   });
 
-  it("também corre para baixo, até o Essencial", () => {
+  it("também corre para baixo, até o Essencial", async () => {
     render(<ReguaQueMede precos={null} />);
-    escolher("essencial");
+    await escolher("essencial");
     passar(300);
     expect(numero()).toBeLessThan(30);
     expect(numero()).toBeGreaterThan(10);
@@ -53,17 +54,17 @@ describe("ReguaQueMede: a corrida até o plano de um perfil", () => {
     expect(screen.getByRole("heading", { name: /Essencial/ })).toBeTruthy();
   });
 
-  it("com menos movimento pedido, vai direto ao valor", () => {
+  it("com menos movimento pedido, vai direto ao valor", async () => {
     vi.stubGlobal("matchMedia", (consulta: string) => ({ matches: consulta.includes("reduce"), media: consulta }));
     render(<ReguaQueMede precos={null} />);
-    escolher("avancado");
+    await escolher("avancado");
     expect(passo()).toBe(passoDoPlano("avancado"));
     expect(numero()).toBe(125);
   });
 
-  it("quem mexe na régua no meio da corrida assume o controle", () => {
+  it("quem mexe na régua no meio da corrida assume o controle", async () => {
     render(<ReguaQueMede precos={null} />);
-    escolher("avancado");
+    await escolher("avancado");
     passar(300);
     fireEvent.change(traco(), { target: { value: "2" } });
     expect(passo()).toBe(2);
@@ -72,11 +73,11 @@ describe("ReguaQueMede: a corrida até o plano de um perfil", () => {
     expect(passo()).toBe(2);
   });
 
-  it("um perfil que já está no plano não anima nada", () => {
+  it("um perfil que já está no plano não anima nada", async () => {
     render(<ReguaQueMede precos={null} />);
-    escolher("avancado");
+    await escolher("avancado");
     passar(1200);
-    escolher("avancado");
+    await escolher("avancado");
     passar(16);
     expect(passo()).toBe(passoDoPlano("avancado"));
   });
