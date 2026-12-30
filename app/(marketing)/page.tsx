@@ -12,6 +12,7 @@ import { seloDoStatus } from "@/app/(app)/e/[empresa]/dashboard/resumo";
 import { QUANTAS_CATEGORIAS } from "./categorias";
 import { Cena } from "./cena";
 import { ConexaoIa } from "./conexao-ia";
+import { DadosEstruturados } from "./dados-estruturados";
 import { MascoteVivo } from "./mascote-vivo/mascote-vivo";
 import { MascoteQueClica } from "./mascote-vivo/mascote-que-clica";
 import { MascoteSentado } from "./mascote-vivo/mascote-sentado";
@@ -304,6 +305,7 @@ export default async function LandingPage() {
   const precos = aTempo === "demorou" ? chegando : aTempo;
   return (
     <main className={`landing ${fonteDestaque.variable}`}>
+      <DadosEstruturados />
       <MotionRoot>
         <AbrirAosPoucos />
         <PausaForaDaTela />
@@ -540,7 +542,7 @@ export default async function LandingPage() {
       </section>
 
       {/* por dentro do ledgr: o que chega depois do terceiro passo, contado pela vida de uma
-          linha, a #1082 de "O problema", até o sistema de gestão, e a tela inteira do app embaixo.
+          linha, a #1082 de "O problema", até o mês fechado, e a tela inteira do app embaixo.
           overflow: clip, e não hidden: hidden faria da seção o contêiner de rolagem do título
           parado (sticky), e ele deixaria de grudar */}
       <section
@@ -552,7 +554,7 @@ export default async function LandingPage() {
           <div className="por-dentro">
             <PorDentro>
               <h2 className="titulo-misto por-dentro-intro">
-                Cada lançamento, do extrato <em>ao seu sistema.</em>
+                Cada lançamento, do extrato <em>ao mês fechado.</em>
               </h2>
             </PorDentro>
           </div>

@@ -1,5 +1,6 @@
 import "@/app/estilos/telas.css";
 import "@/app/estilos/app.css";
+import "@/app/estilos/ajuda.css";
 import type { ReactNode } from "react";
 import { LucideProvider } from "lucide-react";
 import { auth } from "@/auth";
