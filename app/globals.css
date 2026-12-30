@@ -1021,9 +1021,11 @@ dialog::backdrop {
 /* cadastro: o cartão e o mascote do login (.login-coluna). --cartao é a altura da etapa mais alta, a mesma nas três:
    ao trocar de etapa o cartão cresce para baixo e o mascote não sai do lugar */
 /* quem vem do Google confere o nome junto com a empresa: um campo a mais */
-.cadastro-coluna { --extra: 0px; position: relative; }
+.cadastro-coluna { --extra: 0px; --google-inicio: 0px; position: relative; }
 .cadastro-coluna[data-google] { --extra: 60px; }
-.cadastro-coluna.login-coluna { --cartao: calc(377px + 26svh + var(--extra)); }
+/* o botão do Google no primeiro passo: a reserva vale nas três etapas, para o mascote não pular */
+.cadastro-coluna[data-google-inicio] { --google-inicio: 92px; }
+.cadastro-coluna.login-coluna { --cartao: calc(377px + 26svh + var(--extra) + var(--google-inicio)); }
 .cadastro-coluna .login-cartao { padding-block: clamp(16px, 2.7vh, 26px); }
 .cadastro-campos { display: grid; grid-template-columns: minmax(0, 1fr) 124px; gap: clamp(8px, 1.5vh, 14px); }
 .cadastro-campos > .field { grid-column: 1 / -1; }
@@ -1041,10 +1043,10 @@ dialog::backdrop {
 }
 @media (max-width: 1080px) { .cadastro-dica { display: none; } }
 /* do tablet para cima, o cartão guarda o lugar dos três erros do passo de acesso: eles cabem sem rolagem */
-@media (min-width: 760px) { .cadastro-coluna.login-coluna { --cartao: calc(391px + 26svh + var(--extra)); } }
+@media (min-width: 760px) { .cadastro-coluna.login-coluna { --cartao: calc(391px + 26svh + var(--extra) + var(--google-inicio)); } }
 /* pouca altura útil (ex.: 1366x657): campos e espaços um pouco menores, pelo mesmo motivo */
 @media (max-height: 800px) {
-  .cadastro-coluna.login-coluna { --cartao: calc(350px + 26svh + var(--extra)); }
+  .cadastro-coluna.login-coluna { --cartao: calc(350px + 26svh + var(--extra) + var(--google-inicio)); }
   .cadastro-coluna .input { min-height: 44px !important; padding-top: 9px !important; padding-bottom: 9px !important; }
   .cadastro-campos { gap: 8px !important; }
   .cadastro-coluna .campo-erro, .cadastro-coluna .campo-requisito { margin-top: 3px; }
@@ -1326,7 +1328,8 @@ html[data-abrindo]:not(:has(:target)) .landing > :is(section:nth-of-type(n + 2),
    Preços é a mais longa. Sem a reserva, um salto ao rodapé parava no meio dos planos.
    A primeira medida real substitui a estimativa (auto). */
 .landing > #como[data-adiada] { contain-intrinsic-block-size: auto 3000px; }
-.landing > :is(#por-dentro, #para-quem)[data-adiada] { contain-intrinsic-block-size: auto 2300px; }
+.landing > #por-dentro[data-adiada] { contain-intrinsic-block-size: auto 2700px; }
+.landing > #para-quem[data-adiada] { contain-intrinsic-block-size: auto 2300px; }
 .landing > :is(#por-que, #regra)[data-adiada] { contain-intrinsic-block-size: auto 650px; }
 .landing > #preco[data-adiada] { contain-intrinsic-block-size: auto 4800px; }
 @media (max-width: 380px) {
@@ -1610,7 +1613,7 @@ html[data-abrindo="topo"]:not(:has(:target)) .landing > :is(section:nth-of-type(
 /* Fechamentos: no app o painel do mês é preso e rola por dentro (altura da janela do navegador); no mockup
    ele abre inteiro, e a cena encolhe para caber na janela */
 .mockup-cena .extrato-painel { position: static; max-height: none; overflow: visible; }
-.mockup-cena[data-cena="fechamentos"] { zoom: 0.82; }
+.mockup-cena-inteira { scale: 0.82; transform-origin: 0 0; width: calc(100% / 0.82); }
 /* o encerramento: os três passos caem um a um, com o back.out das demais animações */
 .mockup-fim-passos { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 .mockup-fim-passos li {
@@ -6684,6 +6687,32 @@ html[data-tema="escuro"] .ajd-barra-menu {
   align-items: start; padding: 40px 0 96px;
 }
 .ajd-rotulo { margin: 0 0 8px; font-size: var(--texto-legenda); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-apagado); }
+/* Busca e contato na Central de ajuda. */
+
+/* acima do artigo, que vem depois e tem camadas próprias (a janela da demonstração), e abaixo da barra de vidro (40): na
+   coluna presa vale a camada dela; no celular, onde a coluna não é presa, a da busca */
+.ajd-telas, .ajd-busca { z-index: 10; }
+
+.ajd-busca { position: relative; margin-bottom: 20px; }
+.ajd-busca .app-busca { padding-block: 4px; }
+.ajd-busca .app-busca-campo { min-height: 30px; }
+/* a coluna tem 190 px: com o cursor no campo, o selo do atalho dá lugar ao que se digita */
+.ajd-busca .app-busca:focus-within .app-busca-atalho { display: none; }
+/* e os resultados passam por cima do texto, na largura de leitura */
+.ajd-busca .app-busca-painel { right: auto; width: min(420px, calc(100vw - 48px)); }
+.ajd-busca .app-busca-achado-detalhe { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+.ajd-contato { margin: 28px 0 0; font-size: var(--texto-destaque); color: var(--texto-apagado); }
+:is(.ajd-contato, .ajd-busca) .ajd-link { text-decoration: underline; }
+
+/* o foco chega à seção junto com a rolagem, como no título da página: não precisa de contorno */
+.ajd-funcao:focus { outline: none; }
+
+@media (max-width: 900px) {
+  .ajd-busca .app-busca { padding-block: 6px; }
+  .ajd-busca .app-busca-painel { right: 0; width: auto; }
+}
+
 .ajd-telas { position: sticky; top: 88px; font-size: var(--texto-destaque); }
 .ajd-telas ol, .ajd-indice ol { margin: 0; padding: 0; list-style: none; }
 .ajd-tela {

@@ -42,7 +42,9 @@ O cartão (`.login-cartao`) é uma folha na frente do mascote, que apoia as mão
 
 O botão do Google traz o "G" e o nome escrito. Continua valendo `NEXT_PUBLIC_LEDGR_GOOGLE` (ou o atalho de demonstração); sem nenhum dos dois, ele não aparece.
 
-### O cadastro usa a mesma cena
+### No primeiro passo, com `NEXT_PUBLIC_LEDGR_GOOGLE=1`, o cadastro oferece "Continuar com o Google" pelo mesmo `entrarComGoogle` do login; sem conta, a volta continua em `/cadastro/google`. Sem a flag, o botão não aparece (o atalho de demonstração fica só no login).
+
+O cadastro usa a mesma cena
 
 `/cadastro` e `/cadastro/google` repetem o cartão e o componente do login (`_compartilhado/mascote-no-cartao.tsx`). O mascote fica fora do `<form>`: é o mesmo da primeira etapa até "Criando sua conta…", sem reiniciar. Aqui ele chega de `surpresa`: mostra só os olhos, espia os dois lados e sobe. No login, chega acenando.
 
