@@ -166,7 +166,9 @@ export function FormularioCadastro({ google }: PropsCadastro) {
       return;
     }
     titulo.current?.focus();
-  }, [indicePasso]);
+    // concluindo: o formulário some em "Criando sua conta" e volta se o cadastro falhar; o campo recusado
+    // só existe de novo depois dessa volta
+  }, [indicePasso, concluindo]);
 
   // o erro geral não aponta campo: com o formulário recriado, o foco volta ao botão
   useEffect(() => {
@@ -222,18 +224,19 @@ export function FormularioCadastro({ google }: PropsCadastro) {
     const primeiro = passos[destino].campos.find((campo) => ids.includes(campo.id))!;
     setErros(novos);
     tremer(ids);
-    // no mesmo passo o efeito da troca não roda: o foco vai direto
-    if (destino === indicePasso) {
-      campos.current[primeiro.id]?.focus();
+    campoAFocar.current = primeiro.id;
+    if (destino !== indicePasso) {
+      irPara(destino);
       return;
     }
-    campoAFocar.current = primeiro.id;
-    irPara(destino);
+    // no mesmo passo: se o formulário ainda está na tela, o foco vai agora; se ele saiu em "Criando sua
+    // conta", o efeito de `concluindo` foca quando o campo volta
+    campos.current[primeiro.id]?.focus();
   }
 
   /**
    * Ao sair do passo da empresa, o primeiro em que o CNPJ existe, o backend diz se e-mail e CNPJ
-   * estão livres (#78): quem já tem conta descobre aqui, e não depois do sistema. Sem
+   * estão livres (#78): quem já tem conta descobre aqui, antes de criar a conta. Sem
    * resposta, segue: o `/register` confere tudo de novo no fim.
    */
   async function livres(): Promise<boolean> {
@@ -411,15 +414,16 @@ export function FormularioCadastro({ google }: PropsCadastro) {
 
     setErros(errosForaDoPasso);
     setErroGeral(undefined);
+    // a conferência do e-mail e do CNPJ é no passo da empresa, que agora é o último
+    if (passo.id === "empresa" && !(await livres())) return;
+    setSugestaoRazao(null);
+    setAvisoReceita(null);
     if (ultimoPasso) {
       setFase("criando");
       setConcluindo(true);
       timer.current = setTimeout(concluir, ATRASO_CONCLUSAO_MS);
       return;
     }
-    if (passo.id === "empresa" && !(await livres())) return;
-    setSugestaoRazao(null);
-    setAvisoReceita(null);
 
     irPara(indicePasso + 1);
     setPassou(true);
