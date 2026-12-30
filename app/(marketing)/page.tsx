@@ -24,6 +24,7 @@ import { ConferenciaAMao, type Dor } from "./conferencia-a-mao";
 import { Depoimentos } from "./depoimentos";
 import { DicaDoMouse } from "./dica-do-mouse";
 import { Hero } from "./hero";
+import { CONTATO, escreverPara } from "@/lib/contatos";
 import { InkHover, MotionRoot, Reveal } from "../reveal";
 import { fonteDestaque } from "./fonte-destaque";
 import { PorDentro } from "./por-dentro";
@@ -276,8 +277,8 @@ const RODAPE_COLUNAS = [
     titulo: "Empresa",
     itens: [
       { rotulo: "Assinatura", href: "#preco" },
-      { rotulo: "Contato", href: "mailto:ledgrtech@gmail.com" },
-      { rotulo: "ledgrtech@gmail.com", href: "mailto:ledgrtech@gmail.com" },
+      { rotulo: "Contato", href: escreverPara(CONTATO) },
+      { rotulo: CONTATO, href: escreverPara(CONTATO) },
       { rotulo: "Segurança", href: "/privacidade#seguranca" },
     ],
   },
@@ -739,7 +740,7 @@ export default async function LandingPage() {
                   color: "color-mix(in srgb, var(--color-text) 68%, transparent)",
                 }}
               >
-                Qualquer outra dúvida: ledgrtech@gmail.com
+                Qualquer outra dúvida: <a href={escreverPara(CONTATO)}>{CONTATO}</a>
               </span>
             </Reveal>
           </div>

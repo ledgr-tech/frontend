@@ -5,9 +5,9 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 import { NumeroAnimado, pediuMenosMovimento } from "@/app/(app)/e/[empresa]/numero-animado";
 import { formatarVolume, teclarNoMedidor, useAlturaQueDesliza } from "@/app/medidor-suave";
+import { COMERCIAL, escreverPara } from "@/lib/contatos";
 import { cobrancaNoSite, planosDoTeste, textoDosLimites, type PlanoId, type PrecoDoPlano } from "@/lib/assinatura";
 import {
-  CONTATO,
   DETALHES,
   ESCOLHER_PLANO,
   MARCAS,
@@ -234,11 +234,11 @@ export function ReguaQueMede({ precos }: { precos: PrecoDoPlano[] | null }) {
                 {`Começar com o ${plano.nome}`}
               </Link>
             ) : (
-              <a className="btn regua-mede-acao" href={`mailto:${CONTATO}?subject=${encodeURIComponent("Plano Volume")}`}>
+              <a className="btn regua-mede-acao" href={escreverPara(COMERCIAL, "Plano Volume")}>
                 Fale com a gente
               </a>
             )}
-            {!plano && <p className="regua-mede-rodape">{CONTATO}</p>}
+            {!plano && <p className="regua-mede-rodape">{COMERCIAL}</p>}
           </div>
         </div>
       </section>

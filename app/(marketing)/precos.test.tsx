@@ -240,7 +240,7 @@ describe("Precos", () => {
       expect(screen.getByText("Mais de 125 por mês")).toBeInTheDocument();
       expect(within(folha()).getByRole("heading", { name: "Vamos combinar juntos." })).toBeInTheDocument();
       expect(within(folha()).getByText(/^Acima de 125 conciliações por mês, /)).toBeInTheDocument();
-      expect(within(folha()).getByRole("link", { name: "Fale com a gente" }).getAttribute("href")).toMatch(/^mailto:ledgrtech@gmail\.com/);
+      expect(within(folha()).getByRole("link", { name: "Fale com a gente" }).getAttribute("href")).toMatch(/^mailto:comercial@ledgrfinance\.com\.br/);
       expect(folha().textContent).not.toContain("R$");
     });
 

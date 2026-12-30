@@ -41,6 +41,7 @@ import { podeFecharMes, type Papel } from "@/lib/papel";
 import { sairComSuavidade } from "@/lib/troca-suave";
 import { useCobranca, useIntegracaoSistemaHabilitada, usePreferencias } from "./conta";
 import { gravarNoEndereco } from "./gravar-no-endereco";
+import { CONTATO, SUPORTE, escreverPara } from "@/lib/contatos";
 import { EDICOES } from "@/lib/novidades";
 import { TROCA_DE_SISTEMA } from "../../../transicao-de-tela";
 import { lembrarDeOndeVeio } from "../../../(ajuda)/ajuda/voltar";
@@ -628,7 +629,7 @@ export function Configuracoes({
           descricao:
             "Apaga os extratos, as conciliações e o histórico da empresa no Ledgr. É feito a pedido, por e-mail, a partir do e-mail da conta.",
           controle: (
-            <a href="mailto:ledgrtech@gmail.com?subject=Excluir%20dados%20da%20empresa" className="btn btn-secondary">
+            <a href={escreverPara(CONTATO, "Excluir dados da empresa")} className="btn btn-secondary">
               Pedir por e-mail
             </a>
           ),
@@ -931,8 +932,8 @@ export function Configuracoes({
         {
           titulo: "Contato",
           controle: (
-            <a href="mailto:ledgrtech@gmail.com" className="cfg-link">
-              ledgrtech@gmail.com
+            <a href={escreverPara(SUPORTE)} className="cfg-link">
+              {SUPORTE}
             </a>
           ),
         },

@@ -778,8 +778,8 @@ describe("LandingPage", () => {
     expect(footer.getByRole("link", { name: "Perguntas" })).toHaveAttribute("href", "#perguntas");
     expect(footer.getByText("Empresa")).toBeInTheDocument();
     expect(footer.getByRole("link", { name: "Assinatura" })).toHaveAttribute("href", "#preco");
-    expect(footer.getByRole("link", { name: "Contato" })).toHaveAttribute("href", "mailto:ledgrtech@gmail.com");
-    expect(footer.getByRole("link", { name: "ledgrtech@gmail.com" })).toHaveAttribute("href", "mailto:ledgrtech@gmail.com");
+    expect(footer.getByRole("link", { name: "Contato" })).toHaveAttribute("href", "mailto:contato@ledgrfinance.com.br");
+    expect(footer.getByRole("link", { name: "contato@ledgrfinance.com.br" })).toHaveAttribute("href", "mailto:contato@ledgrfinance.com.br");
     expect(footer.getByText("Legal")).toBeInTheDocument();
     expect(footer.getByRole("link", { name: "Termos de uso" })).toHaveAttribute("href", "/termos");
     expect(footer.getByRole("link", { name: "Privacidade" })).toHaveAttribute("href", "/privacidade");

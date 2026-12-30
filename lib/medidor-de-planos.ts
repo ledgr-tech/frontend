@@ -78,8 +78,6 @@ export const DETALHES: Record<Indicado, { para: string; itens: [texto: string, e
   },
 };
 
-export const CONTATO = "ledgrtech@gmail.com";
-
 // o plano escolhido na landing, guardado no navegador até a Assinatura: o endereço não passa pelo cadastro
 const CHAVE = "ledgr:plano-escolhido";
 

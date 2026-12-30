@@ -22,6 +22,7 @@ import type { Limite } from "@/lib/limites";
 import { useRoteador } from "@/lib/roteador";
 import { planoLembrado } from "@/lib/medidor-de-planos";
 import { useAssinatura, useContaIndisponivel, useLimites, usePapel } from "../conta";
+import { COMERCIAL, escreverPara } from "@/lib/contatos";
 import { Cabecalho } from "../cabecalho";
 import { FalhaAoCarregar } from "../falha-ao-carregar";
 import { FaixaFiltros } from "../faixa-filtros";
@@ -201,7 +202,7 @@ export function PainelDaAssinatura({ precos: lidos }: { precos: PrecoDoPlano[] |
             {!precos && papel === "admin" && (
               <>
                 {" "}
-                <a href="mailto:ledgrtech@gmail.com?subject=Assinar%20um%20plano">Fale com a gente para assinar</a>
+                <a href={escreverPara(COMERCIAL, "Assinar um plano")}>Fale com a gente para assinar</a>
               </>
             )}
           </p>
@@ -267,7 +268,7 @@ export function PainelDaAssinatura({ precos: lidos }: { precos: PrecoDoPlano[] |
                   Para <b>indústria e multi-banco</b>. A equipe monta o plano com você.
                 </p>
               </div>
-              <a href="mailto:ledgrtech@gmail.com" className="btn btn-secondary">
+              <a href={escreverPara(COMERCIAL, `Plano ${volume.nome}`)} className="btn btn-secondary">
                 Fale com a gente <ArrowRight aria-hidden="true" />
               </a>
             </section>

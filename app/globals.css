@@ -2173,7 +2173,7 @@ html[data-abrindo="topo"]:not(:has(:target)) .landing > :is(section:nth-of-type(
 .regua-mede-em-breve::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--color-accent); }
 .regua-mede-acao { width: 100%; margin-top: 22px; padding: 12px 18px; color: var(--color-accent-700); border-color: var(--color-accent); }
 .regua-mede-acao:hover { background: color-mix(in srgb, var(--color-accent) 12%, transparent); }
-.regua-mede-rodape { margin: 10px 0 0; text-align: center; font-size: var(--texto-nota); color: color-mix(in srgb, #201f1d 58%, transparent); }
+.regua-mede-rodape { margin: 10px -14px 0; text-align: center; font-size: var(--texto-nota); color: color-mix(in srgb, #201f1d 58%, transparent); }
 @media (prefers-reduced-motion: no-preference) {
   /* a cada plano indicado, a folha desliza até a nova altura e o miolo entra de novo, os itens em cascata */
   .regua-mede-corpo { transition: height var(--dur-entrada) var(--ease-out); }
@@ -6796,7 +6796,7 @@ html[data-tema="escuro"] .ajd-barra-menu {
   .ajd-demo .mockup-app, .ajd-demo .mockup-cena, .ajd-demo-anel, .ajd-demo .mockup-cursor { transition: none; animation: none; }
 }
 
-.ajd-funcao { padding-top: 48px; scroll-margin-top: 88px; }
+.ajd-funcao { padding-top: 48px; scroll-margin-top: 88px; overflow-wrap: anywhere; }
 /* o foco do teclado não para atrás da barra flutuante (WCAG 2.4.11, #608), na Central e em Novidades: a
    mesma margem das seções, que já descontam a pílula; fora as janelas modais, que rolam por dentro */
 .ajd-sistema main :is(a, button, input, select, textarea, summary, [tabindex]):not(dialog *) { scroll-margin-top: 88px; }

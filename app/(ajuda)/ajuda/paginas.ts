@@ -1,4 +1,5 @@
 import { perguntasDisponiveis } from "@/lib/perguntas-para-a-ia";
+import { COMERCIAL } from "@/lib/contatos";
 import { RESUMO_DA_CONEXAO } from "@/lib/conexao-ia";
 import { FECHAR_O_MES, idDaAjuda } from "./ajuda-contextual";
 import type { TelaDoTutorial } from "@/lib/preferencias";
@@ -790,7 +791,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
         passos: [
           "Veja a faixa, por exemplo **3 de 5 empresas**. Perto do limite, a tela avisa.",
           "No limite, o botão **Adicionar empresa** fica desligado.",
-          "Para ter mais empresas, escreva para ledgrtech@gmail.com.",
+          `Para ter mais empresas, escreva para ${COMERCIAL}.`,
         ],
       },
       {
@@ -927,7 +928,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Se houver mais de um período disponível, selecione um para comparar os preços.",
           "Clique no plano para conferir os detalhes. Confira o total do período e o valor equivalente por mês.",
         ],
-        nota: "Nesta tela, os limites de empresas e de pessoas só aparecem depois de assinar, em **Uso neste mês**. Para saber quais são antes, escreva para ledgrtech@gmail.com.",
+        nota: `Nesta tela, os limites de empresas e de pessoas só aparecem depois de assinar, em **Uso neste mês**. Para saber quais são antes, escreva para ${COMERCIAL}.`,
       },
       {
         id: "assinar",

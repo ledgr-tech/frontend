@@ -302,7 +302,7 @@ describe("AssinaturaPage", () => {
       expect(within(painel()).getByRole("button", { name: "Assinar o Padrão" })).toBeEnabled();
       const volume = screen.getByRole("region", { name: "Concilia em grande volume?" });
       expect(volume).toHaveTextContent("Plano Volume · sob consulta");
-      expect(within(volume).getByRole("link", { name: "Fale com a gente" })).toHaveAttribute("href", "mailto:ledgrtech@gmail.com");
+      expect(within(volume).getByRole("link", { name: "Fale com a gente" })).toHaveAttribute("href", "mailto:comercial@ledgrfinance.com.br?subject=Plano%20Volume");
       // nada da demonstração
       expect(screen.queryByRole("table")).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Cancelar assinatura" })).not.toBeInTheDocument();
@@ -492,7 +492,7 @@ describe("AssinaturaPage", () => {
       // com o cartão fora do ar, assinar segue sendo pela equipe, como na /plano de antes
       expect(screen.getByRole("link", { name: "Fale com a gente para assinar" })).toHaveAttribute(
         "href",
-        "mailto:ledgrtech@gmail.com?subject=Assinar%20um%20plano",
+        "mailto:comercial@ledgrfinance.com.br?subject=Assinar%20um%20plano",
       );
     });
 

@@ -28,7 +28,8 @@ const ABRE_CRU = new RegExp(String.raw`window\.open\(\s*${ASPA}/${SECAO}\b`);
 const LOCATION_CRU = new RegExp(String.raw`location\.(?:href\s*=|assign\()\s*${ASPA}/${SECAO}\b`);
 
 // <a href={x}> com expressão que não passa por comEmpresa: o endereço de uma tela da empresa sairia sem o prefixo
-const ANCORA_DINAMICA = /<a\b[^>]*\bhref=\{\s*(?!comEmpresa\(|enderecoExterno\()/;
+// (escreverPara é sempre um mailto)
+const ANCORA_DINAMICA = /<a\b[^>]*\bhref=\{\s*(?!comEmpresa\(|enderecoExterno\(|escreverPara\()/;
 
 const REGRAS: { nome: string; acha: (fonte: string) => boolean }[] = [
   { nome: 'importa Link de "next/link" (use @/lib/link-do-app)', acha: (f) => /from\s*["']next\/link["']/.test(f) },
