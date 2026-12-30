@@ -34,7 +34,7 @@ export type CampoCadastro = {
 };
 
 export type PassoCadastro = {
-  id: "acesso" | "empresa" | "sistema";
+  id: "acesso" | "empresa";
   rotuloEtapa: string;
   eyebrow: string;
   titulo: string;
@@ -49,7 +49,7 @@ export const PASSOS: PassoCadastro[] = [
   {
     id: "acesso",
     rotuloEtapa: "Acesso",
-    eyebrow: "Passo 1 de 3",
+    eyebrow: "Passo 1 de 2",
     titulo: "Crie seu acesso.",
     texto: "Use seu e-mail de trabalho. É com ele e com esta senha que você entra no Ledgr para acompanhar as conciliações.",
     campos: [
@@ -76,7 +76,7 @@ export const PASSOS: PassoCadastro[] = [
   {
     id: "empresa",
     rotuloEtapa: "Empresa",
-    eyebrow: "Passo 2 de 3",
+    eyebrow: "Passo 2 de 2",
     titulo: "Vamos cadastrar a empresa.",
     texto:
       "Cada empresa tem sua própria conciliação, seu histórico e seu fechamento. Você pode adicionar outras depois, sem custo de setup.",
@@ -123,36 +123,19 @@ export const PASSOS: PassoCadastro[] = [
         mensagemVazio: "Escolha o estado.",
       },
     ],
-    botao: "Continuar",
+    botao: "Concluir cadastro",
     dicaTitulo: "Uma empresa por conciliação",
     dicaTexto: "Misturar CNPJs no mesmo extrato é a causa mais comum de divergência falsa.",
-  },
-  {
-    id: "sistema",
-    rotuloEtapa: "Sistema de gestão",
-    eyebrow: "Passo 3 de 3",
-    titulo: "E o sistema de gestão?",
-    texto: "Diga de qual sistema sai o segundo extrato. Se o seu sistema não for um dos compatíveis, o CSV exportado dele também funciona.",
-    campos: [
-      {
-        id: "sistema",
-        rotulo: "Sistema de gestão",
-        exemplo: "Omie, Bling, Tiny, outro…",
-        tipo: "text",
-        autoComplete: "off",
-        mensagemVazio: "Informe o sistema de gestão.",
-      },
-    ],
-    botao: "Concluir cadastro",
-    dicaTitulo: "O sistema é o que se ajusta",
-    dicaTexto: "Toda divergência é apontada como “o sistema diverge do banco”, nunca o contrário.",
   },
 ];
 
 // Quem volta do Google sem conta (backend #73) não cria acesso: o e-mail é o da conta Google e não há
 // senha. O nome, que o Google já traz, vai para o passo da empresa, para a pessoa conferir.
-const [acesso, empresa, sistema] = PASSOS;
+const [acesso, empresa] = PASSOS;
 export const PASSOS_GOOGLE: PassoCadastro[] = [
-  { ...empresa, eyebrow: "Passo 1 de 2", campos: [acesso.campos.find((campo) => campo.id === "nome")!, ...empresa.campos] },
-  { ...sistema, eyebrow: "Passo 2 de 2" },
+  {
+    ...empresa,
+    eyebrow: "Sua empresa",
+    campos: [acesso.campos.find((campo) => campo.id === "nome")!, ...empresa.campos],
+  },
 ];

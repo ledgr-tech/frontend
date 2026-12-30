@@ -99,6 +99,7 @@ describe("remoção e restauração", () => {
   it("confirma a empresa e as consequências; cancelar não envia e devolve o foco", async () => {
     const user = userEvent.setup();
     montar();
+    await user.click(screen.getByRole("button", { name: "Mercado Ltda" }));
     const abrir = screen.getByRole("button", { name: "Remover empresa" });
     await user.click(abrir);
     const dialogo = screen.getByRole("dialog", { name: "Remover empresa" });
@@ -117,6 +118,7 @@ describe("remoção e restauração", () => {
     removerEmpresa.mockReturnValue(new Promise((resolve) => { concluir = resolve; }));
     const user = userEvent.setup();
     montar();
+    await user.click(screen.getByRole("button", { name: "Mercado Ltda" }));
     await user.click(screen.getByRole("button", { name: "Remover empresa" }));
     const dialogo = screen.getByRole("dialog");
     const confirmar = within(dialogo).getByRole("button", { name: "Confirmar remoção" });
@@ -138,6 +140,7 @@ describe("remoção e restauração", () => {
     removerEmpresa.mockResolvedValue({ ok: false, status: 409, erro });
     const user = userEvent.setup();
     montar();
+    await user.click(screen.getByRole("button", { name: "Mercado Ltda" }));
     await user.click(screen.getByRole("button", { name: "Remover empresa" }));
     await user.click(screen.getByRole("button", { name: "Confirmar remoção" }));
     expect(screen.getByRole("alert")).toHaveTextContent(erro);
@@ -210,7 +213,7 @@ afterEach(() => {
 describe("a lista das empresas e o painel", () => {
   const painel = () => screen.getByRole("complementary", { name: "Empresa escolhida" });
 
-  it("lista razão social, CNPJ formatado e Ativa, em ordem alfabética, com a primeira já no painel", () => {
+  it("lista razão social, CNPJ formatado e Ativa, em ordem alfabética, com a empresa ativa já no painel", () => {
     montar();
 
     expect(screen.getByRole("heading", { level: 1, name: "Empresas" })).toBeInTheDocument();
@@ -220,13 +223,13 @@ describe("a lista das empresas e o painel", () => {
     expect(within(padaria).getByText("Ativa")).toBeInTheDocument();
     expect(within(linhaDe(/Mercado Ltda/)).queryByText("Ativa")).not.toBeInTheDocument();
 
-    // Mercado vem antes de Padaria e abre escolhida
-    expect(linhaDe(/Mercado Ltda/)).toHaveAttribute("aria-selected", "true");
-    expect(within(painel()).getByRole("heading", { level: 2, name: "Mercado Ltda" })).toBeInTheDocument();
-    // sem a conferência na Receita não há o que a pessoa fazer: a linha só aparece quando ela existe
-    expect(within(painel()).queryByText("Na Receita")).not.toBeInTheDocument();
-    expect(within(painel()).queryByText(/verificado/)).not.toBeInTheDocument();
-    expect(within(painel()).getByText("21/10/2026")).toBeInTheDocument();
+    // a lista segue alfabética (Mercado antes de Padaria), mas o painel abre na empresa ativa
+    expect(linhaDe(/Padaria Ltda/)).toHaveAttribute("aria-selected", "true");
+    expect(linhaDe(/Mercado Ltda/)).toHaveAttribute("aria-selected", "false");
+    expect(within(painel()).getByRole("heading", { level: 2, name: "Padaria Ltda" })).toBeInTheDocument();
+    expect(within(painel()).getByText("Empresa cliente · aberta agora")).toBeInTheDocument();
+    expect(within(painel()).getByText("CNPJ verificado")).toBeInTheDocument();
+    expect(within(painel()).getByText("08/10/2026")).toBeInTheDocument();
   });
 
   it("escolher outra linha mostra os dados dela no painel", async () => {
@@ -258,6 +261,7 @@ describe("a lista das empresas e o painel", () => {
     const user = userEvent.setup();
     montar();
 
+    await user.click(screen.getByRole("button", { name: "Mercado Ltda" }));
     await user.click(within(painel()).getByRole("button", { name: "Abrir esta empresa" }));
     expect(document.cookie).toContain(`ledgr-empresa-recente=${B.id}`);
     expect(router.push).toHaveBeenCalledWith(`/e/${B.id}/visao-geral`);
@@ -372,13 +376,14 @@ describe("a situação do mês e as favoritas", () => {
     expect(marcarFavorita).toHaveBeenCalledWith(A.id, true);
     expect(screen.getByRole("button", { name: "Tirar Padaria Ltda das favoritas" })).toHaveAttribute("aria-pressed", "true");
     // a estrela não escolhe a linha por baixo dela
-    expect(within(painel()).getByRole("heading", { level: 2, name: "Mercado Ltda" })).toBeInTheDocument();
+    expect(within(painel()).getByRole("heading", { level: 2, name: "Padaria Ltda" })).toBeInTheDocument();
   });
 
   it("uma recusa do backend desfaz a estrela e mostra o motivo", async () => {
     const user = userEvent.setup();
     marcarFavorita.mockResolvedValue({ ok: false, status: 403, erro: "A conta de demonstração não muda as favoritas." });
     montar({ empresas: COM_157 });
+    await user.click(screen.getByRole("button", { name: "Mercado Ltda" }));
 
     await user.click(within(painel()).getByRole("button", { name: "Tirar das favoritas" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("A conta de demonstração não muda as favoritas.");
@@ -526,6 +531,7 @@ describe("quem cadastra", () => {
     const user = userEvent.setup();
     const empresas = [{ ...A, favorita: false }, { ...B, favorita: true, nomeExibicao: null }];
     const tela = montar({ empresas, inativa: true });
+    await user.click(screen.getByRole("button", { name: "Mercado Ltda" }));
 
     expect(screen.getByRole("button", { name: "Adicionar empresa" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Empresas removidas" })).toBeEnabled();

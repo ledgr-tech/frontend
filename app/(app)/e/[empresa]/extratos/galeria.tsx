@@ -19,6 +19,7 @@ import { formatarMoeda } from "@/lib/mock-data";
 import { data, periodo, periodosSemDiaEmComum } from "../saldo";
 import { BotaoFecharJanela, ModalDaTela } from "../empresas/modal-da-tela";
 import { LinhasNaoLidas, type LeitorDeMotivos } from "./linhas-nao-lidas";
+import { useGestoDuplo } from "./gesto-duplo";
 
 /**
  * O painel do arquivo de Extratos: o que aconteceu com ele (quanto bateu, período, conteúdo, saldo, par,
@@ -69,6 +70,7 @@ export function Painel({
   const guardaOriginal = useGuardaArquivoOriginal();
   // o mesmo papel que fecha o mês; o backend responde 403 ao analista de qualquer jeito
   const podeBaixar = usePodeFechar();
+  const gesto = useGestoDuplo();
   return (
     <section className="extrato-painel" aria-label="Arquivo selecionado" data-tutorial="painel">
       {antes}
@@ -166,7 +168,7 @@ export function Painel({
             {versaoAnterior(arquivo) === null ? "Ver conciliação" : `Ver a rodada ${versaoAnterior(arquivo)}`}
             <ArrowRight size={16} aria-hidden />
           </Link>
-          <span className="extrato-abrir-dica">Ou clique duas vezes no arquivo.</span>
+          <span className="extrato-abrir-dica">{`Ou ${gesto === "Toque" ? "toque" : "clique"} duas vezes no arquivo.`}</span>
         </div>
       )}
     </section>

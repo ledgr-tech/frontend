@@ -257,11 +257,14 @@ describe("as páginas da Central", () => {
   });
 
   it("um resultado da página já aberta rola até ele e leva o foco, mesmo com a âncora já no endereço", async () => {
+    // o texto lido fica no módulo: outro teste desta página pode ter deixado a leitura pela metade
+    vi.resetModules();
     // só o texto da busca: a demonstração da página também pede um arquivo
     vi.stubGlobal("fetch", async (url: string) => {
       if (url !== "/ajuda/conteudo.json") throw new Error("fora deste teste");
       return Response.json(CONTEUDO);
     });
+    const { CentralDeAjuda: Central } = await import("./central");
     const rolou = vi.fn();
     Element.prototype.scrollIntoView = function () {
       rolou(this.id);
@@ -270,11 +273,11 @@ describe("as páginas da Central", () => {
     window.history.replaceState(null, "", `/ajuda/fechamentos#${funcoes[0].id}`);
     try {
       const user = userEvent.setup();
-      const { container } = render(<CentralDeAjuda id="fechamentos" />);
+      const { container } = render(<Central id="fechamentos" />);
       const campo = screen.getByRole("combobox", { name: "Buscar na Central de ajuda" });
       await user.type(campo, funcoes[0].titulo);
       const daSecao = `#ajd-busca-resultados [href="/ajuda/fechamentos#${funcoes[0].id}"]`;
-      await waitFor(() => expect(container.querySelector(daSecao)).not.toBeNull());
+      await waitFor(() => expect(container.querySelector(daSecao)).not.toBeNull(), { timeout: 5000 });
       const opcao = container.querySelector(daSecao)!;
       opcao.addEventListener("click", (evento) => evento.preventDefault());
       // com Ctrl o resultado abre em outra aba: esta página não rola, e a lista continua aberta

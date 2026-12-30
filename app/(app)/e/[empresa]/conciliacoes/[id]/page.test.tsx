@@ -3186,7 +3186,7 @@ describe("ConciliacaoPage", () => {
           await abrirRodada("8b3c0d5e-2f4a-4b6c-9d7e-0f1a2b3c4d5e", 1, 2);
           expect(perguntaAoSair()).toBe(true);
           await abrirRodada("9c4d1e6f-3a5b-4c7d-8e8f-1a2b3c4d5e6f", 3, 3);
-          expect(perguntaAoSair()).toBe(false);
+          await waitFor(() => expect(perguntaAoSair()).toBe(false));
         });
 
         it("justificada com as selecionadas, a linha não tem mais texto por gravar", async () => {
@@ -4347,6 +4347,44 @@ describe("ConciliacaoPage", () => {
 
       expect(screen.queryByRole("region", { name: "Linhas selecionadas" })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Justificadas (0)" })).toHaveFocus();
+    });
+
+    it("marca Visto e aceita o valor do banco nas selecionadas, uma de cada vez", async () => {
+      doBackend(comChave);
+      registrarDecisao.mockResolvedValue({
+        ok: true,
+        dados: { tipo: "conferida", texto: null, autor: "Ana", em: "2026-09-30T13:12:00Z", rodada: 1 },
+      });
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      await user.click(await screen.findByRole("checkbox", { name: "Selecionar: 04/09 Boleto Aço Norte Bobinas" }));
+      await user.click(caixa("05/09 Tarifa pacote de serviços"));
+      const selecao = faixa();
+      expect(within(selecao).getByRole("button", { name: "Marcar Visto nas 2 selecionadas" })).toBeInTheDocument();
+      expect(within(selecao).getByRole("button", { name: "Aceitar valor do banco na selecionada" })).toBeInTheDocument();
+
+      await user.click(within(selecao).getByRole("button", { name: "Marcar Visto nas 2 selecionadas" }));
+      await waitFor(() => expect(registrarDecisao).toHaveBeenCalledTimes(2));
+      expect(registrarDecisao.mock.calls.map((chamada) => chamada.slice(0, 3))).toEqual([
+        [BANCO, "b:lc-2", "conferida"],
+        [BANCO, "b:lc-3", "conferida"],
+      ]);
+    });
+
+    it("aceita o valor do banco na selecionada pela faixa, com a mesma ação da linha", async () => {
+      doBackend(comChave);
+      registrarDecisao.mockResolvedValue({
+        ok: true,
+        dados: { tipo: "valor_do_banco_aceito", texto: null, autor: "Ana", em: "2026-09-30T13:12:00Z", rodada: 1 },
+      });
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      await user.click(await screen.findByRole("checkbox", { name: "Selecionar: 04/09 Boleto Aço Norte Bobinas" }));
+      await user.click(within(faixa()).getByRole("button", { name: "Aceitar valor do banco na selecionada" }));
+      await waitFor(() => expect(registrarDecisao).toHaveBeenCalledTimes(1));
+      expect(registrarDecisao.mock.calls[0].slice(0, 3)).toEqual([BANCO, "b:lc-2", "valor_do_banco_aceito"]);
     });
 
     it("a altura medida da faixa vira a margem de rolagem da comparação, só enquanto ela existe", async () => {

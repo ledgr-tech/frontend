@@ -78,8 +78,7 @@ export default function PrivacidadePage() {
         </li>
         <li>
           <strong>O que fica só no seu navegador:</strong> as preferências de tela (tema, densidade das
-          tabelas, menu recolhido), a saudação do login e a contagem de tentativas de entrada. O cadastro
-          também pergunta o sistema de gestão; hoje essa resposta não é enviada nem guardada.
+          tabelas, menu recolhido), a saudação do login e a contagem de tentativas de entrada.
         </li>
       </ul>
 
@@ -319,6 +318,10 @@ export default function PrivacidadePage() {
         <li>
           30 de dezembro de 2026: os endereços de contato passaram para o domínio do Ledgr, e entraram o
           ImprovMX, que encaminha esses e-mails, e o Gmail, onde a equipe os lê.
+        </li>
+        <li>
+          30 de dezembro de 2026: o cadastro não pede mais o sistema de gestão, que nunca foi enviado
+          nem guardado.
         </li>
         <li>
           28 de dezembro de 2026: o cadastro não pede mais o e-mail do responsável, que nunca foi enviado

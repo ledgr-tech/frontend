@@ -13,11 +13,14 @@ export function DecisaoEmLote({
   quantidade,
   limite,
   objeto,
+  desligado = false,
   onDecidir,
 }: {
   quantidade: number;
   /** A seleção de linhas aceita até 500; o lote por competência não tem esse limite. */
   limite?: number;
+  /** Outro lote da faixa está gravando: os botões esperam. */
+  desligado?: boolean;
   /** "justificativa"/"justificativas" na mesa; "justificativa selecionada"/"justificativas selecionadas" na comparação. */
   objeto: { um: string; varios: string };
   onDecidir: (acao: "aprovar" | "rejeitar", motivo?: string) => Promise<string | null>;
@@ -95,13 +98,13 @@ export function DecisaoEmLote({
           <button
             type="button"
             className="btn btn-secondary"
-            disabled={enviando || acimaDoLimite}
+            disabled={enviando || acimaDoLimite || desligado}
             aria-busy={enviando || undefined}
             onClick={() => void decidir("aprovar")}
           >
             {`Aprovar ${quais}`}
           </button>
-          <button type="button" className="btn btn-secondary" disabled={enviando || acimaDoLimite} onClick={() => setRejeitando(true)}>
+          <button type="button" className="btn btn-secondary" disabled={enviando || acimaDoLimite || desligado} onClick={() => setRejeitando(true)}>
             Rejeitar…
           </button>
         </div>

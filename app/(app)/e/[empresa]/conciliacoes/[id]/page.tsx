@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, startTransition, useMemo, useLayoutEffect, useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useMemo, useLayoutEffect, useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { useParams, useSearchParams } from "next/navigation";
 import { useRoteador } from "@/lib/roteador";
@@ -10,201 +10,70 @@ import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
 import { useFiltroNaUrl } from "../../filtro-na-url";
 import {
-  formatarMoeda,
-  type Conciliacao,
   type Decisao,
   type LinhaComparacao,
   type TipoEvento,
 } from "@/lib/mock-data";
-import { chaveDaLinha, type Mudancas } from "@/lib/rodadas";
-import {
-  estaResolvida,
-  formatarDataHora,
-  formatarInteiro,
-  seloDoStatus,
-  statusDaLinha,
-} from "../../dashboard/resumo";
+import { chaveDaLinha } from "@/lib/rodadas";
+import { formatarDataHora, formatarInteiro } from "../../dashboard/resumo";
 import { LinhasParciais } from "../linhas-parciais";
 import { recarregarOhNavegador, useConciliacao } from "../usar-conciliacao";
 import { EsqueletoTela } from "../../esqueleto";
 import { FalhaAoCarregar } from "../../falha-ao-carregar";
 import { TelaDeAviso } from "@/app/tela-de-aviso";
-import {
-  buscarLinhas,
-  DIRECOES,
-  filtrarDirecao,
-  filtrarLinhas,
-  FILTROS,
-  lerOrdem,
-  ORDENS,
-  ordenarLinhas,
-  type Coluna,
-  type Direcao,
-  type Filtro,
-  type Ordem,
-} from "./ordenar";
-import { continuaDivergindo, decisoesLigadas, rotuloComDecisao, seloDaLinha, situacaoDaLinha, tomDaLinha } from "./situacao";
-import { contarGrupos, juntarGrupos, montarLotes } from "./grupos";
-import { parDoOutroLado } from "./par";
-import { aceitarValorNoBackend, podeAceitarValor, pontasDoAceite, ResumoDoAceite } from "./aceite-do-valor";
+import { DIRECOES, FILTROS, lerOrdem, ORDENS, type Coluna } from "./ordenar";
+import { decisoesLigadas, situacaoDaLinha } from "./situacao";
+import { aceitarValorNoBackend } from "./aceite-do-valor";
 import { decidir, type ResultadoDaDecisao } from "./decidir";
 import { aplicarDensidade, densidadeAtual, type Densidade } from "../../densidade";
-import { IconeOrigem, type Origem } from "../../icone-origem";
-import { CartaoLancamento, juntoComOutras, ladosDaLinha, quemDecidiu, type CartaoAberto } from "./cartao-lancamento";
+import { IconeOrigem } from "../../icone-origem";
+import { CartaoLancamento, type CartaoAberto } from "./cartao-lancamento";
 import { Relatorio } from "./relatorio";
 import { NovaVersao } from "./nova-versao";
 import { LinhaDasRodadas } from "./linha-das-rodadas";
-import { CirculoDeConferir } from "./circulo-de-conferir";
 import { cabeNaLinha } from "./painel-da-comparacao";
 import { PainelDoExtrato } from "./painel-do-extrato";
-import { useRascunhos, type Modo, type Rascunho } from "./rascunhos";
+import { useRascunhos } from "./rascunhos";
 import { usePainelAtivo } from "./painel-ativo";
 import { semMovimento } from "../aviso-de-rolagem";
 import { competencia, proximoDaCompetencia, tituloDaCompetencia } from "../../fechamentos/fechamento";
-import { larguraDoValor } from "./largura";
 import { Reveal } from "@/app/reveal";
-import { MensagemErro } from "@/app/(auth)/_compartilhado/mensagem-erro";
 import { Cabecalho } from "../../cabecalho";
 import { DiferencaDosSaldos, FaixaDoSaldo, SaldoDaFolha, temTextoDaDiferenca } from "../../saldo";
-import { SeloIa } from "../../selo-ia";
 import { TelaCarregada } from "../../../../../transicao-de-tela";
-import { AvisoDeContaInativa, useContaInativa, useNome, usePodeFechar } from "../../conta";
-import { aprovadaDepois, podeDesfazerAprovacao } from "@/lib/aprovacao";
+import { AvisoDeContaInativa, useContaInativa, usePodeFechar } from "../../conta";
 import { aprovarLote, decidirLinhas, justificarLinhas, rejeitarLote } from "../acoes";
 import { AvisoDeTudoDecidido } from "./aviso-de-tudo-decidido";
-import { ContadorDoLimite, DicaDoMotivo, LIMITE_DA_JUSTIFICATIVA, MotivosProntos } from "./dica-do-motivo";
 import { chaveDaLinhaFocada, focarDescricaoDaLinha, passoDoAtalho } from "./atalhos-da-tabela";
 import { montarRevisao } from "./revisao";
 import { RevisaoDaConciliacao } from "./revisao-da-conciliacao";
 import { JustificarEmLote, textoDoLote } from "./justificar-em-lote";
+import {
+  aceitarValorEmLote,
+  LIMITE_DO_LOTE,
+  linhasParaAceite,
+  linhasParaVisto,
+  marcarVistoEmLote,
+  textoDoAceiteEmLote,
+  textoDoVistoEmLote,
+} from "./acoes-em-lote";
 import { DecisaoEmLote } from "../decisao-em-lote";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
-import { limparSelecao, podeSelecionar, somarLinhas } from "./selecao";
 import { anuncioDaSoma, SomaDasSelecionadas } from "./soma-das-selecionadas";
 import { marcarPainelComOTopo, useTopoQueSome } from "./topo-que-some";
-
-/**
- * "Desde a rodada 1: 4 deixaram de divergir · 2 continuam divergindo · 1 nova divergência".
- * As três partes sempre: num relatório, o zero também informa. A que deixou de divergir pode ter saído do
- * extrato do sistema, e aí ninguém a conciliou (#734).
- */
-function textoDasMudancas(anterior: number, { passaramABater, continuamDivergindo, novas }: Mudancas): string {
-  const parte = (quantidade: number, um: string, varios: string) =>
-    `${formatarInteiro(quantidade)} ${quantidade === 1 ? um : varios}`;
-  const partes = [
-    parte(passaramABater, "deixou de divergir", "deixaram de divergir"),
-    parte(continuamDivergindo, "continua divergindo", "continuam divergindo"),
-    parte(novas, "nova divergência", "novas divergências"),
-  ];
-  return `Desde a rodada ${anterior}: ${partes.join(" · ")}`;
-}
-
-/** Por que a tabela ficou vazia no filtro, na busca ou ao ocultar as conferidas. */
-function textoDoVazio(
-  filtro: Filtro,
-  justificadas: number,
-  termo: string,
-  ocultouTodas: boolean,
-  direcao: Direcao,
-  vazioPorDirecao: boolean,
-): string {
-  if (ocultouTodas) return "Todas as linhas à vista já foram conferidas.";
-  if (vazioPorDirecao) return direcao === "saidas" ? "Nenhuma saída nesta visão." : "Nenhuma entrada nesta visão.";
-  if (termo) return `Nenhuma linha bate com “${termo}” nesta conciliação.`;
-  if (ehDivergencia(filtro)) return `Nenhuma linha em “${seloDoStatus(filtro).rotulo}” nesta conciliação.`;
-  if (filtro === "justificadas") return "Nenhuma linha justificada nesta conciliação.";
-  if (filtro === "aceitas") return "Nenhuma linha com valor do banco aceito nesta conciliação.";
-  if (filtro === "aguardando") return "Nenhuma justificativa aguardando aprovação nesta conciliação.";
-  // nem tudo foi conciliado: o que sobrou foi justificado
-  if (justificadas > 0) return "Nada em revisão nesta competência: o que não foi conciliado está justificado.";
-  return "Nada em revisão nesta competência: todos os lançamentos foram conciliados.";
-}
-
-// aqui e não em ../acoes: um arquivo "use server" só exporta funções async, e o build recusa o resto
-const FECHAMENTO_NAO_CARREGOU =
-  "Não deu para saber se este mês está fechado. Conferir, justificar e enviar nova versão voltam quando carregar.";
-
-/** Por que o texto que ficou numa rodada substituída não grava dali. */
-const SO_A_MAIS_RECENTE = "Só a rodada mais recente pode ser alterada. Copie o texto e abra a mais recente.";
-
-/** Do ponteiro sair da linha ao cartão fechar: o tempo de atravessar o vão até ele. */
-const ESPERA_PARA_FECHAR_MS = 150;
-
-/** Do ponteiro descer ao foco chegar: dentro disso, o foco veio do toque ou do clique, não do teclado. */
-const FOCO_DO_PONTEIRO_MS = 1000;
-
-/** Toque não tem hover: lá o toque na descrição já abre o diálogo da linha. */
-function temHover(): boolean {
-  return window.matchMedia?.("(hover: hover)").matches ?? false;
-}
-
-/**
- * A linha virou cartão (o modo cartão do CSS, até 680px, quem decide é o @container). O cartão já mostra
- * as duas folhas inteiras, e o balão aberto pelo mouse subia do selo por cima da caixa de seleção (#475),
- * da descrição e do Visto do próprio cartão, e o clique ia para ele: com o mouse, o balão não abre ali.
- */
-function emCartao(linha: Element): boolean {
-  return getComputedStyle(linha).display !== "table-row";
-}
-
-/**
- * Cabeçalho ordenável. Vive no escopo do módulo de propósito: definido dentro do
- * componente da página, cada render criava um tipo novo e o <thead> inteiro
- * remontava — perdendo foco de teclado no meio de uma ordenação.
- */
-function CabecalhoOrdenavel({
-  coluna,
-  ordem,
-  onOrdenar,
-  children,
-  direita = false,
-  centro = false,
-  folha,
-}: {
-  coluna: Coluna;
-  ordem: Ordem;
-  onOrdenar: (coluna: Coluna) => void;
-  children: React.ReactNode;
-  direita?: boolean;
-  centro?: boolean;
-  /** Em qual das duas folhas a coluna mora; sem folha, fica no fundo da página. */
-  folha?: Origem;
-}) {
-  const ativa = ordem.coluna === coluna;
-  const classes = [direita && "th-direita", centro && "th-centro", folha && `folha-${folha}`]
-    .filter(Boolean)
-    .join(" ");
-  return (
-    <th
-      className={classes || undefined}
-      style={direita ? { textAlign: "right" } : undefined}
-      aria-sort={ativa ? (ordem.crescente ? "ascending" : "descending") : "none"}
-    >
-      <button type="button" className="th-ordena" onClick={() => onOrdenar(coluna)}>
-        <span>{children}</span>
-        <span className="th-ordena-seta" aria-hidden="true">
-          {ativa ? (ordem.crescente ? "▲" : "▼") : "↕"}
-        </span>
-      </button>
-    </th>
-  );
-}
-
-/**
- * "Descrição" no cabeçalho, que vira "Desc." na tabela estreita (@container tabela-comparacao): lá a coluna
- * guarda 4,5rem e a palavra inteira, em caixa alta e com a seta, pede mais (#608). O leitor de tela ouve a
- * palavra inteira nos dois casos.
- */
-function RotuloDaDescricao() {
-  return (
-    <>
-      <span className="th-rotulo-longo">Descrição</span>
-      <span className="th-rotulo-curto" aria-hidden="true">
-        Desc.
-      </span>
-    </>
-  );
-}
+import {
+  CabecalhoOrdenavel,
+  ESPERA_PARA_FECHAR_MS,
+  FECHAMENTO_NAO_CARREGOU,
+  RotuloDaDescricao,
+  SO_A_MAIS_RECENTE,
+  textoDasMudancas,
+  textoDoVazio,
+} from "./cabecalho-e-textos";
+import { EspiaDaLinha } from "./espia-da-linha";
+import { Fechamento } from "./fechamento-da-comparacao";
+import { LinhaDaTabela } from "./linha-da-tabela";
+import { useAcoesDaTabela, useBlocosDaTabela, useLinhas } from "./usar-tabela";
 
 const SEM_LINHAS: LinhaComparacao[] = [];
 const SEM_SELECAO: ReadonlySet<string> = new Set();
@@ -270,6 +139,9 @@ export default function ConciliacaoPage() {
   const botaoLimpar = useRef<HTMLButtonElement>(null);
   // a rota do lote respondeu o 404 genérico (backend antes do #237): o botão some até recarregar a página
   const [loteIndisponivel, setLoteIndisponivel] = useState(false);
+  // o Visto e o aceite em lote não têm rota própria: as chamadas individuais andam em sequência, com o progresso aqui
+  const [loteSequencial, setLoteSequencial] = useState<string | null>(null);
+  const loteSequencialEmCurso = useRef(false);
   const [selecao, setSelecao] = useState<{ de: string; chaves: ReadonlySet<string> }>({ de: "", chaves: new Set() });
   // as duas caixas de selecionar todas: a do cabeçalho (tabela) e a dos controles (cartões)
   const caixaDoCabecalho = useRef<HTMLInputElement>(null);
@@ -643,6 +515,62 @@ export default function ConciliacaoPage() {
   // mais não serve o backend conta em ignoradas
   const podeJustificarEmLote = podeDecidir && real && !loteIndisponivel;
   const jaJustificadas = podeJustificarEmLote ? quantidadeJustificadas : 0;
+
+  const linhasSelecionadas = chavesSelecionadas
+    .map((chave) => porChave.get(chave))
+    .filter((linha): linha is LinhaComparacao => linha !== undefined);
+  const paraVisto = podeDecidir ? linhasParaVisto(linhasSelecionadas, rodadaDasLinhas) : [];
+  const paraAceite = podeDecidir && real ? linhasParaAceite(linhasSelecionadas, linhas, true) : [];
+
+  async function marcarVistoSelecionadas() {
+    if (loteSequencialEmCurso.current || paraVisto.length === 0 || paraVisto.length > LIMITE_DO_LOTE) return;
+    loteSequencialEmCurso.current = true;
+    setAvisoDoLote(null);
+    setErroDecisao(null);
+    try {
+      const resultado = await marcarVistoEmLote({
+        conciliacao,
+        real,
+        linhas: paraVisto,
+        onProgresso: (feita, total) => setLoteSequencial(`Marcando Visto: ${feita} de ${total}`),
+      });
+      if (resultado.status === 401) router.push("/login");
+      if (resultado.status === 404 || resultado.status === 409) recarregar();
+      if (resultado.feitas > 0) {
+        esvaziarSelecao(true);
+        recarregar();
+      }
+      setAvisoDoLote(textoDoVistoEmLote(resultado));
+    } finally {
+      loteSequencialEmCurso.current = false;
+      setLoteSequencial(null);
+    }
+  }
+
+  async function aceitarValorSelecionadas() {
+    if (loteSequencialEmCurso.current || paraAceite.length === 0 || paraAceite.length > LIMITE_DO_LOTE) return;
+    loteSequencialEmCurso.current = true;
+    setAvisoDoLote(null);
+    setErroDecisao(null);
+    try {
+      const resultado = await aceitarValorEmLote({
+        extratoBancoId: conciliacao.id,
+        linhas: paraAceite,
+        todas: linhas,
+        onProgresso: (feita, total) => setLoteSequencial(`Aceitando o valor do banco: ${feita} de ${total}`),
+      });
+      if (resultado.status === 401) router.push("/login");
+      if (resultado.status === 404 || resultado.status === 409) recarregar();
+      if (resultado.feitas > 0) {
+        esvaziarSelecao(true);
+        recarregar();
+      }
+      setAvisoDoLote(textoDoAceiteEmLote(resultado));
+    } finally {
+      loteSequencialEmCurso.current = false;
+      setLoteSequencial(null);
+    }
+  }
 
   async function justificarSelecionadas(texto: string): Promise<string | null> {
     setAvisoDoLote(null);
@@ -1135,7 +1063,38 @@ export default function ConciliacaoPage() {
               <SomaDasSelecionadas soma={soma} />
             )}
             {podeJustificarEmLote && paraJustificar.length > 0 && (
-              <JustificarEmLote quantidade={paraJustificar.length} jaJustificadas={jaJustificadas} onJustificar={justificarSelecionadas} />
+              <JustificarEmLote
+                quantidade={paraJustificar.length}
+                jaJustificadas={jaJustificadas}
+                desligado={loteSequencial !== null}
+                onJustificar={justificarSelecionadas}
+              />
+            )}
+            {paraVisto.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={loteSequencial !== null || paraVisto.length > LIMITE_DO_LOTE}
+                onClick={() => void marcarVistoSelecionadas()}
+              >
+                {paraVisto.length === 1 ? "Marcar Visto na selecionada" : `Marcar Visto nas ${paraVisto.length.toLocaleString("pt-BR")} selecionadas`}
+              </button>
+            )}
+            {paraAceite.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={loteSequencial !== null || paraAceite.length > LIMITE_DO_LOTE}
+                onClick={() => void aceitarValorSelecionadas()}
+              >
+                {paraAceite.length === 1
+                  ? "Aceitar valor do banco na selecionada"
+                  : `Aceitar valor do banco nas ${paraAceite.length.toLocaleString("pt-BR")} selecionadas`}
+              </button>
+            )}
+            {loteSequencial && <span className="tabela-progresso">{loteSequencial}</span>}
+            {(paraVisto.length > LIMITE_DO_LOTE || paraAceite.length > LIMITE_DO_LOTE) && (
+              <span className="tabela-progresso">O lote vai até 500 linhas.</span>
             )}
             {/* quando nem todas aguardam, diz quantas vão no lote; o botão já diz o resto */}
             {aguardandoSelecionadas.length > 0 && aguardandoSelecionadas.length < chavesSelecionadas.length && (
@@ -1147,11 +1106,18 @@ export default function ConciliacaoPage() {
               <DecisaoEmLote
                 quantidade={aguardandoSelecionadas.length}
                 limite={500}
+                desligado={loteSequencial !== null}
                 objeto={{ um: "justificativa selecionada", varios: "justificativas selecionadas" }}
                 onDecidir={decidirSelecionadas}
               />
             )}
-            <button ref={botaoLimpar} type="button" className="btn btn-secondary" onClick={() => esvaziarSelecao()}>
+            <button
+              ref={botaoLimpar}
+              type="button"
+              className="btn btn-secondary"
+              disabled={loteSequencial !== null}
+              onClick={() => esvaziarSelecao()}
+            >
               Limpar seleção
             </button>
           </div>
@@ -1473,1024 +1439,3 @@ export default function ConciliacaoPage() {
   );
 }
 
-/** O meio segundo do duplo clique padrão do Windows: um clique depois disso é outro clique. */
-const JANELA_DO_DUPLO_CLIQUE_MS = 500;
-
-/**
- * O espia rápido de uma linha: os dois valores, a explicação e o caminho para o
- * detalhe inteiro. <dialog> nativo com showModal, como as configurações: prende
- * o foco, fecha no Esc e deixa o fundo inerte. Ao fechar, o foco volta ao botão
- * da linha que o abriu.
- *
- * ponytail: o detalhe inteiro é tela própria no design. Os dois mostram a mesma
- * linha — quando a tela provar que basta, o espia pode sair.
- */
-function EspiaDaLinha({
-  linha,
-  rodada,
-  real,
-  podeDecidir,
-  podeAprovar,
-  detalhe,
-  onJustificar,
-  onDesfazer,
-  onAprovar,
-  onAprovarLote,
-  onRejeitar,
-  onRejeitarLote,
-  onDesfazerAprovacao,
-  onAceitarValor,
-  rascunho,
-  onFechar,
-  onFalhaJaFechada,
-  onAbrirDetalhe,
-  linhas,
-}: {
-  linha: LinhaComparacao;
-  /** A rodada das linhas na tela: diz se uma conferência ainda vale. */
-  rodada: number;
-  /** Dado do backend: só nele o aceite do valor do banco aparece na janela da linha (#607). */
-  real: boolean;
-  /** Há onde gravar a decisão, e a rodada é a que vale: qualquer papel confere, justifica e desfaz. */
-  podeDecidir: boolean;
-  /** Aprovar e rejeitar a justificativa: só o admin e o gestor. */
-  podeAprovar: boolean;
-  detalhe: string;
-  /** Devolvem o motivo de não ter gravado, ou null. */
-  onJustificar: (texto: string) => Promise<string | null>;
-  onDesfazer: () => Promise<string | null>;
-  onAprovar: () => Promise<string | null>;
-  /** Aprova todas as do lote desta linha que ainda aguardam (backend #237). */
-  onAprovarLote: () => Promise<string | null>;
-  /** O motivo é opcional: vazio vai sem texto. */
-  onRejeitar: (motivo: string) => Promise<string | null>;
-  /** Rejeita todas as do lote desta linha que ainda aguardam, com o mesmo motivo (backend #237). */
-  onRejeitarLote: (motivo: string) => Promise<string | null>;
-  /** Volta a justificativa aprovada para aguardando; só quem aprovou (backend #164). */
-  onDesfazerAprovacao: () => Promise<string | null>;
-  /** Aceita o valor do banco (#607), com o par como no detalhe. */
-  onAceitarValor: (observacao: string) => Promise<string | null>;
-  /** O que está por gravar nesta linha. Vive na página: fechar a janela não apaga nada. */
-  rascunho: Rascunho;
-  onFechar: () => void;
-  /** A gravação falhou depois de a janela fechar: a tela é que diz por quê. */
-  onFalhaJaFechada: (erro: string) => void;
-  /** O duplo clique na descrição: o primeiro clique abriu esta janela, o segundo cai nela. */
-  onAbrirDetalhe: () => void;
-  /** As linhas da conciliação: uma divergência de valor ou de data tem o outro lado numa delas. */
-  linhas: LinhaComparacao[];
-}) {
-  const dialogo = useRef<HTMLDialogElement>(null);
-  // o mesmo par que o painel lateral mostra (dadosDoLancamento): sem ele, um dos lados ficava "—"
-  const par = parDoOutroLado(linha, linhas);
-  const valorBanco = par?.lado === "banco" ? par.valor : linha.valorBanco;
-  const valorSistema = par?.lado === "sistema" ? par.valor : linha.valorSistema;
-  // quando a janela abriu, para reconhecer o segundo clique do duplo clique que a abriu
-  const abertaEm = useRef(0);
-  // quem estava com o foco antes de a janela abrir, lido uma vez só: o React de
-  // desenvolvimento roda o efeito duas vezes, e na segunda o foco já está dentro dela
-  const quemAbriu = useRef<Element | null>(null);
-  const idTitulo = useId();
-  const idCampo = useId();
-  const idAviso = useId();
-  const idDica = useId();
-  const idContador = useId();
-  const idErro = useId();
-  const situacao = situacaoDaLinha(linha, rodada);
-  const [emBranco, setEmBranco] = useState(false);
-  const idMotivo = useId();
-  const idObservacao = useId();
-  // aprovada por alguém, não a que nasce aprovada com a aprovação desligada: só sai pelo desfazer da aprovação
-  const aprovada = aprovadaDepois(linha.decisao);
-  const nome = useNome();
-  const souQuemAprovou = podeAprovar && podeDesfazerAprovacao(linha.decisao, nome);
-  // a mesma regra de acoesDoPainel (painel-da-comparacao.ts), inclusive o aceite do valor do banco (#607): mude as duas
-  const podeLote = Boolean(linha.decisao?.loteId) && (linha.decisao?.loteTamanho ?? 0) > 1;
-  const aceito = linha.decisao?.tipo === "valor_do_banco_aceito";
-  const podeAceitar = real && podeAceitarValor(linha, podeDecidir);
-  const { textos, enviando } = rascunho;
-  const erro = rascunho.erro?.motivo ?? null;
-  const mensagem = emBranco ? "Escreva o motivo da justificativa." : erro;
-  // o que a janela mostra aberto, se ainda cabe na linha: o campo da gravação que falhou, o que a pessoa abriu ou o
-  // que já tem texto
-  const campo = [
-    rascunho.erro?.modo,
-    rascunho.aberto,
-    ...(["aceitarValor", "rejeitar", "justificar"] as const).filter((modo) => textos[modo]?.trim()),
-  ].find((modo) => modo && cabeNaLinha(modo, { linha, rodada, podeAprovar, nome, real }));
-  const aceitando = campo === "aceitarValor";
-  const rejeitando = campo === "rejeitar";
-  const desfazendoAprovacao = campo === "desfazerAprovacao";
-  // no mês fechado, só a linha que já tem texto mostra o campo
-  const justificando =
-    !aceitando && (situacao === "a_conferir" || situacao === "conferida") && (podeDecidir || campo === "justificar");
-  function fechar() {
-    rascunho.abrir(null);
-    onFechar();
-  }
-
-  useEffect(() => {
-    const elemento = dialogo.current;
-    quemAbriu.current ??= document.activeElement;
-    abertaEm.current = performance.now();
-    if (elemento && !elemento.open) {
-      // sem showModal (navegador antigo, jsdom), só abre
-      if (typeof elemento.showModal === "function") elemento.showModal();
-      else elemento.setAttribute("open", "");
-      // o foco vai ao Fechar, e não ao primeiro botão: ele pode ser o "Desfazer justificativa"
-      elemento.querySelector<HTMLElement>(".dialog-actions button")?.focus();
-    }
-    return () => {
-      const alvo = quemAbriu.current;
-      if (alvo instanceof HTMLElement) alvo.focus();
-    };
-  }, []);
-
-  /** Uma gravação por vez; o texto fica no campo se ela falhar. */
-  async function enviar(modo: Modo | null, acao: () => Promise<string | null>) {
-    if (enviando) return;
-    const falha = await rascunho.gravar(modo, acao);
-    if (falha !== null && !dialogo.current) onFalhaJaFechada(falha);
-  }
-
-  function justificar(evento: FormEvent<HTMLFormElement>) {
-    evento.preventDefault();
-    const motivo = (textos.justificar ?? "").trim();
-    // o motivo é o que fica no registro: sem ele, não há o que gravar
-    if (!motivo) {
-      setEmBranco(true);
-      return;
-    }
-    void enviar("justificar", () => onJustificar(motivo));
-  }
-
-  const rejeitar = (gravar: (motivo: string) => Promise<string | null>) =>
-    void enviar("rejeitar", () => gravar((textos.rejeitar ?? "").trim()));
-
-  return (
-    <dialog
-      ref={dialogo}
-      className="espia"
-      aria-labelledby={idTitulo}
-      // o Esc fecha na hora: o evento close chega depois, e só quando o navegador
-      // redesenha a tela; ele fica para o que fechar a janela por outro caminho
-      onKeyDown={(evento) => {
-        if (evento.key !== "Escape") return;
-        evento.preventDefault();
-        fechar();
-      }}
-      onClose={fechar}
-      onClick={(evento) => {
-        // o segundo clique de um duplo clique na descrição: vai ao detalhe em vez de só fechar. O
-        // navegador conta os cliques pela posição e pelo tempo, mesmo com a janela por cima
-        if (evento.detail >= 2 && performance.now() - abertaEm.current < JANELA_DO_DUPLO_CLIQUE_MS) {
-          window.getSelection()?.removeAllRanges();
-          onAbrirDetalhe();
-          return;
-        }
-        // o clique no fundo escuro cai no próprio <dialog>; dentro da caixa, num filho
-        if (evento.target === evento.currentTarget) fechar();
-      }}
-    >
-      <div className="dialog">
-        <span id={idTitulo} role="heading" aria-level={2} className="dialog-title">
-          {linha.descricao}
-        </span>
-        <div style={{ display: "flex", gap: 16 }}>
-          <div>
-            <div className="rotulo-origem">
-              <IconeOrigem origem="banco" tamanho={14} />
-              Extrato do banco
-            </div>
-            <div className="font-titulo" style={{ fontSize: 24, fontWeight: 600 }}>
-              {valorBanco !== null ? formatarMoeda(valorBanco) : "—"}
-            </div>
-          </div>
-          <div>
-            <div className="rotulo-origem">
-              <IconeOrigem origem="sistema" tamanho={14} />
-              Extrato do sistema
-            </div>
-            <div className="font-titulo" style={{ fontSize: 24, fontWeight: 600 }}>
-              {valorSistema !== null ? formatarMoeda(valorSistema) : "—"}
-            </div>
-          </div>
-        </div>
-        {linha.explicacao && (
-          <div>
-            {/* os Termos prometem o selo em todo texto escrito pela IA */}
-            {linha.explicacaoPorIa && <SeloIa />}
-            <p className="dialog-body">{linha.explicacao}</p>
-          </div>
-        )}
-        {/* a justificativa que espera aprovação (backend #132): o admin e o gestor aprovam ou rejeitam;
-            o analista vê que aguarda, e quem pode decidir ainda pode desfazer */}
-        {situacao === "aguardando" && linha.decisao && (
-          <div className="espia-decisao">
-            <strong>{`${quemDecidiu(linha.decisao)} em ${formatarDataHora(linha.decisao.em)} · aguardando aprovação`}</strong>
-            {juntoComOutras(linha.decisao) && <p className="espia-aviso">{juntoComOutras(linha.decisao)}</p>}
-            {linha.decisao.texto && <p className="dialog-body">{linha.decisao.texto}</p>}
-            {podeDecidir && podeAprovar && !rejeitando && (
-              <div className="cfg-form-botoes">
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={enviando}
-                  aria-busy={enviando || undefined}
-                  onClick={() => enviar(null, onAprovar)}
-                >
-                  Aprovar
-                </button>
-                {podeLote && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    disabled={enviando}
-                    aria-busy={enviando || undefined}
-                    onClick={() => enviar(null, onAprovarLote)}
-                  >
-                    {`Aprovar as ${(linha.decisao.loteTamanho ?? 0).toLocaleString("pt-BR")} do lote`}
-                  </button>
-                )}
-                <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir("rejeitar")}>
-                  Rejeitar
-                </button>
-              </div>
-            )}
-            {podeAprovar && rejeitando && (
-              <form
-                className="espia-decisao"
-                noValidate
-                onSubmit={(evento) => {
-                  evento.preventDefault();
-                  rejeitar(onRejeitar);
-                }}
-              >
-                <div className="field">
-                  <label htmlFor={idMotivo}>Motivo da rejeição (opcional)</label>
-                  <textarea
-                    id={idMotivo}
-                    className="input"
-                    rows={2}
-                    value={textos.rejeitar ?? ""}
-                    disabled={enviando}
-                    onChange={(evento) => rascunho.escrever("rejeitar", evento.target.value)}
-                  />
-                </div>
-                <div className="cfg-form-botoes">
-                  <button type="submit" className="btn btn-secondary" disabled={enviando} aria-busy={enviando || undefined}>
-                    Rejeitar justificativa
-                  </button>
-                  {podeLote && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      disabled={enviando}
-                      aria-busy={enviando || undefined}
-                      onClick={() => rejeitar(onRejeitarLote)}
-                    >
-                      {`Rejeitar as ${(linha.decisao.loteTamanho ?? 0).toLocaleString("pt-BR")} do lote`}
-                    </button>
-                  )}
-                  <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.descartar("rejeitar")}>
-                    Voltar
-                  </button>
-                </div>
-              </form>
-            )}
-            {!podeAprovar && <p className="espia-aviso">Aguarda a aprovação do admin ou do gestor do escritório.</p>}
-            {/* o valor do banco aceito (backend #217) se desfaz ponta a ponta, no detalhe da linha */}
-            {podeDecidir && !rejeitando && !aceito && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={enviando}
-                aria-busy={enviando || undefined}
-                onClick={() => enviar(null, onDesfazer)}
-              >
-                Desfazer justificativa
-              </button>
-            )}
-            {!aceitando && erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
-          </div>
-        )}
-        {/* a justificativa feita se lê em qualquer rodada; desfazer, só na que vale */}
-        {situacao === "justificada" && linha.decisao && (
-          <div className="espia-decisao">
-            <strong>{`Justificada por ${linha.decisao.autor} em ${formatarDataHora(linha.decisao.em)}`}</strong>
-            {juntoComOutras(linha.decisao) && <p className="espia-aviso">{juntoComOutras(linha.decisao)}</p>}
-            {/* a que nasce aprovada (aprovação desligada) também traz aprovada_por: só a aprovada depois diz quem */}
-            {aprovada && linha.decisao.aprovadaPor && (
-              <p className="espia-aviso">
-                {`Aprovada por ${linha.decisao.aprovadaPor}${linha.decisao.aprovadaEm ? ` em ${formatarDataHora(linha.decisao.aprovadaEm)}` : ""}`}
-              </p>
-            )}
-            {linha.decisao.texto && <p className="dialog-body">{linha.decisao.texto}</p>}
-            {podeDecidir && !aprovada && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={enviando}
-                aria-busy={enviando || undefined}
-                onClick={() => enviar(null, onDesfazer)}
-              >
-                Desfazer justificativa
-              </button>
-            )}
-            {/* a aprovada não se retira nem se refaz (o backend responde 409): antes, quem aprovou desfaz a aprovação */}
-            {podeDecidir && aprovada && souQuemAprovou && !desfazendoAprovacao && (
-              <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir("desfazerAprovacao")}>
-                Desfazer aprovação…
-              </button>
-            )}
-            {podeDecidir && aprovada && souQuemAprovou && desfazendoAprovacao && (
-              <div className="espia-decisao" role="group" aria-label="Desfazer a aprovação">
-                <p className="espia-aviso">
-                  A justificativa volta a aguardar aprovação, e o mês só fecha depois que ela for aprovada de novo.
-                </p>
-                <div className="cfg-form-botoes">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    disabled={enviando}
-                    aria-busy={enviando || undefined}
-                    onClick={() => enviar("desfazerAprovacao", onDesfazerAprovacao)}
-                  >
-                    Desfazer aprovação
-                  </button>
-                  <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir(null)}>
-                    Voltar
-                  </button>
-                </div>
-              </div>
-            )}
-            {podeDecidir && aprovada && !souQuemAprovou && (
-              <p className="espia-aviso">{`Para alterar ou retirar, ${linha.decisao.aprovadaPor} precisa desfazer a aprovação.`}</p>
-            )}
-            {!aceitando && erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
-          </div>
-        )}
-        {/* o valor do banco aceito e valendo (backend #217): desfazer o aceite é no detalhe da linha; o aprovado
-            por alguém antes sai pelo desfazer da aprovação, como a justificativa */}
-        {situacao === "aceita" && linha.decisao && (
-          <div className="espia-decisao">
-            <strong>{`${quemDecidiu(linha.decisao)} em ${formatarDataHora(linha.decisao.em)}`}</strong>
-            {juntoComOutras(linha.decisao) && <p className="espia-aviso">{juntoComOutras(linha.decisao)}</p>}
-            {aprovada && linha.decisao.aprovadaPor && (
-              <p className="espia-aviso">
-                {`Aprovado por ${linha.decisao.aprovadaPor}${linha.decisao.aprovadaEm ? ` em ${formatarDataHora(linha.decisao.aprovadaEm)}` : ""}`}
-              </p>
-            )}
-            {linha.decisao.texto && <p className="dialog-body">{linha.decisao.texto}</p>}
-            {podeDecidir && aprovada && souQuemAprovou && !desfazendoAprovacao && (
-              <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir("desfazerAprovacao")}>
-                Desfazer aprovação…
-              </button>
-            )}
-            {podeDecidir && aprovada && souQuemAprovou && desfazendoAprovacao && (
-              <div className="espia-decisao" role="group" aria-label="Desfazer a aprovação">
-                <p className="espia-aviso">
-                  O valor do banco aceito volta a aguardar aprovação, e o mês só fecha depois que for aprovado de novo.
-                </p>
-                <div className="cfg-form-botoes">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    disabled={enviando}
-                    aria-busy={enviando || undefined}
-                    onClick={() => enviar("desfazerAprovacao", onDesfazerAprovacao)}
-                  >
-                    Desfazer aprovação
-                  </button>
-                  <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir(null)}>
-                    Voltar
-                  </button>
-                </div>
-              </div>
-            )}
-            {podeDecidir && aprovada && !souQuemAprovou && (
-              <p className="espia-aviso">{`Para desfazer o aceite, ${linha.decisao.aprovadaPor} precisa desfazer a aprovação.`}</p>
-            )}
-            {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
-          </div>
-        )}
-        {!aceitando && !rejeitando && podeAceitar && (
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={enviando}
-            onClick={() => rascunho.abrir("aceitarValor")}
-          >
-            Aceitar valor do banco
-          </button>
-        )}
-        {aceitando && (
-          <form
-            className="espia-decisao"
-            onSubmit={(evento) => {
-              evento.preventDefault();
-              void enviar("aceitarValor", () => onAceitarValor(textos.aceitarValor ?? ""));
-            }}
-            noValidate
-            aria-label="Aceitar o valor do banco"
-          >
-            <ResumoDoAceite pontas={pontasDoAceite(linha, linhas)} />
-            <div className="field">
-              <label htmlFor={idObservacao}>Observação (opcional)</label>
-              <textarea
-                id={idObservacao}
-                className="input"
-                rows={2}
-                maxLength={1000}
-                value={textos.aceitarValor ?? ""}
-                disabled={enviando}
-                aria-describedby={erro ? idErro : undefined}
-                onChange={(evento) => rascunho.escrever("aceitarValor", evento.target.value)}
-              />
-            </div>
-            {erro && <MensagemErro id={idErro}>{erro}</MensagemErro>}
-            <div className="cfg-form-botoes">
-              <button type="submit" className="btn btn-secondary" disabled={enviando} aria-busy={enviando || undefined}>
-                Confirmar
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={enviando}
-                onClick={() => rascunho.descartar("aceitarValor")}
-              >
-                Voltar
-              </button>
-            </div>
-          </form>
-        )}
-        {justificando && (
-          <form className="espia-decisao" onSubmit={justificar} noValidate>
-            <div className="field">
-              <label htmlFor={idCampo}>Justificativa</label>
-              <MotivosProntos campo={idCampo} desligado={enviando} />
-              <textarea
-                id={idCampo}
-                className="input"
-                rows={3}
-                maxLength={LIMITE_DA_JUSTIFICATIVA}
-                value={textos.justificar ?? ""}
-                disabled={enviando}
-                aria-invalid={emBranco || undefined}
-                aria-describedby={`${idDica} ${idContador} ${idAviso}${mensagem ? ` ${idErro}` : ""}`}
-                onChange={(evento) => {
-                  rascunho.escrever("justificar", evento.target.value);
-                  if (evento.target.value.trim()) setEmBranco(false);
-                }}
-              />
-            </div>
-            <ContadorDoLimite id={idContador} texto={textos.justificar ?? ""} />
-            <DicaDoMotivo id={idDica} texto={textos.justificar ?? ""} />
-            <p id={idAviso} className="espia-aviso">
-              Fica no registro com o seu nome e o horário. Desfazer depois gera um novo registro.
-            </p>
-            {mensagem && <MensagemErro id={idErro}>{mensagem}</MensagemErro>}
-            <button type="submit" className="btn btn-secondary" disabled={enviando} aria-busy={enviando || undefined}>
-              Justificar
-            </button>
-          </form>
-        )}
-        {/* o backend não registra eventos por lançamento: sem evento, sem tabela vazia */}
-        {linha.historico.length > 0 && (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Quando</th>
-                <th>Evento</th>
-              </tr>
-            </thead>
-            <tbody>
-              {linha.historico.map((evento) => (
-                <tr key={`${evento.quando}-${evento.evento}`}>
-                  <td>{evento.quando}</td>
-                  <td>{evento.evento}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <div className="dialog-actions">
-          <button type="button" className="btn btn-secondary" onClick={fechar}>
-            Fechar
-          </button>
-          {/* o detalhe abre no painel sobre esta página, que fica montada: a janela sai antes */}
-          <Link href={detalhe} className="btn btn-primary" onClick={fechar}>
-            Abrir detalhe
-          </Link>
-        </div>
-      </div>
-    </dialog>
-  );
-}
-
-function Fechamento({
-  conciliacao,
-  onNovaConciliacao,
-}: {
-  conciliacao: Conciliacao;
-  onNovaConciliacao: () => void;
-}) {
-  const total = conciliacao.linhas.length;
-  const batidos = conciliacao.linhas.filter((linha) => estaResolvida(linha.status)).length;
-  const pendentes = total - batidos;
-
-  return (
-    <div style={{ padding: "44px 0 64px", display: "flex", flexDirection: "column", gap: 34 }}>
-      <div>
-        <div className="rotulo" style={{ marginBottom: 14 }}>
-          Mês conciliado
-        </div>
-        <h1 style={{ margin: "0 0 12px", fontSize: 42, fontWeight: 400 }}>
-          {pendentes === 0
-            ? `${conciliacao.mes} fechou sem divergência pendente.`
-            : `${conciliacao.mes} fechado com ${pendentes} ${pendentes === 1 ? "item revisado" : "itens revisados"}.`}
-        </h1>
-      </div>
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-          borderTop: "1px solid var(--color-divider)",
-          borderBottom: "1px solid var(--color-divider)",
-        }}
-      >
-        <div style={{ padding: "18px 0" }}>
-          <span className="rotulo" style={{ display: "block" }}>Lançamentos</span>
-          <span className="font-titulo" style={{ fontSize: 34 }}>{total}</span>
-        </div>
-        <div style={{ padding: "18px 0" }}>
-          <span className="rotulo" style={{ display: "block" }}>
-            Conciliados automaticamente
-          </span>
-          <span className="font-titulo" style={{ fontSize: 34 }}>{batidos}</span>
-        </div>
-        <div style={{ padding: "18px 0" }}>
-          <span className="rotulo" style={{ display: "block" }}>
-            Revisados manualmente
-          </span>
-          <span className="font-titulo" style={{ fontSize: 34 }}>{pendentes}</span>
-        </div>
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={onNovaConciliacao}
-          style={{ fontSize: 15, padding: "12px 22px" }}
-        >
-          Começar o próximo mês
-        </button>
-      </div>
-    </div>
-  );
-}
-
-
-// A busca, a ordenação, a soma e a seleção continuam sobre a lista inteira.
-// Acrescentar blocos mantém as linhas anteriores no DOM, inclusive o foco de teclado.
-const TAMANHO_DO_BLOCO = 200;
-// O bloco entra em trechos: o clique num filtro só espera o primeiro, que já enche a tela, e os outros vêm em
-// transições, que o próximo clique interrompe. Com as 200 linhas de uma vez, um computador lento travava ~0,9 s.
-const TRECHO = 50;
-
-function useBlocosDaTabela(ordenadas: LinhaComparacao[], vista: string) {
-  // Uma decisão atualiza as linhas sem mudar a vista. Não desmontar o trecho em que o usuário trabalha.
-  const corpo = useRef<HTMLTableSectionElement>(null);
-  const [janela, setJanela] = useState({ vista, limite: TRECHO, alvo: TAMANHO_DO_BLOCO });
-  const proximoBloco = useRef<HTMLButtonElement>(null);
-  const focarNova = useRef<number | null>(null);
-  if (janela.vista !== vista) {
-    setJanela({ vista, limite: TRECHO, alvo: TAMANHO_DO_BLOCO });
-  }
-  const { limite, alvo } = janela;
-  const enchendo = limite < Math.min(alvo, ordenadas.length);
-  useEffect(() => {
-    if (!enchendo) return;
-    startTransition(() => setJanela((atual) =>
-      atual.vista === vista ? { ...atual, limite: Math.min(atual.alvo, atual.limite + TRECHO) } : atual));
-  }, [enchendo, limite, vista]);
-  const montadas = useMemo(() => {
-    let fim = limite;
-    if (fim >= ordenadas.length) return ordenadas;
-    // Não cortar um lote entre a ponta única e os seus membros.
-    const grupo = ordenadas[fim - 1].grupoId;
-    if (grupo) while (ordenadas[fim]?.grupoId === grupo) fim++;
-    return ordenadas.slice(0, fim);
-  }, [ordenadas, limite]);
-  const quantas = enchendo ? Math.min(alvo, ordenadas.length) : montadas.length;
-
-  const revelar = useCallback((indice: number) => {
-    if (indice < montadas.length) return;
-    // a linha pedida entra já (o painel rola até ela); o resto do bloco vem em trechos
-    setJanela({ vista, limite: Math.min(indice, ordenadas.length - 1) + 1, alvo: indice + TAMANHO_DO_BLOCO });
-  }, [montadas.length, ordenadas.length, vista]);
-
-  useEffect(() => {
-    const botao = proximoBloco.current;
-    if (enchendo || !botao || typeof IntersectionObserver === "undefined") return;
-    let ativo = true;
-    const observador = new IntersectionObserver(([entrada]) => {
-      if (ativo && entrada.isIntersecting && document.activeElement !== botao) revelar(montadas.length);
-    }, { rootMargin: "800px 0px" });
-    observador.observe(botao);
-    return () => {
-      ativo = false;
-      observador.disconnect();
-    };
-  }, [enchendo, revelar, montadas.length]);
-
-  useLayoutEffect(() => {
-    const indice = focarNova.current;
-    if (indice === null) return;
-    focarNova.current = null;
-    const novas = corpo.current?.rows;
-    if (!novas) return;
-    for (let i = indice; i < novas.length; i++) {
-      const controle = novas[i].querySelector<HTMLElement>("input:enabled, button:enabled, a[href]");
-      if (controle) {
-        controle.focus();
-        break;
-      }
-    }
-  }, [montadas]);
-
-  function mostrarMais() {
-    // com o bloco ainda enchendo, o botão já conta as 200: monta o que falta antes de medir onde começam as novas
-    if (enchendo) flushSync(() => setJanela({ vista, limite: alvo, alvo }));
-    // Um lote recolhido ocupa menos linhas no DOM que no resultado.
-    focarNova.current = corpo.current?.rows.length ?? null;
-    revelar(quantas);
-  }
-
-  return { montadas, quantas, corpo, proximoBloco, mostrarMais, revelar };
-}
-
-/** Mantém os cálculos independentes de foco, painel e abertura do cartão. */
-function useLinhas(
-  linhas: LinhaComparacao[], rodada: number, filtro: Filtro, termo: string, direcao: Direcao,
-  ocultar: boolean, ordem: Ordem, selecionadas: ReadonlySet<string>,
-) {
-  const dados = useMemo(() => {
-    const emRevisao = filtrarLinhas(linhas, "revisao", rodada);
-    const justificadas = filtrarLinhas(linhas, "justificadas", rodada);
-    const aceitas = filtrarLinhas(linhas, "aceitas", rodada);
-    const conferidas = emRevisao.filter((linha) => situacaoDaLinha(linha, rodada) === "conferida").length;
-    const aguardando = emRevisao.filter((linha) => situacaoDaLinha(linha, rodada) === "aguardando").length;
-    const porChave = new Map(linhas.map((linha) => [chaveDaLinha(linha), linha]));
-    return { emRevisao, justificadas, aceitas, conferidas, aguardando, larguraValor: larguraDoValor(linhas), agrupamentos: contarGrupos(linhas), porChave };
-  }, [linhas, rodada]);
-
-  const ocultarAtivo = ocultar && dados.conferidas > 0;
-  const porFiltro = useMemo(() => filtrarLinhas(linhas, filtro, rodada), [linhas, filtro, rodada]);
-  const porBusca = useMemo(() => buscarLinhas(porFiltro, termo), [porFiltro, termo]);
-  const porDirecao = useMemo(() => filtrarDirecao(porBusca, direcao), [porBusca, direcao]);
-  const visiveis = useMemo(() => ocultarAtivo
-    ? porDirecao.filter((linha) => situacaoDaLinha(linha, rodada) !== "conferida")
-    : porDirecao, [ocultarAtivo, porDirecao, rodada]);
-
-  const vista = useMemo(() => {
-    const ordenadas = juntarGrupos(ordenarLinhas(visiveis, ordem));
-    const indices = new Map(ordenadas.map((linha, i) => [chaveDaLinha(linha), i]));
-    const selecionaveisAVista = ordenadas.filter(podeSelecionar).map(chaveDaLinha);
-    return { ordenadas, indices, selecionaveisAVista, lotes: montarLotes(ordenadas) };
-  }, [visiveis, ordem]);
-
-  // A seleção inclui linhas fora do filtro. Mantém a ordem do extrato nas somas e nos lotes.
-  const marcacao = useMemo(() => {
-    const chavesSelecionadas = selecionadas.size ? limparSelecao(selecionadas, linhas) : [];
-    const valendo = new Set(chavesSelecionadas);
-    const marcadas = valendo.size ? linhas.filter((linha) => valendo.has(chaveDaLinha(linha))) : [];
-    const paraAprovar = marcadas.filter((linha) => situacaoDaLinha(linha, rodada) === "aguardando").map(chaveDaLinha);
-    const paraJustificar = marcadas.filter((linha) => linha.decisao?.tipo !== "valor_do_banco_aceito");
-    const quantidadeJustificadas = paraJustificar.filter((linha) => linha.decisao?.tipo === "justificada").length;
-    return { chavesSelecionadas, valendo, soma: somarLinhas(marcadas), paraAprovar, paraJustificar, quantidadeJustificadas };
-  }, [linhas, rodada, selecionadas]);
-
-  const todasSelecionadas = useMemo(() => vista.selecionaveisAVista.length > 0 &&
-    vista.selecionaveisAVista.every((chave) => marcacao.valendo.has(chave)), [vista, marcacao]);
-  return {
-    ...dados, ...vista, ...marcacao, todasSelecionadas, ocultarAtivo,
-    ocultouTodas: ocultarAtivo && porDirecao.length > 0 && visiveis.length === 0,
-    vazioPorDirecao: direcao !== "todas" && porBusca.length > 0 && porDirecao.length === 0,
-  };
-}
-
-type AcoesDaTabela = {
-  setCartao: React.Dispatch<React.SetStateAction<CartaoAberto | null>>;
-  setChaveAberta: (chave: string) => void;
-  setLotesFechados: React.Dispatch<React.SetStateAction<Set<string>>>;
-  cancelarFechamento: () => void;
-  agendarFechamento: (fechar: () => void) => void;
-  ponteiroEm: React.RefObject<number>;
-  conferir: (linha: LinhaComparacao) => Promise<void>;
-  alternarSelecao: (chave: string) => void;
-  focar: (linha: LinhaComparacao) => void;
-  fixar: (linha: LinhaComparacao) => void;
-  detalhe: (id: string) => void;
-};
-
-function useAcoesDaTabela(acoes: AcoesDaTabela) {
-  const atuais = useRef(acoes);
-  useLayoutEffect(() => {
-    atuais.current = acoes;
-  });
-  return atuais;
-}
-
-const LinhaDaTabela = memo(function LinhaDaTabela({
-  linha, lote, loteAberto, marcada, focada, fixa, comDica, idCartao, painel, podeDecidir, rodadaDasLinhas, acoes,
-}: {
-  linha: LinhaComparacao;
-  lote: { ponta: LinhaComparacao; membros: LinhaComparacao[] } | undefined;
-  loteAberto: boolean;
-  marcada: boolean;
-  focada: boolean;
-  fixa: boolean;
-  comDica: boolean;
-  idCartao: string;
-  painel: boolean;
-  podeDecidir: boolean;
-  rodadaDasLinhas: number;
-  acoes: React.RefObject<AcoesDaTabela>;
-}) {
-  const idDoGrupo = linha.grupoId ? `${idCartao}-grupo-${linha.grupoId}` : undefined;
-  const status = statusDaLinha(linha);
-  const situacao = situacaoDaLinha(linha, rodadaDasLinhas);
-  // conferida ou justificada, a linha sai da cor da categoria: alguém já cuidou dela
-  const tom = tomDaLinha(linha, rodadaDasLinhas);
-  const { banco, sistema } = ladosDaLinha(linha);
-  // o cartão só nas linhas que pedem revisão, como na landing: nas batidas seria ruído
-  const comCartao = !estaResolvida(linha.status);
-  // o campo errado fica vermelho, para o olho achar de longe tudo o que falta
-  // resolver: a data na "Data diverge", o valor no resto (o valor que diverge, o
-  // que falta do outro lado, a duplicidade, a tarifa). A justificada e a conferida
-  // já têm alguém cuidando delas e ficam sem.
-  const campoErrado =
-    situacao === "a_conferir" ? (linha.status === "divergente_data" ? "data" : "valor") : null;
-  const diverge = (campo: "valor" | "data") => (campoErrado === campo ? "true" : undefined);
-  // e o texto dele vai numa marca, com fundo, que acende mais com o ponteiro na linha
-  const marcar = (campo: "valor" | "data", texto: string) =>
-    diverge(campo) ? <span className="marca-diverge">{texto}</span> : texto;
-  // a descrição fica numa linha só (globals.css); o texto inteiro vem na dica do
-  // navegador, menos onde o cartão abre, que já traz as duas inteiras
-  const dica = (descricao: string) => (painel || !comCartao ? descricao : undefined);
-  // o cartão sai do selo do status, centrado nele: é o veredito que ele explica
-  const abrirCartao = (tr: Element) => {
-    acoes.current.cancelarFechamento();
-    acoes.current.setCartao({
-      linha,
-      ancora: (tr.querySelector(".celula-status .selo") ?? tr.querySelector(".celula-status") ?? tr).getBoundingClientRect(),
-    });
-  };
-  const focar = (alvo: LinhaComparacao) => acoes.current.focar(alvo);
-  const fixar = (alvo: LinhaComparacao) => acoes.current.fixar(alvo);
-  const fecharCartao = () =>
-    acoes.current.setCartao((atual) => (atual?.linha.id === linha.id ? null : atual));
-  const fecharCartaoDepois = () => acoes.current.agendarFechamento(fecharCartao);
-  // botão de verdade: a linha inteira com onClick não era alcançável por
-  // teclado. Fica na descrição do banco; sem lançamento no banco, na do sistema.
-  const abrir = (descricao: string, alvo: LinhaComparacao = linha) => (
-    <button
-      type="button"
-      className="celula-abrir"
-      title={dica(descricao)}
-      aria-describedby={comDica ? idCartao : undefined}
-      // com o painel, um clique na descrição só escolhe a linha (como na tabela: um clique
-      // escolhe, dois abrem); a janela da linha fica para as telas sem margem
-      onClick={() => {
-        if (painel) {
-          fixar(alvo);
-          return;
-        }
-        acoes.current.setCartao(null);
-        acoes.current.setChaveAberta(chaveDaLinha(alvo));
-      }}
-      onFocus={(evento) => {
-        // o cartão no foco é do teclado. No toque, o foco chega antes do clique e o cartão abria
-        // por cima da descrição (nos cartões do celular o selo fica logo abaixo dela): o dedo
-        // soltava em cima do cartão, o clique não chegava ao botão e a janela só abria no segundo toque
-        // ponytail: um segundo de janela cobre o toque demorado; :focus-visible faria o mesmo sem
-        // relógio, mas o jsdom dos testes não separa teclado de ponteiro
-        const porPonteiro = performance.now() - acoes.current.ponteiroEm.current < FOCO_DO_PONTEIRO_MS;
-        if (painel) focar(alvo);
-        else if (comCartao && !porPonteiro) abrirCartao(evento.currentTarget.closest("tr")!);
-      }}
-      onBlur={painel ? undefined : fecharCartao}
-      onKeyDown={(evento) => evento.key === "Escape" && fecharCartao()}
-    >
-      {descricao}
-    </button>
-  );
-  // um lote conciliado por soma é uma linha só: a ponta única de um lado e, do outro, o resumo dos
-  // lançamentos que a somam; abrir o resumo mostra cada um deles logo abaixo
-  const ehPonta = lote?.ponta === linha;
-  const pontaNoBanco = lote ? lote.ponta.valorBanco !== null : false;
-  const celulasDe = (l: LinhaComparacao, lado: "banco" | "sistema") => {
-    const dados = ladosDaLinha(l)[lado];
-    if (!dados) return null;
-    const folha = lado === "banco" ? "folha-banco" : "folha-sistema";
-    const valor = lado === "banco" ? l.valorBanco : l.valorSistema;
-    const rotulo = lado === "banco" ? ["Data", "Descrição", "Banco"] : ["Data no sistema", "Descrição no sistema", "Sistema"];
-    return (
-      <>
-        <td role="cell" data-rotulo={rotulo[0]} className={`dash-celula-fraca ${folha}`}>{dados.data}</td>
-        <td role="cell" data-rotulo={rotulo[1]} data-destaque="true" className={`${folha} celula-descricao`} title={dica(dados.descricao)}>
-          {abrir(dados.descricao, l)}
-        </td>
-        <td role="cell" data-rotulo={rotulo[2]} className={`dash-valor-celula ${folha}`}>
-          {valor !== null ? formatarMoeda(valor) : "—"}
-        </td>
-      </>
-    );
-  };
-  // o outro lado da ponta: quantos lançamentos somam e o total, com o botão que abre a lista
-  const resumoDoLote = (lado: "banco" | "sistema") => {
-    if (!lote || !linha.grupoId) return null;
-    const grupoId = linha.grupoId;
-    const quantos = lote.membros.length;
-    return (
-      <td role="cell" colSpan={3} data-rotulo={lado === "banco" ? "Banco" : "Sistema"} className={lado === "banco" ? "folha-banco" : "folha-sistema"}>
-        <button
-          type="button"
-          id={idDoGrupo}
-          className="lote-resumo"
-          title={`${quantos} lançamentos ${lado === "banco" ? "do banco" : "do sistema"} somam ${formatarMoeda(Math.abs(lote.ponta.valorBanco ?? lote.ponta.valorSistema ?? 0))}${lote.membros[0]?.grupo?.maiorDesvioDias ? ` · até ${lote.membros[0].grupo.maiorDesvioDias} dia(s) de diferença` : ""}`}
-          aria-expanded={loteAberto}
-          onClick={() =>
-            acoes.current.setLotesFechados((atual) => {
-              const proximo = new Set(atual);
-              if (!proximo.delete(grupoId)) proximo.add(grupoId);
-              return proximo;
-            })
-          }
-        >
-          <span className="lote-resumo-seta" aria-hidden="true">{loteAberto ? "▾" : "▸"}</span>
-          <span className="lote-resumo-texto">{quantos} lançamentos somados</span>
-          <span className="lote-resumo-acao">{loteAberto ? "Recolher" : "Ver lançamentos"}</span>
-        </button>
-      </td>
-    );
-  };
-  return (
-    <>
-    {lote && !ehPonta ? (
-      loteAberto && (
-        <tr role="row" data-tom={tom} data-situacao={situacao} data-lote-membro="" data-chave-linha={chaveDaLinha(linha)}>
-          <td role="cell" className="celula-selecao" />
-          {pontaNoBanco ? <td role="cell" colSpan={3} className="folha-banco" /> : celulasDe(linha, "banco")}
-          <td role="cell" data-rotulo="Status" className="celula-status" />
-          {pontaNoBanco ? celulasDe(linha, "sistema") : <td role="cell" colSpan={3} className="folha-sistema" />}
-          {podeDecidir && <td role="cell" className="celula-conferir" />}
-        </tr>
-      )
-    ) : (
-    /* o tom do status pinta o hover: a linha acende na cor do veredito dela */
-    <tr
-      role="row"
-      data-tom={tom}
-      data-situacao={situacao}
-      data-chave-linha={chaveDaLinha(linha)}
-      data-foco={focada ? "" : undefined}
-      data-fixo={fixa ? "" : undefined}
-      onMouseEnter={
-        painel
-          ? () => focar(linha)
-          : comCartao
-            ? (evento) => temHover() && !emCartao(evento.currentTarget) && abrirCartao(evento.currentTarget)
-            : undefined
-      }
-      onMouseLeave={painel ? undefined : comCartao ? fecharCartaoDepois : undefined}
-      onClick={
-        painel
-          ? (evento) => {
-              if ((evento.target as Element).closest("button, a, input")) return;
-              fixar(linha);
-            }
-          : undefined
-      }
-      // atalho para o detalhe inteiro; o círculo de conferir e a descrição (que abre o
-      // espia, e trata o segundo clique lá) ficam com os cliques deles; com o painel a
-      // descrição não abre a janela, então o duplo clique nela também leva ao detalhe
-      onDoubleClick={(evento) => {
-        if ((evento.target as Element).closest(painel ? "button:not(.celula-abrir), a, input" : "button, a, input")) return;
-        // o duplo clique do navegador seleciona a palavra; ela ficaria azul atrás do painel
-        window.getSelection()?.removeAllRanges();
-        acoes.current.setCartao(null);
-        acoes.current.detalhe(linha.id);
-      }}
-    >
-      <td role="cell" className="celula-selecao">
-        {podeSelecionar(linha) && (
-          <input
-            type="checkbox"
-            aria-label={`Selecionar: ${linha.data} ${linha.descricao}`}
-            checked={marcada}
-            onChange={() => acoes.current.alternarSelecao(chaveDaLinha(linha))}
-          />
-        )}
-      </td>
-      {banco ? (
-        <>
-          <td
-            role="cell"
-            data-rotulo="Data"
-            data-diverge={diverge("data")}
-            className="dash-celula-fraca folha-banco"
-          >
-            {marcar("data", banco.data)}
-          </td>
-          <td
-            role="cell"
-            data-rotulo="Descrição"
-            data-destaque="true"
-            className="folha-banco celula-descricao"
-            title={dica(banco.descricao)}
-          >
-            {abrir(banco.descricao)}
-          </td>
-          <td
-            role="cell"
-            data-rotulo="Banco"
-            data-diverge={diverge("valor")}
-            className="dash-valor-celula folha-banco"
-          >
-            {linha.valorBanco !== null ? marcar("valor", formatarMoeda(linha.valorBanco)) : "—"}
-          </td>
-        </>
-      ) : ehPonta ? (
-        resumoDoLote("banco")
-      ) : (
-        // uma célula só no lugar de três traços: a folha diz que falta, não que está em branco
-        <td role="cell" colSpan={3} data-rotulo="Banco" className="folha-banco folha-vazia">
-          <span className="folha-vazia-marca">sem lançamento no banco</span>
-        </td>
-      )}
-      {/* o nome curto cabe no eixo; o inteiro fica para o leitor de tela. Todo status leva
-          o selo na cor dele, o Conciliado em verde (a pedido de clientes: acham mais fácil) */}
-      <td role="cell" data-rotulo="Status" className="celula-status">
-        <span className={`selo selo-${tom}`} aria-hidden="true">
-          {seloDaLinha(linha, rodadaDasLinhas).rotulo}
-        </span>
-        <span className="sr-only">
-          {situacao === "aguardando"
-            ? `${status.rotulo} · ${linha.decisao?.tipo === "valor_do_banco_aceito" ? "valor do banco aceito" : "justificada"}, aguardando aprovação`
-            : rotuloComDecisao(status.rotulo, situacao)}
-        </span>
-      </td>
-      {sistema ? (
-        <>
-          <td
-            role="cell"
-            data-rotulo="Data no sistema"
-            data-diverge={diverge("data")}
-            className="dash-celula-fraca folha-sistema"
-          >
-            {marcar("data", sistema.data)}
-          </td>
-          <td
-            role="cell"
-            data-rotulo="Descrição no sistema"
-            data-destaque={banco ? undefined : "true"}
-            className="folha-sistema celula-descricao"
-            title={dica(sistema.descricao)}
-          >
-            {banco ? <span className="celula-texto">{sistema.descricao}</span> : abrir(sistema.descricao)}
-          </td>
-          <td
-            role="cell"
-            data-rotulo="Sistema"
-            data-diverge={diverge("valor")}
-            className="dash-valor-celula folha-sistema"
-          >
-            {linha.valorSistema !== null ? marcar("valor", formatarMoeda(linha.valorSistema)) : "—"}
-          </td>
-        </>
-      ) : ehPonta ? (
-        resumoDoLote("sistema")
-      ) : (
-        <td role="cell" colSpan={3} data-rotulo="Sistema" className="folha-sistema folha-vazia">
-          <span className="folha-vazia-marca">sem lançamento no sistema</span>
-        </td>
-      )}
-      {podeDecidir && (
-        <td role="cell" data-rotulo="Visto" className="celula-conferir">
-          {(situacao === "a_conferir" || situacao === "conferida") && (
-            <CirculoDeConferir
-              linha={linha}
-              conferida={situacao === "conferida"}
-              voltou={continuaDivergindo(linha, rodadaDasLinhas)}
-              onConferir={() => acoes.current.conferir(linha)}
-            />
-          )}
-        </td>
-      )}
-    </tr>
-    )}
-    </>
-  );
-});
