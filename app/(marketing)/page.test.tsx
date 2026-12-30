@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { fonteDestaque } from "./fonte-destaque";
-import LandingPage from "./page";
+import LandingPage, { metadata } from "./page";
 
 // a landing aqui é a de sempre, sem depoimentos: nem a lista real, quando eles chegarem, nem os de
 // exemplo (que dependem do ambiente) podem mudar estes testes. A landing com depoimentos é
@@ -36,6 +36,8 @@ describe("LandingPage", () => {
     const hero = within(secoes(container)[0]);
     expect(hero.getByRole("heading", { name: "Pare de conciliar extrato à mão." })).toBeInTheDocument();
     expect(hero.getByRole("link", { name: "Começar agora" })).toHaveAttribute("href", "/cadastro");
+    expect(hero.getByText("O Ledgr não pede a senha do banco.")).toBeInTheDocument();
+    expect(hero.queryByText(/não fica guardado/)).not.toBeInTheDocument();
   });
 
   it("says in the hero that you keep your system and nobody checks line by line", async () => {
@@ -105,9 +107,9 @@ describe("LandingPage", () => {
       ["Sem trocar de sistema, e sem voltar para o manual.", ["e sem voltar para o manual."]],
       ["Pergunte à sua IA como está o seu mês.", ["o seu mês."]],
       ["O extrato do banco é sempre a fonte da verdade.", ["a fonte da verdade."]],
-      ["Perguntas que sempre aparecem", ["sempre aparecem"]],
       ["Para quem fecha o mês, sozinho ou com equipe.", ["sozinho ou com equipe."]],
       ["Preço fechado, pelo tamanho do mês.", ["pelo tamanho do mês."]],
+      ["Perguntas que sempre aparecem", ["sempre aparecem"]],
     ]);
   });
 
@@ -558,15 +560,20 @@ describe("LandingPage", () => {
     render(await LandingPage());
     expect(document.body.textContent).not.toContain("14 dias grátis");
     expect(document.querySelector(".regua-mede")!.textContent).not.toMatch(/R\$ ?\d/);
+    expect(within(document.getElementById("preco")!).getByText("A cobrança ainda não está no ar.")).toBeInTheDocument();
   });
 
-  it("shows no price, only the free trial, until the final prices are in the live catalogue (#302)", async () => {
+  it("shows no price, only the free trial, until the final prices are in the live catalogue (#302)", async ({ onTestFinished }) => {
+    onTestFinished(() => void vi.unstubAllEnvs());
     vi.stubEnv("NEXT_PUBLIC_LEDGR_COBRANCA", "1");
     render(await LandingPage());
     // só a régua: o resto da seção tem os exemplos da conciliação, com valores
     const regua = document.querySelector(".regua-mede")!;
     expect(regua.textContent).toContain("14 dias grátis");
     expect(regua.textContent).not.toMatch(/R\$ ?\d/);
+    const hero = within(document.querySelector("main > section")!);
+    expect(hero.getByText(/14 dias grátis, sem cartão/)).toBeInTheDocument();
+    expect(within(document.getElementById("preco")!).queryByText("A cobrança ainda não está no ar.")).toBeNull();
   });
 
   it("shows what comes in every plan as a trail of cards, with the page's own August in the demos", async () => {
@@ -719,6 +726,27 @@ describe("LandingPage", () => {
     expect(screen.getByText(/a cobrança ainda não está no ar/)).toBeInTheDocument();
   });
 
+  it("puts the FAQ after the prices, keeping the #perguntas anchor", async () => {
+    const { container } = render(await LandingPage());
+    expect(document.getElementById("preco")!.nextElementSibling).toBe(document.getElementById("perguntas"));
+    expect(document.getElementById("perguntas")!.nextElementSibling).toBe(container.querySelector("footer"));
+    expect(within(container.querySelector("footer")!).getByRole("link", { name: "Perguntas" })).toHaveAttribute("href", "#perguntas");
+    expect(document.getElementById("perguntas")).toHaveClass("onda", "onda-escura");
+    expect(document.getElementById("perguntas")).toHaveAttribute("style", expect.stringContaining("var(--color-bg)"));
+    expect(document.getElementById("para-quem")).toHaveAttribute("style", expect.stringContaining("var(--color-surface)"));
+    expect(document.getElementById("preco")).toHaveClass("onda", "onda-superficie");
+    expect(container.querySelector("footer")).toHaveClass("onda", "onda-papel");
+  });
+
+  it("with billing on, describes cancellation as the app and the Terms do", async ({ onTestFinished }) => {
+    onTestFinished(() => void vi.unstubAllEnvs());
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_COBRANCA", "1");
+    render(await LandingPage());
+    expect(screen.getByText(/O administrador cancela em Assinatura, no portal da Stripe/)).toBeInTheDocument();
+    expect(screen.getByText(/podem ser pedidos por e-mail, como dizem os Termos/)).toBeInTheDocument();
+    expect(screen.queryByText(/a cobrança ainda não está no ar/)).not.toBeInTheDocument();
+  });
+
   it("marks the plans by volume on the ruler, and keeps the section's own start button", async () => {
     render(await LandingPage());
     const preco = within(document.getElementById("preco")!);
@@ -761,5 +789,10 @@ describe("LandingPage", () => {
     expect(footer.getByRole("link", { name: "LGPD" })).toHaveAttribute("href", "/privacidade#direitos");
     // sem ano: a página fica pronta no build, e um ano escrito ali envelhece
     expect(screen.getByText("© Ledgr · Passo Fundo, RS")).toBeInTheDocument();
+  });
+
+  it("uses the home title for accounting offices, without changing the rest of the metadata", () => {
+    expect(metadata.title).toBe("Ledgr · Conciliação bancária para escritórios de contabilidade");
+    expect(metadata.openGraph).toBeUndefined();
   });
 });
