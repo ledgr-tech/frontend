@@ -61,7 +61,7 @@ export function rotuloDoVolume(passo: number): string {
 export const DETALHES: Record<Indicado, { para: string; itens: [texto: string, emBreve?: true][]; tag?: string }> = {
   essencial: {
     para: "Para a empresa que concilia o próprio banco.",
-    itens: [["Conciliação banco × sistema"], ["Fechamento do mês com relatório em PDF"], ["Histórico das conciliações"], ["Convites para a equipe"]],
+    itens: [["Conciliação banco × sistema, com o motivo de cada diferença"], ["Fechamento do mês com relatório em PDF"], ["Histórico das conciliações"], ["Convites para a equipe"]],
   },
   padrao: {
     para: "Para o escritório que concilia os clientes.",
