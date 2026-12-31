@@ -1,5 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { semSessao, semTokenNaTrilha, semTokenNoEvento } from "./sentry";
+import { opcoesDoSentry, semSessao, semTokenNaTrilha, semTokenNoEvento } from "./sentry";
+
+describe("opcoesDoSentry", () => {
+  it("manda só o erro: sem cookie, cabeçalho, corpo, busca do endereço, variável da pilha nem dado da IA", () => {
+    // a lista inteira, e não campo a campo: uma opção nova ou trocada precisa passar por aqui
+    expect(opcoesDoSentry("production").dataCollection).toEqual({
+      userInfo: false,
+      cookies: false,
+      httpHeaders: false,
+      httpBodies: [],
+      urlQueryParams: false,
+      stackFrameVariables: false,
+      genAI: { inputs: false, outputs: false },
+      mcp: { inputs: false, outputs: false },
+    });
+  });
+
+  it("não mede desempenho e passa os filtros da trilha, do evento e da sessão", () => {
+    expect(opcoesDoSentry("preview")).toMatchObject({
+      environment: "preview",
+      tracesSampleRate: 0,
+      integrations: semSessao,
+      beforeBreadcrumb: semTokenNaTrilha,
+      beforeSend: semTokenNoEvento,
+    });
+  });
+});
 
 describe("semTokenNaTrilha", () => {
   it("tira o token do fragmento da navegação e das chamadas", () => {

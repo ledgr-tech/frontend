@@ -38,6 +38,12 @@ describe("buscarLancamentos", () => {
     expect(chamarBackend).not.toHaveBeenCalled();
   });
 
+  it("sem sessão, pede para entrar de novo em vez de assumir a demonstração", async () => {
+    emailDaSessao.mockResolvedValue(null);
+    expect(await buscarLancamentos("tarifa")).toMatchObject({ ok: false, status: 401 });
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
   it("se não consegue ler a sessão, não chama o backend nem assume demonstração", async () => {
     emailDaSessao.mockRejectedValue(new Error("sessão indisponível"));
     expect(await buscarLancamentos("tarifa")).toEqual({ ok: false, status: 0, erro: SEM_SERVIDOR });

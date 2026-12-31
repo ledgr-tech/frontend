@@ -1,6 +1,6 @@
 "use server";
 
-import { ErroBackend, chamarBackend, ehContaInativa, emailDaSessao } from "@/lib/backend";
+import { ErroBackend, chamarBackend, ehContaInativa, emailDaSessao, sessaoAusente } from "@/lib/backend";
 import { ehContaDeDemonstracao } from "@/lib/demo";
 import type { Falha, Resultado } from "../conciliacoes/acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
@@ -82,7 +82,9 @@ export async function perguntarAoAssistente(
   }
   // a demonstração é de qualquer visitante: cada pergunta dela gastaria o limite diário global do
   // backend, que é o dos clientes também. Lá, a conversa fica com o roteiro do mês e a Central
-  if (ehContaDeDemonstracao(await emailDaSessao())) {
+  const email = await emailDaSessao();
+  if (!email) return traduzir(sessaoAusente());
+  if (ehContaDeDemonstracao(email)) {
     return { ok: false, status: 503, erro: "O assistente está indisponível no momento." };
   }
   const turnos = (Array.isArray(historico) ? historico : [])
