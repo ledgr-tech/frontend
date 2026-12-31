@@ -235,7 +235,7 @@ export default function LoginPage() {
     setMexeu(false);
     setEntrando(true);
     if (googleLigado()) {
-      irAoGoogle(voltar())
+      irAoGoogle(voltar(), manterSessao)
         .then(() => {
           setEntrando(false);
           setErroGoogle(MENSAGEM_GOOGLE.indisponivel);

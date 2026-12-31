@@ -241,6 +241,20 @@ describe("LoginPage", () => {
     expect(screen.getByRole("button", { name: "Entrar com Google" })).toBeDisabled();
   });
 
+  it("leva ao Google a escolha de manter a sessão", async () => {
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_GOOGLE", "1");
+    entrarComGoogle.mockResolvedValue(false);
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.click(screen.getByRole("button", { name: "Entrar com Google" }));
+    expect(entrarComGoogle).toHaveBeenLastCalledWith(null, true);
+
+    await user.click(screen.getByRole("checkbox", { name: "Manter sessão ativa" }));
+    await user.click(screen.getByRole("button", { name: "Entrar com Google" }));
+    expect(entrarComGoogle).toHaveBeenLastCalledWith(null, false);
+  });
+
   // Next 16 rejeita a action com o redirect enquanto a página já vai ao Google: não pode piscar erro
   it("shows no error while the action redirects to Google", async () => {
     vi.stubEnv("NEXT_PUBLIC_LEDGR_GOOGLE", "1");

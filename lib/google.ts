@@ -32,6 +32,13 @@ export const COOKIE_VINCULO_GOOGLE = "ledgr-vinculo-google";
  */
 export const COOKIE_VOLTAR_GOOGLE = "ledgr-voltar-google";
 
+/**
+ * Quem desmarcou "Manter sessão ativa" e foi ao Google: a escolha espera neste cookie httpOnly, pelo tempo do
+ * `id_token`, porque pode passar pelo cadastro. Na volta, a sessão termina com o navegador, como no login com
+ * senha (`app/api/auth/[...nextauth]/route.ts` e `cadastrarComGoogle`).
+ */
+export const COOKIE_NAO_MANTER_GOOGLE = "ledgr-nao-manter-google";
+
 /** O que volta ao login quando o Google não abre a sessão: vai em `/login?google=<erro>`. */
 export type ErroGoogle =
   | "email_com_senha"

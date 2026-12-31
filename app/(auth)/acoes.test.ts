@@ -396,6 +396,28 @@ describe("entrarComGoogle", () => {
     expect(await voltarDaIdaAoGoogle()).toBeNull();
   });
 
+  it("com 'Manter sessão ativa' desmarcada, a escolha espera num cookie httpOnly pela volta", async () => {
+    vi.stubEnv("AUTH_GOOGLE_ID", "client-id");
+    await entrarComGoogle(null, false);
+
+    expect(cookiesGravados).toHaveBeenCalledWith(
+      "ledgr-nao-manter-google",
+      "1",
+      expect.objectContaining({ httpOnly: true, sameSite: "lax", path: "/", maxAge: 3600 }),
+    );
+    expect(cookiesGravados.mock.invocationCallOrder[0]).toBeLessThan(signIn.mock.invocationCallOrder[0]);
+  });
+
+  it("marcada, ou vinda do cadastro, a escolha de uma ida anterior sai", async () => {
+    vi.stubEnv("AUTH_GOOGLE_ID", "client-id");
+    for (const escolha of [[null, true], []] as [null, boolean][]) {
+      cookiesApagados.mockReset();
+      await entrarComGoogle(...escolha);
+      expect(cookiesApagados).toHaveBeenCalledWith("ledgr-nao-manter-google");
+    }
+    expect(cookiesGravados).not.toHaveBeenCalled();
+  });
+
   it("não chama o NextAuth quando o servidor não tem o provider", async () => {
     vi.stubEnv("AUTH_GOOGLE_ID", "");
     expect(await entrarComGoogle()).toBe(false);
@@ -438,6 +460,25 @@ describe("cadastrarComGoogle", () => {
       nome: "Ana Souza",
     });
     expect(signIn).toHaveBeenCalledWith("google-cadastro", { redirect: false });
+  });
+
+  it("quem desmarcou 'Manter sessão ativa' antes do Google sai do cadastro com a sessão do navegador", async () => {
+    respostaDoBackend(201, { id: "u", empresa_id: "e", nome: "Ana Souza", email: "ana@gmail.com" });
+    cookiesExistentes.set("authjs.session-token", "jwt-da-sessao");
+    await cadastrarComGoogle(DADOS, "ana@gmail.com");
+    expect(cookiesGravados).not.toHaveBeenCalled();
+
+    respostaDoBackend(201, { id: "u", empresa_id: "e", nome: "Ana Souza", email: "ana@gmail.com" });
+    cookiesExistentes.set("ledgr-nao-manter-google", "1");
+    // o events.signIn do auth.ts apaga a escolha dentro do próprio signIn
+    signIn.mockImplementation(async () => void cookiesExistentes.delete("ledgr-nao-manter-google"));
+    await cadastrarComGoogle(DADOS, "ana@gmail.com");
+    expect(cookiesGravados).toHaveBeenCalledWith("authjs.session-token", "jwt-da-sessao", {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      secure: false,
+    });
   });
 
   it("sem nome, deixa o backend usar o da conta Google", async () => {
