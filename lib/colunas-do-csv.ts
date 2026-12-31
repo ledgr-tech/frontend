@@ -1,3 +1,4 @@
+import { chaveDoDono } from "./chave-do-dono";
 import { mapaCompleto, type Analise, type Mapa, type Papel } from "./csv-extrato";
 
 /**
@@ -16,8 +17,6 @@ type Guardada = EscolhaDeColunas & { cabecalho: string };
 const CHAVE = "ledgr:colunas-do-csv";
 const MAXIMO = 20;
 const PAPEIS: (Papel | null)[] = ["data", "historico", "valor", "sentido", "ignorar", null];
-
-const chaveDe = (dono: string, empresa: string) => `${CHAVE}:${dono.toLowerCase()}:${empresa}`;
 
 async function resumirCabecalho({ delimitador, tabela }: Parada): Promise<string> {
   const texto = JSON.stringify([delimitador, ...tabela.colunas]);
@@ -52,7 +51,7 @@ export async function colunasLembradas(dono: string, empresa: string, analise: P
   if (!dono || !empresa) return null;
   try {
     const cabecalho = await resumirCabecalho(analise);
-    const achada = ler(chaveDe(dono, empresa)).find((item) => item?.cabecalho === cabecalho);
+    const achada = ler(chaveDoDono(CHAVE, dono, empresa)).find((item) => item?.cabecalho === cabecalho);
     if (!achada || !serve(achada.mapa, analise.mapa)) return null;
     const { mapa, inverterDebito } = achada;
     // Até a string "false" inverteria os débitos se fosse usada como um booleano.
@@ -67,7 +66,7 @@ export async function colunasLembradas(dono: string, empresa: string, analise: P
 export async function lembrarColunas(dono: string, empresa: string, analise: Parada, escolha: EscolhaDeColunas): Promise<void> {
   if (!dono || !empresa) return;
   try {
-    const chave = chaveDe(dono, empresa);
+    const chave = chaveDoDono(CHAVE, dono, empresa);
     const nova: Guardada = { cabecalho: await resumirCabecalho(analise), ...escolha };
     const outras = ler(chave).filter((item) => item && item.cabecalho !== nova.cabecalho);
     window.localStorage.setItem(chave, JSON.stringify([nova, ...outras].slice(0, MAXIMO)));

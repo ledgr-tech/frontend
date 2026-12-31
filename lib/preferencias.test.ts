@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
+import { chaveDoDono } from "./chave-do-dono";
 import { guardarLocal, juntar, preferenciasLocais, PREFERENCIAS_VAZIAS, type Preferencias } from "./preferencias";
 
 const EMAIL = "ana@example.com";
-const CHAVE_DA_ANA = `ledgr:preferencias:${EMAIL}`;
+const CHAVE_DA_ANA = chaveDoDono("ledgr:preferencias", EMAIL);
 
 describe("preferências no navegador", () => {
   beforeEach(() => window.localStorage.clear());

@@ -53,6 +53,9 @@ export type Analise =
 
 const DELIMITADORES = [";", ",", "\t", "|"];
 
+/** Nenhum extrato chega perto: acima disso não é um, e a leitura coluna a coluna travaria a tela. */
+const MAXIMO_DE_COLUNAS = 256;
+
 export const NOME_DO_DELIMITADOR: Record<string, string> = {
   ";": "ponto e vírgula",
   ",": "vírgula",
@@ -900,6 +903,12 @@ export function analisarCsv(bytes: Uint8Array): Analise {
   if (solto) {
     return ilegivel(
       `A linha ${solto.linha} tem aspas que não fecham no lugar certo. Corrija a linha ou baixe o arquivo de novo e envie outra vez.`,
+    );
+  }
+  const larga = registros.find(({ celulas }) => celulas.length > MAXIMO_DE_COLUNAS);
+  if (larga) {
+    return ilegivel(
+      `A linha ${larga.linha} tem ${larga.celulas.length.toLocaleString("pt-BR")} colunas, mais do que um extrato costuma ter. Confira se o arquivo é o certo e envie outra vez.`,
     );
   }
   const tabela = tabelaDe(registros, delimitador, comAspas);

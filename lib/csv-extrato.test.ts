@@ -286,6 +286,18 @@ describe("analisarCsv", () => {
       mensagem: "O arquivo tem só o cabeçalho, sem nenhum lançamento.",
     });
   });
+
+  it("recusa a linha com mais de 256 colunas, no cabeçalho ou no meio, e aceita até esse tanto", () => {
+    const ler = (texto: string) => analisarCsv(new TextEncoder().encode(texto));
+    const largo = (colunas: number) => `data;descricao;valor${";x".repeat(colunas - 3)}`;
+    expect(ler(`${largo(257)}\n01/02/2026;Pix;10,00\n`)).toEqual({
+      pronto: false,
+      motivo: "ilegivel",
+      mensagem: "A linha 1 tem 257 colunas, mais do que um extrato costuma ter. Confira se o arquivo é o certo e envie outra vez.",
+    });
+    expect(ler(`data;descricao;valor\n01/02/2026;Pix;10,00${";".repeat(300)}\n`)).toMatchObject({ motivo: "ilegivel", mensagem: expect.stringMatching(/^A linha 2 tem 303 colunas/) });
+    expect(ler(`${largo(256)}\n01/02/2026;Pix;10,00\n`)).not.toMatchObject({ mensagem: expect.stringContaining("colunas, mais") });
+  });
 });
 
 // Backend #255: as regras do upload ficaram mais estritas, e o "pronto" segue o contrato novo.

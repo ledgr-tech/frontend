@@ -43,6 +43,16 @@ const ACOES = [
   { nome: "agirNaConta", executar: () => agirNaConta(ID, "inativar", "Pedido de teste") },
 ];
 
+it("filtra os cancelamentos só pelas origens que a tela lista", async () => {
+  chamarBackend.mockReset().mockResolvedValue({ itens: [], total: 0 });
+  for (const origem of ["toString", "constructor", "inventada"]) {
+    await listarCancelamentos({ origem });
+    expect(chamarBackend.mock.lastCall?.[0]).not.toContain("origem");
+  }
+  await listarCancelamentos({ origem: "operador" });
+  expect(chamarBackend.mock.lastCall?.[0]).toContain("origem=operador");
+});
+
 describe("recusas e textos seguros das actions do painel", () => {
   beforeEach(() => {
     chamarBackend.mockReset();

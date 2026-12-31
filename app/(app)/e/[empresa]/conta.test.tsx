@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
+import { chaveDoDono } from "@/lib/chave-do-dono";
 import {
   AvisoDeContaInativa,
   CONTA_INATIVA_SO_LEITURA,
@@ -200,7 +201,7 @@ describe("ProvedorDaConta", () => {
     await waitFor(() => expect(screen.getByText("carregado")).toBeInTheDocument());
     await act(async () => screen.getByText("dispensar tutorial").click());
     expect(screen.getByText("extratos dispensado")).toBeInTheDocument();
-    expect(JSON.parse(window.localStorage.getItem("ledgr:preferencias:ana@example.com")!).tutoriaisDispensados).toEqual(["extratos"]);
+    expect(JSON.parse(window.localStorage.getItem(chaveDoDono("ledgr:preferencias", "ana@example.com"))!).tutoriaisDispensados).toEqual(["extratos"]);
     expect(salvarPreferencias).toHaveBeenCalledTimes(1);
     expect(salvarPreferencias).toHaveBeenCalledWith({ tutoriaisDispensados: ["extratos"], roteiroDispensado: false, boasVindasVista: false });
 

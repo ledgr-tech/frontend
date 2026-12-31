@@ -2011,6 +2011,19 @@ describe("registrarDecisao", () => {
     expect(chamarBackend).not.toHaveBeenCalled();
   });
 
+  it("o texto de qualquer decisão passa de 1.000 caracteres só na recusa, sem chamar o backend", async () => {
+    for (const tipo of ["justificada", "justificativa_rejeitada", "conferida"] as const) {
+      expect(await registrarDecisao(BANCO_RECENTE, "lb-1", tipo, "x".repeat(1001))).toEqual({
+        ok: false,
+        status: 422,
+        erro: "O texto pode ter até 1.000 caracteres.",
+      });
+    }
+    expect(chamarBackend).not.toHaveBeenCalled();
+    chamarBackend.mockResolvedValue(null);
+    expect(await registrarDecisao(BANCO_RECENTE, "lb-1", "justificada", "x".repeat(1000))).toMatchObject({ ok: true });
+  });
+
   it("dá texto nosso ao 422 de validação do aceite e mantém o texto do backend quando ele explica", async () => {
     chamarBackend.mockRejectedValueOnce(new ErroBackend(422, "O servidor respondeu 422.", ["outra_chave"]));
     const generico = await registrarDecisao(BANCO_RECENTE, "lb-1", "valor_do_banco_aceito", undefined, "ls-9");

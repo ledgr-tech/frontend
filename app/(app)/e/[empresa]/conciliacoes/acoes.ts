@@ -1709,8 +1709,10 @@ export async function registrarDecisao(
         outraChave !== chave));
   if (!formatoValido) return { ok: false, status: 422, erro: "Ação inválida." };
   const valorAceito = TIPOS_DO_VALOR_ACEITO.includes(tipo);
-  if (valorAceito && texto !== undefined && texto.trim().length > TAMANHO_MAXIMO_DO_MOTIVO) {
-    return { ok: false, status: 422, erro: "A observação pode ter até 1.000 caracteres." };
+  const textoEnviado = valorAceito ? texto?.trim() || undefined : texto;
+  if (textoEnviado && textoEnviado.length > TAMANHO_MAXIMO_DO_MOTIVO) {
+    const nome = valorAceito ? "A observação" : "O texto";
+    return { ok: false, status: 422, erro: `${nome} pode ter até 1.000 caracteres.` };
   }
   // conferir e justificar são de todos os papéis (decisão de 21/10); aprovar e rejeitar, do admin e do gestor
   const aprovacao = TIPOS_DA_APROVACAO.includes(tipo);
@@ -1722,8 +1724,8 @@ export async function registrarDecisao(
     const decisao = await chamarBackend<DecisaoAPI | null>(`/conciliacoes/${extratoBancoId}/decisoes`, {
       method: "POST",
       corpo: valorAceito
-        ? { chave, tipo, texto: texto?.trim() || undefined, ...(outraChave !== undefined && { outra_chave: outraChave }) }
-        : { chave, tipo, texto },
+        ? { chave, tipo, texto: textoEnviado, ...(outraChave !== undefined && { outra_chave: outraChave }) }
+        : { chave, tipo, texto: textoEnviado },
     });
     return { ok: true, dados: decisao ? adaptarDecisao(decisao) : null };
   } catch (erro) {

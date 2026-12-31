@@ -32,8 +32,8 @@ Reuse o que existe; uma segunda versão com outro comportamento é uma falha à 
 | Papel | `lib/papel.ts` | `recusaPorPapel` na action, com `ehAdmin`, `podeFecharMes` ou `podeConvidar`: 403 sem permissão, 503 quando o papel não pôde ser lido; o backend repete a regra |
 | Operador (`/admin`) | backend, a cada chamada | o front pede sessão e mostra 404 a quem o backend recusa |
 | Conta de demonstração | `lib/demo.ts` com `emailDaSessao` | recusa mudar conta, equipe e regras; cada área diz o que mais |
-| IP do cliente | `ipDoNavegador` em `lib/backend.ts` | só é repassado com `LEDGR_SEGREDO_PROXY` |
-| CSP | `lib/csp.ts`, aplicada no `proxy.ts` | nonce por página; as violações vão para `app/api/csp/route.ts` |
+| IP do cliente | `ipDoNavegador` em `lib/backend.ts` | só é repassado com `LEDGR_SEGREDO_PROXY`; conta com os cabeçalhos `x-real-ip` e `x-forwarded-for` escritos pela Vercel: ao mudar de hospedagem ou pôr outro proxy na frente, reveja esta função antes |
+| CSP | `lib/csp.ts`, aplicada no `proxy.ts` | nonce por página; as violações vão para `app/api/csp/route.ts`, que registra três campos curtos, sem busca, fragmento nem id de empresa, até 30 por minuto em cada instância |
 | Demais cabeçalhos | `next.config.ts` | HSTS, enquadramento, tipo, isolamento da janela, referência, permissões; `/admin` sem cache |
 | Upload | `lib/limite-de-upload.ts`, conferido na action | teto de 4 MB; formato e conteúdo são conferidos pelo backend |
 | Download | rotas em `app/api/extratos` e `app/api/conciliacoes` | ids conferidos, `no-store`, sempre como anexo |
@@ -41,6 +41,7 @@ Reuse o que existe; uma segunda versão com outro comportamento é uma falha à 
 | Destino depois do login | `destinoDepoisDoLogin` em `lib/rotas.ts`; `x-ledgr-caminho` no `proxy.ts` | o `voltar` só leva a uma tela do Ledgr ou ao pedido de conexão, refeito de partes conferidas; da busca, só os parâmetros que as telas leem (`PARAMETROS_DAS_TELAS`), com valor curto, sem espaço nem pontuação, e o endereço inteiro tem teto; o cabeçalho que vier de fora é trocado |
 | Atalhos públicos | `redirects` em `next.config.ts` | `/precos` e `/seguranca` vão a destinos fixos do próprio site (`/#preco` e `/privacidade#seguranca`), sem login e sem ler o pedido |
 | Destino externo | `urlDeCheckoutValida` e `urlDoPortalValida` (`lib/assinatura.ts`), `destinoSeguro` (`app/(app)/e/[empresa]/conexoes-mcp/acoes.ts`) | Stripe só nos endereços dela; na conexão de IA, só `http(s)`, e a lista de destinos é do backend |
+| Chaves por pessoa no navegador | `lib/chave-do-dono.ts` | o que o `localStorage` guarda por pessoa (tutoriais, Novidades vistas, colunas do CSV) usa um resumo do e-mail no nome da chave, nunca o e-mail; as chaves antigas mudam de nome na primeira leitura |
 | Colunas do CSV no navegador | `lib/colunas-do-csv.ts` | por pessoa e por empresa, no `localStorage`: o SHA-256 do cabeçalho e o papel de cada coluna, nunca o texto do cabeçalho nem uma célula; no máximo 20 por empresa; fica depois de Sair, porque o uso é de um mês para o outro; a conta de demonstração não lê nem grava |
 | Token de link | no fragmento, apagado pela página: `#token=` nos links de e-mail, `/relatorio#...` no relatório público | o endereço com o token não chega a servidor, log nem Analytics; o token segue só no corpo da Server Action |
 | Sentry | `lib/sentry.ts`, `lib/sentry-build.ts`, `next.config.ts`, `scripts/verificar-mapas.mjs` | Sem cookie, corpo, query, variável da pilha, console nem fragmento. O Sentry envia os mapas só com `SENTRY_AUTH_TOKEN` e apaga os do navegador. O `postbuild` reprova o build se sobrar algum `.map` em `.next/static`. |
