@@ -4,6 +4,7 @@ import { ENDERECO_DO_SITE, ehProducao } from "@/lib/site";
 // as telas do app, da Central de ajuda e as rotas de API pedem login: não há o que indexar nelas
 const FORA_DA_BUSCA = [
   "/api/",
+  "/acesso-empresas",
   "/ajuda",
   "/assinatura",
   "/assistente",
@@ -11,9 +12,11 @@ const FORA_DA_BUSCA = [
   "/configuracoes",
   "/dashboard",
   "/e/",
+  "/empresas",
   "/extratos",
   "/fechamentos",
   "/historico",
+  "/novidades",
   "/plano",
   "/visao-geral",
   "/aceitar-convite",

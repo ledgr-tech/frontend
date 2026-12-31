@@ -42,7 +42,7 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           {
             key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=(), browsing-topics=()",
+            value: "camera=(), microphone=(), geolocation=()",
           },
           // dois anos, o mesmo que a Vercel manda nos domínios dela; sem
           // includeSubDomains, que prenderia qualquer subdomínio ao HTTPS

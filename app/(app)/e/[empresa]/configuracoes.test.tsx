@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { Configuracoes } from "./configuracoes";
 import { ProvedorDaConta } from "./conta";
+import { chaveDoDono } from "@/lib/chave-do-dono";
 import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import type { RegrasDaEmpresa, Resultado } from "./conciliacoes/acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
@@ -971,7 +972,7 @@ describe("Configurações: tutoriais, novidades, equipe e assinatura (22/12)", (
     await user.click(within(linhaDe("Tutoriais")).getByRole("button", { name: "Mostrar de novo" }));
 
     expect(within(linhaDe("Tutoriais")).getByRole("status")).toHaveTextContent("Feito");
-    const guardadas = JSON.parse(window.localStorage.getItem(`ledgr:preferencias:${EMAIL}`)!);
+    const guardadas = JSON.parse(window.localStorage.getItem(chaveDoDono("ledgr:preferencias", EMAIL))!);
     expect(guardadas.tutoriaisDispensados).toEqual([]);
     // quem está nas Configurações já passou pela Visão geral: as boas-vindas não abrem por cima
     expect(guardadas.boasVindasVista).toBe(true);

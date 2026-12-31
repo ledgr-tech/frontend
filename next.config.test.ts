@@ -37,6 +37,8 @@ describe("cabeçalhos de segurança", () => {
     for (const recurso of ["camera=()", "microphone=()", "geolocation=()"]) {
       expect(politica).toContain(recurso);
     }
+    // o Chrome não conhece mais este nome e escreve um erro no console de toda página
+    expect(politica).not.toContain("browsing-topics");
   });
 
   it("obriga HTTPS nas próximas visitas", async () => {

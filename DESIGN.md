@@ -100,8 +100,8 @@ preenchimento**, filete carregando a estrutura, identidade tipográfica.
   junto. Só para quem não pediu menos movimento. O fundo segue a regra de 27/09.
 - **Uma curva só para entrar e sair** (29/10): `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`),
   e `CURVA_DE_SAIDA` em `lib/troca-suave.ts` no JS. A troca de tela é uma `ViewTransition`: a
-  tela que sai some em 120ms e a nova sobe em 200ms. Por isso, **dentro do app e da Central de
-  ajuda os blocos não entram mais em cascata** (`MotionRoot revelar={false}`): a cascata por
+  tela que sai some em 200ms enquanto a nova sobe em 300ms (`--dur-padrao` e `--dur-painel`, desde
+  23/12). **Dentro do app e da Central de ajuda os blocos não entram mais em cascata**: a cascata por
   cima da troca de tela fazia o conteúdo levar quase um segundo para assentar. O `Reveal`
   continua na landing.
 - **Tutorial do mascote é cartão no canto, não janela** (15/10): o destaque do passo é traço

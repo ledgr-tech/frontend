@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { chaveDoDono } from "@/lib/chave-do-dono";
 import { BoasVindas } from "./boas-vindas";
 import { ProvedorDaConta } from "../conta";
 import { ABRIR_TUTORIAL } from "@/lib/eventos";
@@ -83,7 +84,7 @@ describe("BoasVindas", () => {
     await waitFor(() => expect(screen.queryByText("Boas-vindas, Ana")).not.toBeInTheDocument());
     expect(abriu).not.toHaveBeenCalled();
     // a janela e o tutorial da Visão geral ficam vistos juntos, de vez (não só nesta sessão)
-    const guardadas = JSON.parse(window.localStorage.getItem(`ledgr:preferencias:${EMAIL.toLowerCase()}`)!);
+    const guardadas = JSON.parse(window.localStorage.getItem(chaveDoDono("ledgr:preferencias", EMAIL))!);
     expect(guardadas).toMatchObject({ tutoriaisDispensados: ["visao-geral"], boasVindasVista: true });
     window.removeEventListener(ABRIR_TUTORIAL, abriu);
     unmount();
