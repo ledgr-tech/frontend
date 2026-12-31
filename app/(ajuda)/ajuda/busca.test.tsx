@@ -256,6 +256,29 @@ describe("as páginas da Central", () => {
     window.history.replaceState(null, "", "/");
   });
 
+  it("o foco da chegada não tira a busca se a pessoa já está no campo", async () => {
+    const quadros: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      quadros.push(cb);
+      return quadros.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    const { funcoes } = PAGINAS.find((pagina) => pagina.id === "fechamentos")!;
+    window.history.replaceState(null, "", `/ajuda/fechamentos#${funcoes[0].id}`);
+    try {
+      render(<CentralDeAjuda id="fechamentos" />);
+      const campo = screen.getByRole("combobox", { name: "Buscar na Central de ajuda" });
+      campo.focus();
+      expect(campo).toHaveFocus();
+      for (const quadro of quadros) quadro(0);
+      expect(campo).toHaveFocus();
+      expect(screen.getByRole("region", { name: funcoes[0].titulo })).not.toHaveFocus();
+    } finally {
+      vi.unstubAllGlobals();
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
   it("um resultado da página já aberta rola até ele e leva o foco, mesmo com a âncora já no endereço", async () => {
     // o texto lido fica no módulo: outro teste desta página pode ter deixado a leitura pela metade
     vi.resetModules();
@@ -274,7 +297,7 @@ describe("as páginas da Central", () => {
     try {
       const user = userEvent.setup();
       const { container } = render(<Central id="fechamentos" />);
-      // a página leva o foco à âncora no quadro seguinte; sem esperar, esse foco fecha a busca no meio da digitação
+      // a página já aberta: o foco da âncora chega no quadro seguinte
       await waitFor(() => expect(screen.getByRole("region", { name: funcoes[0].titulo })).toHaveFocus());
       const campo = screen.getByRole("combobox", { name: "Buscar na Central de ajuda" });
       await user.type(campo, funcoes[0].titulo);

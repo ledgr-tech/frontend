@@ -47,9 +47,10 @@ export function TelaDaCentral({
   const titulo = useRef<HTMLHeadingElement>(null);
 
   // o foco vai ao título ou, vindo de um link com âncora (a busca, o painel "Ajuda desta tela"), à seção, até onde o
-  // Next já rola. O endereço com a âncora só muda depois da montagem
+  // Next já rola. O endereço com a âncora só muda depois da montagem. Quem já está na busca não perde o campo.
   useEffect(() => {
     const quadro = requestAnimationFrame(() => {
+      if (document.activeElement?.closest(".ajd-busca")) return;
       const alvo = location.hash ? document.getElementById(location.hash.slice(1)) : titulo.current;
       alvo?.focus({ preventScroll: true });
     });
