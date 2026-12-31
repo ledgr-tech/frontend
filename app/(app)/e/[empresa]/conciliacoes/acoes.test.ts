@@ -47,10 +47,11 @@ import { formatarPercentual } from "../dashboard/resumo";
 // A rede é a fronteira: o que se testa é o caminho pedido e o que as actions
 // fazem com a resposta. ErroBackend e a tradução de erro rodam de verdade.
 const chamarBackend = vi.fn();
+const emailDaSessao = vi.fn(async (): Promise<string | null> => "ana@x.com");
 vi.mock("@/lib/backend", async (original) => ({
   ...(await original<typeof import("@/lib/backend")>()),
   chamarBackend: (...args: unknown[]) => chamarBackend(...args),
-  emailDaSessao: async () => "ana@x.com",
+  emailDaSessao: () => emailDaSessao(),
 }));
 
 // o papel vem do GET /me, lido por contaDaSessao; os testes do #168 e do #133 trocam o papel
@@ -2129,6 +2130,15 @@ describe("as regras da empresa", () => {
       status: 403,
       erro: "A conta de demonstração não pode ser alterada.",
     });
+    expect(chamarBackend).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+  });
+
+  it("sem sessão, pede para entrar de novo em vez de assumir a demonstração", async () => {
+    vi.stubEnv("LEDGR_CONTA_TESTE_EMAIL", "demo@ledgr.com.br");
+    emailDaSessao.mockResolvedValueOnce(null);
+
+    expect(await salvarToleranciaDias(3)).toMatchObject({ ok: false, status: 401 });
     expect(chamarBackend).not.toHaveBeenCalled();
     vi.unstubAllEnvs();
   });

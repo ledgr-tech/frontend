@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { InkHover, MotionRoot, NumeralQueDesce, Reveal, SpotlightHover } from "./reveal";
+import { InkHover } from "./efeitos-do-app";
+import { MotionRoot, NumeralQueDesce, Reveal, SpotlightHover } from "./reveal";
 
 describe("Reveal", () => {
   it("dentro do app (revelar desligado), o bloco já chega no lugar, sem esperar a viewport", () => {

@@ -2,6 +2,7 @@
 
 import { useEffect, useImperativeHandle, useRef, useSyncExternalStore, type Ref } from "react";
 import { MASCOTE_NOTA, type NotaDoMascote } from "@/lib/eventos";
+import { naFolga } from "@/lib/na-folga";
 import { useMovimentoReduzido } from "../../../movimento-reduzido";
 import { useMovimentoDoMascote } from "./movimento-do-mascote";
 import type { Vida } from "./vida-do-mascote";
@@ -38,13 +39,6 @@ function primeiraEntrada() {
   } catch {
     return false;
   }
-}
-
-function naFolga(fazer: () => void) {
-  // o Safari não tem requestIdleCallback
-  const agendar = () => (window.requestIdleCallback ? window.requestIdleCallback(fazer, { timeout: 5000 }) : setTimeout(fazer, 1500));
-  if (document.readyState === "complete") agendar();
-  else window.addEventListener("load", agendar, { once: true });
 }
 
 function Moldura({ raio, altura, pe, vao }: (typeof ARCO)["barra"]) {

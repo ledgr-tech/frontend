@@ -24,7 +24,7 @@ import {
   type ListaExecucoesAPI,
   type ListaExtratosAPI,
 } from "@/lib/adaptadores";
-import { chamarBackend, ehContaInativa, emailDaSessao, ErroBackend } from "@/lib/backend";
+import { chamarBackend, ehContaInativa, emailDaSessao, ErroBackend, sessaoAusente } from "@/lib/backend";
 import { RECUSA_DEMONSTRACAO, ehContaDeDemonstracao } from "@/lib/demo";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
 import { empresaDaRequisicao } from "@/lib/rotas-servidor";
@@ -875,8 +875,10 @@ export async function salvarToleranciaDias(dias: number): Promise<Resultado<Regr
   if (!Number.isSafeInteger(dias) || dias < 0) {
     return { ok: false, status: 422, erro: "A tolerância é um número inteiro de dias." };
   }
+  const email = await emailDaSessao();
+  if (!email) return traduzir(sessaoAusente());
   // a regra vale para todo visitante da demo, que divide a mesma empresa
-  if (ehContaDeDemonstracao(await emailDaSessao())) return { ok: false, status: 403, erro: RECUSA_DEMONSTRACAO };
+  if (ehContaDeDemonstracao(email)) return { ok: false, status: 403, erro: RECUSA_DEMONSTRACAO };
   try {
     const configuracoes = await chamarBackend<ConfiguracoesAPI>("/empresa/configuracoes", {
       method: "PUT",

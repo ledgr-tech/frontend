@@ -68,6 +68,12 @@ vi.mock("@/lib/backend", async (original) => ({
   emailDaSessao: () => emailDaSessao(),
 }));
 
+// pela mesma razão do jose: aqui só este valor é um token que confere
+vi.mock("@/lib/token", async (original) => ({
+  ...(await original<typeof import("@/lib/token")>()),
+  lerToken: async (token: string) => (token === "jwt-da-sessao" ? { email: "ana@telhacerta.com.br" } : null),
+}));
+
 const fetch = vi.fn();
 
 beforeEach(() => {
@@ -1030,6 +1036,15 @@ describe("contaDaSessao", () => {
     const conta = await contaDaSessao();
     expect(conta.integracaoSistemaHabilitada).toBe(false);
     expect(conta.empresas[0].integracaoSistemaConfigurada).toBe(false);
+  });
+
+  it("sem e-mail no /me (backend anterior), quem diz se é a demonstração é a sessão", async () => {
+    vi.stubEnv("LEDGR_CONTA_TESTE_EMAIL", "demo@ledgr.com.br");
+    fetch.mockImplementation(async () => Response.json({ ...EU, email: undefined }));
+    expect((await contaDaSessao()).demonstracao).toBeUndefined();
+
+    emailDaSessao.mockResolvedValue("demo@ledgr.com.br");
+    expect((await contaDaSessao()).demonstracao).toBe(true);
   });
 
   it("diz à tela quando a conta é a de demonstração (#730)", async () => {

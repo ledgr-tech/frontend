@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
-import { InkHover } from "@/app/reveal";
+import { InkHover } from "@/app/efeitos-do-app";
 import { SeloIa } from "../../../selo-ia";
 import { explicarDivergencia, type Explicacao, type Indisponibilidade } from "../../acoes";
 import { ListaDeDetalhes, useDetalhesDaDivergencia } from "./detalhes-da-divergencia";

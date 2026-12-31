@@ -2,7 +2,7 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { ehUuid } from "./rotas";
 import { empresaDaRequisicao } from "./rotas-servidor";
-import { lerToken } from "./token";
+import { lerToken, type ClaimsSessao } from "./token";
 
 /**
  * Único ponto de contato com o backend (FastAPI). Roda **só no servidor**:
@@ -62,15 +62,22 @@ export function ehContaInativa(erro: unknown): erro is ErroBackend & { codigo: "
 /**
  * O valor do cookie já **é** o JWT que o backend espera: `auth.ts` troca o
  * encode do NextAuth pra HS256. Sem essa troca precisaria decodificar o JWE e
- * reassinar aqui.
+ * reassinar aqui. Só vale o token que `lerToken` aceita; o resto é sessão ausente. O token e os
+ * claims saem juntos, para o Bearer e as travas do front falarem sempre da mesma pessoa.
  */
-async function tokenDaSessao(): Promise<string | null> {
+async function tokenDaSessao(): Promise<{ token: string; claims: ClaimsSessao } | null> {
   const pote = await cookies();
   for (const nome of COOKIES_SESSAO) {
-    const valor = pote.get(nome)?.value;
-    if (valor) return valor;
+    const token = pote.get(nome)?.value;
+    const claims = token ? await lerToken(token) : null;
+    if (token && claims) return { token, claims };
   }
   return null;
+}
+
+/** O 401 de quem está sem sessão, igual ao do backend: as telas levam ao login. */
+export function sessaoAusente(): ErroBackend {
+  return new ErroBackend(401, "Sessão expirada.");
 }
 
 /**
@@ -79,8 +86,7 @@ async function tokenDaSessao(): Promise<string | null> {
  * navegador a trava via uma conta enquanto o backend recebia a outra.
  */
 export async function emailDaSessao(): Promise<string | null> {
-  const token = await tokenDaSessao();
-  return (token && (await lerToken(token))?.email) || null;
+  return (await tokenDaSessao())?.claims.email || null;
 }
 
 /**
@@ -174,9 +180,9 @@ async function requisitar(caminho: string, init: Opcoes = {}): Promise<Response>
   const emCache = !!publica && typeof next?.revalidate === "number" && next.revalidate > 0;
   const cabecalhos = new Headers(resto.headers);
   if (!publica) {
-    const token = await tokenDaSessao();
-    if (!token) throw new ErroBackend(401, "Sessão expirada.");
-    cabecalhos.set("Authorization", `Bearer ${token}`);
+    const sessao = await tokenDaSessao();
+    if (!sessao) throw sessaoAusente();
+    cabecalhos.set("Authorization", `Bearer ${sessao.token}`);
     // a empresa da aba, conferida no backend a cada chamada (ADR-019); as rotas da conta a ignoram
     const ativa = empresa ?? (await empresaDaRequisicao());
     if (ativa && ehUuid(ativa)) cabecalhos.set("X-Ledgr-Empresa", ativa);

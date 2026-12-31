@@ -1,6 +1,6 @@
 "use client";
 
-import { Reveal } from "@/app/reveal";
+import { Reveal } from "@/app/efeitos-do-app";
 import { Cabecalho } from "../cabecalho";
 import { carregarConciliacoesAnteriores, type ListaDeConciliacoes } from "../conciliacoes/acoes";
 import { desdeQuando, MesesAnteriores, useMesesAnteriores } from "../meses-anteriores";

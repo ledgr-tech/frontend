@@ -128,11 +128,14 @@ export function Tutorial({
   tela,
   atraso = 600,
   espera = 3000,
+  abrirNaChegada = false,
 }: {
   tela: TelaDoTutorial;
   atraso?: number;
   /** Quanto o cartão espera a tela mostrar algum alvo antes de abrir assim mesmo, sem destaque. */
   espera?: number;
+  /** "Rever o tutorial" foi clicado antes de este código chegar: o evento já passou. */
+  abrirNaChegada?: boolean;
 }) {
   const { carregado, tutorialDispensado, dispensarTutorial, dispensarTodosOsTutoriais, boasVindasVista } = usePreferencias();
   const dono = useEmail().toLowerCase();
@@ -199,6 +202,12 @@ export function Tutorial({
     timer = setTimeout(tentar, atraso);
     return () => clearTimeout(timer);
   }, [atraso, carregado, dispensado, esperaBoasVindas, espera, tela, todos]);
+
+  // só o valor da montagem conta: depois dela, o pedido chega pelo evento, aqui embaixo
+  const [pedidoNaChegada] = useState(abrirNaChegada);
+  useEffect(() => {
+    if (pedidoNaChegada) acoes.current.abrir();
+  }, [pedidoNaChegada]);
 
   // o "?" da barra do topo
   useEffect(() => {

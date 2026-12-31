@@ -7,7 +7,7 @@ import { caminhoSemEmpresa } from "@/lib/rotas";
 import { BookOpen, CircleHelp, LibraryBig, Newspaper, RotateCcw } from "lucide-react";
 import { abrirAjuda, abrirTutorial } from "@/lib/eventos";
 import { usePresenca } from "@/lib/troca-suave";
-import { telaDoCaminho } from "../tutorial/roteiros";
+import { telaDoCaminho } from "../tutorial/tela-do-caminho";
 import { useTelaDoTutorial } from "../tutorial/tutorial-da-rota";
 import { idDaAjuda } from "../../../../(ajuda)/ajuda/ajuda-contextual";
 import { lembrarDeOndeVeio } from "../../../../(ajuda)/ajuda/voltar";

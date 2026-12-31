@@ -143,3 +143,22 @@ export async function aceitarValorEmLote({
   }
   return { feitas, falhas, erro, status };
 }
+
+type Motivos = { naoEncontrada: number; naoDiverge: number; repetida: number; aprovada: number };
+
+/**
+ * O aviso depois de justificar em lote: quantas foram e, das que ficaram de fora, por quê. A repetida não
+ * aparece: a tela manda cada chave uma vez, e o backend só a contaria por um pedido malformado.
+ */
+export function textoDoLote(processadas: number, motivos: Motivos): string {
+  const plural = (n: number, um: string, varios: string) => `${n.toLocaleString("pt-BR")} ${n === 1 ? um : varios}`;
+  const porque = [
+    motivos.aprovada > 0 && plural(motivos.aprovada, "já aprovada", "já aprovadas"),
+    motivos.naoDiverge > 0 && plural(motivos.naoDiverge, "não diverge mais", "não divergem mais"),
+    motivos.naoEncontrada > 0 && plural(motivos.naoEncontrada, "não existe mais nesta rodada", "não existem mais nesta rodada"),
+  ].filter(Boolean);
+  const fora = motivos.aprovada + motivos.naoDiverge + motivos.naoEncontrada;
+  if (processadas === 0) return `Nenhuma linha foi justificada${porque.length ? `: ${porque.join(", ")}.` : "."}`;
+  const feitas = `${plural(processadas, "linha justificada", "linhas justificadas")}.`;
+  return fora > 0 ? `${feitas} ${fora.toLocaleString("pt-BR")} ${fora === 1 ? "ficou" : "ficaram"} de fora: ${porque.join(", ")}.` : feitas;
+}
