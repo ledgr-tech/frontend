@@ -36,7 +36,7 @@ export function sobDemanda<P extends object>(
       props,
       falhou && (
         <p role="alert">
-          Não foi possível carregar esta parte da tela.{" "}
+          Não foi possível carregar esta parte da tela. Tente de novo ou recarregue a página.{" "}
           <button type="button" className="btn btn-secondary" onClick={() => setFalhou(false)}>
             Tentar de novo
           </button>

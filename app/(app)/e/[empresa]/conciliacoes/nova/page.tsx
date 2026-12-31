@@ -161,6 +161,8 @@ function NovaConciliacao() {
 
   useEffect(() => {
     if (!emReenvio) return;
+    // baixa junto com a leitura do extrato, para o cartão não empurrar a tela depois dela
+    void CartaoDaIaNoReenvio.preparar().catch(() => undefined);
     let viva = true;
     carregarContextoDoReenvio(bancoDoReenvio, anteriorDoReenvio)
       .then((lido) => viva && setContexto(lido))

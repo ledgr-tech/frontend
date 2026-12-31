@@ -33,7 +33,7 @@ describe("TutorialDaRota", () => {
     expect(await screen.findByText("Extratos · 1 de 3")).toBeInTheDocument();
   });
 
-  it("já visto, só abre em 'Rever o tutorial', mesmo com o código ainda por baixar", async () => {
+  it("já visto, só abre em 'Rever o tutorial'", async () => {
     caminho = "/extratos";
     render(
       <ProvedorDaConta preferencias={{ ...PREFERENCIAS_VAZIAS, tutoriaisDispensados: ["extratos"] }}>
