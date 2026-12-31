@@ -6,7 +6,15 @@ import { CredentialsSignin } from "next-auth";
 import { signIn, signOut } from "@/auth";
 import { ErroBackend, chamarBackend, ehContaInativa, emailDaSessao } from "@/lib/backend";
 import { RECUSA_DEMONSTRACAO, demoAberta, ehContaDeDemonstracao } from "@/lib/demo";
-import { COOKIE_CADASTRO_GOOGLE, COOKIE_CONVITE_GOOGLE, COOKIE_VOLTAR_GOOGLE, VALIDADE_ID_TOKEN_SEGUNDOS, identidadeDoIdToken } from "@/lib/google";
+import {
+  COOKIE_CADASTRO_GOOGLE,
+  COOKIE_CONVITE_GOOGLE,
+  COOKIE_NAO_MANTER_GOOGLE,
+  COOKIE_VOLTAR_GOOGLE,
+  VALIDADE_ID_TOKEN_SEGUNDOS,
+  VALIDADE_NAO_MANTER_SEGUNDOS,
+  identidadeDoIdToken,
+} from "@/lib/google";
 import { GoogleEmOutraConta, MuitasEntradas, emailDoVinculoGoogle, esquecerGoogleIncompleto, type UsuarioAPI } from "@/lib/login";
 import type { EmpresaDaConta } from "@/lib/empresa-ativa";
 import { lerPapel, type Papel } from "@/lib/papel";
@@ -124,10 +132,20 @@ export async function entrarNaDemonstracao(manterSessao: boolean): Promise<boole
  * "Entrar com Google" (backend #73): leva ao Google, e a volta passa pelo
  * callback `signIn` do `auth.ts`. O `signIn` do NextAuth sai lançando o
  * redirect, que a Server Action entrega ao navegador; só volta daqui quando o
- * provider não existe neste servidor.
+ * provider não existe neste servidor. Sem `manterSessao`, é a mesma ida outra vez, e a escolha dela fica.
  */
-export async function entrarComGoogle(voltar?: string | null): Promise<false> {
+export async function entrarComGoogle(voltar?: string | null, manterSessao?: boolean): Promise<false> {
   if (!process.env.AUTH_GOOGLE_ID) return false;
+  if (manterSessao) (await cookies()).delete(COOKIE_NAO_MANTER_GOOGLE);
+  else if (manterSessao === false) {
+    (await cookies()).set(COOKIE_NAO_MANTER_GOOGLE, "1", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: VALIDADE_NAO_MANTER_SEGUNDOS,
+    });
+  }
   // um aceite de convite pelo Google que ficou pela metade não pode virar este login
   (await cookies()).delete(COOKIE_CONVITE_GOOGLE);
   // o destino vem do navegador: só uma tela do Ledgr, refeita de partes conferidas, ou a Visão geral
@@ -157,6 +175,11 @@ export async function voltarDaIdaAoGoogle(): Promise<string | null> {
   if (!voltar) return null;
   pote.delete(COOKIE_VOLTAR_GOOGLE);
   return destinoDepoisDoLogin(voltar) === voltar ? voltar : null;
+}
+
+/** A escolha de "Manter sessão ativa" que foi ao Google: numa recusa, a caixa do login volta como a pessoa deixou. */
+export async function manteveSessaoNaIdaAoGoogle(): Promise<boolean> {
+  return !(await cookies()).get(COOKIE_NAO_MANTER_GOOGLE);
 }
 
 /** Os campos do formulário que o `POST /register` recebe. */
@@ -325,11 +348,14 @@ export async function cadastrarComGoogle(
     }
     return { ok: false, erro: "falha" };
   }
+  // lida antes do signIn, que apaga o que ficou da ida ao Google (events.signIn do auth.ts)
+  const naoManter = pote.get(COOKIE_NAO_MANTER_GOOGLE);
   try {
     await signIn("google-cadastro", { redirect: false });
   } catch {
     return { ok: true, entrou: false };
   }
+  if (naoManter) await tornarCookieDeSessao();
   return { ok: true, entrou: true };
 }
 
@@ -511,6 +537,8 @@ export async function aceitarConvite(token: string, email: string, nome: string,
  */
 export async function aceitarConviteComGoogle(token: string): Promise<false> {
   if (!process.env.AUTH_GOOGLE_ID || !token) return false;
+  // a escolha de um login pelo Google que não terminou não é desta pessoa
+  (await cookies()).delete(COOKIE_NAO_MANTER_GOOGLE);
   (await cookies()).set(COOKIE_CONVITE_GOOGLE, token, {
     httpOnly: true,
     sameSite: "lax",

@@ -16,6 +16,7 @@ vi.mock("../acoes", () => ({
   entrarLigandoGoogle: vi.fn(),
   emailParaLigarGoogle: vi.fn(),
   entrarNaDemonstracao: vi.fn(),
+  manteveSessaoNaIdaAoGoogle: vi.fn(async () => true),
   voltarDaIdaAoGoogle: vi.fn(),
 }));
 
