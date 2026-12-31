@@ -39,9 +39,9 @@ describe("a chave de cada pessoa no navegador", () => {
     expect(chaves()).toHaveLength(5);
   });
 
-  it("entre a antiga e a nova, vale a nova", () => {
-    marcarNovidadesComoVistas("ana@example.com", "2026-12-20");
-    window.localStorage.setItem("ledgr:novidades-vistas:ana@example.com", "2026-12-01");
+  it("a chave antiga que reaparece foi escrita depois, por uma aba com a versão anterior, e vale", () => {
+    marcarNovidadesComoVistas("ana@example.com", "2026-12-01");
+    window.localStorage.setItem("ledgr:novidades-vistas:ana@example.com", "2026-12-20");
     expect(novidadesVistasEm("ana@example.com")).toBe("2026-12-20");
     expect(chaves()).toHaveLength(1);
   });

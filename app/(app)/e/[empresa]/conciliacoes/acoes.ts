@@ -1711,7 +1711,7 @@ export async function registrarDecisao(
   const valorAceito = TIPOS_DO_VALOR_ACEITO.includes(tipo);
   const textoEnviado = valorAceito ? texto?.trim() || undefined : texto;
   if (textoEnviado && textoEnviado.length > TAMANHO_MAXIMO_DO_MOTIVO) {
-    const nome = valorAceito ? "A observação" : "O texto";
+    const nome = valorAceito ? "A observação" : tipo === "justificativa_rejeitada" ? "O motivo" : "A justificativa";
     return { ok: false, status: 422, erro: `${nome} pode ter até 1.000 caracteres.` };
   }
   // conferir e justificar são de todos os papéis (decisão de 21/10); aprovar e rejeitar, do admin e do gestor

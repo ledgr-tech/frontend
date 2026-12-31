@@ -18,7 +18,8 @@ const montar = (chave: string, dono: string, resto: string[]) => [chave, resumo(
 
 /**
  * A chave do `localStorage` com o que é de uma pessoa, sem o e-mail dela no nome. O que estava guardado com o e-mail,
- * de quem quer que seja neste navegador, muda de nome aqui, na primeira leitura. Chame dentro de um `try`: sem
+ * de quem quer que seja neste navegador, muda de nome aqui, na primeira leitura; se as duas existem, a antiga é a mais
+ * recente (uma aba ainda aberta na versão anterior). Chame dentro de um `try`: sem
  * armazenamento, lança.
  */
 export function chaveDoDono(chave: string, dono: string, ...resto: string[]): string {
@@ -29,7 +30,7 @@ export function chaveDoDono(chave: string, dono: string, ...resto: string[]): st
     const valor = armazenamento.getItem(antiga);
     const nova = montar(partes[1], partes[2], partes[3] ? [partes[3]] : []);
     armazenamento.removeItem(antiga); // antes de gravar: com o armazenamento cheio, é o espaço dela que a nova usa
-    if (valor !== null && armazenamento.getItem(nova) === null) armazenamento.setItem(nova, valor);
+    if (valor !== null) armazenamento.setItem(nova, valor);
   }
   return montar(chave, dono, resto);
 }

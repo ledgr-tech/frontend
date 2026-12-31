@@ -7,7 +7,7 @@ import { semIds } from "@/lib/endereco-anonimo";
  */
 const TAMANHO_MAXIMO = 10_000;
 const CAMPO_MAXIMO = 200;
-// shortcut: a conta é de cada instância da função, não do site inteiro; para um total exato, regra no firewall da Vercel
+// a conta é de cada instância da função
 const POR_MINUTO = 30;
 let minuto = { inicio: 0, registros: 0 };
 
@@ -34,8 +34,6 @@ export async function POST(request: Request): Promise<Response> {
   // sem content-length (corpo em pedaços) o text() leria tudo antes de conferir: recusa antes
   const tamanho = Number(request.headers.get("content-length"));
   if (!tamanho || tamanho > TAMANHO_MAXIMO) return new Response(null, { status: 413 });
-  if (Date.now() - minuto.inicio >= 60_000) minuto = { inicio: Date.now(), registros: 0 };
-  if (minuto.registros >= POR_MINUTO) return new Response(null, { status: 429 });
   let relatorio: Record<string, unknown> | undefined;
   try {
     const corpo: unknown = JSON.parse(await request.text());
@@ -45,6 +43,9 @@ export async function POST(request: Request): Promise<Response> {
     // não é JSON: nada a registrar
   }
   if (!relatorio) return new Response(null, { status: 400 });
+  // depois do último await: a conferência e a soma ficam juntas
+  if (Date.now() - minuto.inicio >= 60_000) minuto = { inicio: Date.now(), registros: 0 };
+  if (minuto.registros >= POR_MINUTO) return new Response(null, { status: 429 });
   minuto.registros += 1;
   console.warn(
     "[csp] violação",

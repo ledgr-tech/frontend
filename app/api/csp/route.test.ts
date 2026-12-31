@@ -64,7 +64,8 @@ describe("POST /api/csp (S1-19c)", () => {
     try {
       const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
       const enviar = () => POST(pedido(JSON.stringify({ "csp-report": { "violated-directive": "img-src" } })));
-      for (let i = 0; i < 30; i++) expect((await enviar()).status).toBe(204);
+      const juntos = await Promise.all(Array.from({ length: 40 }, enviar));
+      expect(juntos.filter(({ status }) => status === 204)).toHaveLength(30);
       expect((await enviar()).status).toBe(429);
       expect(aviso).toHaveBeenCalledTimes(30);
       vi.advanceTimersByTime(60_000);

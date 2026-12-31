@@ -844,7 +844,8 @@ async function fotografar(page, t, receita, tela) {
   };
 }
 
-// sem os tutoriais do mascote e sem o roteiro de primeiros passos por cima
+// sem os tutoriais do mascote e sem o roteiro de primeiros passos por cima (a primeira leitura do app troca o nome
+// desta chave: lib/chave-do-dono.ts)
 const semTutoriais = (email) =>
   localStorage.setItem(`ledgr:preferencias:${email.trim().toLowerCase()}`, JSON.stringify({ tutoriaisDispensados: ["visao-geral","conciliacoes","nova-conciliacao","comparacao","divergencia","extratos","historico","fechamentos","empresas","configuracoes"], roteiroDispensado: true }));
 

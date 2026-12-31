@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Novidades do Ledgr" };
 
 /**
  * As Novidades (`/novidades`): o que mudou no Ledgr, em edições, no layout da Central (tela cheia, com login).
- * Os dados são de `lib/novidades.ts`; o "visto" fica no navegador, por e-mail (`lib/novidades-vistas.ts`).
+ * Os dados são de `lib/novidades.ts`; o "visto" fica no navegador, por pessoa (`lib/novidades-vistas.ts`).
  */
 export default async function NovidadesPage() {
   // o layout já mandou ao login quem não tem sessão: aqui o e-mail só separa o "visto" de cada pessoa

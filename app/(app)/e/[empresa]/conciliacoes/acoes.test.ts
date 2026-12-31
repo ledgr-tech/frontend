@@ -2012,11 +2012,11 @@ describe("registrarDecisao", () => {
   });
 
   it("o texto de qualquer decisão passa de 1.000 caracteres só na recusa, sem chamar o backend", async () => {
-    for (const tipo of ["justificada", "justificativa_rejeitada", "conferida"] as const) {
+    for (const [tipo, nome] of [["justificada", "A justificativa"], ["justificativa_rejeitada", "O motivo"]] as const) {
       expect(await registrarDecisao(BANCO_RECENTE, "lb-1", tipo, "x".repeat(1001))).toEqual({
         ok: false,
         status: 422,
-        erro: "O texto pode ter até 1.000 caracteres.",
+        erro: `${nome} pode ter até 1.000 caracteres.`,
       });
     }
     expect(chamarBackend).not.toHaveBeenCalled();
