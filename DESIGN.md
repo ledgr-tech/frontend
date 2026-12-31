@@ -258,8 +258,8 @@ fundo claro desfocado da tela de acesso (`.recuperar-fundo`).
 > **Decidido em 27/09:** o scroll-reveal fica, e vale para todas as telas do app.
 > Os blocos abaixo do cabeçalho entram com `Reveal`, em sequência
 > (0, 0,08, 0,16 s); os mascotes das telas levam o rastro de tinta (`InkHover`).
-> O `MotionRoot` está no template do app (`app/(app)/template.tsx`), então tela
-> nova só usa o `Reveal` de `app/reveal.tsx`. O `NumeroAnimado` continua
+> Tela nova do app usa o `Reveal` de `app/efeitos-do-app.tsx`; o de `app/reveal.tsx`
+> é o do site e traz a biblioteca de animação. O `NumeroAnimado` continua
 > animando só a consequência, nunca a chegada.
 >
 > **Mudado em 29/09:** o `Reveal` anima uma vez só em todo lugar, landing

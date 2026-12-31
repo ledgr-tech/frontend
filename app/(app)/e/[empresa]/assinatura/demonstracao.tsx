@@ -1,6 +1,6 @@
 "use client";
 
-import { Reveal } from "@/app/reveal";
+import { Reveal } from "@/app/efeitos-do-app";
 import { NOME_DO_PLANO, planosDoTeste, type PlanoId } from "@/lib/assinatura";
 import type { Limite } from "@/lib/limites";
 import { PLANOS, type Plano } from "@/lib/planos";
@@ -74,7 +74,7 @@ export function AssinaturaDeDemonstracao() {
           </Reveal>
         )}
 
-        <Reveal delay={0.08}>
+        <Reveal>
           <section className="ass-planos-caixa">
             <h2 id="assinatura-planos" className="ass-titulo">
               Planos

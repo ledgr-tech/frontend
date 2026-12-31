@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 import { caminhoSemEmpresa } from "@/lib/rotas";
 import { ArrowRight, X } from "lucide-react";
 import { ABRIR_AJUDA } from "@/lib/eventos";
-import { telaDoCaminho } from "../tutorial/roteiros";
+import { telaDoCaminho } from "../tutorial/tela-do-caminho";
 import { Texto } from "../../../../(ajuda)/ajuda/blocos";
 import type { PaginaDeAjuda } from "../../../../(ajuda)/ajuda/paginas";
 import { idDaAjuda } from "../../../../(ajuda)/ajuda/ajuda-contextual";

@@ -1,7 +1,7 @@
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { listarExtratos, listarMesesFechados } from "../conciliacoes/acoes";
 import { formatarInteiro } from "../dashboard/resumo";
-import { Reveal } from "@/app/reveal";
+import { Reveal } from "@/app/efeitos-do-app";
 import { AvisoDaExclusao } from "./excluir-extrato";
 import { Galeria } from "./macos";
 import { TelaCarregada } from "../../../../transicao-de-tela";
