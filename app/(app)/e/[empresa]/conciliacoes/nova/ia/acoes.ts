@@ -1,7 +1,7 @@
 "use server";
 
 import { ehDataIso, pareceUuid } from "@/lib/adaptadores";
-import { ErroBackend, chamarBackend, ehContaInativa, emailDaSessao } from "@/lib/backend";
+import { ErroBackend, chamarBackend, ehContaInativa, emailDaSessao, sessaoAusente } from "@/lib/backend";
 import { RECUSA_DEMONSTRACAO, ehContaDeDemonstracao } from "@/lib/demo";
 import { ARQUIVO_GRANDE_DEMAIS, TAMANHO_MAXIMO_UPLOAD_BYTES } from "@/lib/limite-de-upload";
 import { conciliar, situacaoDoExtrato, verificarNovaVersao, type Falha, type Resultado } from "../../acoes";
@@ -219,7 +219,9 @@ export async function importarDoSistema(
       totalErros: 0,
     };
   }
-  if (process.env.LEDGR_CONTA_TESTE_EMAIL && ehContaDeDemonstracao(await emailDaSessao())) {
+  const email = await emailDaSessao();
+  if (!email) return traduzirDoSistema(sessaoAusente());
+  if (ehContaDeDemonstracao(email)) {
     return { ok: false, status: 403, erro: RECUSA_DEMONSTRACAO, erros: [], totalErros: 0 };
   }
   try {

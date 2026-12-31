@@ -140,6 +140,15 @@ describe("perguntarAoAssistente", () => {
     expect(chamarBackend).not.toHaveBeenCalled();
   });
 
+  it("sem sessão, pede para entrar de novo, com ou sem a demonstração configurada", async () => {
+    emailDaSessao.mockResolvedValue(null);
+    for (const configurada of ["", "demo@ledgr.com.br"]) {
+      vi.stubEnv("LEDGR_CONTA_TESTE_EMAIL", configurada);
+      expect(await perguntarAoAssistente("Como fecho o mês?", null, [])).toMatchObject({ ok: false, status: 401 });
+    }
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
   it.each([undefined, "0", "true"])("sem a flag privada em 1 (%s), só as perguntas de uso vão ao backend", async (flag) => {
     vi.stubEnv("LEDGR_ASSISTENTE_DADOS", flag);
     expect(await perguntarAoAssistente("Por que sobrou R$ 500?", "fechamentos", [], true)).toMatchObject({ ok: false, status: 404 });
