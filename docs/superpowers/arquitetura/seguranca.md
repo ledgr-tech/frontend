@@ -25,7 +25,7 @@ Reuse o que existe; uma segunda versão com outro comportamento é uma falha à 
 
 | Controle | Onde | O que garante |
 |---|---|---|
-| Token da sessão | `lib/token.ts`, `auth.ts` | HS256 fixo; exige `sub`, `exp` e `auth_time`; 7 dias contados do login; sem `NEXTAUTH_SECRET` não assina |
+| Token da sessão | `lib/token.ts`, `auth.ts` | HS256 fixo; exige `sub`, `exp` e um `auth_time` inteiro; 7 dias contados do login; sem `NEXTAUTH_SECRET` não assina; `lib/backend.ts` usa o mesmo `lerToken` |
 | Sair | `sair` em `app/(auth)/acoes.ts` | chama o `POST /logout` do backend, que encerra a sessão em todos os aparelhos, e apaga o cookie; na conta de demonstração só o cookie sai, para não derrubar os outros visitantes |
 | Chamada ao backend | `lib/backend.ts` | único ponto, só no servidor; Bearer, prazo, sem cache quando há token |
 | Empresa ativa | `proxy.ts`, `lib/rotas.ts`, `lib/rotas-servidor.ts` | nas telas, vale o UUID do caminho; nas rotas de `/api`, o `?empresa=` conferido com `ehUuid`; a posse quem confere é o backend, a cada chamada |

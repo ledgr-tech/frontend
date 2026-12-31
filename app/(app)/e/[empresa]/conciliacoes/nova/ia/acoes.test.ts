@@ -379,6 +379,14 @@ describe("importarDoSistema (backend #253)", () => {
     expect(chamarBackend).not.toHaveBeenCalled();
   });
 
+  it("sem sessão, pede para entrar de novo em vez de assumir a demonstração", async () => {
+    vi.stubEnv("LEDGR_CONTA_TESTE_EMAIL", "demo@ledgr.com.br");
+    emailDaSessao.mockResolvedValue(null);
+
+    expect(await importarDoSistema("2026-10-01", "2026-10-31")).toMatchObject({ ok: false, status: 401 });
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
   it("sucesso (201) manda { de, ate } e devolve importacaoId e quantidade no formato do importarViaIa", async () => {
     chamarBackend.mockResolvedValueOnce({
       importacao_id: "3f1c0d5e-8a42-4b77-9c31-0d9e4a6f1b20",

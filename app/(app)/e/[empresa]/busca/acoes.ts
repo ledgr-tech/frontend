@@ -1,6 +1,6 @@
 "use server";
 
-import { chamarBackend, ehContaInativa, emailDaSessao, ErroBackend } from "@/lib/backend";
+import { chamarBackend, ehContaInativa, emailDaSessao, ErroBackend, sessaoAusente } from "@/lib/backend";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
 import { ehContaDeDemonstracao } from "@/lib/demo";
 import { ehUuid } from "@/lib/rotas";
@@ -99,7 +99,9 @@ export async function buscarLancamentos(termo: string, offset = 0): Promise<Resu
   const parametros = new URLSearchParams({ q, limit: String(LIMITE), offset: String(offset) });
   try {
     // Os visitantes da demonstração dividem um usuário e suas 120 buscas por minuto.
-    if (ehContaDeDemonstracao(await emailDaSessao())) return { ok: false, status: "demonstracao" };
+    const email = await emailDaSessao();
+    if (!email) throw sessaoAusente();
+    if (ehContaDeDemonstracao(email)) return { ok: false, status: "demonstracao" };
     const pagina = await chamarBackend<unknown>(`/busca?${parametros}`);
     if (!objeto(pagina) || !Array.isArray(pagina.itens) || typeof pagina.total !== "number" || !Number.isSafeInteger(pagina.total) || pagina.total < 0
       || pagina.limit !== LIMITE || pagina.offset !== offset) {

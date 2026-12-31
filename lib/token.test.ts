@@ -141,6 +141,22 @@ describe("token do backend", () => {
     expect(await lerToken(recente)).toMatchObject({ email: CLAIMS.email, authTime: agora - 60 });
   });
 
+  it.each([
+    ["texto", "1791374400"],
+    ["fração", 1791374400.5],
+    ["nulo", null],
+    ["lista", [1791374400]],
+  ])("recusa auth_time que não é inteiro (%s): sem ele não há como contar os 7 dias", async (_, authTime) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(1791374400_000));
+    const token = await new SignJWT({ conta_id: CLAIMS.contaId, auth_time: authTime })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(CLAIMS.usuarioId)
+      .setExpirationTime("1h")
+      .sign(new TextEncoder().encode(SEGREDO));
+    expect(await lerToken(token)).toBeNull();
+  });
+
   it("não assina com segredo ausente", async () => {
     delete process.env.NEXTAUTH_SECRET;
     // silêncio aqui significaria assinar com chave vazia, que qualquer um forja
