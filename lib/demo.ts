@@ -16,9 +16,11 @@ export const RECUSA_DEMONSTRACAO = "A conta de demonstração não pode ser alte
 /**
  * A conta do atalho é de todo visitante da demo: nela, a conta, a equipe e as regras da empresa não
  * mudam. Conciliar, justificar e fechar o mês seguem abertos, porque é isso que a demo mostra. Só no
- * servidor, com o e-mail de `emailDaSessao` (`lib/backend.ts`), o do token que o backend recebe.
+ * servidor, com o e-mail de `emailDaSessao` (`lib/backend.ts`), o do token que o backend recebe. Com a
+ * demonstração configurada, sem e-mail também é recusa: quem chama separa antes a sessão ausente, que é 401.
  */
 export function ehContaDeDemonstracao(email: string | null): boolean {
   const demonstracao = process.env.LEDGR_CONTA_TESTE_EMAIL?.trim().toLowerCase();
-  return !!demonstracao && email?.toLowerCase() === demonstracao;
+  if (!demonstracao) return false;
+  return !email?.trim() || email.toLowerCase() === demonstracao;
 }
