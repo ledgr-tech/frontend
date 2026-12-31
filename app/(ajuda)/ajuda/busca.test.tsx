@@ -274,6 +274,8 @@ describe("as páginas da Central", () => {
     try {
       const user = userEvent.setup();
       const { container } = render(<Central id="fechamentos" />);
+      // a página leva o foco à âncora no quadro seguinte; sem esperar, esse foco fecha a busca no meio da digitação
+      await waitFor(() => expect(screen.getByRole("region", { name: funcoes[0].titulo })).toHaveFocus());
       const campo = screen.getByRole("combobox", { name: "Buscar na Central de ajuda" });
       await user.type(campo, funcoes[0].titulo);
       const daSecao = `#ajd-busca-resultados [href="/ajuda/fechamentos#${funcoes[0].id}"]`;
