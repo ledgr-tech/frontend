@@ -21,6 +21,8 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: (nome: string) => (nome === "authjs.session-token" ? { value: pedido.token } : undefined) }),
   headers: async () => new Headers(),
 }));
+// aqui todo token vale: a conferência dele é testada em backend.test.ts
+vi.mock("./token", () => ({ lerToken: async (token: string) => ({ email: `${token}@telhacerta.com.br` }) }));
 vi.mock("./rotas-servidor", () => ({ empresaDaRequisicao: async () => pedido.empresa }));
 
 const fetch = vi.fn();
