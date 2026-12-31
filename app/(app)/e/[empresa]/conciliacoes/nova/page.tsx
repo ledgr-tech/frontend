@@ -41,10 +41,17 @@ import {
   type Origem,
   type Pendente,
 } from "../envio";
-import { ImportacaoInterrompida } from "./importacao-interrompida";
+import { CartaoDaIaNoReenvio, ImportacaoInterrompida, ImportarDoSistema, PlanosBloqueados } from "./pedacos";
 import { LinhasNaoLidas } from "../linhas-nao-lidas";
-import { PlanosBloqueados } from "./planos-bloqueados";
-import { AvisoDeContaInativa, useAssinatura, useCobranca, useContaInativa, useDemonstracao, useEmail } from "../../conta";
+import {
+  AvisoDeContaInativa,
+  useAssinatura,
+  useCobranca,
+  useContaInativa,
+  useDemonstracao,
+  useEmail,
+  useIntegracaoSistemaHabilitada,
+} from "../../conta";
 import { bloqueiaConciliacao, type PrecoDoPlano } from "@/lib/assinatura";
 import { carregarPrecos } from "../../assinatura/acoes";
 import { Cabecalho } from "../../cabecalho";
@@ -53,8 +60,6 @@ import { tituloDaCompetencia } from "../../fechamentos/fechamento";
 import { periodosSemDiaEmComum } from "../../saldo";
 import { FolhaDeExtrato } from "../folha-de-extrato";
 import { Palco } from "../palco";
-import { CartaoDaIaNoReenvio } from "./cartao-da-ia-no-reenvio";
-import { ImportarDoSistema } from "./importar-do-sistema";
 import { importarViaIa, type FalhaDaImportacao } from "./ia/acoes";
 import { ErrosImportacaoIa } from "./ia/erros-importacao-ia";
 import { Guia, type Passo } from "./guia";
@@ -101,6 +106,7 @@ function NovaConciliacao() {
   const [recusa, setRecusa] = useState<string | null>(null);
   const [precos, setPrecos] = useState<PrecoDoPlano[] | null>(null);
   const [pendente, setPendente] = useState<(Pendente & { lembradas: EscolhaDeColunas | null }) | null>(null);
+  const integracaoHabilitada = useIntegracaoSistemaHabilitada();
   // a conta de demonstração é de todo visitante: sem dono, as colunas do CSV não são guardadas nem lidas
   const email = useEmail();
   const dono = useDemonstracao() ? "" : email;
@@ -155,6 +161,8 @@ function NovaConciliacao() {
 
   useEffect(() => {
     if (!emReenvio) return;
+    // baixa junto com a leitura do extrato, para o cartão não empurrar a tela depois dela
+    void CartaoDaIaNoReenvio.preparar().catch(() => undefined);
     let viva = true;
     carregarContextoDoReenvio(bancoDoReenvio, anteriorDoReenvio)
       .then((lido) => viva && setContexto(lido))
@@ -701,7 +709,7 @@ function NovaConciliacao() {
             {reenvio && <CartaoDaIaNoReenvio desligado={ocupado} />}
             {!reenvio && !sistemaDaIa && (
               <>
-                <ImportarDoSistema temArquivoBanco={arquivoBanco !== null} />
+                {integracaoHabilitada && <ImportarDoSistema temArquivoBanco={arquivoBanco !== null} />}
                 <section className="nova-ia-card" aria-labelledby="nova-ia-titulo">
                   <h2 id="nova-ia-titulo" className="font-titulo">
                     Só tem o PDF do relatório?

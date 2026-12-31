@@ -18,7 +18,7 @@ function alcance(arquivo: string, vistos = new Set<string>(), pacotes = new Set<
   vistos.add(arquivo);
   const texto = readFileSync(arquivo, "utf8");
   if (/^\s*["']use server["']/.test(texto)) return pacotes;
-  for (const [, tipo, alvo] of texto.matchAll(/^(?:import|export)(\s+type)?\s[^"';]*?["']([^"']+)["']/gm)) {
+  for (const [, tipo, alvo] of texto.matchAll(/^(?:import|export)(\s+type)?\s[^"';=]*?["']([^"']+)["']/gm)) {
     if (tipo) continue;
     if (!/^(\.|@\/)/.test(alvo)) {
       pacotes.add(alvo);
@@ -40,6 +40,31 @@ describe("o que não pode voltar ao JavaScript inicial", () => {
   it("o Sentry do navegador só entra pelo lib/sentry-navegador.ts: um import() direto leva o SDK inteiro", () => {
     expect(codigo.filter((a) => /import\(\s*"@sentry\//.test(readFileSync(a, "utf8"))).map(nome)).toEqual([]);
     expect([...alcance(join(RAIZ, "instrumentation-client.ts"))]).not.toContain("@sentry/nextjs");
+  });
+
+  it("nenhuma tela do app traz a biblioteca de animação", () => {
+    const telas = arquivos("app/(app)");
+    expect(telas.length).toBeGreaterThan(100);
+    expect(telas.filter((tela) => [...alcance(tela)].some((p) => p.startsWith("motion"))).map(nome)).toEqual([]);
+  });
+
+  it.each([
+    ["shell.tsx", ["tutorial/tutorial.tsx", "tutorial/roteiros.ts", "assistente/conversa.tsx", "assistente/respostas.ts", "configuracoes.tsx"]],
+    ["conciliacoes/[id]/page.tsx", ["espia-da-linha.tsx", "justificar-em-lote.tsx", "painel-do-extrato.tsx"].map((a) => `conciliacoes/[id]/${a}`)],
+    [
+      "conciliacoes/nova/page.tsx",
+      ["planos-bloqueados.tsx", "importacao-interrompida.tsx", "importar-do-sistema.tsx", "cartao-da-ia-no-reenvio.tsx"].map((a) => `conciliacoes/nova/${a}`),
+    ],
+  ])("o que só aparece depois não volta à abertura de %s", (tela, adiados) => {
+    const app = "app/(app)/e/[empresa]/";
+    const vistos = new Set<string>();
+    alcance(join(RAIZ, app + tela), vistos);
+    const naAbertura = [...vistos].map(nome);
+    expect(naAbertura.length).toBeGreaterThan(20);
+    for (const adiado of adiados) {
+      expect(existsSync(join(RAIZ, app + adiado)), adiado).toBe(true);
+      expect(naAbertura).not.toContain(app + adiado);
+    }
   });
 
   it("o login abre sem a biblioteca de animação", () => {

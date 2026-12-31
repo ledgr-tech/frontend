@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { naEmpresa, perguntaAoSair } from "@/tests/aviso-ao-sair";
-import { JustificarEmLote, textoDoLote } from "./justificar-em-lote";
+import { textoDoLote } from "./acoes-em-lote";
+import { JustificarEmLote } from "./justificar-em-lote";
 
 const DICA = "Diga o que aconteceu, por exemplo: tarifa cobrada pelo banco e não lançada.";
 

@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import { TELAS_DO_TUTORIAL } from "@/lib/preferencias";
-import { passosDaAbertura, telaDoCaminho, TUTORIAIS } from "./roteiros";
+import { passosDaAbertura, TUTORIAIS } from "./roteiros";
+import { telaDoCaminho } from "./tela-do-caminho";
 
 describe("tutoriais", () => {
   it("cada tela tem passos curtos, com até quatro passos fora do painel da comparação", () => {

@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useState } from "react";
 import { LOGO } from "@/app/chat-de-ia";
-import { InkHover } from "@/app/reveal";
+import { InkHover } from "@/app/efeitos-do-app";
 import { PLANO_SEM_MCP, VOLTA_COM_O_PLANO } from "@/lib/conexao-ia";
 import { abrirConfiguracoes } from "@/lib/eventos";
 import LinkDoApp from "@/lib/link-do-app";

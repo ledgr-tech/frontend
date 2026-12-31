@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import postcss, { type AtRule } from "postcss";
@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { avisarToleranciaSalva, MASCOTE_NOTA } from "@/lib/eventos";
 import userEvent from "@testing-library/user-event";
 import NovaConciliacaoPage from "./page";
+import * as pedacos from "./pedacos";
 import { lerBytes } from "./ler-arquivo";
 import { ProvedorDaConta } from "../../conta";
 import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
@@ -107,6 +108,9 @@ async function enviarOsDois(sistema = arquivo("sistema.csv"), { cobranca = false
   await user.click(screen.getByRole("button", { name: "Conciliar extratos" }));
   return user;
 }
+
+// o que a tela baixa depois da abertura chega antes dos testes, como para quem já está nela
+beforeAll(() => Promise.all(Object.values(pedacos).map((pedaco) => pedaco.preparar())), 30_000);
 
 describe("NovaConciliacaoPage", () => {
   beforeEach(() => {
