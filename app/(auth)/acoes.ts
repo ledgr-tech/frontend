@@ -693,10 +693,10 @@ export async function contaDaSessao(aoExpirar?: string): Promise<ContaDaSessao> 
     const papel = lerPapel(eu);
     const acessoRestrito = eu.acesso_por_empresa_habilitado === true && eu.acesso_restrito === true && papel === "analista";
     const limites = adaptarLimites(eu.limites);
-    // na conta de demonstração a integração com sistema nunca aparece nem chama o backend
-    const demonstracao =
-      ehContaDeDemonstracao(eu.email ?? null) ||
-      (Boolean(process.env.LEDGR_CONTA_TESTE_EMAIL) && ehContaDeDemonstracao(await emailDaSessao().catch(() => null)));
+    // na conta de demonstração a integração com sistema nunca aparece nem chama o backend; vale o e-mail do
+    // `GET /me` ou o do token, o que houver
+    const doToken = process.env.LEDGR_CONTA_TESTE_EMAIL ? await emailDaSessao().catch(() => null) : null;
+    const demonstracao = [eu.email, doToken].some((email) => !!email && ehContaDeDemonstracao(email));
     return {
       empresa: eu.razao_social?.trim() ?? "",
       nome: eu.nome?.trim() ?? "",

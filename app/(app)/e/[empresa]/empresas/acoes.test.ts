@@ -214,6 +214,13 @@ describe("marcarFavorita", () => {
     expect(await marcarFavorita(empresaApi.id, true)).toEqual({ ok: false, status: 404, erro: "Empresa não encontrada." });
   });
 
+  it("sem sessão, pede para entrar de novo em vez de assumir a demonstração", async () => {
+    vi.stubEnv("LEDGR_CONTA_TESTE_EMAIL", "demo@ledgr.com.br");
+    emailDaSessao.mockResolvedValue(null);
+    expect(await marcarFavorita(empresaApi.id, true)).toMatchObject({ ok: false, status: 401 });
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
   it("um id que não é UUID (\"..\" viraria PUT /favorita) responde 404 sem chamar o backend (S1-03)", async () => {
     for (const id of ["..", "x/../../me", "", 42 as unknown as string]) {
       expect(await marcarFavorita(id, true)).toEqual({ ok: false, status: 404, erro: "Empresa não encontrada." });

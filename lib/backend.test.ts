@@ -12,16 +12,25 @@ import {
 } from "./backend";
 import { assinarToken } from "./token";
 
-// o cookie da sessão é o JWT; aqui ele é só uma string conhecida
-const cookie = vi.hoisted(() => ({ valor: "jwt-de-teste" as string | undefined }));
+// o cookie da sessão é o JWT, e só um token válido segue para o backend: o dos testes é assinado de verdade
+process.env.NEXTAUTH_SECRET = "segredo-de-teste-compartilhado-com-o-backend";
+const JWT = await assinarToken({
+  usuarioId: "u",
+  email: "ana@telhacerta.com.br",
+  contaId: "e",
+  authTime: Math.floor(Date.now() / 1000),
+});
+const cookie = vi.hoisted(() => ({ valor: undefined as string | undefined, seguro: undefined as string | undefined }));
 // nenhuma chamada grava cookie: a conta inativa vem do GET /me (#594)
 const aviso = vi.hoisted(() => ({ set: vi.fn() }));
 // os cabeçalhos que a Vercel escreve na requisição do navegador; `null` = fora de uma requisição
 const requisicao = vi.hoisted(() => ({ cabecalhos: {} as Record<string, string> | null }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
-    get: (nome: string) =>
-      nome === "authjs.session-token" && cookie.valor ? { value: cookie.valor } : undefined,
+    get: (nome: string) => {
+      const valor = { "__Secure-authjs.session-token": cookie.seguro, "authjs.session-token": cookie.valor }[nome];
+      return valor ? { value: valor } : undefined;
+    },
     set: (...args: unknown[]) => aviso.set(...args),
   }),
   headers: async () => {
@@ -38,7 +47,7 @@ const fetch = vi.fn();
 
 describe("baixarDoBackend", () => {
   beforeEach(() => {
-    cookie.valor = "jwt-de-teste";
+    cookie.valor = JWT;
     fetch.mockReset();
     vi.stubGlobal("fetch", fetch);
   });
@@ -54,7 +63,7 @@ describe("baixarDoBackend", () => {
 
     const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("http://localhost:8000/conciliacoes/b/exportar");
-    expect(new Headers(init.headers).get("Authorization")).toBe("Bearer jwt-de-teste");
+    expect(new Headers(init.headers).get("Authorization")).toBe(`Bearer ${JWT}`);
     // sem decodificar como texto: é o que preserva o BOM que o Excel precisa
     expect(new Uint8Array(await resposta.arrayBuffer())).toEqual(CSV);
     expect(resposta.headers.get("Content-Type")).toBe("text/csv; charset=utf-8");
@@ -79,7 +88,7 @@ describe("baixarDoBackend", () => {
 
 describe("chamarBackend", () => {
   beforeEach(() => {
-    cookie.valor = "jwt-de-teste";
+    cookie.valor = JWT;
     fetch.mockReset();
     vi.stubGlobal("fetch", fetch);
   });
@@ -181,7 +190,7 @@ describe("IP do navegador nas chamadas públicas", () => {
   const SEGREDO = "segredo-de-teste";
 
   beforeEach(() => {
-    cookie.valor = "jwt-de-teste";
+    cookie.valor = JWT;
     requisicao.cabecalhos = { "x-real-ip": "203.0.113.7", "x-forwarded-for": "198.51.100.1, 10.0.0.1" };
     fetch.mockReset();
     fetch.mockResolvedValue(Response.json({}));
@@ -237,7 +246,7 @@ describe("IP do navegador nas chamadas públicas", () => {
     await chamarBackend("/assinatura/codigo", { method: "POST", corpo: {}, ipDoCliente: true });
     await chamarBackend("/me");
     const [comIp, semIp] = (fetch.mock.calls as [string, RequestInit][]).map(([, init]) => new Headers(init.headers));
-    expect(comIp.get("Authorization")).toBe("Bearer jwt-de-teste");
+    expect(comIp.get("Authorization")).toBe(`Bearer ${JWT}`);
     expect(comIp.get("X-Ledgr-IP-Cliente")).toBe("203.0.113.7");
     expect(comIp.get("X-Ledgr-Segredo-Proxy")).toBe(SEGREDO);
     expect(semIp.has("X-Ledgr-IP-Cliente")).toBe(false);
@@ -282,36 +291,60 @@ describe("IP do navegador nas chamadas públicas", () => {
   });
 });
 
-describe("emailDaSessao", () => {
+describe("a sessão que segue para o backend", () => {
   beforeEach(() => {
-    vi.stubEnv("NEXTAUTH_SECRET", "segredo-de-teste-compartilhado-com-o-backend");
+    cookie.valor = JWT;
+    requisicao.cabecalhos = {};
+    fetch.mockReset();
+    fetch.mockImplementation(async () => Response.json({}));
+    vi.stubGlobal("fetch", fetch);
   });
 
   afterEach(() => {
-    vi.unstubAllEnvs();
+    cookie.seguro = undefined;
+    vi.unstubAllGlobals();
   });
+
+  const bearer = () => new Headers((fetch.mock.calls[0] as [string, RequestInit])[1].headers).get("Authorization");
 
   it("lê o e-mail do mesmo cookie que vai no Bearer, com a assinatura conferida", async () => {
-    cookie.valor = await assinarToken({
-      usuarioId: "u",
-      email: "ana@telhacerta.com.br",
-      contaId: "e",
-      authTime: Math.floor(Date.now() / 1000),
-    });
+    await chamarBackend("/me");
 
     expect(await emailDaSessao()).toBe("ana@telhacerta.com.br");
+    expect(bearer()).toBe(`Bearer ${JWT}`);
   });
 
-  it("token que não confere é sessão ausente", async () => {
-    cookie.valor = "jwt-de-teste";
+  it("valor malformado é sessão ausente", async () => {
+    const malformados = [
+      "jwt-de-teste",
+      JWT.slice(1),
+      JWT.slice(0, -4),
+      JWT.slice(0, JWT.lastIndexOf(".") + 1),
+      // um caractere ASCII qualquer a mais
+      ...Array.from({ length: 128 }, (_, codigo) => String.fromCharCode(codigo) + JWT),
+    ];
+    for (const valor of malformados) {
+      cookie.valor = valor;
+      expect(await emailDaSessao()).toBeNull();
+      await expect(chamarBackend("/me")).rejects.toMatchObject({ status: 401 });
+      await expect(baixarDoBackend("/conciliacoes/b/exportar")).rejects.toMatchObject({ status: 401 });
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
 
-    expect(await emailDaSessao()).toBeNull();
+  it("com dois cookies, vale o primeiro que confere, para o e-mail e para o Bearer", async () => {
+    cookie.seguro = "jwt-de-teste";
+    await chamarBackend("/me");
+
+    expect(await emailDaSessao()).toBe("ana@telhacerta.com.br");
+    expect(bearer()).toBe(`Bearer ${JWT}`);
   });
 
   it("sem cookie, sem sessão", async () => {
     cookie.valor = undefined;
 
     expect(await emailDaSessao()).toBeNull();
+    await expect(chamarBackend("/me")).rejects.toMatchObject({ status: 401 });
   });
 });
 
@@ -320,7 +353,7 @@ describe("a empresa ativa nas chamadas ao backend (#169)", () => {
   const B = "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
 
   beforeEach(() => {
-    cookie.valor = "jwt-de-teste";
+    cookie.valor = JWT;
     requisicao.cabecalhos = {};
     fetch.mockReset();
     fetch.mockImplementation(async () => Response.json({}));
@@ -381,7 +414,7 @@ describe("a conta inativa (backend #156)", () => {
   const INATIVA = "Esta conta está inativa. Você pode consultar e exportar os dados, mas não pode fazer alterações. Fale com o Ledgr para reativar.";
 
   beforeEach(() => {
-    cookie.valor = "jwt-de-teste";
+    cookie.valor = JWT;
     requisicao.cabecalhos = {};
     aviso.set.mockReset();
     fetch.mockReset();
@@ -431,7 +464,7 @@ describe("empresa indisponível durante uma ação", () => {
   it("relê o layout apenas no 404 de empresa, preservando o erro da ação", async () => {
     const refresh = vi.fn();
     vi.doMock("next/cache", () => ({ refresh }));
-    cookie.valor = "jwt-de-teste";
+    cookie.valor = JWT;
     requisicao.cabecalhos = { "x-ledgr-empresa": "e1000000-0000-4000-8000-000000000001" };
     vi.stubGlobal("fetch", fetch);
     fetch.mockReset();
