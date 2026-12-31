@@ -1,3 +1,5 @@
+import { chaveDoDono } from "./chave-do-dono";
+
 /**
  * O que a pessoa dispensou no primeiro uso: os tutoriais que já abriram (ou todos, com "Não mostrar mais tutoriais") e o
  * roteiro fechado com "Já sei usar" (spec 2026-10-15-primeiro-uso). A fonte certa é a conta
@@ -41,7 +43,7 @@ export function preferenciasLocais(dono: string): Preferencias {
     const armazenamento = window.localStorage;
     // A chave antiga era compartilhada: não dá para atribuir as escolhas a uma pessoa.
     armazenamento.removeItem(CHAVE);
-    const bruto = JSON.parse(armazenamento.getItem(`${CHAVE}:${dono.toLowerCase()}`) ?? "null") as Record<string, unknown> | null;
+    const bruto = JSON.parse(armazenamento.getItem(chaveDoDono(CHAVE, dono)) ?? "null") as Record<string, unknown> | null;
     if (!bruto || typeof bruto !== "object") return PREFERENCIAS_VAZIAS;
     const telas = Array.isArray(bruto.tutoriaisDispensados) ? bruto.tutoriaisDispensados.filter(ehTela) : [];
     return {
@@ -58,7 +60,7 @@ export function preferenciasLocais(dono: string): Preferencias {
 export function guardarLocal(dono: string, preferencias: Preferencias): void {
   if (!dono) return;
   try {
-    window.localStorage.setItem(`${CHAVE}:${dono.toLowerCase()}`, JSON.stringify(preferencias));
+    window.localStorage.setItem(chaveDoDono(CHAVE, dono), JSON.stringify(preferencias));
   } catch {
     // sem armazenamento: a escolha vale até recarregar
   }

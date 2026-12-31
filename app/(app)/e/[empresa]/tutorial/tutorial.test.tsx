@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { chaveDoDono } from "@/lib/chave-do-dono";
 import { cartaoVaiParaEsquerda, desvioDaRolagem, Tutorial } from "./tutorial";
 import { ProvedorDaConta } from "../conta";
 import { abrirTutorial } from "@/lib/eventos";
@@ -16,7 +17,7 @@ const esperar = () => new Promise((r) => setTimeout(r, 20));
 const mascoteAtras = () => document.querySelector(".tutorial-mascote-atras")?.getAttribute("src");
 const EMAIL = "ana@example.com";
 const dispensadosNoNavegador = (email = EMAIL) =>
-  JSON.parse(window.localStorage.getItem(`ledgr:preferencias:${email}`) ?? "null")?.tutoriaisDispensados;
+  JSON.parse(window.localStorage.getItem(chaveDoDono("ledgr:preferencias", email)) ?? "null")?.tutoriaisDispensados;
 
 // a tela de Extratos sem o painel do arquivo: o terceiro passo do tutorial não tem alvo
 const TELA = (

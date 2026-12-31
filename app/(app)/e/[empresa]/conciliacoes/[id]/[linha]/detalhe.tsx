@@ -39,7 +39,7 @@ import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { cabecalhoDoGrupo } from "../grupos";
 import { linhasNaOrdemDaComparacao, recorteDaComparacao } from "../ordenar";
 import { Cabecalho } from "../../../cabecalho";
-import { InkHover, Reveal } from "@/app/reveal";
+import { InkHover, Reveal } from "@/app/efeitos-do-app";
 import { SeloIa } from "../../../selo-ia";
 import { TelaCarregada } from "../../../../../../transicao-de-tela";
 
@@ -530,7 +530,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
             divergência. Sem ele, a divergência é explicada sob pedido, pelo
             POST /explicacoes; o key zera o estado ao trocar de linha. */}
         {!linha.explicacao && real && !estaResolvida(linha.status) && (
-          <Reveal delay={0.08}>
+          <Reveal>
             <ExplicacaoDaDivergencia
               key={linha.id}
               linhaId={linha.id}
@@ -540,7 +540,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
         )}
 
         {linha.explicacao && (
-          <Reveal delay={0.08} className="det-causa" tutorial="causa">
+          <Reveal className="det-causa" tutorial="causa">
             <InkHover style={{ flex: "none" }}>
               <Image
                 src="/mascotes/mascote-lupa.png"
@@ -567,7 +567,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
 
         {linha.cronico && linha.cronico.length > 0 && (
           /* aberto por padrão: é a leitura que muda o que você faz a seguir */
-          <Reveal delay={0.16}>
+          <Reveal>
             <details className="det-cronico recolhivel" open>
               <summary className="recolhivel-titulo">
                 <span>
@@ -605,7 +605,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
         )}
 
         {/* fechado por padrão: procedência é consulta, não leitura de rotina */}
-        <Reveal delay={0.16}>
+        <Reveal>
           <details className="recolhivel">
             <summary className="recolhivel-titulo">
               <span className="font-titulo" style={{ fontSize: 22, fontWeight: 600 }}>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Reveal } from "@/app/reveal";
+import { Reveal } from "@/app/efeitos-do-app";
 import { Cabecalho } from "../cabecalho";
 import { carregarFechamentosAnteriores, type DadosDoFechamento } from "../conciliacoes/acoes";
 import { plural } from "../dashboard/resumo";

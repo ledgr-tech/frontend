@@ -18,7 +18,7 @@ import {
   plural,
   resumir,
 } from "../dashboard/resumo";
-import { Reveal } from "@/app/reveal";
+import { Reveal } from "@/app/efeitos-do-app";
 import { matchNaTela, porConciliacao } from "../historico/execucoes";
 import { GraficoDeMatch } from "../historico/grafico";
 import { IconeOrigem } from "../icone-origem";
@@ -148,7 +148,7 @@ function Conteudo({
         )}
       </Reveal>
 
-      <Reveal delay={0.08} className="vg-blocos-meio">
+      <Reveal className="vg-blocos-meio">
         {!sobem ? menores : perguntaTolerancia && <EnquantoPergunta passos={passos}>{menores}</EnquantoPergunta>}
         {doMes && (
           <PedeAtencao
@@ -160,7 +160,7 @@ function Conteudo({
         )}
       </Reveal>
 
-      <Reveal delay={0.16} className="vg-blocos-par">
+      <Reveal className="vg-blocos-par">
         <section className="vg-bloco vg-tendencia" aria-label="Tendência da taxa de conciliação automática">
           {/* só a rodada que vale: a refeita e a anterior pareceriam uma queda que não houve */}
           <GraficoDeMatch execucoes={execucoesVigentes(visao.execucoes)} />
@@ -174,7 +174,7 @@ function Conteudo({
         />
       </Reveal>
 
-      <Reveal delay={0.24}>
+      <Reveal>
         <AtividadeRecente execucoes={visao.execucoes} total={visao.total} />
       </Reveal>
     </div>
@@ -706,7 +706,7 @@ function ContaNova({ roteiro, passos }: { roteiro: DadosDoRoteiro | null; passos
         {roteiro && !roteiro.toleranciaRevisada && <LadoDaTolerancia passos={passos} regras={roteiro.regras} />}
       </Reveal>
 
-      <Reveal delay={0.08} className="vg-blocos-par">
+      <Reveal className="vg-blocos-par">
         <section className="vg-bloco vg-atencao">
           <h2 className="vg-bloco-rotulo">Pendências</h2>
           <div className="vg-vazio">

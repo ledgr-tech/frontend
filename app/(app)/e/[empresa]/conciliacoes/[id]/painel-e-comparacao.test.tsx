@@ -1,9 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Fechamento } from "@/lib/adaptadores";
 import type { Conciliacao, Decisao } from "@/lib/mock-data";
 import ConciliacaoPage from "./page";
+import * as pedacos from "./pedacos";
 import PainelDaLinha from "./@painel/(.)[linha]/page";
 
 // hoisted porque a fábrica do vi.mock roda antes das declarações do módulo
@@ -168,6 +169,9 @@ function dadosDaConciliacao(
     },
   };
 }
+
+// o que a tela baixa depois da abertura chega antes dos testes, como para quem já está nela
+beforeAll(() => Promise.all(Object.values(pedacos).map((pedaco) => pedaco.preparar())), 30_000);
 
 describe("comparação e detalhe no painel abertos juntos (#603)", () => {
   beforeEach(() => {

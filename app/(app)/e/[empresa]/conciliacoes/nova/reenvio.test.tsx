@@ -1,7 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import NovaConciliacaoPage from "./page";
+import * as pedacos from "./pedacos";
 import { ProvedorDaConta } from "../../conta";
 import { saltosDeTitulo } from "@/tests/titulos";
 
@@ -85,6 +86,9 @@ async function enviar(arquivo = csv()) {
   await user.click(screen.getByRole("button", { name: "Conciliar de novo" }));
   return user;
 }
+
+// o que a tela baixa depois da abertura chega antes dos testes, como para quem já está nela
+beforeAll(() => Promise.all(Object.values(pedacos).map((pedaco) => pedaco.preparar())), 30_000);
 
 describe("Nova conciliação em modo reenvio", () => {
   beforeEach(() => {

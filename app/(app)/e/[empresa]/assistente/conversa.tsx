@@ -5,17 +5,18 @@ import { usePathname } from "next/navigation";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
 import { caminhoSemEmpresa } from "@/lib/rotas";
-import { Sparkles, X } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { explicarDivergencia, type Resultado } from "../conciliacoes/acoes";
 import { formatarMoedaCurta } from "../dashboard/resumo";
 import type { MascoteNoApp } from "../mascote-no-arco";
 import { RostoDoLedgr, type RostoDoMascote } from "../rosto-do-ledgr";
-import { telaDoCaminho } from "../tutorial/roteiros";
+import { telaDoCaminho } from "../tutorial/tela-do-caminho";
 import { FECHAR_O_MES, idDaAjuda } from "../../../../(ajuda)/ajuda/ajuda-contextual";
 import { useAbaVisivel } from "@/lib/use-aba-visivel";
 import { lembrarDeOndeVeio } from "../../../../(ajuda)/ajuda/voltar";
 import { perguntarAoAssistente, type TurnoDaConversa } from "./acoes";
 import { assuntoDoMes, foraDoRoteiro, pedePassosParaFechar, responder, saudacao, sugestoes, type Contexto } from "./respostas";
+import { TopoDoLedgr } from "./topo-do-ledgr";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 /**
@@ -90,42 +91,6 @@ function TextoDigitado({ texto, digitar, visivel }: { texto: string; digitar: bo
         </span>
       )}
     </p>
-  );
-}
-
-/** O topo do painel, no tom do cartão de lançamento: a chamada em ouro, o nome, fechar. */
-export function TopoDoLedgr({
-  status,
-  onFechar,
-  onNovaConversa,
-}: {
-  status?: string;
-  onFechar: () => void;
-  /** Limpa a conversa atual e recomeça pela saudação. Ausente enquanto o painel ainda lê o mês. */
-  onNovaConversa?: () => void;
-}) {
-  return (
-    <div className="asst-topo">
-      {/* no celular; no computador, o do arco (mascote-no-arco.tsx) */}
-      <RostoDoLedgr />
-      <div className="asst-topo-texto">
-        <h2 className="asst-chamada rotulo rotulo-secao">
-          <span className="asst-ponto" aria-hidden="true" />
-          {status ? `Assistente · ${status}` : "Assistente"}
-        </h2>
-        <span className="asst-nome">Fale com o Ledgr</span>
-      </div>
-      <div className="asst-acoes">
-        {onNovaConversa && (
-          <button type="button" className="asst-nova" onClick={onNovaConversa}>
-            Nova conversa
-          </button>
-        )}
-        <button type="button" className="asst-fechar" aria-label="Fechar conversa" onClick={onFechar}>
-          <X size={16} aria-hidden="true" />
-        </button>
-      </div>
-    </div>
   );
 }
 

@@ -100,8 +100,8 @@ preenchimento**, filete carregando a estrutura, identidade tipográfica.
   junto. Só para quem não pediu menos movimento. O fundo segue a regra de 27/09.
 - **Uma curva só para entrar e sair** (29/10): `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`),
   e `CURVA_DE_SAIDA` em `lib/troca-suave.ts` no JS. A troca de tela é uma `ViewTransition`: a
-  tela que sai some em 120ms e a nova sobe em 200ms. Por isso, **dentro do app e da Central de
-  ajuda os blocos não entram mais em cascata** (`MotionRoot revelar={false}`): a cascata por
+  tela que sai some em 200ms enquanto a nova sobe em 300ms (`--dur-padrao` e `--dur-painel`, desde
+  23/12). **Dentro do app e da Central de ajuda os blocos não entram mais em cascata**: a cascata por
   cima da troca de tela fazia o conteúdo levar quase um segundo para assentar. O `Reveal`
   continua na landing.
 - **Tutorial do mascote é cartão no canto, não janela** (15/10): o destaque do passo é traço
@@ -256,10 +256,9 @@ fundo claro desfocado da tela de acesso (`.recuperar-fundo`).
 > viram e aprovaram — fica como decisão de vocês, não minha.
 >
 > **Decidido em 27/09:** o scroll-reveal fica, e vale para todas as telas do app.
-> Os blocos abaixo do cabeçalho entram com `Reveal`, em sequência
-> (0, 0,08, 0,16 s); os mascotes das telas levam o rastro de tinta (`InkHover`).
-> O `MotionRoot` está no template do app (`app/(app)/template.tsx`), então tela
-> nova só usa o `Reveal` de `app/reveal.tsx`. O `NumeroAnimado` continua
+> Os blocos abaixo do cabeçalho entram com `Reveal`; os mascotes das telas levam o rastro
+> de tinta (`InkHover`). Tela nova do app usa o `Reveal` de `app/efeitos-do-app.tsx`; o de
+> `app/reveal.tsx` é o do site, com sequência (0, 0,08, 0,16 s) e a biblioteca de animação. O `NumeroAnimado` continua
 > animando só a consequência, nunca a chegada.
 >
 > **Mudado em 29/09:** o `Reveal` anima uma vez só em todo lugar, landing

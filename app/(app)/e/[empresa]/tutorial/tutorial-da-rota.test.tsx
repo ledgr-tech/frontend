@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import { abrirTutorial } from "@/lib/eventos";
+import { PREFERENCIAS_VAZIAS } from "@/lib/preferencias";
 import { ProvedorDaConta } from "../conta";
 import { TutorialDaRota } from "./tutorial-da-rota";
 
@@ -29,6 +31,25 @@ describe("TutorialDaRota", () => {
       </ProvedorDaConta>,
     );
     expect(await screen.findByText("Extratos · 1 de 3")).toBeInTheDocument();
+  });
+
+  it("já visto, só abre em 'Rever o tutorial'", async () => {
+    caminho = "/extratos";
+    render(
+      <ProvedorDaConta preferencias={{ ...PREFERENCIAS_VAZIAS, tutoriaisDispensados: ["extratos"] }}>
+        <div data-tutorial="filtros" />
+        <TutorialDaRota atraso={0} espera={0} />
+      </ProvedorDaConta>,
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    act(() => abrirTutorial());
+    expect(await screen.findByText("Extratos · 1 de 1")).toBeInTheDocument();
+    act(() => screen.getByRole("button", { name: "Entendi" }).click());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    act(() => abrirTutorial());
+    expect(screen.getByText("Extratos · 1 de 1")).toBeInTheDocument();
   });
 
   it("não abre nada onde não há tutorial", async () => {

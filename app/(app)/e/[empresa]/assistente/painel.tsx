@@ -5,8 +5,20 @@ import { useRoteador } from "@/lib/roteador";
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
 import { carregarContextoDoAssistente } from "../conciliacoes/acoes";
 import { MascoteNoArco, type MascoteNoApp } from "../mascote-no-arco";
-import { Conversa, TopoDoLedgr } from "./conversa";
+import { sobDemanda } from "../sob-demanda";
 import type { Contexto } from "./respostas";
+import { TopoDoLedgr } from "./topo-do-ledgr";
+
+// a conversa e as respostas prontas só baixam no primeiro clique em "Fale com o Ledgr"
+const Conversa = sobDemanda(
+  () => import("./conversa").then((modulo) => modulo.Conversa),
+  ({ onFechar }, falha) => (
+    <>
+      <TopoDoLedgr status={falha ? undefined : "abrindo…"} onFechar={onFechar} />
+      <div className="asst-painel-corpo">{falha || <p aria-busy="true">Abrindo a conversa…</p>}</div>
+    </>
+  ),
+);
 
 type Estado =
   | { situacao: "carregando" }
@@ -32,6 +44,9 @@ export function PainelAssistente({ id, aberto = true, onFechar }: { id: string; 
     empresaLida.current = empresaId;
     setEstado({ situacao: "carregando" });
   }
+
+  // junto com a leitura do mês, e não depois dela; se falhar, a própria conversa diz e tenta de novo
+  useEffect(() => void Conversa.preparar().catch(() => undefined), []);
 
   useEffect(() => {
     const atual = ++pedido.current;

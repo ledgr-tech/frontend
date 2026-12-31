@@ -4,7 +4,7 @@ import type { Execucao } from "@/lib/adaptadores";
 import { execucoesVigentes } from "@/lib/rodadas";
 import { listarExecucoes, listarMesesDoHistorico, listarMesesFechados } from "../conciliacoes/acoes";
 import { formatarInteiro } from "../dashboard/resumo";
-import { Reveal } from "@/app/reveal";
+import { Reveal } from "@/app/efeitos-do-app";
 import { GraficoDeMatch } from "./grafico";
 import { ExportarHistorico, HistoricoPorConciliacao } from "./por-conciliacao";
 import { TelaCarregada } from "../../../../transicao-de-tela";
@@ -152,7 +152,7 @@ function Historico({
         <GraficoDeMatch execucoes={vigentes} parcial={parcial} />
       </Reveal>
 
-      <Reveal delay={0.08}>
+      <Reveal>
         <HistoricoPorConciliacao
           execucoes={execucoes}
           parcial={parcial}

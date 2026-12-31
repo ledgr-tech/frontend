@@ -398,7 +398,7 @@ export async function listarCancelamentos(filtros: { situacao?: string; origem?:
   const q = consultaDaLista(filtros);
   if (!(q instanceof URLSearchParams)) return q;
   if (filtros.situacao === "cancelada" || filtros.situacao === "agendada") q.set("situacao", filtros.situacao);
-  if (filtros.origem && filtros.origem in ROTULO_DA_ORIGEM) q.set("origem", filtros.origem);
+  if (filtros.origem && Object.hasOwn(ROTULO_DA_ORIGEM, filtros.origem)) q.set("origem", filtros.origem);
   type CancelamentoAPI = Omit<Cancelamento, "contaId" | "razaoSocial" | "periodoAtualFim" | "motivo" | "origem"> & {
     conta_id: string;
     razao_social: string;

@@ -1,9 +1,10 @@
-import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach, onTestFinished } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { flushSync } from "react-dom";
 import userEvent from "@testing-library/user-event";
 import type { Conciliacao, Decisao } from "@/lib/mock-data";
 import ConciliacaoPage from "./page";
+import * as pedacos from "./pedacos";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { naEmpresa, perguntaAoSair } from "@/tests/aviso-ao-sair";
 import { saltosDeTitulo } from "@/tests/titulos";
@@ -173,6 +174,9 @@ const conciliacaoDoRelatorio: Conciliacao = {
 function aguardarBlocoCompleto(raiz: ParentNode) {
   return waitFor(() => expect(raiz.querySelectorAll("tr[data-chave-linha]").length).toBe(200), { timeout: 5000 });
 }
+
+// o que a tela baixa depois da abertura chega antes dos testes, como para quem já está nela
+beforeAll(() => Promise.all(Object.values(pedacos).map((pedaco) => pedaco.preparar())), 30_000);
 
 describe("ConciliacaoPage", () => {
   beforeEach(() => {

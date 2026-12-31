@@ -32,12 +32,12 @@ import { Relatorio } from "./relatorio";
 import { NovaVersao } from "./nova-versao";
 import { LinhaDasRodadas } from "./linha-das-rodadas";
 import { cabeNaLinha } from "./painel-da-comparacao";
-import { PainelDoExtrato } from "./painel-do-extrato";
+import { EspiaDaLinha, JustificarEmLote, PainelDoExtrato } from "./pedacos";
 import { useRascunhos } from "./rascunhos";
 import { usePainelAtivo } from "./painel-ativo";
 import { semMovimento } from "../aviso-de-rolagem";
 import { competencia, proximoDaCompetencia, tituloDaCompetencia } from "../../fechamentos/fechamento";
-import { Reveal } from "@/app/reveal";
+import { Reveal } from "@/app/efeitos-do-app";
 import { Cabecalho } from "../../cabecalho";
 import { DiferencaDosSaldos, FaixaDoSaldo, SaldoDaFolha, temTextoDaDiferenca } from "../../saldo";
 import { TelaCarregada } from "../../../../../transicao-de-tela";
@@ -47,7 +47,6 @@ import { AvisoDeTudoDecidido } from "./aviso-de-tudo-decidido";
 import { chaveDaLinhaFocada, focarDescricaoDaLinha, passoDoAtalho } from "./atalhos-da-tabela";
 import { montarRevisao } from "./revisao";
 import { RevisaoDaConciliacao } from "./revisao-da-conciliacao";
-import { JustificarEmLote, textoDoLote } from "./justificar-em-lote";
 import {
   aceitarValorEmLote,
   LIMITE_DO_LOTE,
@@ -56,8 +55,10 @@ import {
   marcarVistoEmLote,
   textoDoAceiteEmLote,
   textoDoVistoEmLote,
+  textoDoLote,
 } from "./acoes-em-lote";
 import { DecisaoEmLote } from "../decisao-em-lote";
+import { naFolga } from "@/lib/na-folga";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { anuncioDaSoma, SomaDasSelecionadas } from "./soma-das-selecionadas";
 import { marcarPainelComOTopo, useTopoQueSome } from "./topo-que-some";
@@ -70,7 +71,6 @@ import {
   textoDasMudancas,
   textoDoVazio,
 } from "./cabecalho-e-textos";
-import { EspiaDaLinha } from "./espia-da-linha";
 import { Fechamento } from "./fechamento-da-comparacao";
 import { LinhaDaTabela } from "./linha-da-tabela";
 import { useAcoesDaTabela, useBlocosDaTabela, useLinhas } from "./usar-tabela";
@@ -98,6 +98,14 @@ export default function ConciliacaoPage() {
   const idCartao = useId();
   // o painel da direita (#338): onde há margem para ele, o hover e o clique mexem nele, e não no balão
   const painel = usePainelAtivo();
+  // o painel baixa junto com a conciliação, e não depois dela; a janela e o lote, com a tela já aberta, para o
+  // primeiro clique não esperar. Uma falha aqui não diz nada: cada um tenta de novo quando aparece
+  useEffect(() => {
+    if (painel) void PainelDoExtrato.preparar().catch(() => undefined);
+  }, [painel]);
+  useEffect(() => {
+    naFolga(() => void Promise.all([EspiaDaLinha.preparar(), JustificarEmLote.preparar()]).catch(() => undefined));
+  }, []);
   // a linha em foco no painel, pela chave: o ponteiro a troca; o clique a fixa; escrever ou esperar a trava
   const [foco, setFoco] = useState<string | null>(null);
   const [fixada, setFixada] = useState(false);
@@ -877,7 +885,7 @@ export default function ConciliacaoPage() {
         </Reveal>
 
         {/* uma faixa só de controles, colada na tabela: o filtro à esquerda, a densidade à direita */}
-        <Reveal delay={0.08} className="tabela-ferramentas comparacao-bloco">
+        <Reveal className="tabela-ferramentas comparacao-bloco">
           <div className="tabela-filtros" data-tutorial="filtros">
             <div ref={grupoDosFiltros} className="pills segmentado" role="group" aria-label="Filtrar lançamentos">
               <button
@@ -1144,7 +1152,7 @@ export default function ConciliacaoPage() {
           </p>
         )}
 
-        <Reveal delay={0.08}>
+        <Reveal>
           <div className="dash-tabela-rolagem tabela-cartoes">
             <table
               className="table tabela-folhas folhas-com-eixo"

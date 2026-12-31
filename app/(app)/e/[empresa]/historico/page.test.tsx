@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
-import { MotionRoot } from "@/app/reveal";
 import userEvent from "@testing-library/user-event";
 import type { Execucao } from "@/lib/adaptadores";
 import type { BuscaDoHistorico, ListaExecucoes, MesesDoHistorico, Resultado } from "../conciliacoes/acoes";
@@ -128,7 +127,7 @@ function props(pagina?: string, mes?: string) {
 
 async function renderizar(pagina?: string, mes?: string) {
   // O template da empresa já anima a navegação e desativa a animação dos blocos internos.
-  render(<MotionRoot revelar={false}>{await HistoricoPage(props(pagina, mes))}</MotionRoot>);
+  render(await HistoricoPage(props(pagina, mes)));
 }
 
 /** A folha de cada conciliação, na ordem da tela. */
@@ -563,11 +562,11 @@ describe("HistoricoPage", () => {
     com(EXECUCOES);
     buscarNoHistorico.mockResolvedValueOnce({ ok: true, dados: { execucoes: RODADAS, incompleto: false } })
       .mockRejectedValueOnce(new Error("offline"));
-    const { rerender } = render(<MotionRoot revelar={false}>{await HistoricoPage(props())}</MotionRoot>);
+    const { rerender } = render(await HistoricoPage(props()));
     await user.type(screen.getByRole("searchbox"), "sicredi");
     await screen.findAllByText("sicredi-setembro.ofx");
     listarMesesDoHistorico.mockResolvedValue({ ok: false, status: 500, erro: SEM_SERVIDOR });
-    rerender(<MotionRoot revelar={false}>{await HistoricoPage(props(undefined, "2026-08"))}</MotionRoot>);
+    rerender(await HistoricoPage(props(undefined, "2026-08")));
     expect(screen.getByRole("combobox", { name: "Mês" })).toHaveValue("2026-08");
     expect(screen.queryByText("sicredi-setembro.ofx")).not.toBeInTheDocument();
     expect(await screen.findByText(/Não deu para buscar no histórico/)).toBeInTheDocument();
