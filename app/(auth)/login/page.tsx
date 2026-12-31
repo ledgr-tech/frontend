@@ -13,6 +13,7 @@ import {
   entrarLigandoGoogle,
   emailParaLigarGoogle,
   entrarNaDemonstracao,
+  manteveSessaoNaIdaAoGoogle,
   voltarDaIdaAoGoogle,
   type ErroEntrada,
   type ResultadoEntrada,
@@ -100,6 +101,12 @@ export default function LoginPage() {
         ? MENSAGEM_GOOGLE[ehErroGoogle(motivo) ? motivo : "falha"]
         : "Não foi possível entrar agora. Tente de novo em instantes.",
     );
+    // a página remonta na volta, com a caixa marcada: a escolha esperou num cookie
+    void manteveSessaoNaIdaAoGoogle()
+      .then((manteve) => {
+        if (!manteve) setManterSessao(false);
+      })
+      .catch(() => {});
     // a conta é de senha: o próximo passo é a senha, então o cursor já espera nela
     if (motivo === "email_com_senha") {
       campoSenha.current?.focus();

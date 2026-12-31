@@ -653,7 +653,7 @@ export function FormularioCadastro({ google }: PropsCadastro) {
                 if (indoAoGoogle) return;
                 setErroGoogle(undefined);
                 setIndoAoGoogle(true);
-                void entrarComGoogle().then(
+                void entrarComGoogle(null, true).then(
                   () => {
                     setIndoAoGoogle(false);
                     setErroGoogle(MENSAGEM_GOOGLE.indisponivel);

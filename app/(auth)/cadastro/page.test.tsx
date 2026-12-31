@@ -98,7 +98,8 @@ describe("CadastroPage", () => {
     const user = userEvent.setup();
     render(<CadastroPage />);
     await user.click(screen.getByRole("button", { name: "Continuar com o Google" }));
-    expect(entrarComGoogle).toHaveBeenCalledTimes(1);
+    // cadastro novo: a escolha de sessão de um login abandonado não vale aqui
+    expect(entrarComGoogle.mock.calls).toEqual([[null, true]]);
     expect(cadastrar).not.toHaveBeenCalled();
     const continuar = screen.getByRole("button", { name: "Continuar" });
     const google = screen.getByRole("button", { name: "Continuar com o Google" });
@@ -944,7 +945,8 @@ describe("CadastroPage", () => {
 
       expect(await screen.findByRole("alert")).toHaveTextContent("A confirmação do Google venceu.");
       await user.click(screen.getByRole("button", { name: "Entrar com o Google de novo" }));
-      expect(entrarComGoogle).toHaveBeenCalledTimes(1);
+      // a mesma ida outra vez: a escolha de sessão feita no login continua valendo
+      expect(entrarComGoogle.mock.calls).toEqual([[]]);
       expect(await screen.findByText("Não foi possível entrar com o Google. Tente de novo em instantes.")).toBeInTheDocument();
     });
   });

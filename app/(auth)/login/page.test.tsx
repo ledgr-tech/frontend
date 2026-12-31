@@ -16,6 +16,7 @@ const abrirSessao = vi.fn();
 const entrarNaDemonstracao = vi.fn();
 const entrarComGoogle = vi.fn();
 const voltarDaIdaAoGoogle = vi.fn(async (): Promise<string | null> => null);
+const manteveSessaoNaIdaAoGoogle = vi.fn(async () => true);
 const entrarLigandoGoogle = vi.fn();
 const emailParaLigarGoogle = vi.fn(async (): Promise<string | null> => null);
 vi.mock("../acoes", () => ({
@@ -25,6 +26,7 @@ vi.mock("../acoes", () => ({
   entrarComGoogle: (...args: unknown[]) => entrarComGoogle(...args),
   entrarNaDemonstracao: (...args: unknown[]) => entrarNaDemonstracao(...args),
   voltarDaIdaAoGoogle: () => voltarDaIdaAoGoogle(),
+  manteveSessaoNaIdaAoGoogle: () => manteveSessaoNaIdaAoGoogle(),
 }));
 
 const FALHA_DE_SESSAO = "Não foi possível abrir a sessão. Tente de novo em instantes.";
@@ -359,6 +361,14 @@ describe("LoginPage", () => {
     await user.type(screen.getByLabelText("E-mail"), "outra@telhacerta.com.br");
     await user.click(screen.getByRole("button", { name: "Entrar" }));
     await waitFor(() => expect(abrirSessao).toHaveBeenCalledWith("outra@telhacerta.com.br", "ledgr2026", true));
+  });
+
+  it.each(["google=email_com_senha", "error=AccessDenied"])("na volta do Google (?%s), a caixa fica como a pessoa deixou", async (volta) => {
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_GOOGLE", "1");
+    manteveSessaoNaIdaAoGoogle.mockResolvedValueOnce(false);
+    window.history.replaceState(null, "", `/login?${volta}`);
+    render(<LoginPage />);
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Manter sessão ativa" })).not.toBeChecked());
   });
 
   it("se o vínculo falha por um erro do servidor, o botão volta a ser o Entrar comum", async () => {

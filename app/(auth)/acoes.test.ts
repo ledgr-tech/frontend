@@ -10,6 +10,7 @@ import {
   entrar,
   entrarComGoogle,
   entrarLigandoGoogle,
+  manteveSessaoNaIdaAoGoogle,
   voltarDaIdaAoGoogle,
   entrarNaDemonstracao,
   desativarConta,
@@ -403,19 +404,26 @@ describe("entrarComGoogle", () => {
     expect(cookiesGravados).toHaveBeenCalledWith(
       "ledgr-nao-manter-google",
       "1",
-      expect.objectContaining({ httpOnly: true, sameSite: "lax", path: "/", maxAge: 3600 }),
+      // passa do 1 hora do id_token: quem conclui o cadastro no fim dela ainda leva a escolha
+      expect.objectContaining({ httpOnly: true, sameSite: "lax", path: "/", maxAge: 7200 }),
     );
     expect(cookiesGravados.mock.invocationCallOrder[0]).toBeLessThan(signIn.mock.invocationCallOrder[0]);
   });
 
-  it("marcada, ou vinda do cadastro, a escolha de uma ida anterior sai", async () => {
+  it("marcada, a escolha de uma ida anterior sai; sem dizer nada (repetir a mesma ida), ela fica", async () => {
     vi.stubEnv("AUTH_GOOGLE_ID", "client-id");
-    for (const escolha of [[null, true], []] as [null, boolean][]) {
-      cookiesApagados.mockReset();
-      await entrarComGoogle(...escolha);
-      expect(cookiesApagados).toHaveBeenCalledWith("ledgr-nao-manter-google");
-    }
+    await entrarComGoogle();
+    expect(cookiesApagados).not.toHaveBeenCalledWith("ledgr-nao-manter-google");
+    await entrarComGoogle(null, true);
+    expect(cookiesApagados).toHaveBeenCalledWith("ledgr-nao-manter-google");
     expect(cookiesGravados).not.toHaveBeenCalled();
+  });
+
+  it("diz ao login a escolha que foi ao Google, sem gastá-la", async () => {
+    expect(await manteveSessaoNaIdaAoGoogle()).toBe(true);
+    cookiesExistentes.set("ledgr-nao-manter-google", "1");
+    expect(await manteveSessaoNaIdaAoGoogle()).toBe(false);
+    expect(cookiesApagados).not.toHaveBeenCalled();
   });
 
   it("não chama o NextAuth quando o servidor não tem o provider", async () => {
