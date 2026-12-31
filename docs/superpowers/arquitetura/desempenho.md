@@ -34,9 +34,9 @@ O que mantém a landing, o login e o app leves, e como não desfazer sem querer.
 
 ## Limites de abertura e execução isolada
 
-O job de navegador no CI ativa `LEDGR_MEDIR_ABERTURA=1` em `e2e/desempenho.spec.ts` depois do build de produção. No Chrome ou Chromium, a verificação desliga o cache de rede e soma os bytes descomprimidos dos scripts e das folhas de estilo do Next presentes no documento no evento `load`. O script de compatibilidade `nomodule` fica de fora porque o navegador o ignora. Um arquivo esperado sem tamanho ou uma soma vazia faz o teste falhar. Os anexos de cada tela mostram os totais. O teste não inclui todos os imports posteriores nem mede a velocidade da conexão.
+O job de navegador no CI ativa `LEDGR_MEDIR_ABERTURA=1` em `e2e/desempenho.spec.ts` depois do build de produção. No Chrome ou Chromium, a verificação desliga o cache de rede e soma os bytes descomprimidos dos scripts e das folhas de estilo do Next presentes no documento no evento `load`. O script de compatibilidade `nomodule` fica de fora porque o navegador o ignora. Um arquivo esperado sem tamanho ou uma soma vazia faz o teste falhar. Os anexos de cada tela mostram os totais. São nove telas: a landing, o login, a Visão geral, Empresas, o painel interno, a Nova conciliação, a comparação, as Novidades e a Central. O teste não inclui todos os imports posteriores nem mede a velocidade da conexão.
 
-Os limites ficam no próprio teste. Para revisá-los, compare três aberturas em produção local com o mesmo simulador e verifique quais arquivos passaram a entrar na página. As medições iniciais e as margens estão no plano de desempenho. Os cenários de movimento em `e2e/mascote.spec.ts` cobrem o motor depois de a cena entrar na tela.
+Os limites ficam no próprio teste, cerca de 5% acima do medido na última revisão. Em 30/12, em JavaScript: Visão geral 681 mil bytes, Empresas 691 mil, Nova conciliação 708 mil, comparação 746 mil, Novidades 758 mil e Central 704 mil; em CSS: app 306 mil, Novidades 350 mil e Central 348 mil. A landing (828 mil, a menos de 1% do limite), o login e o painel interno ficaram com o limite de JavaScript anterior. Quando uma mudança emagrece uma tela, desça o limite dela junto: com folga demais, o que saiu volta sem ninguém ver. Para revisá-los, compare três aberturas em produção local com o mesmo simulador e verifique quais arquivos passaram a entrar na página. As medições iniciais, de cinco telas, estão no plano de desempenho. Os cenários de movimento em `e2e/mascote.spec.ts` cobrem o motor depois de a cena entrar na tela.
 
 Em 22/12 a junção com o refino visual da `develop` levou o CSS inicial da landing a 226 mil bytes e o do app a 336 mil, e os limites subiram com a margem de 5%. O login passava do limite dele sem usar nada disso: `.selo-ok`, repetida no fim do `globals.css`, empatava com `.ajd-tela` e arrastava 34 regras do app para a folha comum. Uma classe usada em todo o site redefinida no fim do arquivo faz isso; escreva-a mais específica (`.selo.selo-ok`) ou mude a definição original.
 
@@ -50,7 +50,7 @@ Em `app/globals.css`, os controles abaixo da faixa de filtros ganham margem de r
 
 ## Medição dos recursos iniciais no Chrome (12B)
 
-O teste `e2e/desempenho.spec.ts` anota as URLs de scripts e folhas de estilo do Next no evento `load`, antes dos ouvintes da página: o Sentry entra logo depois dele e, lido mais tarde, às vezes contava como abertura. Aguarda por até cinco segundos um registro de tamanho descomprimido positivo para cada URL. Arquivos inseridos depois desse instante ficam fora da amostra. Uma URL sem medição falha no teste. Os orçamentos por página permanecem os da 11A.
+O teste `e2e/desempenho.spec.ts` anota as URLs de scripts e folhas de estilo do Next no evento `load`, antes dos ouvintes da página: o Sentry entra logo depois dele e, lido mais tarde, às vezes contava como abertura. Aguarda por até cinco segundos um registro de tamanho descomprimido positivo para cada URL. Arquivos inseridos depois desse instante ficam fora da amostra. Uma URL sem medição falha no teste.
 
 ## Ritmo do mascote em telas de toque (13)
 
