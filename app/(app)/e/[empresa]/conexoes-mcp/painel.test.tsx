@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PLANO_SEM_MCP, VOLTA_COM_O_PLANO } from "@/lib/conexao-ia";
 import { PAGINAS } from "../../../../(ajuda)/ajuda/paginas";
@@ -75,6 +75,22 @@ describe("PainelDeConexoes", () => {
     expect(revogarConexaoMcp).toHaveBeenCalledWith("c1");
     expect(await screen.findByText("Revogada")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Perguntas que você pode fazer" })).not.toBeInTheDocument();
+  });
+
+  it("revogar leva o foco ao botão seguro, Cancelar o devolve e o resultado fica na linha", async () => {
+    revogarConexaoMcp.mockResolvedValue({ ok: true, dados: null });
+    const user = userEvent.setup();
+    render(<PainelDeConexoes itens={[conexao]} endereco={null} />);
+    const revogar = () => screen.getByRole("button", { name: "Revogar" });
+
+    await user.click(revogar());
+    expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(revogar()).toHaveFocus());
+
+    await user.click(revogar());
+    await user.click(revogar());
+    expect((await screen.findByText("Revogada")).closest("li")).toHaveFocus();
   });
 
   it("sem conexões, diz que não há e aponta os passos", () => {
