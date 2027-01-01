@@ -86,9 +86,12 @@ export function Revisao({
   useEffect(() => {
     if (ocupado) return;
     const alvo = aberto ? "[data-retoma]" : origem.current && `[data-abre="${origem.current}"]`;
-    if (!aberto) origem.current = null;
-    if (alvo && document.activeElement === document.body) mesa.current?.querySelector<HTMLElement>(alvo)?.focus();
-  }, [aberto, ocupado]);
+    const botao = alvo && mesa.current?.querySelector<HTMLElement>(`${alvo}:enabled`);
+    // sem o resumo novo, os botões das linhas ficam desligados: o foco espera no "Atualizar resumo" e volta depois dele
+    const destino = alvo ? botao || mesa.current?.querySelector<HTMLElement>("[data-atualiza]") : null;
+    if (!aberto && (botao || !destino)) origem.current = null;
+    if (document.activeElement === document.body) destino?.focus();
+  }, [aberto, editando, nova, removendo, confirmandoDescarte, ocupado]);
 
   /** Uma chamada por vez: a trava fecha antes do primeiro await, como nos outros painéis. */
   async function executar(trabalho: () => Promise<string | null>) {
@@ -235,12 +238,14 @@ export function Revisao({
     setEditando(id);
     setNova(false);
     setRemovendo(null);
+    setConfirmandoDescarte(false);
     setErro(null);
   }, []);
 
   const pedirRemocao = useCallback((id: string | null) => {
     if (id) origem.current = `remover-${id}`;
     setRemovendo(id);
+    setConfirmandoDescarte(false);
   }, []);
 
   function cancelar() {
@@ -357,6 +362,7 @@ export function Revisao({
                     origem.current = "nova";
                     setNova(true);
                     setRemovendo(null);
+                    setConfirmandoDescarte(false);
                     setErro(null);
                   }}
                 >
@@ -404,7 +410,7 @@ export function Revisao({
         )}
         <div className="conc-previa-acoes">
           {resumoDesatualizado && (
-            <button type="button" className="btn btn-secondary" onClick={() => executar(atualizarResumo)} disabled={ocupado}>
+            <button type="button" className="btn btn-secondary" data-atualiza onClick={() => executar(atualizarResumo)} disabled={ocupado}>
               Atualizar resumo
             </button>
           )}
@@ -437,6 +443,7 @@ export function Revisao({
               data-abre="descarte"
               onClick={() => {
                 origem.current = "descarte";
+                setRemovendo(null);
                 setConfirmandoDescarte(true);
               }}
               disabled={ocupado || inativa}

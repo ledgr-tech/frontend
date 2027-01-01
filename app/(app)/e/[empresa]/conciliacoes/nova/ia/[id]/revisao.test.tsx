@@ -224,6 +224,16 @@ describe("Revisao da importação via IA", () => {
     expect(acoes.descartar).not.toHaveBeenCalled();
   });
 
+  it("corrigir uma linha fecha a pergunta do descarte, e Cancelar devolve o foco à linha", async () => {
+    const user = userEvent.setup();
+    render(<Revisao inicial={INICIAL} />);
+    await user.click(screen.getByRole("button", { name: "Descartar importação" }));
+    await user.click(screen.getByRole("button", { name: "Corrigir linha 1" }));
+    expect(screen.queryByRole("button", { name: "Descartar de vez" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("button", { name: "Corrigir linha 1" })).toHaveFocus();
+  });
+
   it("aceita valor com vírgula na correção e manda o que a pessoa digitou", async () => {
     const user = userEvent.setup();
     acoes.corrigir.mockResolvedValue({ ok: true, dados: { linha: { ...LINHA, valor: "1234.56" }, resumo: { ...INICIAL.resumo, totalEntradas: "1334.56" } } });
@@ -428,12 +438,15 @@ describe("Revisao da importação via IA", () => {
 
     await removerLinha1(user);
     expect(await screen.findByRole("alert")).toHaveTextContent("A linha foi removida, mas não foi possível atualizar o resumo.");
+    // os botões das linhas seguem desligados: o foco espera no único que resolve
+    await waitFor(() => expect(screen.getByRole("button", { name: "Atualizar resumo" })).toHaveFocus());
     expect(screen.queryByText("Recebimento inicial")).not.toBeInTheDocument();
     expect(confirmar()).toBeDisabled();
     expect(resumo().queryByText(/R\$\s*300,00/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Atualizar resumo" }));
     expect(confirmar()).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Remover linha 2" })).toHaveFocus();
     expect(resumo().getByText(/R\$\s*100,00/)).toBeVisible();
     expect(acoes.carregar).toHaveBeenCalledTimes(2);
     expect(acoes.remover).toHaveBeenCalledTimes(1);

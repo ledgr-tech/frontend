@@ -146,6 +146,13 @@ describe("chamarBackend", () => {
 
     expect(erro).toMatchObject({ status: 502, detalhe: SEM_EXPLICACAO, message: "O servidor respondeu 502." });
     expect(SEM_EXPLICACAO).not.toMatch(/\d/);
+    expect(erro).toMatchObject({ explicado: false });
+  });
+
+  it("no 422 em lista, que se repetiria igual, pede para conferir os dados", async () => {
+    fetch.mockResolvedValue(Response.json({ detail: [{ type: "value_error", loc: ["body", "email"], msg: "inválido" }] }, { status: 422 }));
+    const erro = await chamarBackend("/convites", { method: "POST", corpo: {} }).catch((e: unknown) => e);
+    expect(erro).toMatchObject({ detalhe: "Confira os dados e tente de novo.", campos: ["email"], explicado: false, message: "O servidor respondeu 422." });
   });
 
   it("do 422 do FastAPI, guarda quais campos do corpo foram recusados", async () => {

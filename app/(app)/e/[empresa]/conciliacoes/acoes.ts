@@ -24,7 +24,7 @@ import {
   type ListaExecucoesAPI,
   type ListaExtratosAPI,
 } from "@/lib/adaptadores";
-import { chamarBackend, ehContaInativa, emailDaSessao, ErroBackend, SEM_EXPLICACAO, sessaoAusente } from "@/lib/backend";
+import { chamarBackend, ehContaInativa, emailDaSessao, ErroBackend, sessaoAusente } from "@/lib/backend";
 import { RECUSA_DEMONSTRACAO, ehContaDeDemonstracao } from "@/lib/demo";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
 import { empresaDaRequisicao } from "@/lib/rotas-servidor";
@@ -1653,11 +1653,11 @@ const TIPOS_DO_VALOR_ACEITO: readonly TipoEvento[] = ["valor_do_banco_aceito", "
 
 /**
  * Os erros de aceitar e desfazer o valor do banco (backend #217) com texto nosso quando o backend não explica:
- * o 422 de validação do FastAPI chega como lista e vira o `SEM_EXPLICACAO`.
+ * o 422 de validação do FastAPI chega como lista e vira o `CONFIRA_OS_DADOS`.
  */
 function traduzirDoValorAceito(erro: unknown): Falha {
   const falha = traduzir(erro);
-  if (!(erro instanceof ErroBackend) || ehContaInativa(erro) || erro.detalhe !== SEM_EXPLICACAO) return falha;
+  if (!(erro instanceof ErroBackend) || ehContaInativa(erro) || erro.explicado) return falha;
   const texto: Record<number, string> = {
     403: "Seu papel não permite mudar esta decisão.",
     409: "Este mês está fechado. Reabra o mês para mudar as decisões.",

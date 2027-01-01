@@ -60,6 +60,12 @@ describe("ImportacaoInterrompida", () => {
       expect(screen.getByText(/O arquivo do banco tem mais de uma coluna “descrição”\. Nada foi enviado\./)).toBeInTheDocument();
     });
 
+    it("com colunas demais, diz quantas, e a pessoa aponta as que valem", () => {
+      montar(`data;descricao;valor${";x".repeat(98)}\n01/02/2026;Pix;10.00${";".repeat(98)}\n`, "banco");
+      expect(screen.getByText(/O arquivo do banco tem 101 colunas, e o Ledgr lê até 100\. Nada foi enviado\./)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Apontar as colunas" })).toBeEnabled();
+    });
+
     it("says what is missing, and that nothing was sent", () => {
       montar();
       expect(screen.getByText("Importação interrompida")).toBeInTheDocument();

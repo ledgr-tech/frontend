@@ -29,8 +29,10 @@ export const PRAZO_PADRAO_MS = 30_000;
 /** Nomes de cookie do NextAuth v5 — o prefixo `__Secure-` aparece sob https. */
 const COOKIES_SESSAO = ["__Secure-authjs.session-token", "authjs.session-token"];
 
-/** O `detalhe` de quando o backend não explica: o proxy sem corpo, ou o 422 de validação, que vem em lista. */
+/** O `detalhe` de quando o backend não explica: o proxy sem corpo. */
 export const SEM_EXPLICACAO = "Não foi possível concluir agora. Tente de novo em instantes.";
+/** O do 422 de validação, que vem em lista: repetir sem mudar nada daria o mesmo erro. */
+export const CONFIRA_OS_DADOS = "Confira os dados e tente de novo.";
 
 export class ErroBackend extends Error {
   constructor(
@@ -50,8 +52,13 @@ export class ErroBackend extends Error {
     readonly totalErros?: number,
   ) {
     // o número vai só no registro técnico: na tela, ele não diz nada a quem usa
-    super(detalhe === SEM_EXPLICACAO ? `O servidor respondeu ${status}.` : detalhe);
+    super(detalhe === SEM_EXPLICACAO || detalhe === CONFIRA_OS_DADOS ? `O servidor respondeu ${status}.` : detalhe);
     this.name = "ErroBackend";
+  }
+
+  /** O `detalhe` é texto do backend, e não um dos nossos de quando ele não diz o motivo. */
+  get explicado() {
+    return this.detalhe !== SEM_EXPLICACAO && this.detalhe !== CONFIRA_OS_DADOS;
   }
 }
 
@@ -148,7 +155,7 @@ async function erroDaResposta(resposta: Response): Promise<ErroBackend> {
       for (const item of itens) {
         if (typeof item.msg === "string") mensagens[String(item.loc[1])] ??= item.msg;
       }
-      return new ErroBackend(resposta.status, SEM_EXPLICACAO, campos, mensagens);
+      return new ErroBackend(resposta.status, CONFIRA_OS_DADOS, campos, mensagens);
     }
   } catch {
     // resposta sem corpo JSON (502 do proxy, timeout do Railway)

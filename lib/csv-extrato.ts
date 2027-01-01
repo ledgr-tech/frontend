@@ -58,8 +58,11 @@ const SEM_REPETIR = ["data", "valor", "descricao", "saldo"];
 
 const DELIMITADORES = [";", ",", "\t", "|"];
 
-/** O teto do backend (#344). Nenhum extrato chega perto, e a leitura coluna a coluna travaria a tela. */
-const MAXIMO_DE_COLUNAS = 100;
+/** Nenhum extrato chega perto: acima disso não é um, e a leitura coluna a coluna travaria a tela. */
+const MAXIMO_DE_COLUNAS = 256;
+
+/** O teto do backend (#344) para o arquivo que sobe como está: acima dele, sobe só com as colunas apontadas. */
+export const COLUNAS_DO_BACKEND = 100;
 
 export const NOME_DO_DELIMITADOR: Record<string, string> = {
   ";": "ponto e vírgula",
@@ -949,6 +952,7 @@ export function analisarCsv(bytes: Uint8Array): Analise {
     // com campo a mais, até vazio, o backend recusa o arquivo inteiro: vai para a reescrita
     if (
       !repetida &&
+      tabela.colunas.length <= COLUNAS_DO_BACKEND &&
       registros.every(({ celulas }) => celulas.length === tabela.colunas.length) &&
       tabela.linhas.every(
         (linha) =>
