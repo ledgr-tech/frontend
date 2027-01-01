@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { esperarParar } from "./parado";
 
 // #575 (WCAG 2.4.11): voltando com Shift+Tab, o navegador rola o foco até o topo da tela. Sem o
 // scroll-margin-top dos focáveis do conteúdo, ele parava embaixo da barra que gruda ali (.app-topo em tela larga,
@@ -78,19 +79,17 @@ test("o foco no que gruda no topo não rola a página (1440px)", async ({ page }
   for (const { tela, alvo } of casos) {
     await page.goto(`/e/${empresa}/${tela}`);
     await pularTutorial(page);
-    await page.locator(".app-conteudo h1").first().waitFor();
-    const rolagem = await page.evaluate(async (seletor) => {
-      window.scrollTo(0, Math.min(371, document.documentElement.scrollHeight - innerHeight));
-      await new Promise((r) => setTimeout(r, 150));
-      const antes = scrollY;
-      const elemento = [...document.querySelectorAll<HTMLElement>(seletor)].at(-1)!;
-      elemento.focus();
-      await new Promise((r) => setTimeout(r, 150));
-      return { antes, depois: scrollY, focado: document.activeElement === elemento };
-    }, alvo);
-    expect(rolagem.antes, `${tela}: a página precisa estar rolada para o teste valer`).toBeGreaterThan(100);
-    expect(rolagem.focado, alvo).toBe(true);
-    expect(rolagem.depois, `${tela} ${alvo}`).toBe(rolagem.antes);
+    const titulo = page.locator(".app-conteudo h1").first();
+    await titulo.waitFor();
+    await page.evaluate(() => window.scrollTo(0, Math.min(371, document.documentElement.scrollHeight - innerHeight)));
+    await esperarParar(titulo);
+    const antes = await page.evaluate(() => scrollY);
+    expect(antes, `${tela}: a página precisa estar rolada para o teste valer`).toBeGreaterThan(100);
+    const focado = page.locator(alvo).last();
+    await focado.evaluate((elemento: HTMLElement) => elemento.focus());
+    await expect(focado).toBeFocused();
+    await esperarParar(titulo);
+    expect(await page.evaluate(() => scrollY), `${tela} ${alvo}`).toBe(antes);
   }
 });
 

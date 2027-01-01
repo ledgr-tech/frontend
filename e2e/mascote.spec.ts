@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { esperarParar } from "./parado";
 
 test.describe("Abertura da landing no celular", () => {
   test.use({ viewport: { width: 412, height: 823 }, hasTouch: true, reducedMotion: "no-preference" });
@@ -49,7 +50,7 @@ test.describe("Abertura da landing no celular", () => {
       return Math.abs(el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).scrollMarginTop));
     })).toBeLessThan(3);
     // A primeira chegada pode coincidir com o ajuste de altura das seções.
-    await page.waitForTimeout(500);
+    await esperarParar(preco);
     expect(await preco.evaluate((el) =>
       Math.abs(el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).scrollMarginTop)),
     )).toBeLessThan(3);
@@ -105,12 +106,12 @@ for (const tela of [
     test("recarregar com #preco no endereço devolve o ponto em que a pessoa estava", async ({ page }) => {
       await page.goto("/#preco");
       await expect(page.locator(".vitrine-compacta[data-medida]")).toBeAttached();
-      await page.waitForTimeout(500); // o realinhamento da abertura termina antes de a pessoa rolar
+      await esperarParar(page.locator("#preco")); // o realinhamento da abertura termina antes de a pessoa rolar
       await page.evaluate(() => window.scrollTo({ top: 6000, behavior: "instant" }));
-      await page.waitForTimeout(300);
+      await esperarParar(page.locator("#preco"));
       await page.reload();
       await expect(page.locator(".vitrine-compacta[data-medida]")).toBeAttached();
-      await page.waitForTimeout(500);
+      await esperarParar(page.locator("#preco"));
       // a restauração do navegador varia algumas centenas de px com a altura das seções; os planos ficam a ~9 mil daqui
       expect(Math.abs((await page.evaluate(() => window.scrollY)) - 6000)).toBeLessThan(1000);
     });

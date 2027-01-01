@@ -124,10 +124,12 @@ test("voltar à janela confere o acesso do analista sem reler a tela", async ({ 
   page.on("request", (pedido) => {
     if (pedido.url().includes("_rsc=")) releituras.push(pedido.url());
   });
-  const conferencia = page.waitForResponse((resposta) => "next-action" in resposta.request().headers());
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  expect((await conferencia).ok()).toBe(true);
-  await page.waitForTimeout(500);
+  // duas voltas: quando a segunda conferência responde, a releitura que a primeira pedisse já teria saído
+  for (let volta = 0; volta < 2; volta++) {
+    const conferencia = page.waitForResponse((resposta) => "next-action" in resposta.request().headers());
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    expect((await conferencia).ok()).toBe(true);
+  }
   expect(releituras).toEqual([]);
 });
 
