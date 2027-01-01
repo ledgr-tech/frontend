@@ -6,6 +6,7 @@ import { listarPagamentos } from "../acoes";
 import { ROTULO_DO_PAGAMENTO, enderecoDaLista, formatarValor } from "../cobranca";
 import { FalhaDoPainel } from "../falha";
 import { NavDoAdmin, Paginacao } from "../navegacao";
+import { paginaPedida, ultimaPagina } from "../situacao";
 
 type Busca = { status?: string; desde?: string; ate?: string; pagina?: string };
 
@@ -22,10 +23,12 @@ const FILTROS = [
  */
 export default async function PagamentosPage({ searchParams }: { searchParams: Promise<Busca> }) {
   const filtros = await searchParams;
-  const pagina = Number(filtros.pagina) || 1;
+  const pagina = paginaPedida(filtros.pagina);
   const r = await listarPagamentos({ ...filtros, pagina });
   if (!r.ok && r.status === 401) await redirecionarNoApp("/login");
   if (!r.ok && (r.status === 403 || r.status === 404)) notFound();
+  const endereco = (n: number) => enderecoDaLista("/admin/pagamentos", filtros, n);
+  if (r.ok && pagina > ultimaPagina(r.dados.total)) await redirecionarNoApp(endereco(ultimaPagina(r.dados.total)));
   const statusAtual = filtros.status ?? "";
 
   return (
@@ -103,7 +106,7 @@ export default async function PagamentosPage({ searchParams }: { searchParams: P
               quantos={r.dados.itens.length}
               total={r.dados.total}
               nome="pagamentos"
-              endereco={(n) => enderecoDaLista("/admin/pagamentos", filtros, n)}
+              endereco={endereco}
             />
           </div>
         )}

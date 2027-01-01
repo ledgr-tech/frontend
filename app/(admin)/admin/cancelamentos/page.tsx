@@ -6,6 +6,7 @@ import { listarCancelamentos } from "../acoes";
 import { ROTULO_DA_ORIGEM, ROTULO_DO_PERIODO, enderecoDaLista } from "../cobranca";
 import { FalhaDoPainel } from "../falha";
 import { NavDoAdmin, Paginacao } from "../navegacao";
+import { paginaPedida, ultimaPagina } from "../situacao";
 
 type Busca = { situacao?: string; origem?: string; desde?: string; ate?: string; pagina?: string };
 
@@ -21,10 +22,12 @@ const FILTROS = [
  */
 export default async function CancelamentosPage({ searchParams }: { searchParams: Promise<Busca> }) {
   const filtros = await searchParams;
-  const pagina = Number(filtros.pagina) || 1;
+  const pagina = paginaPedida(filtros.pagina);
   const r = await listarCancelamentos({ ...filtros, pagina });
   if (!r.ok && r.status === 401) await redirecionarNoApp("/login");
   if (!r.ok && (r.status === 403 || r.status === 404)) notFound();
+  const endereco = (n: number) => enderecoDaLista("/admin/cancelamentos", filtros, n);
+  if (r.ok && pagina > ultimaPagina(r.dados.total)) await redirecionarNoApp(endereco(ultimaPagina(r.dados.total)));
   const situacaoAtual = filtros.situacao ?? "";
 
   return (
@@ -113,7 +116,7 @@ export default async function CancelamentosPage({ searchParams }: { searchParams
               quantos={r.dados.itens.length}
               total={r.dados.total}
               nome="assinaturas"
-              endereco={(n) => enderecoDaLista("/admin/cancelamentos", filtros, n)}
+              endereco={endereco}
             />
           </div>
         )}
