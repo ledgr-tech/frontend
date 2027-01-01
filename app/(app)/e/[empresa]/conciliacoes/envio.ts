@@ -98,7 +98,7 @@ export function motivoDaRecusa(situacao: SituacaoExtrato): string {
   return `O servidor não conseguiu ler o extrato do ${situacao.origem}. Confira se é o arquivo certo, exportado em ${FORMATOS[situacao.origem]}.`;
 }
 
-export function subir(arquivo: File, origem: Origem) {
+function subir(arquivo: File, origem: Origem) {
   const dados = new FormData();
   dados.append("arquivo", arquivo);
   // O campo que trava a integração (issue #20): obrigatório e sem default no

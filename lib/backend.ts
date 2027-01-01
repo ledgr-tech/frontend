@@ -24,7 +24,7 @@ const URL_BASE = process.env.LEDGR_API_URL ?? "http://localhost:8000";
  * voltam em menos de um segundo; 30 s cobre a partida a frio do Railway com folga. O estouro
  * chega como `DOMException` "TimeoutError".
  */
-export const PRAZO_PADRAO_MS = 30_000;
+const PRAZO_PADRAO_MS = 30_000;
 
 /** Nomes de cookie do NextAuth v5 — o prefixo `__Secure-` aparece sob https. */
 const COOKIES_SESSAO = ["__Secure-authjs.session-token", "authjs.session-token"];

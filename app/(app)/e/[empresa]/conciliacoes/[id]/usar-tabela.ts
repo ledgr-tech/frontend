@@ -21,7 +21,7 @@ import { limparSelecao, podeSelecionar, somarLinhas } from "./selecao";
 
 // A busca, a ordenação, a soma e a seleção continuam sobre a lista inteira.
 // Acrescentar blocos mantém as linhas anteriores no DOM, inclusive o foco de teclado.
-export const TAMANHO_DO_BLOCO = 200;
+const TAMANHO_DO_BLOCO = 200;
 // O bloco entra em trechos: o clique num filtro só espera o primeiro, que já enche a tela, e os outros vêm em
 // transições, que o próximo clique interrompe. Com as 200 linhas de uma vez, um computador lento travava ~0,9 s.
 const TRECHO = 50;
