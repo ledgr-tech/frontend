@@ -4386,9 +4386,70 @@ describe("ConciliacaoPage", () => {
       render(<ConciliacaoPage />);
 
       await user.click(await screen.findByRole("checkbox", { name: "Selecionar: 04/09 Boleto Aço Norte Bobinas" }));
-      await user.click(within(faixa()).getByRole("button", { name: "Aceitar valor do banco na selecionada" }));
+      const pedir = () => within(faixa()).getByRole("button", { name: "Aceitar valor do banco na selecionada" });
+      await user.click(pedir());
+      // nada grava antes de confirmar: a faixa diz quantas e quanto, e o foco começa no que não grava
+      const confirmar = screen.getByRole("group", { name: "Aceitar o valor do banco nas selecionadas" });
+      expect(confirmar).toHaveTextContent(/em 1 divergência\. As diferenças somam R\$\s36,00\./);
+      expect(within(confirmar).getByRole("button", { name: "Voltar" })).toHaveFocus();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(pedir()).toHaveFocus());
+      expect(registrarDecisao).not.toHaveBeenCalled();
+
+      await user.click(pedir());
+      await user.click(screen.getByRole("button", { name: "Confirmar" }));
       await waitFor(() => expect(registrarDecisao).toHaveBeenCalledTimes(1));
       expect(registrarDecisao.mock.calls[0].slice(0, 3)).toEqual([BANCO, "b:lc-2", "valor_do_banco_aceito"]);
+    });
+
+    it("a linha decidida no meio do Visto em lote fica com a decisão da pessoa, e fechar a aba pergunta", async () => {
+      doBackend(comChave);
+      const gravada = (tipo: Decisao["tipo"]) => ({
+        ok: true,
+        dados: { tipo, texto: tipo === "justificada" ? "Tarifa do mês." : null, autor: "Ana", em: "2026-09-30T13:12:00Z", rodada: 1 },
+      });
+      let soltar: (resposta: unknown) => void = () => undefined;
+      registrarDecisao
+        .mockImplementationOnce(() => new Promise((resolve) => (soltar = resolve)))
+        .mockImplementation(async (_id: string, _chave: string, tipo: Decisao["tipo"]) => gravada(tipo));
+      const user = userEvent.setup();
+      render(naEmpresa(<ConciliacaoPage />));
+
+      await user.click(await screen.findByRole("checkbox", { name: "Selecionar: 04/09 Boleto Aço Norte Bobinas" }));
+      await user.click(caixa("05/09 Tarifa pacote de serviços"));
+      expect(perguntaAoSair()).toBe(false);
+      await user.click(within(faixa()).getByRole("button", { name: "Marcar Visto nas 2 selecionadas" }));
+      expect(perguntaAoSair()).toBe(true);
+
+      // a primeira ainda grava: a pessoa justifica a segunda pela janela da linha
+      await user.click(screen.getByRole("button", { name: "Tarifa pacote de serviços" }));
+      const janela = within(await screen.findByRole("dialog"));
+      await user.type(janela.getByLabelText("Justificativa"), "Tarifa do mês.");
+      await user.click(janela.getByRole("button", { name: "Justificar" }));
+      await act(async () => soltar(gravada("conferida")));
+
+      expect(await screen.findByText("1 linha marcada como vista. 1 recebeu outra decisão no meio do lote e ficou com ela.")).toBeInTheDocument();
+      expect(registrarDecisao.mock.calls.map((chamada) => chamada.slice(1, 3))).toEqual([
+        ["b:lc-2", "conferida"],
+        ["b:lc-3", "justificada"],
+      ]);
+      expect(perguntaAoSair()).toBe(false);
+    });
+
+    it("com o servidor fora, o Visto em lote para na primeira e as outras continuam selecionadas", async () => {
+      doBackend(comChave);
+      registrarDecisao.mockResolvedValue({ ok: false, status: 503, erro: "O servidor não respondeu." });
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      await user.click(await screen.findByRole("checkbox", { name: "Selecionar: 04/09 Boleto Aço Norte Bobinas" }));
+      await user.click(caixa("05/09 Tarifa pacote de serviços"));
+      within(faixa()).getByRole("button", { name: "Marcar Visto nas 2 selecionadas" }).focus();
+      await user.keyboard("{Enter}");
+
+      expect(await screen.findByText(/O lote parou: faltou 1, que continua selecionada\.$/)).toBeInTheDocument();
+      expect(registrarDecisao).toHaveBeenCalledTimes(1);
+      expect(within(faixa()).getByRole("button", { name: "Marcar Visto nas 2 selecionadas" })).toBeEnabled();
     });
 
     it("a altura medida da faixa vira a margem de rolagem da comparação, só enquanto ela existe", async () => {
@@ -5203,7 +5264,7 @@ describe("ConciliacaoPage", () => {
 
       const primeira = await screen.findByRole("button", { name: "Pagamento batido" });
       primeira.focus();
-      expect(screen.getByText("Setas ou J e K andam entre as linhas. Enter abre a linha.")).toBeInTheDocument();
+      expect(screen.getByText("Com o foco na tabela, setas ou J e K andam entre as linhas. Enter abre a linha.")).toBeInTheDocument();
 
       await user.keyboard("{ArrowDown}");
       expect(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" })).toHaveFocus();
@@ -5214,6 +5275,17 @@ describe("ConciliacaoPage", () => {
 
       await user.keyboard("{Enter}");
       expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    });
+
+    it("sem foco na tabela, J, setas e Enter são da página", async () => {
+      buscarConciliacao.mockReturnValue(conciliacaoMista);
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+
+      await screen.findByRole("button", { name: "Pagamento batido" });
+      await user.keyboard("j{ArrowDown}{Enter}");
+      expect(document.body).toHaveFocus();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
     it("não anda com o foco na busca, nem com a janela da linha aberta", async () => {

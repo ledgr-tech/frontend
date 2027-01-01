@@ -118,6 +118,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
   const contaInativa = useContaInativa();
   // o botão que abre o formulário some ao abri-lo: o foco vai para o campo, não cai no body
   const campoDaObservacao = useRef<HTMLTextAreaElement>(null);
+  const botaoAceitar = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (aceitando) campoDaObservacao.current?.focus();
   }, [aceitando]);
@@ -398,7 +399,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
           {/* no mock, aceitar é na hora, quando o banco tem a linha; com dado do backend (backend #217), só em
               "Valor diverge" e com o formulário que mostra as duas linhas que vão juntas */}
           {podeAceitar && !aceitando && (
-            <button type="button" className="btn btn-primary" onClick={real ? () => setAceitando(true) : aceitar}>
+            <button ref={botaoAceitar} type="button" className="btn btn-primary" onClick={real ? () => setAceitando(true) : aceitar}>
               Aceitar valor do banco
             </button>
           )}
@@ -457,6 +458,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
                 onClick={() => {
                   setAceitando(false);
                   setErro(null);
+                  requestAnimationFrame(() => botaoAceitar.current?.focus());
                 }}
               >
                 Voltar

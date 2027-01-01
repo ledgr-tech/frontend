@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Conciliacao } from "@/lib/mock-data";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
@@ -645,6 +645,7 @@ describe("DetalheDivergenciaPage", () => {
       expect(perguntaAoSair()).toBe(true);
       await user.click(formulario.getByRole("button", { name: "Voltar" }));
       expect(perguntaAoSair()).toBe(false);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Aceitar valor do banco" })).toHaveFocus());
     });
 
     it("da ponta do sistema, manda a do banco em chave do mesmo jeito", async () => {

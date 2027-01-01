@@ -388,6 +388,44 @@ describe("PainelDoExtrato", () => {
       expect(onOcupar).toHaveBeenLastCalledWith(false);
     });
 
+    it("pelo teclado, o foco vai ao campo ao abrir, volta ao botão no Voltar e não se perde ao gravar", async () => {
+      const { user, rerender } = montar();
+      const botao = () => screen.getByRole("button", { name: "Justificar" });
+      botao().focus();
+      await user.keyboard("{Enter}");
+      expect(screen.getByLabelText("Justificativa")).toHaveFocus();
+
+      screen.getByRole("button", { name: "Voltar" }).focus();
+      await user.keyboard("{Enter}");
+      expect(botao()).toHaveFocus();
+
+      await user.keyboard("{Enter}");
+      await user.keyboard("Juros de atraso.");
+      // gravada, a linha volta justificada: o botão que abriu o campo não existe mais, e o título recebe o foco
+      rerender({ onJustificar: async () => {
+        rerender({ linha: { ...DIVERGENTE, decisao: justificada("aprovada") } });
+        return null;
+      } });
+      botao().focus();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(screen.getByRole("heading", { level: 3 })).toHaveFocus());
+    });
+
+    it("quando não grava, o foco volta ao campo", async () => {
+      const { user } = montar({
+        // o navegador tira o foco do botão que desliga no envio; o jsdom não
+        onJustificar: async () => {
+          (document.activeElement as HTMLElement).blur();
+          return "Não deu agora.";
+        },
+      });
+      await user.click(screen.getByRole("button", { name: "Justificar" }));
+      await user.keyboard("Juros de atraso.");
+      await user.click(screen.getByRole("button", { name: "Justificar" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Não deu agora.");
+      expect(screen.getByLabelText("Justificativa")).toHaveFocus();
+    });
+
     it("um motivo pronto preenche o campo, tira o aviso de vazio e é gravado", async () => {
       const { user, onJustificar } = montar();
       await user.click(screen.getByRole("button", { name: "Justificar" }));

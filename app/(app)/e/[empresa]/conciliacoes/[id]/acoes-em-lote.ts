@@ -1,6 +1,7 @@
 import type { Conciliacao, LinhaComparacao } from "@/lib/mock-data";
 import { chaveDaLinha } from "@/lib/rodadas";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { centavos } from "../../dashboard/resumo";
 import { aceitarValorNoBackend, podeAceitarValor, pontasDoAceite } from "./aceite-do-valor";
 import { decidir } from "./decidir";
 import { situacaoDaLinha } from "./situacao";
@@ -10,6 +11,10 @@ export const LIMITE_DO_LOTE = 500;
 export type ResultadoDoLoteSequencial = {
   feitas: number;
   falhas: number;
+  /** Ficaram como estavam: a pessoa decidiu a linha enquanto o lote andava. */
+  puladas: number;
+  /** As que o lote nem tentou, porque parou antes. */
+  faltaram: number;
   erro: string | null;
   status: number | null;
 };
@@ -38,110 +43,107 @@ export function linhasParaAceite(linhas: LinhaComparacao[], todas: LinhaComparac
   return saida;
 }
 
-function textoDoLoteSequencial(feitas: number, falhas: number, um: string, varios: string, erro: string | null): string {
-  const feitasTexto = `${feitas.toLocaleString("pt-BR")} ${feitas === 1 ? um : varios}`;
-  if (falhas === 0) return `${feitasTexto}.`;
-  const falhasTexto = falhas === 1 ? "1 não gravou" : `${falhas.toLocaleString("pt-BR")} não gravaram`;
-  return erro ? `${feitasTexto}. ${falhasTexto}: ${erro}` : `${feitasTexto}. ${falhasTexto}.`;
+/** O que o aceite em lote muda, para a confirmação: a soma das diferenças e quantas vão sem o par do outro lado. */
+export function resumoDoAceiteEmLote(linhas: LinhaComparacao[], todas: LinhaComparacao[]): { diferenca: number; semPar: number } {
+  let emCentavos = 0;
+  let semPar = 0;
+  for (const linha of linhas) {
+    const par = pontasDoAceite(linha, todas).linhaDoPar;
+    const banco = linha.valorBanco ?? par?.valorBanco ?? null;
+    const sistema = linha.valorSistema ?? par?.valorSistema ?? null;
+    if (banco === null || sistema === null) semPar++;
+    else emCentavos += Math.abs(centavos(banco) - centavos(sistema));
+  }
+  return { diferenca: emCentavos / 100, semPar };
+}
+
+const contar = (n: number, um: string, varios: string) => `${n.toLocaleString("pt-BR")} ${n === 1 ? um : varios}`;
+
+function textoDoLoteSequencial({ feitas, falhas, puladas, faltaram, erro }: ResultadoDoLoteSequencial, um: string, varios: string): string {
+  const partes = [`${contar(feitas, um, varios)}.`];
+  if (falhas > 0) {
+    partes.push(`${contar(falhas, "não gravou", "não gravaram")}${erro ? `: ${erro}` : "."}`);
+  }
+  if (faltaram > 0) partes.push(`O lote parou: ${faltaram === 1 ? "faltou 1, que continua selecionada" : `faltaram ${faltaram.toLocaleString("pt-BR")}, que continuam selecionadas`}.`);
+  if (puladas > 0) partes.push(`${contar(puladas, "recebeu outra decisão no meio do lote e ficou com ela", "receberam outra decisão no meio do lote e ficaram com ela")}.`);
+  return partes.join(" ");
 }
 
 export function textoDoVistoEmLote(resultado: ResultadoDoLoteSequencial): string {
-  return textoDoLoteSequencial(resultado.feitas, resultado.falhas, "linha marcada como vista", "linhas marcadas como vistas", resultado.erro);
+  return textoDoLoteSequencial(resultado, "linha marcada como vista", "linhas marcadas como vistas");
 }
 
 export function textoDoAceiteEmLote(resultado: ResultadoDoLoteSequencial): string {
-  return textoDoLoteSequencial(resultado.feitas, resultado.falhas, "valor do banco aceito", "valores do banco aceitos", resultado.erro);
-}
-
-/** Sessão vencida, linha que mudou, mês fechado ou servidor fora: as próximas chamadas repetiriam a mesma recusa. */
-function pararOLote(status: number | null): boolean {
-  return status === 401 || status === 404 || status === 409 || status === 0;
+  return textoDoLoteSequencial(resultado, "valor do banco aceito", "valores do banco aceitos");
 }
 
 /**
- * Marca Visto nas linhas, uma de cada vez, pela mesma ação da linha. Sem rota de lote no backend
- * para `conferida`: cada chamada é a individual. Para no 401; o resto segue e o parcial volta no resultado.
+ * Sessão vencida, sem permissão, linha que mudou, mês fechado, pedidos demais ou servidor fora: as próximas
+ * chamadas repetiriam a mesma recusa, cada uma com a sua espera. Só a recusa da própria linha (422) deixa seguir.
  */
-export async function marcarVistoEmLote({
+function pararOLote(status: number): boolean {
+  return [0, 401, 403, 404, 409, 429].includes(status) || status >= 500;
+}
+
+type AndamentoDoLote = {
+  /** A linha recebeu outra decisão depois do clique que começou o lote: ela fica como a pessoa deixou. */
+  mudou?: (linha: LinhaComparacao) => boolean;
+  onProgresso?: (feitas: number, total: number) => void;
+};
+
+/** Sem rota de lote no backend, as chamadas individuais andam em sequência; o parcial volta no resultado. */
+async function umaPorUma(
+  linhas: LinhaComparacao[],
+  { mudou, onProgresso }: AndamentoDoLote,
+  gravar: (linha: LinhaComparacao) => Promise<{ ok: true } | { ok: false; status: number; erro: string }>,
+): Promise<ResultadoDoLoteSequencial> {
+  const resultado: ResultadoDoLoteSequencial = { feitas: 0, falhas: 0, puladas: 0, faltaram: 0, erro: null, status: null };
+  for (const [indice, linha] of linhas.entries()) {
+    onProgresso?.(indice + 1, linhas.length);
+    if (mudou?.(linha)) {
+      resultado.puladas++;
+      continue;
+    }
+    // a Server Action que lança (rede caída, deploy novo no meio) conta como servidor fora
+    const resposta = await gravar(linha).catch(() => ({ ok: false, status: 0, erro: SEM_SERVIDOR }) as const);
+    if (resposta.ok) {
+      resultado.feitas++;
+      continue;
+    }
+    resultado.falhas++;
+    resultado.erro ??= resposta.erro;
+    resultado.status = resposta.status;
+    if (pararOLote(resposta.status)) {
+      resultado.faltaram = linhas.length - indice - 1;
+      break;
+    }
+  }
+  return resultado;
+}
+
+/** Marca Visto nas linhas, pela mesma ação da linha. */
+export function marcarVistoEmLote({
   conciliacao,
   real,
   linhas,
-  onProgresso,
-}: {
-  conciliacao: Conciliacao;
-  real: boolean;
-  linhas: LinhaComparacao[];
-  onProgresso?: (feitas: number, total: number) => void;
-}): Promise<ResultadoDoLoteSequencial> {
-  let feitas = 0;
-  let falhas = 0;
-  let erro: string | null = null;
-  let status: number | null = null;
-  const total = linhas.length;
-  for (const linha of linhas) {
-    onProgresso?.(feitas + falhas + 1, total);
-    let resposta: Awaited<ReturnType<typeof decidir>>;
-    try {
-      resposta = await decidir({ conciliacao, real, linha, tipo: "conferida" });
-    } catch {
-      falhas++;
-      erro ??= SEM_SERVIDOR;
-      status = 0;
-      break;
-    }
-    if (resposta.ok) {
-      feitas++;
-      conciliacao = resposta.conciliacao;
-    } else {
-      falhas++;
-      erro ??= resposta.erro;
-      status = resposta.status;
-      if (pararOLote(resposta.status)) break;
-    }
-  }
-  return { feitas, falhas, erro, status };
+  ...andamento
+}: { conciliacao: Conciliacao; real: boolean; linhas: LinhaComparacao[] } & AndamentoDoLote): Promise<ResultadoDoLoteSequencial> {
+  return umaPorUma(linhas, andamento, (linha) => decidir({ conciliacao, real, linha, tipo: "conferida" }));
 }
 
-/**
- * Aceita o valor do banco nas linhas, uma de cada vez, pela mesma ação da janela e do painel.
- * Sem rota de lote: cada aceite é o `POST /decisoes` individual, com o par quando ele está à vista.
- */
-export async function aceitarValorEmLote({
+/** Aceita o valor do banco nas linhas, pela mesma ação da janela e do painel, com o par quando ele está à vista. */
+export function aceitarValorEmLote({
   extratoBancoId,
   linhas,
   todas,
+  mudou,
   onProgresso,
-}: {
-  extratoBancoId: string;
-  linhas: LinhaComparacao[];
-  todas: LinhaComparacao[];
-  onProgresso?: (feitas: number, total: number) => void;
-}): Promise<ResultadoDoLoteSequencial> {
-  let feitas = 0;
-  let falhas = 0;
-  let erro: string | null = null;
-  let status: number | null = null;
-  const total = linhas.length;
-  for (const linha of linhas) {
-    onProgresso?.(feitas + falhas + 1, total);
-    let resposta: Awaited<ReturnType<typeof aceitarValorNoBackend>>;
-    try {
-      resposta = await aceitarValorNoBackend(extratoBancoId, linha, todas, "");
-    } catch {
-      falhas++;
-      erro ??= SEM_SERVIDOR;
-      status = 0;
-      break;
-    }
-    if (resposta.ok) feitas++;
-    else {
-      falhas++;
-      erro ??= resposta.erro;
-      status = resposta.status;
-      if (pararOLote(resposta.status)) break;
-    }
-  }
-  return { feitas, falhas, erro, status };
+}: { extratoBancoId: string; linhas: LinhaComparacao[]; todas: LinhaComparacao[] } & AndamentoDoLote): Promise<ResultadoDoLoteSequencial> {
+  const mudouOPar = (linha: LinhaComparacao) => {
+    const par = pontasDoAceite(linha, todas).linhaDoPar;
+    return Boolean(mudou?.(linha) || (par && mudou?.(par)));
+  };
+  return umaPorUma(linhas, { mudou: mudouOPar, onProgresso }, (linha) => aceitarValorNoBackend(extratoBancoId, linha, todas, ""));
 }
 
 type Motivos = { naoEncontrada: number; naoDiverge: number; repetida: number; aprovada: number };
@@ -151,14 +153,13 @@ type Motivos = { naoEncontrada: number; naoDiverge: number; repetida: number; ap
  * aparece: a tela manda cada chave uma vez, e o backend só a contaria por um pedido malformado.
  */
 export function textoDoLote(processadas: number, motivos: Motivos): string {
-  const plural = (n: number, um: string, varios: string) => `${n.toLocaleString("pt-BR")} ${n === 1 ? um : varios}`;
   const porque = [
-    motivos.aprovada > 0 && plural(motivos.aprovada, "já aprovada", "já aprovadas"),
-    motivos.naoDiverge > 0 && plural(motivos.naoDiverge, "não diverge mais", "não divergem mais"),
-    motivos.naoEncontrada > 0 && plural(motivos.naoEncontrada, "não existe mais nesta rodada", "não existem mais nesta rodada"),
+    motivos.aprovada > 0 && contar(motivos.aprovada, "já aprovada", "já aprovadas"),
+    motivos.naoDiverge > 0 && contar(motivos.naoDiverge, "não diverge mais", "não divergem mais"),
+    motivos.naoEncontrada > 0 && contar(motivos.naoEncontrada, "não existe mais nesta rodada", "não existem mais nesta rodada"),
   ].filter(Boolean);
   const fora = motivos.aprovada + motivos.naoDiverge + motivos.naoEncontrada;
   if (processadas === 0) return `Nenhuma linha foi justificada${porque.length ? `: ${porque.join(", ")}.` : "."}`;
-  const feitas = `${plural(processadas, "linha justificada", "linhas justificadas")}.`;
+  const feitas = `${contar(processadas, "linha justificada", "linhas justificadas")}.`;
   return fora > 0 ? `${feitas} ${fora.toLocaleString("pt-BR")} ${fora === 1 ? "ficou" : "ficaram"} de fora: ${porque.join(", ")}.` : feitas;
 }
