@@ -58,6 +58,17 @@ describe("lotes sequenciais da comparação", () => {
     expect(linhasParaAceite([banco, sistema], [banco, sistema], true).map((l) => l.id)).toEqual(["b"]);
   });
 
+  it("duas linhas do banco com o mesmo par: ele vai com a primeira, e a soma o conta uma vez", () => {
+    const doDia = { data: "06/09", dataISO: "2026-09-06", descricao: "Boleto" };
+    const b1 = linha({ id: "b1", ...doDia, valorBanco: -100, valorSistema: null });
+    const b2 = linha({ id: "b2", ...doDia, valorBanco: -100, valorSistema: null });
+    const sistema = linha({ id: "s", ...doDia, valorBanco: null, valorSistema: -90 });
+    const todas = [b1, b2, sistema];
+    const doLote = linhasParaAceite(todas, todas, true);
+    expect(doLote.map((l) => l.id)).toEqual(["b1"]);
+    expect(resumoDoAceiteEmLote(doLote, todas)).toEqual({ diferenca: 10, semPar: 0 });
+  });
+
   it("marca Visto em sequência e segue depois da recusa de uma linha só", async () => {
     const conciliacao = { id: "c1", mes: "Setembro", status: "em_andamento", linhas: [] } as Conciliacao;
     vi.mocked(decidir)

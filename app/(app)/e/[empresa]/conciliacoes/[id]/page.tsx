@@ -23,7 +23,8 @@ import { FalhaAoCarregar } from "../../falha-ao-carregar";
 import { TelaDeAviso } from "@/app/tela-de-aviso";
 import { DIRECOES, FILTROS, lerOrdem, ORDENS, type Coluna } from "./ordenar";
 import { decisoesLigadas, situacaoDaLinha } from "./situacao";
-import { aceitarValorNoBackend } from "./aceite-do-valor";
+import { aceitarValorNoBackend, pontasDoAceite } from "./aceite-do-valor";
+import { decididas, decidindo } from "./decididas";
 import { decidir, type ResultadoDaDecisao } from "./decidir";
 import { aplicarDensidade, densidadeAtual, type Densidade } from "../../densidade";
 import { IconeOrigem } from "../../icone-origem";
@@ -152,8 +153,11 @@ export default function ConciliacaoPage() {
   // o Visto e o aceite em lote não têm rota própria: as chamadas individuais andam em sequência, com o progresso aqui
   const [loteSequencial, setLoteSequencial] = useState<string | null>(null);
   const loteEmCurso = useRef(false);
-  // as linhas que a pessoa decidiu uma a uma enquanto um lote anda: ele as pula, em vez de gravar por cima
-  const mexidas = useRef(new Set<string>());
+  // relida do backend (lista de rodadas nova), a tela já mostra o que foi decidido; num lote, as marcas valem até o fim
+  const leitura = estado.situacao === "pronta" ? estado.rodadas : null;
+  useEffect(() => {
+    if (!loteEmCurso.current) decididas.clear();
+  }, [leitura]);
   const [selecao, setSelecao] = useState<{ de: string; chaves: ReadonlySet<string> }>({ de: "", chaves: new Set() });
   // as duas caixas de selecionar todas: a do cabeçalho (tabela) e a dos controles (cartões)
   const caixaDoCabecalho = useRef<HTMLInputElement>(null);
@@ -522,20 +526,6 @@ export default function ConciliacaoPage() {
   const paraVisto = podeDecidir ? linhasParaVisto(linhasSelecionadas, rodadaDasLinhas) : [];
   const paraAceite = podeDecidir && real ? linhasParaAceite(linhasSelecionadas, linhas, true) : [];
 
-  /** A decisão de uma linha só: o lote em curso a pula. Recusada, ou sem lote andando, a marca sai com a resposta. */
-  async function daLinha<T extends { ok: boolean }>(linha: LinhaComparacao, acao: () => Promise<T>): Promise<T> {
-    const chave = chaveDaLinha(linha);
-    mexidas.current.add(chave);
-    let gravou = false;
-    try {
-      const resposta = await acao();
-      gravou = resposta.ok;
-      return resposta;
-    } finally {
-      if (!gravou || !loteEmCurso.current) mexidas.current.delete(chave);
-    }
-  }
-
   /** Um lote por vez, e a faixa inteira espera: o Visto passaria por cima da justificativa que ainda está gravando. */
   async function comATrava<T>(acao: () => Promise<T>): Promise<T> {
     loteEmCurso.current = true;
@@ -547,7 +537,6 @@ export default function ConciliacaoPage() {
       return await acao();
     } finally {
       loteEmCurso.current = false;
-      mexidas.current.clear();
       setLoteSequencial(null);
     }
   }
@@ -567,14 +556,14 @@ export default function ConciliacaoPage() {
     if (loteEmCurso.current || linhasDoLote.length === 0 || linhasDoLote.length > LIMITE_DO_LOTE) return;
     const resultado = await comATrava(() =>
       rodar({
-        mudou: (linha) => mexidas.current.has(chaveDaLinha(linha)),
+        mudou: (linha) => decididas.has(chaveDaLinha(linha)),
         onProgresso: (feita, total) => setLoteSequencial(`${rotulo}: ${feita} de ${total}`),
       }),
     );
     if (resultado.status === 401) router.push("/login");
     // parou no meio: as que faltaram continuam selecionadas, para tentar de novo
     if (resultado.feitas > 0 && resultado.faltaram === 0) esvaziarSelecao(true);
-    if (resultado.feitas > 0 || resultado.status === 404 || resultado.status === 409) recarregar();
+    if (resultado.feitas > 0 || resultado.puladas > 0 || resultado.status === 404 || resultado.status === 409) recarregar();
     flushSync(() => setAvisoDoLote(texto(resultado)));
     focarFaixa();
   }
@@ -624,7 +613,7 @@ export default function ConciliacaoPage() {
     setErroDecisao(null);
     let resposta: Awaited<ReturnType<typeof aprovarLote>>;
     try {
-      resposta = await daLinha(linha, () =>
+      resposta = await decidindo(conciliacao.linhas.filter((outra) => outra.decisao?.loteId === loteId), () =>
         acao === "aprovar"
           ? aprovarLote(conciliacao.id, loteId)
           : rejeitarLote(conciliacao.id, loteId, motivo || undefined),
@@ -650,7 +639,9 @@ export default function ConciliacaoPage() {
     setErroDecisao(null);
     let resposta: Awaited<ReturnType<typeof aceitarValorNoBackend>>;
     try {
-      resposta = await daLinha(linha, () => aceitarValorNoBackend(conciliacao.id, linha, conciliacao.linhas, observacao));
+      resposta = await decidindo([linha, pontasDoAceite(linha, conciliacao.linhas).linhaDoPar], () =>
+        aceitarValorNoBackend(conciliacao.id, linha, conciliacao.linhas, observacao),
+      );
     } catch {
       return SEM_SERVIDOR;
     }
@@ -717,14 +708,18 @@ export default function ConciliacaoPage() {
     const par = { extratoBancoId: conciliacao.id, extratoSistemaId: conciliacao.extratoSistemaId };
     let resposta: ResultadoDaDecisao;
     try {
-      resposta = await daLinha(linha, () => decidir({ conciliacao, real, linha, tipo, texto }));
+      resposta = await decidindo([linha], () => decidir({ conciliacao, real, linha, tipo, texto }));
     } catch {
       // a Server Action lançou (rede caída, deploy novo no meio) em vez de devolver um Resultado
       return SEM_SERVIDOR;
     }
     if (resposta.ok) {
       const gravada = resposta.conciliacao.linhas.find((atual) => chaveDaLinha(atual) === chave);
-      if (gravada) trocarLinha(par, chave, () => gravada);
+      if (gravada) {
+        trocarLinha(par, chave, () => gravada);
+        // a tela já mostra a linha como ficou: só o lote que começou antes ainda precisa da marca
+        if (!loteEmCurso.current) decididas.delete(chave);
+      }
       return null;
     }
     if (resposta.status === 401) router.push("/login");

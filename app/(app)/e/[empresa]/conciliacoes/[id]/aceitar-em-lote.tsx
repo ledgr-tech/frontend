@@ -24,8 +24,10 @@ export function AceitarEmLote({
   const idResumo = useId();
   const quantas = linhas.length;
   const bloqueado = desligado || quantas > LIMITE_DO_LOTE;
+  // outro lote começou com a pergunta aberta: ela não volta sozinha, puxando o foco, quando ele termina
+  if (bloqueado && confirmando) setConfirmando(false);
 
-  if (!confirmando || bloqueado) {
+  if (!confirmando) {
     return (
       <button ref={botao} type="button" className="btn btn-secondary" disabled={bloqueado} onClick={() => setConfirmando(true)}>
         {quantas === 1

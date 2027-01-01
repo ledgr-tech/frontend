@@ -4978,6 +4978,45 @@ describe("ConciliacaoPage", () => {
       expect(screen.getByText("Valor do banco aceito.")).toHaveAttribute("role", "status");
     });
 
+    // o aceite grava as duas pontas: nem o lote que já anda nem o que começa antes da releitura passa por cima delas
+    it.each(["com o Visto em lote andando", "com o Visto em lote logo depois"])("%s, a outra ponta do aceite fica com ele", async (quando) => {
+      const tarifa = { ...comPar.linhas[1], id: "lc-4", chave: "lb-4", descricao: "Tarifa", valorBanco: -12, status: "tarifa_bancaria" as const };
+      carregar({ ...comPar, linhas: [tarifa, ...comPar.linhas] });
+      let soltar: (resposta: unknown) => void = () => undefined;
+      registrarDecisao.mockImplementation((_id: string, _chave: string, tipo: Decisao["tipo"]) =>
+        tipo === "conferida" && quando.endsWith("andando")
+          ? new Promise((resolve) => (soltar = resolve))
+          : Promise.resolve({ ok: true, dados: decisao(tipo) }),
+      );
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+      await user.click(await screen.findByRole("checkbox", { name: /^Selecionar: .*Tarifa/ }));
+      await user.click(screen.getByRole("checkbox", { name: /^Selecionar: .*Pagamento Aço Norte/ }));
+      const marcar = () => user.click(screen.getByRole("button", { name: "Marcar Visto nas 2 selecionadas" }));
+      const aceitar = async () => {
+        await user.click(screen.getByRole("button", { name: "Boleto Aço Norte Bobinas" }));
+        const janela = within(screen.getByRole("dialog"));
+        await user.click(janela.getByRole("button", { name: "Aceitar valor do banco" }));
+        await user.click(janela.getByRole("button", { name: "Confirmar" }));
+      };
+
+      if (quando.endsWith("andando")) {
+        await marcar();
+        await aceitar();
+        await act(async () => soltar({ ok: true, dados: decisao("conferida") }));
+      } else {
+        // a releitura que o aceite pede ainda não chegou
+        carregarConciliacao.mockReturnValue(new Promise(() => undefined));
+        await aceitar();
+        await marcar();
+      }
+      expect(await screen.findByText(/^1 linha marcada como vista\. 1 recebeu outra decisão/)).toBeInTheDocument();
+      expect(registrarDecisao.mock.calls.map((chamada) => chamada.slice(1, 3)).sort()).toEqual([
+        ["lb-2", "valor_do_banco_aceito"],
+        ["lb-4", "conferida"],
+      ]);
+    });
+
     it("a observação pela metade volta ao reabrir a linha, e a gravada não", async () => {
       carregar(comPar);
       registrarDecisao.mockResolvedValue({

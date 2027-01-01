@@ -30,6 +30,7 @@ import { aguardaAprovacao, aprovadaDepois, estaJustificada, valorDoBancoAceito }
 import { juntoComOutras } from "../cartao-lancamento";
 import { parDoOutroLado } from "../par";
 import { aceitarValorNoBackend, podeAceitarValor, pontasDoAceite, ResumoDoAceite } from "../aceite-do-valor";
+import { decididas, decidindo } from "../decididas";
 import { carregarConciliacaoEmRodadas, registrarDecisao } from "../../acoes";
 import { depoisDoDesfazerInterrompido, recusaConfirmada } from "./desfazer-aceite";
 import { AvisoDeContaInativa, useContaInativa } from "../../../conta";
@@ -301,7 +302,9 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
   function aceitarNoBackend(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     void gravar(async () => {
-      const resposta = await aceitarValorNoBackend(conciliacao.id, linha!, conciliacao.linhas, observacao);
+      const resposta = await decidindo([linha, pontasDoPar.linhaDoPar], () =>
+        aceitarValorNoBackend(conciliacao.id, linha!, conciliacao.linhas, observacao),
+      );
       if (!resposta.ok) {
         if (resposta.status === 401) roteador.push("/login");
         // a linha ou o mês mudaram depois que a tela abriu: relida, ela mostra o que vale agora
@@ -327,6 +330,8 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
 
   function desfazerNoBackend() {
     const pontas = pontasAceitas;
+    // toda saída daqui relê a comparação, que limpa as marcas
+    for (const ponta of pontas) decididas.add(chaveDaLinha(ponta));
     void gravar(async () => {
       let desfeitas = 0;
       for (const ponta of pontas) {

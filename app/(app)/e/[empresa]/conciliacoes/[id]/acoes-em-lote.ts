@@ -35,9 +35,11 @@ export function linhasParaAceite(linhas: LinhaComparacao[], todas: LinhaComparac
     if (!podeAceitarValor(linha, podeMexer)) continue;
     const chave = chaveDaLinha(linha);
     if (vistas.has(chave)) continue;
+    const par = pontasDoAceite(linha, todas).linhaDoPar;
+    // duas linhas podem ter o mesmo par mais próximo: ele vai com a primeira, e a outra fica para depois da releitura
+    if (par && vistas.has(chaveDaLinha(par))) continue;
     saida.push(linha);
     vistas.add(chave);
-    const par = pontasDoAceite(linha, todas).linhaDoPar;
     if (par) vistas.add(chaveDaLinha(par));
   }
   return saida;
