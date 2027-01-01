@@ -37,6 +37,7 @@ export function PainelDeChavesApi() {
   const [tentativa, setTentativa] = useState(0);
   const idFalha = useId();
   const botaoCriar = useRef<HTMLButtonElement>(null);
+  const avisoDoLimite = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     let vivo = true;
@@ -166,13 +167,15 @@ export function PainelDeChavesApi() {
           {...tokenNovo}
           onFechar={() => {
             setTokenNovo(null);
-            requestAnimationFrame(() => botaoCriar.current?.focus());
+            // a décima chave desliga o botão: o foco vai ao motivo
+            requestAnimationFrame(() => (avisoDoLimite.current ?? botaoCriar.current)?.focus());
           }}
         />
       )}
 
       <CriarChave
         botao={botaoCriar}
+        avisoDoLimite={avisoDoLimite}
         // o backend aceita no máximo 10 ativas por conta (409); a tela já avisa antes
         limiteAtingido={ativas.length >= 10}
         onCriada={(chave, token) => {
@@ -240,10 +243,12 @@ function TokenNovo({ nome, token, onFechar }: { nome: string; token: string; onF
 
 function CriarChave({
   botao,
+  avisoDoLimite,
   limiteAtingido,
   onCriada,
 }: {
   botao: RefObject<HTMLButtonElement | null>;
+  avisoDoLimite: RefObject<HTMLSpanElement | null>;
   limiteAtingido: boolean;
   onCriada: (chave: ChaveApi, token: string) => void;
 }) {
@@ -293,7 +298,7 @@ function CriarChave({
   if (!aberto) {
     return (
       <div className="cfg-acao">
-        {limiteAtingido && <span className="cfg-valor">A conta já tem 10 chaves ativas. Revogue uma para criar outra.</span>}
+        {limiteAtingido && <span ref={avisoDoLimite} tabIndex={-1} className="cfg-valor">A conta já tem 10 chaves ativas. Revogue uma para criar outra.</span>}
         <button ref={botao} type="button" className="btn btn-secondary" disabled={limiteAtingido || inativa} onClick={() => setAberto(true)}>
           Criar chave
         </button>

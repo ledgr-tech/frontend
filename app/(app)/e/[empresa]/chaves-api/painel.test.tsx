@@ -243,6 +243,21 @@ describe("PainelDeChavesApi", () => {
     await waitFor(() => expect(screen.getByText("Chave “Planilha do financeiro” revogada.")).toHaveFocus());
   });
 
+  it("depois da décima chave, o foco vai ao motivo de não dar para criar outra", async () => {
+    carregarChavesApi.mockResolvedValue({
+      ok: true,
+      dados: { itens: Array.from({ length: 9 }, (_, i) => ({ ...chave, id: `n${i}` })), endereco: null },
+    });
+    criarChaveApi.mockResolvedValue({ ok: true, dados: { chave: { ...chave, id: "k10", nome: "Power BI" }, token: "ledgr_novo-token" } });
+    const user = userEvent.setup();
+    abrir();
+    await user.click(await screen.findByRole("button", { name: "Criar chave" }));
+    await user.type(screen.getByLabelText("Nome"), "Power BI");
+    await user.click(screen.getByRole("button", { name: "Criar chave" }));
+    await user.click(await screen.findByRole("button", { name: "Já guardei" }));
+    await waitFor(() => expect(screen.getByText(/já tem 10 chaves ativas/)).toHaveFocus());
+  });
+
   it("com 10 ativas o botão de criar desliga e diz por quê", async () => {
     carregarChavesApi.mockResolvedValue({
       ok: true,
