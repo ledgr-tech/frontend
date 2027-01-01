@@ -1,8 +1,8 @@
 // `ledgr:<o quê>:<e-mail>`, com ou sem a empresa no fim: o formato das chaves até 30/12/2026
 const COM_EMAIL = /^(ledgr:[^:]+):([^:]*@[^:]*)(?::(.+))?$/;
 
-/** cyrb53: curto e síncrono, porque as telas leem estas chaves no meio do render. Basta para o e-mail não aparecer. */
-function resumo(texto: string): string {
+/** cyrb53: curto e síncrono, porque as telas leem estas chaves no meio do render. Basta para o texto não aparecer. */
+export function resumo(texto: string): string {
   let a = 0xdeadbeef;
   let b = 0x41c6ce57;
   for (let i = 0; i < texto.length; i++) {

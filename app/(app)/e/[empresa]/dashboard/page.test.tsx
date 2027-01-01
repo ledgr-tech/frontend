@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, onTestFinished } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Execucao } from "@/lib/adaptadores";
@@ -258,6 +258,45 @@ describe("DashboardPage", () => {
     expect(folhas()).toHaveLength(2);
     expect(window.localStorage.getItem("ledgr_conciliacoes_agrupamento")).toBe("nenhum");
     window.localStorage.removeItem("ledgr_conciliacoes_agrupamento");
+  });
+
+  // em janeiro é o comum: dezembro dos dois anos aberto, e os meses fechados depois deles
+  it("com um mês aberto de ano anterior, cada ano continua num bloco só", async () => {
+    window.localStorage.setItem("ledgr_conciliacoes_agrupamento", "ano");
+    onTestFinished(() => window.localStorage.removeItem("ledgr_conciliacoes_agrupamento"));
+    const user = userEvent.setup();
+    com({
+      conciliacoes: [
+        conciliacao("dez26", { competencia: "2026-12" }),
+        conciliacao("dez25", { competencia: "2025-12" }),
+        conciliacao("nov26", { competencia: "2026-11" }),
+      ],
+      fechamentos: [
+        {
+          competencia: "2026-11",
+          estado: "fechado",
+          ressalva: null,
+          fechadoPor: "Maria Financeiro",
+          fechadoEm: "2026-12-04T16:33:00Z",
+          reabertoPor: null,
+          reabertoEm: null,
+        },
+      ],
+      emAndamento: null,
+    });
+    await renderizar();
+    await user.click(screen.getByRole("button", { name: "Todas (3)" }));
+    const titulos = [...document.querySelectorAll(".conc-mes-titulo")];
+    expect(titulos.map((titulo) => titulo.textContent)).toEqual(["2026", "2025"]);
+    expect(new Set(titulos.map((titulo) => titulo.id)).size).toBe(2);
+    expect(titulos[0].parentElement).toHaveTextContent("2 conciliações");
+  });
+
+  it("na troca, só o título da prévia é anunciado", async () => {
+    com();
+    await renderizar();
+    expect(previa()).not.toHaveAttribute("aria-live");
+    expect(within(previa()).getByRole("heading", { level: 2 })).toHaveAttribute("aria-live", "polite");
   });
 
   it("swaps the preview when another sheet is chosen, and opens the comparison on a double click", async () => {

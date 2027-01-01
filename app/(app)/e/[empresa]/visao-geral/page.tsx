@@ -567,8 +567,9 @@ function PedeAtencao({
             </li>
           ))}
           {/* o que o parser não leu nem entrou na conciliação: o número acima está incompleto */}
-          {arquivos.map((arquivo) => (
-            <li key={arquivo.nome}>
+          {/* dois arquivos podem ter o mesmo nome: a posição separa as chaves */}
+          {arquivos.map((arquivo, posicao) => (
+            <li key={`${posicao}-${arquivo.nome}`}>
               <Link href={EXTRATOS_COM_PROBLEMA} className="vg-item">
                 <span className="vg-ponto vg-ponto-atencao" aria-hidden="true" />
                 <span className="vg-item-corpo">
