@@ -137,7 +137,7 @@ export async function importarViaIa(
     return { ok: true, dados: { importacaoId: r.importacao_id, quantidade: r.quantidade_lancamentos } };
   } catch (erro) {
     if (erro instanceof DOMException && erro.name === "TimeoutError") {
-      return { ok: false, status: 504, erro: "A resposta demorou. O rascunho pode ter sido criado. Confira antes de reenviar.", erros: [], totalErros: 0 };
+      return { ok: false, status: 504, erro: "A resposta demorou, e não dá para saber se o arquivo chegou. Espere um minuto e envie de novo: um rascunho sem confirmação não entra em nenhum mês.", erros: [], totalErros: 0 };
     }
     return {
       ...traduzir(erro),

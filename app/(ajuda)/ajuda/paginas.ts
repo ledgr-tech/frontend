@@ -54,7 +54,7 @@ export type PaginaDeAjuda = {
   /** A tela inteira: capa do vídeo e referência da tela. */
   capa: ImagemDaAjuda;
   funcoes: FuncaoDaAjuda[];
-  /** A tela tocando em HTML (demonstracao.tsx): o arquivo de public/ajuda/ que `gravar.mjs` gera; sem ele, a capa diz "em breve". */
+  /** A tela tocando em HTML (demonstracao.tsx): o arquivo de public/ajuda/ que `gravar.mjs` gera; sem ele, fica a capa. */
   demonstracao?: string;
   /** No grupo "Destaque" do menu, acima das telas, e fora de anterior e próxima. */
   destaque?: true;
@@ -806,7 +806,7 @@ export const PAGINAS: PaginaDeAjuda[] = [
           "Para passar a administração, abra o mesmo menu e escolha **Tornar administrador**, digite a sua senha atual e confirme. A outra pessoa vira administradora e você vira **Gestor**.",
           "Para tirar alguém, clique em **Remover** no painel e confirme. O acesso é cortado na hora.",
           "Se o convite não chegou, clique nele em **Convites pendentes** e depois em **Reenviar**. O link anterior deixa de funcionar.",
-          "Para desistir de um convite, clique nele em **Convites pendentes** e depois em **Cancelar convite**.",
+          "Para desistir de um convite, clique nele em **Convites pendentes**, depois em **Cancelar convite**, e confirme.",
         ],
         nota: "Só o administrador troca papéis e passa a administração, e remove pessoas. Quem acabou de receber a administração vê os controles na hora. O analista vê a lista, concilia e justifica, mas não fecha o mês nem convida ninguém. Os convites pendentes contam no limite de pessoas do plano.",
         figura: { largura: 961, altura: 562 },

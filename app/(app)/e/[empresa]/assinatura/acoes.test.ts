@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ErroBackend } from "@/lib/backend";
+import { ErroBackend, SEM_EXPLICACAO } from "@/lib/backend";
 import { RECUSA_DEMONSTRACAO } from "@/lib/demo";
 import type { Papel } from "@/lib/papel";
 import { urlDeCheckoutValida, urlDoPortalValida } from "@/lib/assinatura";
@@ -101,7 +101,7 @@ describe("precosDaAssinatura (#F8 da verificação de 23/12)", () => {
     ["a Stripe fora (502)", new ErroBackend(502, "A Stripe não respondeu.")],
     ["o limite de pedidos (429)", new ErroBackend(429, "Muitas tentativas.", [], {}, 30)],
     ["a primeira carga em andamento (503 com Retry-After)", new ErroBackend(503, "Carregando os preços.", [], {}, 2)],
-    ["o proxy no lugar do backend (503 sem corpo)", new ErroBackend(503, "O servidor respondeu 503.")],
+    ["o proxy no lugar do backend (503 sem corpo)", new ErroBackend(503, SEM_EXPLICACAO)],
   ])("%s é falha, não cobrança desligada", async (_, erro) => {
     chamarBackend.mockRejectedValueOnce(erro);
     expect(await precosDaAssinatura()).toBe("falhou");
@@ -137,7 +137,7 @@ describe("iniciarCheckout", () => {
   it.each([
     [new ErroBackend(409, "Sua conta já tem uma assinatura."), 409, "Sua conta já tem uma assinatura."],
     [new ErroBackend(503, "Cobrança desligada."), 503, "A assinatura não está disponível agora. Tente de novo mais tarde."],
-    [new ErroBackend(502, "O servidor respondeu 502."), 502, "A assinatura não está disponível agora. Tente de novo mais tarde."],
+    [new ErroBackend(502, SEM_EXPLICACAO), 502, "A assinatura não está disponível agora. Tente de novo mais tarde."],
     [new ErroBackend(429, "Limite.", [], {}, 120), 429, "Muitas tentativas. Tente de novo em 2 minutos."],
     [new ErroBackend(429, "Limite.", [], {}, 30), 429, "Muitas tentativas. Tente de novo em 1 minuto."],
     [new ErroBackend(401, "Sessão expirada."), 401, "Sua sessão expirou. Entre de novo para continuar."],
@@ -197,7 +197,7 @@ describe("abrirPortal", () => {
     [new ErroBackend(429, "Limite.", [], {}, 60), 429, "Muitas tentativas. Tente de novo em 1 minuto."],
     [new ErroBackend(503, "Cobrança desligada."), 503, INDISPONIVEL],
     [new ErroBackend(502, "Não foi possível falar com a Stripe agora. Tente de novo em instantes."), 502, "Não foi possível falar com a Stripe agora. Tente de novo em instantes."],
-    [new ErroBackend(502, "O servidor respondeu 502."), 502, INDISPONIVEL],
+    [new ErroBackend(502, SEM_EXPLICACAO), 502, INDISPONIVEL],
     [new TypeError("fetch failed"), 0, SEM_SERVIDOR],
   ])("traduz o erro %#", async (erro, status, texto) => {
     chamarBackend.mockRejectedValueOnce(erro);
@@ -254,11 +254,11 @@ describe("resgatarCodigo", () => {
   it.each([
     [new ErroBackend(422, "Código inválido, expirado ou já usado."), 422, "Código inválido, expirado ou já usado."],
     // o 422 da validação do corpo vem em lista, sem texto: o mesmo texto do código recusado
-    [new ErroBackend(422, "O servidor respondeu 422.", ["codigo"]), 422, "Código inválido, expirado ou já usado."],
+    [new ErroBackend(422, SEM_EXPLICACAO, ["codigo"]), 422, "Código inválido, expirado ou já usado."],
     [new ErroBackend(409, "O código não vale para contas que já iniciaram uma assinatura. Para usar o Ledgr, assine pela área de assinatura."), 409, "O código não vale para contas que já iniciaram uma assinatura. Para usar o Ledgr, assine pela área de assinatura."],
     [new ErroBackend(409, "Sua conta já está ativa."), 409, "Sua conta já está ativa."],
     // um 409 sem texto (um proxy no caminho) não vira "código inválido": o problema é a conta
-    [new ErroBackend(409, "O servidor respondeu 409."), 409, "O servidor respondeu 409."],
+    [new ErroBackend(409, SEM_EXPLICACAO), 409, SEM_EXPLICACAO],
     [new ErroBackend(429, "Limite.", [], {}, 120), 429, "Muitas tentativas. Tente de novo em 2 minutos."],
     [new ErroBackend(403, "Proibido."), 403, "Só o administrador do escritório usa um código de ativação."],
     [new TypeError("fetch failed"), 0, SEM_SERVIDOR],

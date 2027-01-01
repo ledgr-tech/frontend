@@ -4,9 +4,6 @@ import { TelaCarregada } from "../../../transicao-de-tela";
 // Esqueleto de filete, sem shimmer: gradiente animado brigaria com a calma
 // editorial do sistema. A forma imita o bloco que vai chegar, para a página não
 // pular de lugar quando o conteúdo entra.
-//
-// ponytail: isso existe porque o mock é localStorage, logo client-only. Com um
-// backend de verdade, Server Components + Suspense resolvem sem esqueleto nenhum.
 
 export function Barra({
   largura = "100%",

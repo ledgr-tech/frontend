@@ -77,17 +77,17 @@ describe("CentralDeAjuda", () => {
     );
   });
 
-  it("sem vídeo, a capa diz que ele vem e lista os capítulos", () => {
+  it("sem vídeo, fica só a capa, sem prometer o vídeo nem listar capítulos dele", () => {
     // Removemos a demonstração só durante este teste.
     const historico = PAGINAS.find((p) => p.id === "historico")!;
     const demonstracao = historico.demonstracao;
     delete historico.demonstracao;
     try {
       render(<CentralDeAjuda id="historico" />);
-      expect(screen.getByText("Vídeo desta tela em breve")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: `Ver a tela ${historico.titulo} maior` })).toBeInTheDocument();
+      expect(screen.queryByText(/em breve/)).not.toBeInTheDocument();
       expect(document.querySelector("video")).toBeNull();
-      const capitulos = screen.getByRole("list", { name: "Capítulos do vídeo" });
-      expect(within(capitulos).getAllByRole("listitem")).toHaveLength(historico.funcoes.length);
+      expect(screen.queryByRole("list", { name: "Capítulos do vídeo" })).not.toBeInTheDocument();
     } finally {
       historico.demonstracao = demonstracao;
     }
@@ -255,6 +255,8 @@ describe("a página Conectar o ChatGPT ou o Claude", () => {
     const chatgpt = screen.getByRole("tab", { name: "ChatGPT" });
     expect(chatgpt).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", chatgpt.id);
+    // a lista numerada continua lista dentro do painel
+    expect(within(screen.getByRole("tabpanel")).getByRole("list")).toBeInTheDocument();
     // o clique dá o foco; um focus() direto perde para o foco no título, que a Central põe ao montar
     await user.click(chatgpt);
     await user.keyboard("{ArrowRight}{ArrowRight}");

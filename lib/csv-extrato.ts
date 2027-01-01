@@ -49,12 +49,20 @@ export type Analise =
       delimitador: string;
       mapa: Mapa;
       faltando: Exclude<Papel, "ignorar" | "sentido">[];
+      /** A coluna que aparece mais de uma vez: o backend recusa o arquivo, e a pessoa aponta qual vale. */
+      repetida?: string;
     };
+
+/** As que o backend não aceita repetidas, comparando sem acento e sem caixa (#344). */
+const SEM_REPETIR = ["data", "valor", "descricao", "saldo"];
 
 const DELIMITADORES = [";", ",", "\t", "|"];
 
 /** Nenhum extrato chega perto: acima disso não é um, e a leitura coluna a coluna travaria a tela. */
 const MAXIMO_DE_COLUNAS = 256;
+
+/** O teto do backend (#344) para o arquivo que sobe como está: acima dele, sobe só com as colunas apontadas. */
+export const COLUNAS_DO_BACKEND = 100;
 
 export const NOME_DO_DELIMITADOR: Record<string, string> = {
   ";": "ponto e vírgula",
@@ -922,6 +930,10 @@ export function analisarCsv(bytes: Uint8Array): Analise {
   const nomes = tabela.colunas.map((nome) => nome.toLowerCase());
   const [iData, iValor, iDescricao] = ["data", "valor", "descricao"].map((nome) => nomes.indexOf(nome));
   const colunasCertas = iData >= 0 && iValor >= 0 && iDescricao >= 0;
+  const repetida = tabela.colunas.find((nome, i) => {
+    const simples = nomeSimples(nome);
+    return SEM_REPETIR.includes(simples) && tabela.colunas.findIndex((outra) => nomeSimples(outra) === simples) !== i;
+  });
   const mapa = sugerirMapa(tabela);
   if (contar(mapa, "sentido") > 1) {
     return ilegivel("Há mais de uma coluna de débito/crédito. Deixe apenas uma e envie o arquivo novamente.");
@@ -939,6 +951,8 @@ export function analisarCsv(bytes: Uint8Array): Analise {
     const indices = indicesDeValor(tabela, mapa);
     // com campo a mais, até vazio, o backend recusa o arquivo inteiro: vai para a reescrita
     if (
+      !repetida &&
+      tabela.colunas.length <= COLUNAS_DO_BACKEND &&
       registros.every(({ celulas }) => celulas.length === tabela.colunas.length) &&
       tabela.linhas.every(
         (linha) =>
@@ -962,5 +976,6 @@ export function analisarCsv(bytes: Uint8Array): Analise {
     delimitador,
     mapa,
     faltando,
+    repetida,
   };
 }

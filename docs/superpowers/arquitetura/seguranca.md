@@ -47,7 +47,7 @@ Reuse o que existe; uma segunda versão com outro comportamento é uma falha à 
 | Sentry | `lib/sentry.ts`, `lib/sentry-build.ts`, `next.config.ts`, `scripts/verificar-mapas.mjs` | Sem cookie, corpo, query, variável da pilha, console nem fragmento. O Sentry envia os mapas só com `SENTRY_AUTH_TOKEN` e apaga os do navegador. O `postbuild` reprova o build se sobrar algum `.map` em `.next/static`. |
 | Analytics | `lib/endereco-anonimo.ts` | UUID vira `[id]`; busca e fragmento saem |
 | Dados para a IA | `ia-e-conexoes.md` | o que sai e com qual flag |
-| CI e GitHub | `.github/workflows/ci.yml`, `.github/dependabot.yml` | `npm audit` das dependências de produção, que reprova em gravidade alta ou crítica; actions fixadas por commit; CodeQL e varredura de segredos nas configurações do repositório; o e2e reusa o build do job `test` sem os `.map` no artefato e mede acessibilidade em `e2e/acessibilidade.spec.ts` |
+| CI e GitHub | `.github/workflows/ci.yml`, `.github/dependabot.yml` | `npm audit` das dependências de produção, que reprova em gravidade alta ou crítica; actions fixadas por commit; CodeQL e varredura de segredos nas configurações do repositório; o e2e reusa o build do job `test` sem os `.map` no artefato, roda em três partes (`--shard`), fica de fora do PR que só muda `docs/` e mede acessibilidade em `e2e/acessibilidade.spec.ts` |
 
 Os testes ficam ao lado do arquivo ou da action que usa o controle (`proxy.test.ts`, `next.config.test.ts`, `lib/*.test.ts`, `route.test.ts`, `acoes.test.ts`). Mudou o controle, o teste prova o uso permitido **e** a recusa.
 

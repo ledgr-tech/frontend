@@ -76,6 +76,8 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
   // a pessoa ou o convite escolhido na lista, que o painel ao lado mostra
   const [escolhida, setEscolhida] = useState<string | null>(null);
   const painel = useRef<HTMLElement>(null);
+  /** O "Remover" ou o "Cancelar convite" do painel: recebe o foco de volta quando a confirmação fecha. */
+  const pedido = useRef<HTMLButtonElement>(null);
   // antes do retorno de "carregando": o hook não pode depender de a equipe já ter chegado
   useTrocaSuave(painel, escolhida);
   const erroId = useId();
@@ -88,6 +90,12 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
     aoConcluir?: (dados: T) => void,
   ) {
     if (emCurso) return;
+    /** O botão da confirmação saiu da tela e o foco caiu no body. Quem já foi a outro lugar na espera fica onde está. */
+    const focar = (alvo: () => HTMLElement | null | undefined) =>
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) alvo()?.focus();
+      });
+    const confirmava = confirmando === id;
     setEmCurso(id);
     setErroDeAcao("");
     setErroNoPainel(null);
@@ -100,6 +108,8 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
     if (resposta.ok) {
       aplicar((equipe) => depois(equipe, resposta.dados));
       aoConcluir?.(resposta.dados);
+      // o painel passa a mostrar outra pessoa: o foco vai ao título, e não ao "Remover" dela
+      if (confirmava) focar(() => painel.current?.querySelector("h2"));
       // os limites vêm do /me, lido uma vez por carregamento: a faixa e a barra se atualizam relendo a página
       router.refresh();
       return;
@@ -116,6 +126,12 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
       return;
     }
     setErroNoPainel({ id, texto: resposta.erro });
+    if (confirmava) focar(() => pedido.current);
+  }
+
+  function desistir() {
+    setConfirmando(null);
+    requestAnimationFrame(() => pedido.current?.focus());
   }
 
   /** Escolher outro papel troca na hora; o mesmo papel só fecha o menu. O erro fica na linha da pessoa. */
@@ -353,9 +369,12 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
           )}
         </div>
 
+        {/* uma região só, que fica entre a pessoa e o convite: montada já com o texto, ela não seria anunciada */}
+        <p className="sr-only" aria-live="polite">{atual ? ("nome" in atual ? atual.nome : atual.email) : ""}</p>
         {atual && "nome" in atual ? (
           <PainelDaPessoa
             ref={painel}
+            pedido={pedido}
             pessoa={atual}
             aoGerenciar={
               gerencia && habilitado && atual.papel === "analista"
@@ -386,7 +405,7 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
               setErroNoPainel(null);
               setConfirmando(atual.id);
             }}
-            aoDesistir={() => setConfirmando(null)}
+            aoDesistir={desistir}
             aoRemover={() =>
               void agir(
                 atual.id,
@@ -396,9 +415,9 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
             }
           />
         ) : atual ? (
-          <aside ref={painel} className="conc-previa" aria-label="Convite escolhido" aria-live="polite">
+          <aside ref={painel} className="conc-previa" aria-label="Convite escolhido">
             <span className="rotulo">Convite pendente</span>
-            <h2 className="conc-previa-titulo">
+            <h2 className="conc-previa-titulo" tabIndex={-1}>
               <EmailQuebravel email={atual.email} />
             </h2>
             {atual.papel && DESCRICAO_DO_PAPEL[atual.papel] && (
@@ -414,26 +433,12 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
               <dt>Vale até</dt>
               <dd>{atual.valeAte}</dd>
             </dl>
-            <div className="conc-previa-acoes">
-              {atual.papel && (papel === "admin" || atual.papel === "analista") && (
+            {confirmando === atual.id ? (
+              <div className="equipe-confirma">
+                <span id={`${erroId}-confirma`}>O link do convite deixa de funcionar na hora.</span>
                 <button
                   type="button"
-                  className="btn btn-secondary"
-                  disabled={emCurso !== null || inativa}
-                  onClick={() =>
-                    void agir(atual.id, () => reenviarConvite(atual.id), comConvite, (novo) => {
-                      setEscolhida(novo.id);
-                      setReenviado(novo.id);
-                    })
-                  }
-                >
-                  Reenviar
-                </button>
-              )}
-              {(papel === "admin" || atual.papel === "analista") && (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
+                  className="btn btn-perigo"
                   disabled={emCurso !== null || inativa}
                   onClick={() =>
                     void agir(
@@ -445,8 +450,52 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
                 >
                   Cancelar convite
                 </button>
-              )}
-            </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  autoFocus
+                  aria-describedby={`${erroId}-confirma`}
+                  disabled={emCurso !== null}
+                  onClick={desistir}
+                >
+                  Voltar
+                </button>
+              </div>
+            ) : (
+              <div className="conc-previa-acoes">
+                {atual.papel && (papel === "admin" || atual.papel === "analista") && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={emCurso !== null || inativa}
+                    onClick={() =>
+                      void agir(atual.id, () => reenviarConvite(atual.id), comConvite, (novo) => {
+                        setEscolhida(novo.id);
+                        setReenviado(novo.id);
+                      })
+                    }
+                  >
+                    Reenviar
+                  </button>
+                )}
+                {(papel === "admin" || atual.papel === "analista") && (
+                  <button
+                    ref={pedido}
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={emCurso !== null || inativa}
+                    onClick={() => {
+                      setErroDeAcao("");
+                      setErroNoPainel(null);
+                      setReenviado(null);
+                      setConfirmando(atual.id);
+                    }}
+                  >
+                    Cancelar convite
+                  </button>
+                )}
+              </div>
+            )}
             {reenviado === atual.id && (
               <p className="equipe-feito" role="status">
                 {`Convite reenviado. O link novo vale até ${atual.valeAte}, e o anterior deixou de funcionar.`}
@@ -517,6 +566,7 @@ const LinhaDaPessoa = memo(function LinhaDaPessoa({
 function PainelDaPessoa({
   aoGerenciar,
   ref,
+  pedido,
   pessoa,
   eu,
   papelDeQuemVe,
@@ -533,6 +583,7 @@ function PainelDaPessoa({
   aoRemover,
 }: {
   ref: React.Ref<HTMLElement>;
+  pedido: React.Ref<HTMLButtonElement>;
   aoGerenciar?: () => void;
   pessoa: Pessoa;
   eu: boolean;
@@ -554,9 +605,9 @@ function PainelDaPessoa({
   const gerenciavel = papelDeQuemVe === "admin" && !eu && pessoa.papel !== "admin";
   const descricao = DESCRICAO_DO_PAPEL[pessoa.papel];
   return (
-    <aside ref={ref} className="conc-previa" aria-label="Pessoa escolhida" aria-live="polite" data-tutorial="pessoa">
+    <aside ref={ref} className="conc-previa" aria-label="Pessoa escolhida" data-tutorial="pessoa">
       <span className="rotulo">{ROTULO_DO_PAPEL[pessoa.papel]}</span>
-      <h2 className="conc-previa-titulo equipe-previa-titulo">
+      <h2 className="conc-previa-titulo equipe-previa-titulo" tabIndex={-1}>
         {pessoa.nome}
         {eu && <span className="tag tag-outline">você</span>}
       </h2>
@@ -574,13 +625,20 @@ function PainelDaPessoa({
       {aoGerenciar && <button type="button" className="btn btn-secondary" disabled={!!emCurso} onClick={aoGerenciar}>Gerenciar acesso</button>}
       {gerenciavel && confirmando ? (
         <div className="equipe-confirma">
-          <span>
+          <span id={`${erroId}-confirma`}>
             {pessoa.nome} perde o acesso na hora. As chaves de API e as conexões com o ChatGPT e o Claude que criou param de funcionar, e os convites pendentes que mandou são cancelados. As decisões que registrou continuam no histórico com o nome da pessoa.
           </span>
           <button type="button" className="btn btn-perigo" disabled={emCurso === pessoa.id} onClick={aoRemover}>
             Remover
           </button>
-          <button type="button" className="btn btn-secondary" disabled={emCurso === pessoa.id} onClick={aoDesistir}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            autoFocus
+            aria-describedby={`${erroId}-confirma`}
+            disabled={emCurso === pessoa.id}
+            onClick={aoDesistir}
+          >
             Cancelar
           </button>
         </div>
@@ -603,7 +661,7 @@ function PainelDaPessoa({
                 aoEscolher={aoEscolherPapel}
                 aoTransferir={aoTransferir}
               />
-              <button type="button" className="btn btn-secondary" disabled={emCurso !== null} onClick={aoPedirRemocao}>
+              <button ref={pedido} type="button" className="btn btn-secondary" disabled={emCurso !== null} onClick={aoPedirRemocao}>
                 Remover
               </button>
             </div>

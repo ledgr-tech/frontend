@@ -92,7 +92,8 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
           id={cnpjId}
           className="input"
           autoComplete="off"
-          maxLength={18}
+          // 18 com a máscara, e folga para os espaços que vêm na colagem: a máscara os tira
+          maxLength={24}
           value={cnpj}
           disabled={inativa}
           aria-invalid={erroDoCnpj ? true : undefined}

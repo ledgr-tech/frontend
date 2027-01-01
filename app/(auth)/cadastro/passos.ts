@@ -97,7 +97,8 @@ export const PASSOS: PassoCadastro[] = [
         autoComplete: "off",
         // sem teclado numérico: o CNPJ novo pode ter letras
         autoCapitalize: "characters",
-        maxLength: 18,
+        // folga para o CNPJ colado com espaços: a máscara corta o que sobra
+        maxLength: 24,
         mensagemVazio: "Informe o CNPJ.",
         formatar: formatarCnpj,
         validar: validarCnpj,
