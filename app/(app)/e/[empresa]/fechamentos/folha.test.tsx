@@ -105,4 +105,12 @@ describe("as tabelas do relatório no celular", () => {
     // `display: block` na <table> deixava as linhas mais estreitas que a caixa, com o fundo dela à mostra
     expect(regras.find(({ seletor }) => seletor.endsWith(".rel-tabela"))).toMatchObject({ midia: null, decl: { display: "table", background: "none" } });
   });
+
+  it("dois pares de arquivos com os mesmos nomes não repetem a chave do React", () => {
+    const erro = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    render(<Folha relatorio={{ ...RELATORIO, pares: [par("extrato"), par("extrato")] }} />);
+    expect(screen.getAllByRole("heading", { name: "extrato.ofx × erp-extrato.csv" })).toHaveLength(2);
+    expect(erro).not.toHaveBeenCalled();
+    erro.mockRestore();
+  });
 });
