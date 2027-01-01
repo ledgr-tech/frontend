@@ -146,11 +146,7 @@ Todas as telas do app faziam `return null` e estalavam o conteúdo. Era a primei
 impressão de toda navegação.
 
 Resolvido com esqueletos de filete (sem shimmer — gradiente animado quebraria a
-calma editorial) e `aria-busy`, em `app/(app)/esqueleto.tsx`.
-
-> **Nota estrutural:** isso existe porque o mock é `localStorage`, logo client-only.
-> Quando o backend entrar, Server Components + Suspense elimina o problema em vez
-> de mascará-lo. O esqueleto é ponte consciente, não solução final.
+calma editorial) e `aria-busy`, em `app/(app)/e/[empresa]/esqueleto.tsx`.
 
 ### 2. Undo em vez de confirmação — ✅ feito
 

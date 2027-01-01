@@ -322,6 +322,16 @@ describe("VisaoGeralPage", () => {
     expect(within(atalhos).getByRole("link", { name: /Conciliações/ })).toHaveTextContent("1 conciliação");
   });
 
+  it("dois arquivos de mesmo nome com linhas não lidas não repetem a chave do React", async () => {
+    const erro = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    com({ arquivosComLinhasNaoLidas: [{ nome: "extrato.csv", linhas: 2 }, { nome: "extrato.csv", linhas: 3 }] });
+    await renderizar();
+    expect(screen.getByText("2 linhas em extrato.csv")).toBeInTheDocument();
+    expect(screen.getByText("3 linhas em extrato.csv")).toBeInTheDocument();
+    expect(erro.mock.calls.flat().join()).not.toContain("same key");
+    erro.mockRestore();
+  });
+
   it("tells the shortcuts about unread lines, and about a latest conciliação with nothing pending", async () => {
     com({ arquivosComLinhasNaoLidas: [{ nome: "erp-e7.csv", linhas: 2 }] });
     await renderizar();
