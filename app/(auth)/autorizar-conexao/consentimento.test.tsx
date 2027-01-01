@@ -197,7 +197,7 @@ describe("Consentimento", () => {
 
     await user.click(await screen.findByRole("button", { name: "Autorizar a leitura" }));
 
-    expect(await screen.findByRole("heading", { name: "Pedido indisponível." })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Pedido indisponível." })).toHaveFocus();
     expect(assign).not.toHaveBeenCalled();
     expect(document.querySelector('img[src*="mascote-relogio"]')).not.toBeNull();
   });

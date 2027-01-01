@@ -29,6 +29,11 @@ export const PRAZO_PADRAO_MS = 30_000;
 /** Nomes de cookie do NextAuth v5 — o prefixo `__Secure-` aparece sob https. */
 const COOKIES_SESSAO = ["__Secure-authjs.session-token", "authjs.session-token"];
 
+/** O `detalhe` de quando o backend não explica: o proxy sem corpo. */
+export const SEM_EXPLICACAO = "Não foi possível concluir agora. Tente de novo em instantes.";
+/** O do 422 de validação, que vem em lista: repetir sem mudar nada daria o mesmo erro. */
+export const CONFIRA_OS_DADOS = "Confira os dados e tente de novo.";
+
 export class ErroBackend extends Error {
   constructor(
     readonly status: number,
@@ -46,8 +51,14 @@ export class ErroBackend extends Error {
     /** O `total_erros` desse mesmo 422: a lista `erros` para em 50, e este conta todos. */
     readonly totalErros?: number,
   ) {
-    super(detalhe);
+    // o número vai só no registro técnico: na tela, ele não diz nada a quem usa
+    super(detalhe === SEM_EXPLICACAO || detalhe === CONFIRA_OS_DADOS ? `O servidor respondeu ${status}.` : detalhe);
     this.name = "ErroBackend";
+  }
+
+  /** O `detalhe` é texto do backend, e não um dos nossos de quando ele não diz o motivo. */
+  get explicado() {
+    return this.detalhe !== SEM_EXPLICACAO && this.detalhe !== CONFIRA_OS_DADOS;
   }
 }
 
@@ -144,13 +155,12 @@ async function erroDaResposta(resposta: Response): Promise<ErroBackend> {
       for (const item of itens) {
         if (typeof item.msg === "string") mensagens[String(item.loc[1])] ??= item.msg;
       }
-      return new ErroBackend(resposta.status, `O servidor respondeu ${resposta.status}.`, campos, mensagens);
+      return new ErroBackend(resposta.status, CONFIRA_OS_DADOS, campos, mensagens);
     }
   } catch {
     // resposta sem corpo JSON (502 do proxy, timeout do Railway)
   }
-  const detalhe =
-    resposta.status === 429 ? MUITAS_TENTATIVAS : `O servidor respondeu ${resposta.status}.`;
+  const detalhe = resposta.status === 429 ? MUITAS_TENTATIVAS : SEM_EXPLICACAO;
   return new ErroBackend(resposta.status, detalhe, [], {}, segundos);
 }
 

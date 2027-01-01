@@ -33,11 +33,12 @@ export function DecisaoEmLote({
   // um envio por vez: o segundo clique antes do primeiro voltar não manda outro lote
   const travado = useRef(false);
   const idMotivo = useId();
+  const botaoRejeitar = useRef<HTMLButtonElement>(null);
   const quais = quantidade === 1 ? `a ${objeto.um}` : `as ${quantidade.toLocaleString("pt-BR")} ${objeto.varios}`;
   const acimaDoLimite = limite !== undefined && quantidade > limite;
 
   async function decidir(acao: "aprovar" | "rejeitar") {
-    if (travado.current || acimaDoLimite) return;
+    if (travado.current || acimaDoLimite || desligado) return;
     travado.current = true;
     setEnviando(true);
     setErro(null);
@@ -76,6 +77,8 @@ export function DecisaoEmLote({
             <textarea
               id={idMotivo}
               className="input"
+              // o botão que abriu some: o foco vem ao campo, e volta a ele no Voltar
+              autoFocus
               rows={2}
               maxLength={1000}
               value={motivo}
@@ -85,10 +88,13 @@ export function DecisaoEmLote({
           </div>
           <p className="vg-nota">As linhas voltam a divergentes, e quem justificou vê o motivo no histórico.</p>
           <div className="fech-acoes">
-            <button type="submit" className="btn btn-secondary" disabled={enviando || acimaDoLimite} aria-busy={enviando || undefined}>
+            <button type="submit" className="btn btn-secondary" disabled={enviando || acimaDoLimite || desligado} aria-busy={enviando || undefined}>
               {`Rejeitar ${quais}`}
             </button>
-            <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setRejeitando(false)}>
+            <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => {
+              setRejeitando(false);
+              requestAnimationFrame(() => botaoRejeitar.current?.focus());
+            }}>
               Voltar
             </button>
           </div>
@@ -104,7 +110,7 @@ export function DecisaoEmLote({
           >
             {`Aprovar ${quais}`}
           </button>
-          <button type="button" className="btn btn-secondary" disabled={enviando || acimaDoLimite || desligado} onClick={() => setRejeitando(true)}>
+          <button ref={botaoRejeitar} type="button" className="btn btn-secondary" disabled={enviando || acimaDoLimite || desligado} onClick={() => setRejeitando(true)}>
             Rejeitar…
           </button>
         </div>

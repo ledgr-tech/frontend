@@ -278,6 +278,10 @@ export function textoDasEmpresas(nomes: string[]): string {
 
 function LinhaDaConexao({ conexao, onRevogada }: { conexao: ConexaoMcp; onRevogada: (revogadaEm: string) => void }) {
   const [confirmando, setConfirmando] = useState(false);
+  // o botão usado sai da tela: abrir leva o foco ao que não revoga nada, e cancelar o devolve
+  const botaoRevogar = useRef<HTMLButtonElement>(null);
+  const cancelar = useRef<HTMLButtonElement>(null);
+  const linha = useRef<HTMLLIElement>(null);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const idErro = useId();
@@ -294,16 +298,19 @@ function LinhaDaConexao({ conexao, onRevogada }: { conexao: ConexaoMcp; onRevoga
     setEnviando(false);
     if (!resposta.ok) {
       setErro(resposta.erro);
+      requestAnimationFrame(() => cancelar.current?.focus());
       return;
     }
     setConfirmando(false);
+    // a linha fica, agora como revogada, e é ela que diz o resultado
+    linha.current?.focus();
     onRevogada(new Date().toISOString());
   }
 
   const pausada = !conexao.revogadaEm && conexao.bloqueadaPorPlano;
 
   return (
-    <li className="api-chave">
+    <li ref={linha} tabIndex={-1} className="api-chave">
       <div className="api-chave-texto">
         <span className="cfg-linha-titulo">
           {conexao.cliente}
@@ -342,12 +349,22 @@ function LinhaDaConexao({ conexao, onRevogada }: { conexao: ConexaoMcp; onRevoga
             <button type="button" className="btn btn-perigo" disabled={enviando} onClick={revogar}>
               {enviando ? "Revogando…" : "Revogar"}
             </button>
-            <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setConfirmando(false)}>
+            <button
+              ref={cancelar}
+              type="button"
+              className="btn btn-secondary"
+              autoFocus
+              disabled={enviando}
+              onClick={() => {
+                setConfirmando(false);
+                requestAnimationFrame(() => botaoRevogar.current?.focus());
+              }}
+            >
               Cancelar
             </button>
           </div>
         ) : (
-          <button type="button" className="btn btn-secondary" onClick={() => setConfirmando(true)}>
+          <button ref={botaoRevogar} type="button" className="btn btn-secondary" onClick={() => setConfirmando(true)}>
             Revogar
           </button>
         ))}

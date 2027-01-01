@@ -70,6 +70,13 @@ function painelDe(nome: string) {
   return screen.getByRole("complementary", { name: /escolhid/ });
 }
 
+/** Pede para cancelar o convite e confirma. */
+async function cancelarOConvite(user: ReturnType<typeof userEvent.setup>) {
+  const cancelar = () => within(painelDe("caio@x.com")).getByRole("button", { name: "Cancelar convite" });
+  await user.click(cancelar());
+  await user.click(cancelar());
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   carregarEquipe.mockResolvedValue({ ok: true, dados: { pessoas: [ADMIN, BIA], convites: [CONVITE] } });
@@ -127,6 +134,28 @@ describe("acesso por empresa", () => {
     fireEvent.click(janela.getByText("Confirmar"));
     expect(alterarAcesso).toHaveBeenCalledWith(BIA.id, { acao: "revogar", id: acesso.id });
     expect(await janela.findByText("Acessos ativos (0)")).toBeInTheDocument();
+  });
+
+  it("a confirmação do acesso recebe o foco, Cancelar o devolve e o resultado o recebe", async () => {
+    const user = userEvent.setup();
+    listarAcessos.mockResolvedValue({ ok: true, dados: { restrito: true, itens: [acesso] } });
+    alterarAcesso.mockResolvedValue({ ok: true, dados: null });
+    montarComAcessos("admin", false);
+    await screen.findByText("Bia", { selector: ".equipe-nome" });
+    await user.click(within(painelDe("Bia")).getByRole("button", { name: "Gerenciar acesso" }));
+    const janela = within(screen.getByRole("dialog", { name: "Acesso de Bia" }));
+
+    for (const nome of ["Revogar", "Restringir às empresas liberadas"]) {
+      const controle = await janela.findByText(nome);
+      await user.click(controle);
+      expect(janela.getByRole("button", { name: "Cancelar" })).toHaveFocus();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(nome === "Revogar" ? controle : janela.getByLabelText(nome)).toHaveFocus());
+    }
+
+    await user.click(janela.getByText("Revogar"));
+    await user.click(janela.getByRole("button", { name: "Confirmar" }));
+    await waitFor(() => expect(janela.getByText("Acesso atualizado.")).toHaveFocus());
   });
 
   it("na conta ativa, permite ampliar acessos e exclui da busca as empresas já liberadas", async () => {
@@ -564,6 +593,7 @@ describe("a equipe", () => {
       await act(async () => responder({ ok: true, dados: NOVO }));
       expect(painelDoConvite().getByRole("status")).toHaveTextContent("Convite reenviado");
       fireEvent.click(cancelar);
+      fireEvent.click(screen.getByRole("button", { name: "Cancelar convite" }));
       expect(await painelDoConvite().findByRole("alert")).toHaveTextContent("Fora do ar.");
       expect(screen.queryByRole("status")).not.toBeInTheDocument();
     });
@@ -585,11 +615,81 @@ describe("a equipe", () => {
     montar();
 
     await screen.findByText("caio@x.com", { selector: ".equipe-nome" });
-    await user.click(within(painelDe("caio@x.com")).getByRole("button", { name: "Cancelar convite" }));
+    await cancelarOConvite(user);
 
     await waitFor(() => expect(screen.queryByText("caio@x.com", { selector: ".equipe-nome" })).not.toBeInTheDocument());
     expect(cancelarConvite).toHaveBeenCalledWith("c1");
     expect(screen.queryByText("Convites pendentes")).not.toBeInTheDocument();
+  });
+
+  it("Cancelar convite pede confirmação, com o foco no botão seguro, e Voltar devolve o foco", async () => {
+    const user = userEvent.setup();
+    montar();
+    await screen.findByText("caio@x.com", { selector: ".equipe-nome" });
+    const convite = painelDe("caio@x.com");
+
+    await user.click(within(convite).getByRole("button", { name: "Cancelar convite" }));
+    expect(within(convite).getByRole("button", { name: "Voltar" })).toHaveFocus();
+    expect(within(convite).getByRole("button", { name: "Voltar" })).toHaveAccessibleDescription("O link do convite deixa de funcionar na hora.");
+    expect(cancelarConvite).not.toHaveBeenCalled();
+
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(within(convite).getByRole("button", { name: "Cancelar convite" })).toHaveFocus());
+    expect(within(convite).queryByRole("button", { name: "Voltar" })).not.toBeInTheDocument();
+  });
+
+  it("Remover leva o foco ao botão seguro e, depois, ao título de quem o painel passa a mostrar", async () => {
+    const user = userEvent.setup();
+    removerPessoa.mockResolvedValueOnce({ ok: false, status: 503, erro: "Fora do ar." }).mockResolvedValueOnce({ ok: true, dados: null });
+    montar();
+    await screen.findByText("Bia", { selector: ".equipe-nome" });
+    const bia = painelDe("Bia");
+    const remover = () => within(bia).getByRole("button", { name: "Remover" });
+
+    await user.click(remover());
+    expect(within(bia).getByRole("button", { name: "Cancelar" })).toHaveFocus();
+    expect(within(bia).getByRole("button", { name: "Cancelar" })).toHaveAccessibleDescription(/^Bia perde o acesso na hora\./);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(remover()).toHaveFocus());
+
+    // a falha mantém a pessoa: o foco volta ao botão
+    await user.click(remover());
+    await user.click(remover());
+    expect(await within(bia).findByRole("alert")).toHaveTextContent("Fora do ar.");
+    await waitFor(() => expect(remover()).toHaveFocus());
+
+    await user.click(remover());
+    await user.click(remover());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: /Ana/ })).toHaveFocus());
+  });
+
+  it("quem escolhe outra linha enquanto a remoção anda não perde o foco para ela", async () => {
+    const user = userEvent.setup();
+    const resposta = Promise.withResolvers<object>();
+    removerPessoa.mockReturnValueOnce(resposta.promise);
+    montar();
+    await screen.findByText("Bia", { selector: ".equipe-nome" });
+    const bia = painelDe("Bia");
+    await user.click(within(bia).getByRole("button", { name: "Remover" }));
+    await user.click(within(bia).getByRole("button", { name: "Remover" }));
+
+    const convite = screen.getByText("caio@x.com", { selector: ".equipe-nome *, .equipe-nome" }).closest("button")!;
+    await user.click(convite);
+    await act(async () => resposta.resolve({ ok: true, dados: null }));
+    await waitFor(() => expect(screen.queryByText("Bia", { selector: ".equipe-nome" })).not.toBeInTheDocument());
+    await new Promise(requestAnimationFrame);
+    expect(convite).toHaveFocus();
+  });
+
+  it("a troca entre pessoa e convite é anunciada na mesma região", async () => {
+    montar();
+    await screen.findByText("Bia", { selector: ".equipe-nome" });
+    const regiao = document.querySelector('.sr-only[aria-live="polite"]')!;
+    painelDe("Bia");
+    expect(regiao).toHaveTextContent("Bia");
+    painelDe("caio@x.com");
+    expect(regiao).toHaveTextContent("caio@x.com");
+    expect(regiao).toBeInTheDocument();
   });
 
   it("404 ao carregar diz que ainda não está disponível, sem controles", async () => {
@@ -618,7 +718,7 @@ describe("a equipe", () => {
     montar();
 
     await screen.findByText("caio@x.com", { selector: ".equipe-nome" });
-    await user.click(within(painelDe("caio@x.com")).getByRole("button", { name: "Cancelar convite" }));
+    await cancelarOConvite(user);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Só o administrador pode fazer isso.");
     await waitFor(() => expect(carregarEquipe).toHaveBeenCalledTimes(2));
@@ -743,7 +843,7 @@ describe("a faixa do plano para pessoas", () => {
     await user.click(screen.getByRole("button", { name: "Enviar convite" }));
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
 
-    await user.click(within(painelDe("caio@x.com")).getByRole("button", { name: "Cancelar convite" }));
+    await cancelarOConvite(user);
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
 
     await user.click(within(painelDe("Bia")).getByRole("button", { name: "Remover" }));

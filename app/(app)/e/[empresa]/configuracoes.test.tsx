@@ -330,7 +330,14 @@ describe("Configuracoes", () => {
       await user.clear(await campo());
       await user.type(await campo(), "9");
       expect(within(linha).getByRole("button", { name: "Salvar" })).toBeDisabled();
-      expect(within(linha).getByText("Escolha de 0 a 5 dias.")).toBeInTheDocument();
+      expect(within(linha).getByRole("alert")).toHaveTextContent("Escolha de 0 a 5 dias.");
+      expect(await campo()).toBeInvalid();
+      expect(await campo()).toHaveAccessibleDescription("Escolha de 0 a 5 dias.");
+
+      await user.clear(await campo());
+      await user.type(await campo(), "3");
+      expect(await campo()).toBeValid();
+      expect(await campo()).not.toHaveAttribute("aria-describedby");
     });
 
     it("discards a change that was not saved", async () => {
@@ -701,6 +708,7 @@ describe("Configuracoes", () => {
     await user.click(secao("Atalhos de teclado"));
     expect(screen.getByText("Buscar valor, fornecedor ou data")).toBeInTheDocument();
     expect(screen.getByText("Abrir as configurações")).toBeInTheDocument();
+    expect(screen.getByText("Andar entre as linhas da comparação")).toBeInTheDocument();
   });
 
   it("searches every section, ignoring accents, and says when nothing matches", async () => {

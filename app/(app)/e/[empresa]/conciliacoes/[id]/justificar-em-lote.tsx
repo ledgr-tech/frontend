@@ -22,7 +22,7 @@ export function JustificarEmLote({
   /** As selecionadas que já têm justificativa (valendo ou aguardando aprovação): a nova substitui. */
   jaJustificadas: number;
   limite?: number;
-  /** Outro lote da faixa está gravando: o botão espera. */
+  /** Um lote da faixa está gravando: o botão espera, e o formulário já aberto também. */
   desligado?: boolean;
   onJustificar: (texto: string) => Promise<string | null>;
 }) {
@@ -53,7 +53,7 @@ export function JustificarEmLote({
   const rotulo = quantidade === 1 ? "Justificar a linha selecionada" : `Justificar as ${quantidade.toLocaleString("pt-BR")} linhas selecionadas`;
 
   async function enviar() {
-    if (travado.current || acimaDoLimite) return;
+    if (travado.current || acimaDoLimite || desligado) return;
     const motivo = texto.trim();
     if (!motivo) {
       setErro(VAZIO);
@@ -119,7 +119,7 @@ export function JustificarEmLote({
               ` ${jaJustificadas === 1 ? "1 das selecionadas já tem" : `${jaJustificadas.toLocaleString("pt-BR")} das selecionadas já têm`} justificativa; a nova substitui a de antes, menos onde a justificativa já foi aprovada por quem aprova.`}
           </p>
           <div className="fech-acoes">
-            <button type="submit" className="btn btn-primary" disabled={enviando || acimaDoLimite} aria-busy={enviando || undefined}>
+            <button type="submit" className="btn btn-primary" disabled={enviando || acimaDoLimite || desligado} aria-busy={enviando || undefined}>
               Justificar
             </button>
             <button

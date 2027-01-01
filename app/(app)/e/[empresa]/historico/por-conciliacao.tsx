@@ -478,10 +478,11 @@ function Previa({
   const revisar = paraRevisar(execucao);
   const ano = mes.chave.slice(0, 4);
   return (
-    <aside ref={ref} className="conc-previa" aria-label="Conciliação escolhida" aria-live="polite" data-tutorial="previa">
-      <span className="rotulo">{mes.titulo}</span>
-      <h2 className="conc-previa-titulo" tabIndex={-1}>{textoDaRodada(conciliacao, parcial)}</h2>
-      <div className="conc-previa-arquivos">
+    <aside ref={ref} className="conc-previa" aria-label="Conciliação escolhida" data-tutorial="previa">
+      {/* na troca são anunciados o mês, o título e os arquivos, que dizem qual é ela; a prévia inteira seria lida a cada escolha */}
+      <span className="rotulo" aria-live="polite">{mes.titulo}</span>
+      <h2 className="conc-previa-titulo" tabIndex={-1} aria-live="polite">{textoDaRodada(conciliacao, parcial)}</h2>
+      <div className="conc-previa-arquivos" aria-live="polite">
         <span className="hist-arquivo">
           <IconeOrigem origem="banco" tamanho={14} />
           <NomeDoArquivo nome={arquivoBanco} />

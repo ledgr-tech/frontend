@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from "react";
 import { useEmpresaAtiva, useEmpresasDaConta } from "@/lib/empresa-ativa";
 import { copiarOuSelecionar } from "@/lib/copiar";
 import { enderecoExterno } from "@/lib/rotas";
@@ -19,6 +19,9 @@ type Estado =
 
 const FALHA_DE_REDE = SEM_SERVIDOR;
 
+// a chave revogada sai da lista com o botão que tinha o foco: ele vai ao aviso do resultado
+const focar = (aviso: HTMLElement | null) => aviso?.focus();
+
 /**
  * Configurações › API (front #194): as chaves da API pública, só de leitura. Criar mostra o token uma
  * vez, com o aviso de copiar; revogar pede confirmação na própria linha. Só o admin e o gestor chegam
@@ -33,6 +36,8 @@ export function PainelDeChavesApi() {
   const [recemRevogada, setRecemRevogada] = useState<string | null>(null);
   const [tentativa, setTentativa] = useState(0);
   const idFalha = useId();
+  const botaoCriar = useRef<HTMLButtonElement>(null);
+  const avisoDoLimite = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     let vivo = true;
@@ -156,9 +161,21 @@ export function PainelDeChavesApi() {
         </p>
       )}
 
-      {tokenNovo && <TokenNovo key={tokenNovo.token} {...tokenNovo} onFechar={() => setTokenNovo(null)} />}
+      {tokenNovo && (
+        <TokenNovo
+          key={tokenNovo.token}
+          {...tokenNovo}
+          onFechar={() => {
+            setTokenNovo(null);
+            // a décima chave desliga o botão: o foco vai ao motivo
+            requestAnimationFrame(() => (avisoDoLimite.current ?? botaoCriar.current)?.focus());
+          }}
+        />
+      )}
 
       <CriarChave
+        botao={botaoCriar}
+        avisoDoLimite={avisoDoLimite}
         // o backend aceita no máximo 10 ativas por conta (409); a tela já avisa antes
         limiteAtingido={ativas.length >= 10}
         onCriada={(chave, token) => {
@@ -168,7 +185,7 @@ export function PainelDeChavesApi() {
         }}
       />
 
-      {recemRevogada && <p role="status" className="cfg-feito">{`Chave “${recemRevogada}” revogada.`}</p>}
+      {recemRevogada && <p key={revogadas.length} ref={focar} tabIndex={-1} role="status" className="cfg-feito">{`Chave “${recemRevogada}” revogada.`}</p>}
       {ativas.length === 0 ? (
         <p className="cfg-valor">
           {itens.length === 0 ? "Nenhuma chave ainda." : "Nenhuma chave ativa."} Crie uma para outro sistema consultar as suas conciliações.
@@ -213,7 +230,7 @@ function TokenNovo({ nome, token, onFechar }: { nome: string; token: string; onF
       </code>
       {copiado === "manual" && <p className="cfg-linha-descricao">O navegador não deixou copiar: a chave está selecionada, use Ctrl+C.</p>}
       <div className="cfg-form-botoes">
-        <button type="button" className="btn btn-primary" onClick={copiar}>
+        <button type="button" className="btn btn-primary" autoFocus onClick={copiar}>
           {copiado === "sim" ? <span className="rotulo-troca">Copiada</span> : "Copiar chave"}
         </button>
         <button type="button" className="btn btn-secondary" onClick={onFechar}>
@@ -225,9 +242,13 @@ function TokenNovo({ nome, token, onFechar }: { nome: string; token: string; onF
 }
 
 function CriarChave({
+  botao,
+  avisoDoLimite,
   limiteAtingido,
   onCriada,
 }: {
+  botao: RefObject<HTMLButtonElement | null>;
+  avisoDoLimite: RefObject<HTMLSpanElement | null>;
   limiteAtingido: boolean;
   onCriada: (chave: ChaveApi, token: string) => void;
 }) {
@@ -241,6 +262,7 @@ function CriarChave({
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const travado = useRef(false);
+  const campoNome = useRef<HTMLInputElement>(null);
   const idNome = useId();
   const idEscopo = useId();
   const idErro = useId();
@@ -265,6 +287,7 @@ function CriarChave({
     setEnviando(false);
     if (!resposta.ok) {
       setErro(resposta.erro);
+      requestAnimationFrame(() => campoNome.current?.focus());
       return;
     }
     setAberto(false);
@@ -275,8 +298,8 @@ function CriarChave({
   if (!aberto) {
     return (
       <div className="cfg-acao">
-        {limiteAtingido && <span className="cfg-valor">A conta já tem 10 chaves ativas. Revogue uma para criar outra.</span>}
-        <button type="button" className="btn btn-secondary" disabled={limiteAtingido || inativa} onClick={() => setAberto(true)}>
+        {limiteAtingido && <span ref={avisoDoLimite} tabIndex={-1} className="cfg-valor">A conta já tem 10 chaves ativas. Revogue uma para criar outra.</span>}
+        <button ref={botao} type="button" className="btn btn-secondary" disabled={limiteAtingido || inativa} onClick={() => setAberto(true)}>
           Criar chave
         </button>
         <AvisoDeContaInativa />
@@ -289,6 +312,7 @@ function CriarChave({
       <div className="field">
         <label htmlFor={idNome}>Nome</label>
         <input
+          ref={campoNome}
           id={idNome}
           className="input"
           maxLength={60}
@@ -323,7 +347,15 @@ function CriarChave({
         <button type="submit" className="btn btn-primary" disabled={enviando || inativa}>
           {enviando ? "Criando…" : "Criar chave"}
         </button>
-        <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setAberto(false)}>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={enviando}
+          onClick={() => {
+            setAberto(false);
+            requestAnimationFrame(() => botao.current?.focus());
+          }}
+        >
           Cancelar
         </button>
       </div>
@@ -334,6 +366,9 @@ function CriarChave({
 
 function LinhaDaChave({ chave, onRevogada }: { chave: ChaveApi; onRevogada: (revogadaEm: string) => void }) {
   const [confirmando, setConfirmando] = useState(false);
+  // o botão usado sai da tela: abrir leva o foco ao que não revoga nada, e cancelar o devolve
+  const botaoRevogar = useRef<HTMLButtonElement>(null);
+  const cancelar = useRef<HTMLButtonElement>(null);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const idErro = useId();
@@ -350,6 +385,7 @@ function LinhaDaChave({ chave, onRevogada }: { chave: ChaveApi; onRevogada: (rev
     setEnviando(false);
     if (!resposta.ok) {
       setErro(resposta.erro);
+      requestAnimationFrame(() => cancelar.current?.focus());
       return;
     }
     setConfirmando(false);
@@ -386,12 +422,22 @@ function LinhaDaChave({ chave, onRevogada }: { chave: ChaveApi; onRevogada: (rev
             <button type="button" className="btn btn-perigo" disabled={enviando} onClick={revogar}>
               {enviando ? "Revogando…" : "Revogar"}
             </button>
-            <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setConfirmando(false)}>
+            <button
+              ref={cancelar}
+              type="button"
+              className="btn btn-secondary"
+              autoFocus
+              disabled={enviando}
+              onClick={() => {
+                setConfirmando(false);
+                requestAnimationFrame(() => botaoRevogar.current?.focus());
+              }}
+            >
               Cancelar
             </button>
           </div>
         ) : (
-          <button type="button" className="btn btn-secondary" onClick={() => setConfirmando(true)}>
+          <button ref={botaoRevogar} type="button" className="btn btn-secondary" onClick={() => setConfirmando(true)}>
             Revogar
           </button>
         ))}
