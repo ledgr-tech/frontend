@@ -248,6 +248,16 @@ describe("CadastroPage", () => {
     expect(screen.queryByText(/Ao continuar, você aceita os/)).not.toBeInTheDocument();
   });
 
+  it("o CNPJ colado com espaços em volta chega inteiro", async () => {
+    const user = userEvent.setup();
+    render(<CadastroPage />);
+    await preencher(user, ACESSO);
+    await continuar(user);
+    await user.click(screen.getByLabelText("CNPJ"));
+    await user.paste("  12.345.678/0001-95 ");
+    expect(screen.getByLabelText("CNPJ")).toHaveValue("12.345.678/0001-95");
+  });
+
   it("formats the CNPJ while typing and checks that it has 14 characters", async () => {
     const user = userEvent.setup();
     render(<CadastroPage />);
