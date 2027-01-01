@@ -106,6 +106,29 @@ describe("quando o painel não carrega", () => {
   });
 });
 
+describe("página da lista", () => {
+  const LISTAS = [
+    { nome: "/admin", filtro: { uf: "RS" }, volta: "/admin?uf=RS&pagina=2", abrir: (b: object) => AdminPage({ searchParams: Promise.resolve(b) }) },
+    { nome: "/admin/pagamentos", filtro: { status: "falhou" }, volta: "/admin/pagamentos?status=falhou&pagina=2", abrir: (b: object) => PagamentosPage({ searchParams: Promise.resolve(b) }) },
+    { nome: "/admin/cancelamentos", filtro: { origem: "cliente" }, volta: "/admin/cancelamentos?origem=cliente&pagina=2", abrir: (b: object) => CancelamentosPage({ searchParams: Promise.resolve(b) }) },
+    { nome: "/admin/promocoes", filtro: {}, volta: "/admin/promocoes?pagina=2", abrir: (b: object) => PromocoesPage({ searchParams: Promise.resolve(b) }) },
+    { nome: "/admin/vencimentos", filtro: { dias: "30" }, volta: "/admin/vencimentos?dias=30&pagina=2", abrir: (b: object) => VencimentosPage({ searchParams: Promise.resolve(b) }) },
+  ];
+
+  it.each(LISTAS)("$nome além do fim vai à última página, com os filtros", async ({ filtro, volta, abrir }) => {
+    chamarBackend.mockResolvedValue({ total: 21, limit: 20, offset: 19960, dias: 30, itens: [] });
+    await expect(abrir({ ...filtro, pagina: "999" })).rejects.toThrow("NEXT_REDIRECT");
+    expect(redirecionar).toHaveBeenCalledExactlyOnceWith(volta);
+  });
+
+  it.each(LISTAS)("$nome com uma página que não existe abre a primeira", async ({ abrir }) => {
+    chamarBackend.mockResolvedValue({ total: 0, limit: 20, offset: 0, dias: 7, itens: [] });
+    for (const pagina of ["-1", "1.5"]) render(await abrir({ pagina }));
+    for (const [endereco] of chamarBackend.mock.calls) expect(new URL(endereco, "https://ledgr.test").searchParams.get("offset")).toBe("0");
+    expect(redirecionar).not.toHaveBeenCalled();
+  });
+});
+
 describe("busca de contas sem dados pessoais na URL", () => {
   it("usa o cookie no backend e no campo, ignora ?busca= antigo e mantém só filtros na paginação", async () => {
     lerCookie.mockImplementation((nome: string) => nome === COOKIE_DA_BUSCA ? { value: "financeiro@cliente.test" } : undefined);
