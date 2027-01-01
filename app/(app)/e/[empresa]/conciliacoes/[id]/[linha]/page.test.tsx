@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { decididas } from "../decididas";
 import type { Conciliacao } from "@/lib/mock-data";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { naEmpresa, perguntaAoSair } from "@/tests/aviso-ao-sair";
@@ -633,6 +634,18 @@ describe("DetalheDivergenciaPage", () => {
       expect(carregarConciliacao.mock.calls.length).toBeGreaterThan(cargas);
     });
 
+    it("marca as duas pontas para o lote da comparação, aberta atrás, não gravar por cima", async () => {
+      decididas.clear();
+      doBackend([pontaBanco, pontaSistema]);
+      registrarDecisao.mockResolvedValue({ ok: true, dados: aceito });
+      const user = userEvent.setup();
+      render(<DetalheDivergenciaPage />);
+      await user.click(await screen.findByRole("button", { name: "Aceitar valor do banco" }));
+      expect(decididas.size).toBe(0);
+      await user.click(screen.getByRole("button", { name: "Confirmar" }));
+      expect([...decididas].sort()).toEqual(["lb-2", "ls-9"]);
+    });
+
     it("com a observação escrita, o navegador pergunta antes de fechar a aba, até voltar", async () => {
       doBackend([pontaBanco, pontaSistema]);
       const user = userEvent.setup();
@@ -645,6 +658,7 @@ describe("DetalheDivergenciaPage", () => {
       expect(perguntaAoSair()).toBe(true);
       await user.click(formulario.getByRole("button", { name: "Voltar" }));
       expect(perguntaAoSair()).toBe(false);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Aceitar valor do banco" })).toHaveFocus());
     });
 
     it("da ponta do sistema, manda a do banco em chave do mesmo jeito", async () => {

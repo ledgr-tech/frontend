@@ -75,8 +75,9 @@ export function Folha({ relatorio }: { relatorio: RelatorioDoFechamento }) {
         </section>
       )}
 
-      {relatorio.pares.map((par) => (
-        <Par key={`${par.arquivoBanco}-${par.arquivoSistema}`} par={par} />
+      {/* dois pares podem ter arquivos com os mesmos nomes: a posição separa as chaves */}
+      {relatorio.pares.map((par, posicao) => (
+        <Par key={`${posicao}-${par.arquivoBanco}-${par.arquivoSistema}`} par={par} />
       ))}
 
       <footer className="rel-rodape">{`Gerado pelo Ledgr em ${formatarDataHora(new Date().toISOString())}.`}</footer>

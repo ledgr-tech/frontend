@@ -36,6 +36,8 @@ describe("RedefinirSenhaPage", () => {
     render(<RedefinirSenhaPage />);
 
     expect(await screen.findByLabelText("Senha nova")).toBeInTheDocument();
+    // o primeiro título é o da página que abriu: o foco fica onde o navegador o deixou
+    expect(document.body).toHaveFocus();
     await waitFor(() => expect(window.location.hash).toBe(""));
     expect(window.location.pathname).toBe("/redefinir-senha");
   });
@@ -58,7 +60,8 @@ describe("RedefinirSenhaPage", () => {
     await preencher("s3nha-nova-forte");
 
     expect(redefinirSenha).toHaveBeenCalledWith("token-do-link", "s3nha-nova-forte");
-    expect(await screen.findByRole("heading", { name: "Senha redefinida." })).toBeInTheDocument();
+    // o foco vai ao título da etapa nova: o botão usado saiu da tela, e o leitor de tela não diria nada
+    expect(await screen.findByRole("heading", { name: "Senha redefinida." })).toHaveFocus();
     expect(screen.getByText(/aviso para o seu e-mail/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/login");
   });

@@ -1,15 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { camadaModalAberta, chaveDaLinhaFocada, focoEmCampo, focarDescricaoDaLinha, passoDoAtalho } from "./atalhos-da-tabela";
 
+/** A tecla com o foco num botão da tabela, a não ser que o teste diga outro lugar. */
 function tecla(parcial: Partial<KeyboardEvent> & { key: string }): KeyboardEvent {
   return {
     defaultPrevented: false,
     altKey: false,
     ctrlKey: false,
     metaKey: false,
-    target: document.body,
+    target: naTabela("button"),
     ...parcial,
   } as KeyboardEvent;
+}
+
+function naTabela(elemento: string): HTMLElement {
+  const celula = document.createElement("table").insertRow().insertCell();
+  return celula.appendChild(document.createElement(elemento));
 }
 
 describe("atalhos da tabela de comparação", () => {
@@ -21,19 +27,22 @@ describe("atalhos da tabela de comparação", () => {
     expect(focoEmCampo(document.body)).toBe(false);
   });
 
-  it("setas e J/K andam; Enter abre só fora de botão", () => {
+  it("setas e J/K andam; o Enter é do próprio botão", () => {
     expect(passoDoAtalho(tecla({ key: "ArrowDown" }))).toBe(1);
     expect(passoDoAtalho(tecla({ key: "j" }))).toBe(1);
     expect(passoDoAtalho(tecla({ key: "ArrowUp" }))).toBe(-1);
     expect(passoDoAtalho(tecla({ key: "k" }))).toBe(-1);
-    expect(passoDoAtalho(tecla({ key: "Enter" }))).toBe("abrir");
-    const botao = document.createElement("button");
-    expect(passoDoAtalho(tecla({ key: "Enter", target: botao }))).toBeNull();
+    expect(passoDoAtalho(tecla({ key: "Enter" }))).toBeNull();
   });
 
-  it("não dispara no campo de busca, com modificador, nem com janela aberta", () => {
-    const busca = document.createElement("input");
-    expect(passoDoAtalho(tecla({ key: "j", target: busca }))).toBeNull();
+  it("fora da tabela, a tecla é da página (WCAG 2.1.4)", () => {
+    for (const target of [document.body, document.createElement("button"), window]) {
+      for (const key of ["j", "K", "ArrowDown", "Enter"]) expect(passoDoAtalho(tecla({ key, target }))).toBeNull();
+    }
+  });
+
+  it("não dispara num campo da tabela, com modificador, nem com janela aberta", () => {
+    expect(passoDoAtalho(tecla({ key: "j", target: naTabela("input") }))).toBeNull();
     expect(passoDoAtalho(tecla({ key: "ArrowDown", ctrlKey: true }))).toBeNull();
 
     const dialogo = document.createElement("dialog");
@@ -46,7 +55,7 @@ describe("atalhos da tabela de comparação", () => {
     const painel = document.createElement("aside");
     painel.className = "painel-lateral";
     document.body.append(painel);
-    expect(passoDoAtalho(tecla({ key: "Enter" }))).toBeNull();
+    expect(passoDoAtalho(tecla({ key: "j" }))).toBeNull();
     painel.remove();
   });
 
