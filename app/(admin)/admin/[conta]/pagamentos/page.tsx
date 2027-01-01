@@ -6,6 +6,7 @@ import { detalharConta, listarPagamentosDaConta } from "../../acoes";
 import { ROTULO_DO_PAGAMENTO, enderecoDaLista, formatarValor } from "../../cobranca";
 import { FalhaDoPainel } from "../../falha";
 import { Paginacao } from "../../navegacao";
+import { paginaPedida, ultimaPagina } from "../../situacao";
 
 /** O histórico inteiro de pagamentos de uma conta: o detalhe dela traz só os 12 mais recentes. */
 export default async function PagamentosDaContaPage({
@@ -16,12 +17,14 @@ export default async function PagamentosDaContaPage({
   searchParams: Promise<{ pagina?: string }>;
 }) {
   const { conta: id } = await params;
-  const pagina = Number((await searchParams).pagina) || 1;
+  const pagina = paginaPedida((await searchParams).pagina);
   const [conta, r] = await Promise.all([detalharConta(id), listarPagamentosDaConta(id, pagina)]);
   for (const resposta of [conta, r]) {
     if (!resposta.ok && resposta.status === 401) await redirecionarNoApp("/login");
     if (!resposta.ok && (resposta.status === 403 || resposta.status === 404)) notFound();
   }
+  const endereco = (n: number) => enderecoDaLista(`/admin/${id}/pagamentos`, {}, n);
+  if (r.ok && pagina > ultimaPagina(r.dados.total)) await redirecionarNoApp(endereco(ultimaPagina(r.dados.total)));
 
   return (
     <div>
@@ -72,7 +75,7 @@ export default async function PagamentosDaContaPage({
               quantos={r.dados.itens.length}
               total={r.dados.total}
               nome="pagamentos"
-              endereco={(n) => enderecoDaLista(`/admin/${id}/pagamentos`, {}, n)}
+              endereco={endereco}
             />
           </div>
         )}
