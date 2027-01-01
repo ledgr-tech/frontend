@@ -1,6 +1,8 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 /** Moldura das telas de acesso (login, cadastro): topo com a marca, conteúdo centralizado e rodapé. */
 export function MolduraAuth({
@@ -19,6 +21,20 @@ export function MolduraAuth({
   /** o que vem depois do rodapé, fora do <main>: a janela de recuperar a senha do login */
   depois?: ReactNode;
 }) {
+  const principal = useRef<HTMLElement>(null);
+  const tituloAntes = useRef<string | null>(null);
+  // A etapa nova troca a tela inteira, e o botão usado some: o foco, que caiu no body, vai ao título dela, e o leitor de
+  // tela o lê (WCAG 2.4.3 e 4.1.3). O primeiro título é o da página que abriu, e quem já tem o foco num campo fica nele
+  useEffect(() => {
+    const titulo = principal.current?.querySelector("h1");
+    const texto = titulo?.textContent;
+    if (!titulo || !texto) return;
+    const trocou = tituloAntes.current !== null && tituloAntes.current !== texto;
+    tituloAntes.current = texto;
+    if (!trocou || (document.activeElement && document.activeElement !== document.body)) return;
+    titulo.tabIndex = -1;
+    titulo.focus();
+  }, [children]);
   const folgaLinhas = larguraConteudo / 2 + 48;
   const posicaoLinhaDireita = linhaDireitaNaBorda
     ? `max(calc(50% + ${folgaLinhas}px), calc(100% - 64px))`
@@ -50,7 +66,7 @@ export function MolduraAuth({
       </header>
 
       {/* o <main> da página: sem ele, leitor de tela não tem como pular direto para o formulário */}
-      <main className="auth-principal">{children}</main>
+      <main ref={principal} className="auth-principal">{children}</main>
 
       <footer className="auth-rodape">
         {/* em outra aba: o que já foi digitado no formulário não se perde */}

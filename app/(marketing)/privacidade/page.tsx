@@ -2,16 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DADOS_DA_CONEXAO } from "@/lib/conexao-ia";
 import { CONTATO, escreverPara } from "@/lib/contatos";
+import { metadadosDaPagina } from "../../metadados";
 import { DocumentoLegal, EmDefinicao } from "../documento-legal";
 
-export const metadata: Metadata = {
-  title: "Política de privacidade · Ledgr",
-  description: "Como o Ledgr trata os dados dos extratos que você envia e os da sua conta.",
-};
+export const metadata: Metadata = metadadosDaPagina(
+  "/privacidade",
+  "Política de privacidade · Ledgr",
+  "Como o Ledgr trata os dados dos extratos que você envia e os da sua conta.",
+);
 
 export default function PrivacidadePage() {
   return (
-    <DocumentoLegal titulo="Política de privacidade" versao="30 de dezembro de 2026">
+    <DocumentoLegal titulo="Política de privacidade" versao="1º de janeiro de 2027">
       <h2>Quem é quem</h2>
       <p>
         O Ledgr concilia o extrato do banco com o extrato do sistema de gestão da sua empresa. Nos
@@ -77,8 +79,26 @@ export default function PrivacidadePage() {
           o seu nome, o seu e-mail nem o que você digita.
         </li>
         <li>
-          <strong>O que fica só no seu navegador:</strong> as preferências de tela (tema, densidade das
-          tabelas, menu recolhido), a saudação do login e a contagem de tentativas de entrada.
+          <strong>O que fica só no seu navegador:</strong>
+          <ul>
+            <li>
+              as preferências de tela: tema, densidade das tabelas, menu recolhido, mascote parado e como cada
+              lista é agrupada;
+            </li>
+            <li>
+              o que você já viu: avisos lidos, Novidades e tutoriais. Os tutoriais dispensados também podem ficar
+              guardados na sua conta;
+            </li>
+            <li>
+              as colunas que você apontou num CSV, para o próximo arquivo igual já vir preenchido. Do arquivo fica
+              só um resumo do cabeçalho, sem os nomes das colunas;
+            </li>
+            <li>a saudação do login e a contagem de tentativas de entrada;</li>
+            <li>
+              até fechar a aba: o plano escolhido na página inicial, a tela para onde a Central de ajuda volta e se
+              o mascote já acenou.
+            </li>
+          </ul>
         </li>
       </ul>
 
@@ -102,18 +122,17 @@ export default function PrivacidadePage() {
       </p>
       <ul>
         <li>
-          a última empresa que você abriu, para o app voltar a ela: o servidor do app lê esse cookie para
-          escolher a tela, e ele não vai ao servidor do Ledgr;
+          a última empresa que você abriu, por até 1 ano, para o app voltar a ela: o servidor do app lê esse
+          cookie para escolher a tela, e ele não vai ao servidor do Ledgr;
         </li>
         <li>
           durante uma entrada, um cadastro ou o aceite de um convite pelo Google, os dados dessa etapa, por
-          até 1 hora;
+          até 2 horas.
         </li>
-        <li>o aviso de conta inativa, por até 10 minutos depois de uma ação recusada.</li>
       </ul>
       <p>
-        A página não consegue ler o cookie da sessão nem os do Google e do aviso. Não há cookie de
-        publicidade nem de análise de audiência.
+        A página não consegue ler o cookie da sessão nem os do Google. Não há cookie de publicidade nem de
+        análise de audiência.
       </p>
 
       <h2>Quando os dados saem da sua conta por escolha sua</h2>

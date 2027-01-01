@@ -45,7 +45,7 @@ describe("ConfirmarEmailPage", () => {
     await confirmar();
 
     expect(confirmarEmail).toHaveBeenCalledWith("token-do-link");
-    expect(await screen.findByRole("heading", { name: "E-mail trocado." })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "E-mail trocado." })).toHaveFocus();
     expect(screen.getByText(/ana@nova\.com\.br/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/login");
   });

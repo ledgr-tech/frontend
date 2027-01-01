@@ -59,7 +59,8 @@ export function AbasDoPasso({
           </button>
         ))}
       </div>
-      <ol role="tabpanel" id={`${base}-painel`} aria-labelledby={`${base}-${atual.id}`} className="ajd-abas-passos">
+      <div role="tabpanel" id={`${base}-painel`} aria-labelledby={`${base}-${atual.id}`}>
+      <ol className="ajd-abas-passos">
         {atual.passos.map((passo, i) => (
           <li key={passo.titulo}>
             <span className="ajd-passo-num" aria-hidden="true">{i + 1}</span>
@@ -81,6 +82,7 @@ export function AbasDoPasso({
           </li>
         ))}
       </ol>
+      </div>
       <p className="ajd-abas-ajuda">
         Se um nome de menu não bater, veja a{" "}
         <a href={DOCUMENTACAO_DA_IA.chatgpt} target="_blank" rel="noopener noreferrer" className="link-animado">
