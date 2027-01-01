@@ -120,20 +120,18 @@ export function TelaDaCentral({
                 sizes="(max-width: 820px) 100vw, 680px"
                 preload
               />
-              <span className="ajd-video-selo">
-                <i aria-hidden="true">▶</i>
-                Vídeo desta tela em breve
-              </span>
             </button>
           )}
-          <ol className="ajd-capitulos" aria-label="Capítulos do vídeo">
-            {pagina.funcoes.map((funcao, i) => (
-              <li key={funcao.id}>
-                <span>{i + 1}</span>
-                {funcao.titulo}
-              </li>
-            ))}
-          </ol>
+          {pagina.demonstracao && (
+            <ol className="ajd-capitulos" aria-label="Capítulos do vídeo">
+              {pagina.funcoes.map((funcao, i) => (
+                <li key={funcao.id}>
+                  <span>{i + 1}</span>
+                  {funcao.titulo}
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
         )}
 
@@ -179,12 +177,7 @@ export function TelaDaCentral({
                     })
                   }
                 >
-                  <FiguraDaTela
-                    src={`/ajuda/${pagina.id}--figuras.json`}
-                    id={funcao.id}
-                    {...funcao.figura}
-                    rotulo={`${funcao.titulo}, na tela ${pagina.titulo}`}
-                  />
+                  <FiguraDaTela src={`/ajuda/${pagina.id}--figuras.json`} id={funcao.id} {...funcao.figura} />
                 </button>
               )}
               {funcao.grupos && (

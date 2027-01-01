@@ -368,6 +368,7 @@ describe("AceitarConvite", () => {
     await user.click(screen.getByRole("button", { name: "Sair e continuar" }));
 
     expect(await screen.findByLabelText("Senha")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
     expect(sairParaAceitarConvite).toHaveBeenCalledTimes(1);
     expect(consultarConvite).toHaveBeenCalledWith("tok");
   });
