@@ -338,6 +338,10 @@ describe("buscarLinhas", () => {
     expect(buscarLinhas(linhasBusca, "1.183,90").map((l) => l.id)).toEqual(["a"]);
     expect(buscarLinhas(linhasBusca, "R$ 1.183,90").map((l) => l.id)).toEqual(["a"]);
     expect(buscarLinhas(linhasBusca, "r$1.183,90").map((l) => l.id)).toEqual(["a"]);
+    // sem o ponto de milhar também; com ele fora do lugar, não
+    expect(buscarLinhas(linhasBusca, "1183,90").map((l) => l.id)).toEqual(["a"]);
+    expect(buscarLinhas(linhasBusca, "R$ 12604").map((l) => l.id)).toEqual(["b"]);
+    expect(buscarLinhas(linhasBusca, "11.83,90")).toEqual([]);
     // valor só do lado do sistema
     expect(buscarLinhas(linhasBusca, "12.604,00").map((l) => l.id)).toEqual(["b"]);
     // valor negativo: com ou sem sinal e com ou sem R$

@@ -23,7 +23,8 @@ import { FalhaAoCarregar } from "../../falha-ao-carregar";
 import { TelaDeAviso } from "@/app/tela-de-aviso";
 import { DIRECOES, FILTROS, lerOrdem, ORDENS, type Coluna } from "./ordenar";
 import { decisoesLigadas, situacaoDaLinha } from "./situacao";
-import { aceitarValorNoBackend } from "./aceite-do-valor";
+import { aceitarValorNoBackend, pontasDoAceite } from "./aceite-do-valor";
+import { decididas, decidindo } from "./decididas";
 import { decidir, type ResultadoDaDecisao } from "./decidir";
 import { aplicarDensidade, densidadeAtual, type Densidade } from "../../densidade";
 import { IconeOrigem } from "../../icone-origem";
@@ -47,12 +48,14 @@ import { AvisoDeTudoDecidido } from "./aviso-de-tudo-decidido";
 import { chaveDaLinhaFocada, focarDescricaoDaLinha, passoDoAtalho } from "./atalhos-da-tabela";
 import { montarRevisao } from "./revisao";
 import { RevisaoDaConciliacao } from "./revisao-da-conciliacao";
+import { AceitarEmLote } from "./aceitar-em-lote";
 import {
   aceitarValorEmLote,
   LIMITE_DO_LOTE,
   linhasParaAceite,
   linhasParaVisto,
   marcarVistoEmLote,
+  type ResultadoDoLoteSequencial,
   textoDoAceiteEmLote,
   textoDoVistoEmLote,
   textoDoLote,
@@ -149,7 +152,12 @@ export default function ConciliacaoPage() {
   const [loteIndisponivel, setLoteIndisponivel] = useState(false);
   // o Visto e o aceite em lote não têm rota própria: as chamadas individuais andam em sequência, com o progresso aqui
   const [loteSequencial, setLoteSequencial] = useState<string | null>(null);
-  const loteSequencialEmCurso = useRef(false);
+  const loteEmCurso = useRef(false);
+  // relida do backend (lista de rodadas nova), a tela já mostra o que foi decidido; num lote, as marcas valem até o fim
+  const leitura = estado.situacao === "pronta" ? estado.rodadas : null;
+  useEffect(() => {
+    if (!loteEmCurso.current) decididas.clear();
+  }, [leitura]);
   const [selecao, setSelecao] = useState<{ de: string; chaves: ReadonlySet<string> }>({ de: "", chaves: new Set() });
   // as duas caixas de selecionar todas: a do cabeçalho (tabela) e a dos controles (cartões)
   const caixaDoCabecalho = useRef<HTMLInputElement>(null);
@@ -255,8 +263,9 @@ export default function ConciliacaoPage() {
     estado.situacao === "pronta" && (estado.rodada ? estado.rodada.numero === estado.rodada.total : !estado.real);
   // a decisão vai só com a chave da linha: de uma rodada passada, ela cairia na linha da que vale, que não está na tela
   const rascunhos = useRascunhos(rodadaAberta, naRodadaQueVale ? null : SO_A_MAIS_RECENTE);
+  // fechar a aba no meio de um lote em sequência deixa o resto sem gravar
   useAvisoAoSair(
-    rascunhos.temTexto(
+    Boolean(loteSequencial) || rascunhos.temTexto(
       (chave, modo) => {
         const linha = porChave.get(chave);
         // a conciliação grande vem em partes: a releitura pode ter tirado a linha da lista
@@ -310,7 +319,7 @@ export default function ConciliacaoPage() {
     },
   });
 
-  // setas e J/K andam entre as linhas à vista; Enter abre a linha, como o clique na descrição
+  // com o foco na tabela, setas e J/K andam entre as linhas à vista
   const atalhosDaTabela = useRef({ ordenadas, indices, ocupada, revelar, painel, chaveAberta, focarNoPainel, fixada });
   useLayoutEffect(() => {
     atalhosDaTabela.current = { ordenadas, indices, ocupada, revelar, painel, chaveAberta, focarNoPainel, fixada };
@@ -326,18 +335,6 @@ export default function ConciliacaoPage() {
       } = atalhosDaTabela.current;
       if (travada || aberta !== null || lista.length === 0) return;
       evento.preventDefault();
-      if (passo === "abrir") {
-        const chave = chaveDaLinhaFocada();
-        const linha = chave ? lista[mapa.get(chave) ?? -1] : lista[0];
-        if (!linha) return;
-        if (comPainel) {
-          focarPainel(chaveDaLinha(linha));
-          setFixada(true);
-        } else {
-          setChaveAberta(chaveDaLinha(linha));
-        }
-        return;
-      }
       const atual = chaveDaLinhaFocada();
       const indiceAtual = atual !== null ? (mapa.get(atual) ?? -1) : -1;
       const proximo = indiceAtual < 0 ? (passo > 0 ? 0 : lista.length - 1) : indiceAtual + passo;
@@ -505,8 +502,7 @@ export default function ConciliacaoPage() {
 
   /** O lote das selecionadas que aguardam; deu certo, a seleção some e a tela é lida de novo. */
   async function decidirSelecionadas(acao: "aprovar" | "rejeitar", motivo?: string): Promise<string | null> {
-    setAvisoDoLote(null);
-    const resposta = await decidirLinhas(conciliacao.id, aguardandoSelecionadas, acao, motivo);
+    const resposta = await comATrava(() => decidirLinhas(conciliacao.id, aguardandoSelecionadas, acao, motivo));
     if (resposta.ok) {
       esvaziarSelecao(true);
       recarregar();
@@ -530,59 +526,60 @@ export default function ConciliacaoPage() {
   const paraVisto = podeDecidir ? linhasParaVisto(linhasSelecionadas, rodadaDasLinhas) : [];
   const paraAceite = podeDecidir && real ? linhasParaAceite(linhasSelecionadas, linhas, true) : [];
 
-  async function marcarVistoSelecionadas() {
-    if (loteSequencialEmCurso.current || paraVisto.length === 0 || paraVisto.length > LIMITE_DO_LOTE) return;
-    loteSequencialEmCurso.current = true;
+  /** Um lote por vez, e a faixa inteira espera: o Visto passaria por cima da justificativa que ainda está gravando. */
+  async function comATrava<T>(acao: () => Promise<T>): Promise<T> {
+    loteEmCurso.current = true;
+    // "" é o lote de uma chamada só: trava os botões, sem progresso a dizer
+    setLoteSequencial("");
     setAvisoDoLote(null);
     setErroDecisao(null);
     try {
-      const resultado = await marcarVistoEmLote({
-        conciliacao,
-        real,
-        linhas: paraVisto,
-        onProgresso: (feita, total) => setLoteSequencial(`Marcando Visto: ${feita} de ${total}`),
-      });
-      if (resultado.status === 401) router.push("/login");
-      if (resultado.status === 404 || resultado.status === 409) recarregar();
-      if (resultado.feitas > 0) {
-        esvaziarSelecao(true);
-        recarregar();
-      }
-      setAvisoDoLote(textoDoVistoEmLote(resultado));
+      return await acao();
     } finally {
-      loteSequencialEmCurso.current = false;
+      loteEmCurso.current = false;
       setLoteSequencial(null);
     }
   }
 
-  async function aceitarValorSelecionadas() {
-    if (loteSequencialEmCurso.current || paraAceite.length === 0 || paraAceite.length > LIMITE_DO_LOTE) return;
-    loteSequencialEmCurso.current = true;
-    setAvisoDoLote(null);
-    setErroDecisao(null);
-    try {
-      const resultado = await aceitarValorEmLote({
-        extratoBancoId: conciliacao.id,
-        linhas: paraAceite,
-        todas: linhas,
-        onProgresso: (feita, total) => setLoteSequencial(`Aceitando o valor do banco: ${feita} de ${total}`),
-      });
-      if (resultado.status === 401) router.push("/login");
-      if (resultado.status === 404 || resultado.status === 409) recarregar();
-      if (resultado.feitas > 0) {
-        esvaziarSelecao(true);
-        recarregar();
-      }
-      setAvisoDoLote(textoDoAceiteEmLote(resultado));
-    } finally {
-      loteSequencialEmCurso.current = false;
-      setLoteSequencial(null);
-    }
+  /** A faixa ficou, mas o botão usado desligou ou saiu dela: o foco que caiu no body volta à faixa, só para o teclado. */
+  function focarFaixa() {
+    const ativo = document.activeElement;
+    if (tecladoEm.current >= ponteiroEm.current && (ativo === document.body || ativo === null)) botaoLimpar.current?.focus();
   }
+
+  async function rodarLote(
+    linhasDoLote: LinhaComparacao[],
+    rotulo: string,
+    texto: (resultado: ResultadoDoLoteSequencial) => string,
+    rodar: (andamento: Pick<Parameters<typeof marcarVistoEmLote>[0], "mudou" | "onProgresso">) => Promise<ResultadoDoLoteSequencial>,
+  ) {
+    if (loteEmCurso.current || linhasDoLote.length === 0 || linhasDoLote.length > LIMITE_DO_LOTE) return;
+    const resultado = await comATrava(() =>
+      rodar({
+        mudou: (linha) => decididas.has(chaveDaLinha(linha)),
+        onProgresso: (feita, total) => setLoteSequencial(`${rotulo}: ${feita} de ${total}`),
+      }),
+    );
+    if (resultado.status === 401) router.push("/login");
+    // parou no meio: as que faltaram continuam selecionadas, para tentar de novo
+    if (resultado.feitas > 0 && resultado.faltaram === 0) esvaziarSelecao(true);
+    if (resultado.feitas > 0 || resultado.puladas > 0 || resultado.status === 404 || resultado.status === 409) recarregar();
+    flushSync(() => setAvisoDoLote(texto(resultado)));
+    focarFaixa();
+  }
+
+  const marcarVistoSelecionadas = () =>
+    rodarLote(paraVisto, "Marcando Visto", textoDoVistoEmLote, (andamento) =>
+      marcarVistoEmLote({ conciliacao, real, linhas: paraVisto, ...andamento }),
+    );
+
+  const aceitarValorSelecionadas = () =>
+    rodarLote(paraAceite, "Aceitando o valor do banco", textoDoAceiteEmLote, (andamento) =>
+      aceitarValorEmLote({ extratoBancoId: conciliacao.id, linhas: paraAceite, todas: linhas, ...andamento }),
+    );
 
   async function justificarSelecionadas(texto: string): Promise<string | null> {
-    setAvisoDoLote(null);
-    const resposta = await justificarLinhas(conciliacao.id, paraJustificar.map(chaveDaLinha), texto);
+    const resposta = await comATrava(() => justificarLinhas(conciliacao.id, paraJustificar.map(chaveDaLinha), texto));
     if (resposta.ok) {
       esvaziarSelecao(true);
       recarregar();
@@ -591,13 +588,12 @@ export default function ConciliacaoPage() {
     }
     if ("indisponivel" in resposta) {
       // o formulário some junto com o botão: o texto fica no aviso do lote, uma vez. O foco estava nele (ou já
-      // caiu no body, com o campo desligado no envio): vai ao "Limpar seleção", que fica, só para o teclado
-      const doTeclado = tecladoEm.current >= ponteiroEm.current;
+      // caiu no body, com o campo desligado no envio): vai ao "Limpar seleção", que fica
       flushSync(() => {
         setLoteIndisponivel(true);
         setAvisoDoLote(resposta.erro);
       });
-      if (doTeclado && (document.activeElement === document.body || document.activeElement === null)) botaoLimpar.current?.focus();
+      focarFaixa();
       return null;
     }
     if (resposta.status === 401) router.push("/login");
@@ -612,15 +608,16 @@ export default function ConciliacaoPage() {
     motivo?: string,
   ): Promise<string | null> {
     const loteId = linha?.decisao?.loteId;
-    if (!loteId) return null;
+    if (!linha || !loteId) return null;
     setAvisoDoLote(null);
     setErroDecisao(null);
     let resposta: Awaited<ReturnType<typeof aprovarLote>>;
     try {
-      resposta =
+      resposta = await decidindo(conciliacao.linhas.filter((outra) => outra.decisao?.loteId === loteId), () =>
         acao === "aprovar"
-          ? await aprovarLote(conciliacao.id, loteId)
-          : await rejeitarLote(conciliacao.id, loteId, motivo || undefined);
+          ? aprovarLote(conciliacao.id, loteId)
+          : rejeitarLote(conciliacao.id, loteId, motivo || undefined),
+      );
     } catch {
       return SEM_SERVIDOR;
     }
@@ -642,7 +639,9 @@ export default function ConciliacaoPage() {
     setErroDecisao(null);
     let resposta: Awaited<ReturnType<typeof aceitarValorNoBackend>>;
     try {
-      resposta = await aceitarValorNoBackend(conciliacao.id, linha, conciliacao.linhas, observacao);
+      resposta = await decidindo([linha, pontasDoAceite(linha, conciliacao.linhas).linhaDoPar], () =>
+        aceitarValorNoBackend(conciliacao.id, linha, conciliacao.linhas, observacao),
+      );
     } catch {
       return SEM_SERVIDOR;
     }
@@ -709,14 +708,18 @@ export default function ConciliacaoPage() {
     const par = { extratoBancoId: conciliacao.id, extratoSistemaId: conciliacao.extratoSistemaId };
     let resposta: ResultadoDaDecisao;
     try {
-      resposta = await decidir({ conciliacao, real, linha, tipo, texto });
+      resposta = await decidindo([linha], () => decidir({ conciliacao, real, linha, tipo, texto }));
     } catch {
       // a Server Action lançou (rede caída, deploy novo no meio) em vez de devolver um Resultado
       return SEM_SERVIDOR;
     }
     if (resposta.ok) {
       const gravada = resposta.conciliacao.linhas.find((atual) => chaveDaLinha(atual) === chave);
-      if (gravada) trocarLinha(par, chave, () => gravada);
+      if (gravada) {
+        trocarLinha(par, chave, () => gravada);
+        // a tela já mostra a linha como ficou: só o lote que começou antes ainda precisa da marca
+        if (!loteEmCurso.current) decididas.delete(chave);
+      }
       return null;
     }
     if (resposta.status === 401) router.push("/login");
@@ -1021,7 +1024,7 @@ export default function ConciliacaoPage() {
           </p>
         )}
         {ordenadas.length > 0 && (
-          <p className="tabela-progresso">Setas ou J e K andam entre as linhas. Enter abre a linha.</p>
+          <p className="tabela-progresso">Com o foco na tabela, setas ou J e K andam entre as linhas. Enter abre a linha.</p>
         )}
         {ordenadas.length > 0 && (
           <div className="comparacao-controles-cartoes">
@@ -1089,16 +1092,12 @@ export default function ConciliacaoPage() {
               </button>
             )}
             {paraAceite.length > 0 && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={loteSequencial !== null || paraAceite.length > LIMITE_DO_LOTE}
-                onClick={() => void aceitarValorSelecionadas()}
-              >
-                {paraAceite.length === 1
-                  ? "Aceitar valor do banco na selecionada"
-                  : `Aceitar valor do banco nas ${paraAceite.length.toLocaleString("pt-BR")} selecionadas`}
-              </button>
+              <AceitarEmLote
+                linhas={paraAceite}
+                todas={linhas}
+                desligado={loteSequencial !== null}
+                onAceitar={() => void aceitarValorSelecionadas()}
+              />
             )}
             {loteSequencial && <span className="tabela-progresso">{loteSequencial}</span>}
             {(paraVisto.length > LIMITE_DO_LOTE || paraAceite.length > LIMITE_DO_LOTE) && (
