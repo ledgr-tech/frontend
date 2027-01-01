@@ -5,17 +5,13 @@
  *
  * Lista preenchida depois da primeira medição. Vazia = nenhuma violação conhecida nessas telas.
  */
-export type ViolacaoConhecida = {
+type ViolacaoConhecida = {
   tela: string;
   id: string;
   alvo: string;
 };
 
-export const VIOLACOES_CONHECIDAS: ViolacaoConhecida[] = [];
-
-export function chaveDaViolacao(tela: string, id: string, alvo: string) {
-  return `${tela} ${id} ${alvo}`;
-}
+const VIOLACOES_CONHECIDAS: ViolacaoConhecida[] = [];
 
 export function ehViolacaoConhecida(tela: string, id: string, alvo: string) {
   return VIOLACOES_CONHECIDAS.some((v) => v.tela === tela && v.id === id && v.alvo === alvo);
