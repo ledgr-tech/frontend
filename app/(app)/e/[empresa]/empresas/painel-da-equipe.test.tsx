@@ -629,8 +629,8 @@ describe("a equipe", () => {
     const convite = painelDe("caio@x.com");
 
     await user.click(within(convite).getByRole("button", { name: "Cancelar convite" }));
-    expect(within(convite).getByText("O link do convite deixa de funcionar na hora.")).toBeInTheDocument();
     expect(within(convite).getByRole("button", { name: "Voltar" })).toHaveFocus();
+    expect(within(convite).getByRole("button", { name: "Voltar" })).toHaveAccessibleDescription("O link do convite deixa de funcionar na hora.");
     expect(cancelarConvite).not.toHaveBeenCalled();
 
     await user.keyboard("{Enter}");
@@ -648,6 +648,7 @@ describe("a equipe", () => {
 
     await user.click(remover());
     expect(within(bia).getByRole("button", { name: "Cancelar" })).toHaveFocus();
+    expect(within(bia).getByRole("button", { name: "Cancelar" })).toHaveAccessibleDescription(/^Bia perde o acesso na hora\./);
     await user.keyboard("{Enter}");
     await waitFor(() => expect(remover()).toHaveFocus());
 
@@ -660,6 +661,35 @@ describe("a equipe", () => {
     await user.click(remover());
     await user.click(remover());
     await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: /Ana/ })).toHaveFocus());
+  });
+
+  it("quem escolhe outra linha enquanto a remoção anda não perde o foco para ela", async () => {
+    const user = userEvent.setup();
+    const resposta = Promise.withResolvers<object>();
+    removerPessoa.mockReturnValueOnce(resposta.promise);
+    montar();
+    await screen.findByText("Bia", { selector: ".equipe-nome" });
+    const bia = painelDe("Bia");
+    await user.click(within(bia).getByRole("button", { name: "Remover" }));
+    await user.click(within(bia).getByRole("button", { name: "Remover" }));
+
+    const convite = screen.getByText("caio@x.com", { selector: ".equipe-nome *, .equipe-nome" }).closest("button")!;
+    await user.click(convite);
+    await act(async () => resposta.resolve({ ok: true, dados: null }));
+    await waitFor(() => expect(screen.queryByText("Bia", { selector: ".equipe-nome" })).not.toBeInTheDocument());
+    await new Promise(requestAnimationFrame);
+    expect(convite).toHaveFocus();
+  });
+
+  it("a troca entre pessoa e convite é anunciada na mesma região", async () => {
+    montar();
+    await screen.findByText("Bia", { selector: ".equipe-nome" });
+    const regiao = document.querySelector('.sr-only[aria-live="polite"]')!;
+    painelDe("Bia");
+    expect(regiao).toHaveTextContent("Bia");
+    painelDe("caio@x.com");
+    expect(regiao).toHaveTextContent("caio@x.com");
+    expect(regiao).toBeInTheDocument();
   });
 
   it("404 ao carregar diz que ainda não está disponível, sem controles", async () => {
