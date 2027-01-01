@@ -65,7 +65,7 @@ export async function carregarPrecos(emCache = false): Promise<PrecoDoPlano[] | 
 }
 
 /** O `detail` em texto que o backend escreveu; null quando o ErroBackend só tem o genérico (lista do FastAPI, proxy sem corpo). */
-const textoDoBackend = (erro: ErroBackend) => (/^O servidor respondeu \d+\.$/.test(erro.detalhe) ? null : erro.detalhe);
+const textoDoBackend = (erro: ErroBackend) => (erro.explicado ? erro.detalhe : null);
 
 /**
  * Os preços para a tela Assinatura: null só quando a cobrança está mesmo desligada (o 503 com o texto do

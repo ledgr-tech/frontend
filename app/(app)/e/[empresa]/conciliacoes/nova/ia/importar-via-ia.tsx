@@ -85,8 +85,8 @@ export function ImportarViaIa({ prompt }: { prompt: PromptDaIa }) {
         setErro(r.erro);
         setErros(r.erros);
         setTotalErros(r.totalErros);
-        // 504: o rascunho pode ter sido criado; reenviar sem conferir abriria outro
-        setFalhouEnvio(r.status !== 504 && r.erros.length === 0);
+        // no 504 o rascunho pode ter sido criado: reenviar abre outro, e o que ninguém confirmar vence sem entrar no mês
+        setFalhouEnvio(r.erros.length === 0);
         return;
       }
       // a trava segue fechada até a revisão abrir: outro clique criaria um segundo rascunho

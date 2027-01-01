@@ -300,6 +300,25 @@ describe("analisarCsv", () => {
     expect(ler(`${lancamento}${";".repeat(300)}\n`)).toMatchObject({ motivo: "formato" });
     expect(ler(`${largo(256)}\n01/02/2026;Pix;10,00\n`)).not.toMatchObject({ mensagem: expect.stringContaining("colunas, mais") });
   });
+
+  it("acima de 100 colunas, o teto do backend, o arquivo vai para o mapeamento em vez de subir como está", () => {
+    const arquivo = (extras: number) =>
+      new TextEncoder().encode(`data;descricao;valor${";x".repeat(extras)}\n2026-02-01;Pix;10.00${";".repeat(extras)}\n`);
+    expect(analisarCsv(arquivo(97))).toEqual({ pronto: true });
+    expect(analisarCsv(arquivo(98))).toMatchObject({ pronto: false, motivo: "formato", faltando: [] });
+  });
+
+  it.each([
+    ["descricao;descrição", "descrição"],
+    ["descricao;DESCRICAO", "DESCRICAO"],
+    ["descricao;saldo;Saldo", "Saldo"],
+  ])("a coluna repetida (%s), que o backend recusa, vai para o mapeamento", (colunas, repetida) => {
+    const extras = ";x".repeat(colunas.split(";").length - 1);
+    const ler = (cabecalho: string) => analisarCsv(new TextEncoder().encode(`data;valor;${cabecalho}\n2026-02-01;10.00;Pix${extras}\n`));
+    expect(ler(colunas)).toMatchObject({ pronto: false, motivo: "formato", repetida });
+    // repetida fora das que o backend lê não atrapalha
+    expect(ler(`descricao${";obs".repeat(colunas.split(";").length - 1)}`)).toEqual({ pronto: true });
+  });
 });
 
 // Backend #255: as regras do upload ficaram mais estritas, e o "pronto" segue o contrato novo.

@@ -9,6 +9,7 @@ import {
   emailDaSessao,
   ErroBackend,
   MUITAS_TENTATIVAS,
+  SEM_EXPLICACAO,
 } from "./backend";
 import { assinarToken } from "./token";
 
@@ -136,6 +137,22 @@ describe("chamarBackend", () => {
     const erroComDetalhe = await chamarBackend("/login", { publica: true }).catch((e: unknown) => e);
 
     expect(erroComDetalhe).toMatchObject({ detalhe: "Limite de requisições excedido." });
+  });
+
+  it("sem explicação do backend, a pessoa lê uma frase comum, e o número fica no registro técnico", async () => {
+    fetch.mockResolvedValue(new Response("<html>Bad gateway</html>", { status: 502 }));
+
+    const erro = await chamarBackend("/extratos").catch((e: unknown) => e);
+
+    expect(erro).toMatchObject({ status: 502, detalhe: SEM_EXPLICACAO, message: "O servidor respondeu 502." });
+    expect(SEM_EXPLICACAO).not.toMatch(/\d/);
+    expect(erro).toMatchObject({ explicado: false });
+  });
+
+  it("no 422 em lista, que se repetiria igual, pede para conferir os dados", async () => {
+    fetch.mockResolvedValue(Response.json({ detail: [{ type: "value_error", loc: ["body", "email"], msg: "inválido" }] }, { status: 422 }));
+    const erro = await chamarBackend("/convites", { method: "POST", corpo: {} }).catch((e: unknown) => e);
+    expect(erro).toMatchObject({ detalhe: "Confira os dados e tente de novo.", campos: ["email"], explicado: false, message: "O servidor respondeu 422." });
   });
 
   it("do 422 do FastAPI, guarda quais campos do corpo foram recusados", async () => {
