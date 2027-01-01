@@ -121,6 +121,16 @@ describe("página da lista", () => {
     expect(redirecionar).toHaveBeenCalledExactlyOnceWith(volta);
   });
 
+  it("os pagamentos de uma conta além do fim vão à última página dela", async () => {
+    chamarBackend.mockImplementation(async (caminho: string) => {
+      if (!caminho.includes("/pagamentos")) throw new ErroBackend(503, "Fora do ar.");
+      return { total: 21, limit: 20, offset: 19960, itens: [] };
+    });
+    const abrir = PagamentosDaContaPage({ params: Promise.resolve({ conta: ID }), searchParams: Promise.resolve({ pagina: "999" }) });
+    await expect(abrir).rejects.toThrow("NEXT_REDIRECT");
+    expect(redirecionar).toHaveBeenCalledExactlyOnceWith(`/admin/${ID}/pagamentos?pagina=2`);
+  });
+
   it.each(LISTAS)("$nome com uma página que não existe abre a primeira", async ({ abrir }) => {
     chamarBackend.mockResolvedValue({ total: 0, limit: 20, offset: 0, dias: 7, itens: [] });
     for (const pagina of ["-1", "1.5"]) render(await abrir({ pagina }));
