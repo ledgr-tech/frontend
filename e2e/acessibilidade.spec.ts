@@ -91,7 +91,12 @@ test("as telas do app não ganham violação nova, nos dois temas, e os títulos
     const { violations } = await new AxeBuilder({ page }).withRules(["heading-order"]).analyze();
     expect.soft(violations.flatMap((violacao) => violacao.nodes.map((no) => no.html)), tela).toEqual([]);
     for (const tema of ["claro", "escuro"]) {
-      await page.evaluate((valor) => void (document.documentElement.dataset.tema = valor), tema);
+      // as cores trocam com transição: medir no meio dela acusa um contraste que ninguém vê
+      await page.evaluate(async (valor) => {
+        document.documentElement.dataset.tema = valor;
+        const transicoes = document.getAnimations().filter((animacao) => animacao instanceof CSSTransition);
+        await Promise.allSettled(transicoes.map((transicao) => transicao.finished));
+      }, tema);
       expect.soft(await violacoesNovas(page, tela), `${tela} (${tema})`).toEqual([]);
     }
   }
