@@ -58,6 +58,7 @@ function listar(itens: string[]): string {
 function explicacao(analise: Parada, origem: "banco" | "sistema"): string {
   const seguir =
     " Nada foi enviado. Aponte quais colunas têm a data, o histórico e o valor, e o Ledgr ajusta o arquivo antes de enviar.";
+  if (analise.repetida) return `O arquivo do ${origem} tem mais de uma coluna “${analise.repetida}”.${seguir}`;
   if (analise.motivo === "formato") {
     return `As colunas do arquivo do ${origem} estão lá, mas os valores, as datas ou os separadores estão num formato que o Ledgr ainda não lê direto (como 1.500,75). Nada foi enviado. Confirme as colunas e o Ledgr ajusta o arquivo antes de enviar.`;
   }

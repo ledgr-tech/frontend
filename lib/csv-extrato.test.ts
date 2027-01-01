@@ -287,18 +287,30 @@ describe("analisarCsv", () => {
     });
   });
 
-  it("recusa a linha com mais de 256 colunas, sem contar as vazias que sobram no fim dos lançamentos", () => {
+  it("recusa a linha com mais de 100 colunas, o teto do backend, sem contar as vazias que sobram no fim dos lançamentos", () => {
     const ler = (texto: string) => analisarCsv(new TextEncoder().encode(texto));
     const largo = (colunas: number) => `data;descricao;valor${";x".repeat(colunas - 3)}`;
-    expect(ler(`${largo(257)}\n01/02/2026;Pix;10,00\n`)).toEqual({
+    expect(ler(`${largo(101)}\n01/02/2026;Pix;10,00\n`)).toEqual({
       pronto: false,
       motivo: "ilegivel",
-      mensagem: "A linha 1 tem 257 colunas, mais do que um extrato costuma ter. Apague as colunas vazias que sobraram na planilha ou confira se o arquivo é o certo, e envie outra vez.",
+      mensagem: "A linha 1 tem 101 colunas, mais do que um extrato costuma ter. Apague as colunas vazias que sobraram na planilha ou confira se o arquivo é o certo, e envie outra vez.",
     });
     const lancamento = "data;descricao;valor\n01/02/2026;Pix;10,00";
     expect(ler(`${lancamento}${";x".repeat(300)}\n`)).toMatchObject({ motivo: "ilegivel", mensagem: expect.stringMatching(/^A linha 2 tem 303 colunas/) });
     expect(ler(`${lancamento}${";".repeat(300)}\n`)).toMatchObject({ motivo: "formato" });
-    expect(ler(`${largo(256)}\n01/02/2026;Pix;10,00\n`)).not.toMatchObject({ mensagem: expect.stringContaining("colunas, mais") });
+    expect(ler(`${largo(100)}\n01/02/2026;Pix;10,00\n`)).not.toMatchObject({ mensagem: expect.stringContaining("colunas, mais") });
+  });
+
+  it.each([
+    ["descricao;descrição", "descrição"],
+    ["descricao;DESCRICAO", "DESCRICAO"],
+    ["descricao;saldo;Saldo", "Saldo"],
+  ])("a coluna repetida (%s), que o backend recusa, vai para o mapeamento", (colunas, repetida) => {
+    const extras = ";x".repeat(colunas.split(";").length - 1);
+    const ler = (cabecalho: string) => analisarCsv(new TextEncoder().encode(`data;valor;${cabecalho}\n2026-02-01;10.00;Pix${extras}\n`));
+    expect(ler(colunas)).toMatchObject({ pronto: false, motivo: "formato", repetida });
+    // repetida fora das que o backend lê não atrapalha
+    expect(ler(`descricao${";obs".repeat(colunas.split(";").length - 1)}`)).toEqual({ pronto: true });
   });
 });
 

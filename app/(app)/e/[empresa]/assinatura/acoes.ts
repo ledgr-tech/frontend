@@ -2,7 +2,7 @@
 
 import { unstable_cache } from "next/cache";
 import { adaptarPrecos, diaEmSaoPaulo, PERIODOS, urlDeCheckoutValida, urlDoPortalValida, type Periodo, type PlanoId, type PrecoDoPlano, type SituacaoDaConta } from "@/lib/assinatura";
-import { ErroBackend, chamarBackend, ehContaInativa, emailDaSessao } from "@/lib/backend";
+import { ErroBackend, SEM_EXPLICACAO, chamarBackend, ehContaInativa, emailDaSessao } from "@/lib/backend";
 import { RECUSA_DEMONSTRACAO, ehContaDeDemonstracao } from "@/lib/demo";
 import { contaDaSessao } from "../../../../(auth)/acoes";
 import { ehAdmin, recusaPorPapel } from "@/lib/papel";
@@ -65,7 +65,7 @@ export async function carregarPrecos(emCache = false): Promise<PrecoDoPlano[] | 
 }
 
 /** O `detail` em texto que o backend escreveu; null quando o ErroBackend só tem o genérico (lista do FastAPI, proxy sem corpo). */
-const textoDoBackend = (erro: ErroBackend) => (/^O servidor respondeu \d+\.$/.test(erro.detalhe) ? null : erro.detalhe);
+const textoDoBackend = (erro: ErroBackend) => (erro.detalhe === SEM_EXPLICACAO ? null : erro.detalhe);
 
 /**
  * Os preços para a tela Assinatura: null só quando a cobrança está mesmo desligada (o 503 com o texto do

@@ -67,6 +67,9 @@ export function Revisao({
   const [saindo, setSaindo] = useState(false);
   const trava = useRef(false);
   const comeco = useRef<HTMLDivElement>(null);
+  const mesa = useRef<HTMLDivElement>(null);
+  /** O `data-abre` do botão que abriu a edição ou a confirmação: recebe o foco de volta quando ela fecha. */
+  const origem = useRef<string | null>(null);
   // quem saiu da tela durante a espera não é puxado de volta
   const vivo = useRef(true);
   useEffect(() => {
@@ -76,6 +79,16 @@ export function Revisao({
     };
   }, []);
   const edicaoPendente = editando !== null || nova;
+  const aberto = edicaoPendente || removendo !== null || confirmandoDescarte;
+
+  // O botão usado sai da tela (ou desliga na espera) e o foco cai no body: volta ao de origem, ou, se a gravação
+  // falhou e o formulário segue aberto, ao botão dele (WCAG 2.4.3). Quem já está em outro lugar fica onde está
+  useEffect(() => {
+    if (ocupado) return;
+    const alvo = aberto ? "[data-retoma]" : origem.current && `[data-abre="${origem.current}"]`;
+    if (!aberto) origem.current = null;
+    if (alvo && document.activeElement === document.body) mesa.current?.querySelector<HTMLElement>(alvo)?.focus();
+  }, [aberto, ocupado]);
 
   /** Uma chamada por vez: a trava fecha antes do primeiro await, como nos outros painéis. */
   async function executar(trabalho: () => Promise<string | null>) {
@@ -149,6 +162,11 @@ export function Revisao({
     executar(async () => {
       const r = await removerLinhaDoRascunho(inicial.id, linha.id);
       if (!r.ok) return r.erro;
+      // o botão de origem sai com a linha: o foco vai ao da que tomou o lugar dela
+      const i = linhas.findIndex((l) => l.id === linha.id);
+      const vizinha = linhas[i + 1] ?? linhas[i - 1];
+      origem.current = vizinha ? `remover-${vizinha.id}` : "nova";
+      setRemovendo(null);
       setLinhas((atual) => atual.filter((l) => l.id !== linha.id));
       setResumoDesatualizado(true);
       return atualizarResumo();
@@ -213,10 +231,16 @@ export function Revisao({
     });
 
   const editar = useCallback((id: string) => {
+    origem.current = `corrigir-${id}`;
     setEditando(id);
     setNova(false);
     setRemovendo(null);
     setErro(null);
+  }, []);
+
+  const pedirRemocao = useCallback((id: string | null) => {
+    if (id) origem.current = `remover-${id}`;
+    setRemovendo(id);
   }, []);
 
   function cancelar() {
@@ -236,7 +260,7 @@ export function Revisao({
     resumo.periodoInicio && resumo.periodoFim ? `${dataBr(resumo.periodoInicio)} a ${dataBr(resumo.periodoFim)}` : null;
 
   return (
-    <div className="nova-corpo conc-mesa">
+    <div ref={mesa} className="nova-corpo conc-mesa">
       {/* a tabela do rascunho dentro da folha do sistema: é o que vai virar o extrato do sistema */}
       <div className="ia-rev">
         <div ref={comeco} className="ia-rev-cabeca">
@@ -305,7 +329,7 @@ export function Revisao({
                     ocupado={ocupado}
                     inativa={inativa}
                     editar={editar}
-                    setRemovendo={setRemovendo}
+                    setRemovendo={pedirRemocao}
                     confirmarRemocao={removendo === linha.id ? () => remover(linha) : undefined}
                   />
                 ),
@@ -327,8 +351,10 @@ export function Revisao({
                 <button
                   type="button"
                   className="btn btn-secondary"
+                  data-abre="nova"
                   disabled={ocupado || resumoDesatualizado || inativa}
                   onClick={() => {
+                    origem.current = "nova";
                     setNova(true);
                     setRemovendo(null);
                     setErro(null);
@@ -400,12 +426,21 @@ export function Revisao({
               <button type="button" className="btn btn-secondary" onClick={descartar} disabled={ocupado || inativa}>
                 Descartar de vez
               </button>
-              <button type="button" className="btn btn-ghost" onClick={() => setConfirmandoDescarte(false)}>
+              <button type="button" className="btn btn-ghost" autoFocus data-retoma onClick={() => setConfirmandoDescarte(false)}>
                 Voltar
               </button>
             </>
           ) : (
-            <button type="button" className="btn btn-secondary" onClick={() => setConfirmandoDescarte(true)} disabled={ocupado || inativa}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              data-abre="descarte"
+              onClick={() => {
+                origem.current = "descarte";
+                setConfirmandoDescarte(true);
+              }}
+              disabled={ocupado || inativa}
+            >
               Descartar importação
             </button>
           )}
@@ -435,12 +470,13 @@ function FormularioDaLinha({
   salvar: (campos: Campos) => void;
   cancelar: () => void;
 }) {
-  const [campos, setCampos] = useState<Campos>(inicial);
+  // o valor vem do backend com ponto, e o exemplo do campo é com vírgula
+  const [campos, setCampos] = useState<Campos>({ ...inicial, valor: inicial.valor.replace(".", ",") });
   return (
     <tr>
       <td />
       <td>
-        <input className="input" type="date" aria-label={`Data (${titulo})`} value={campos.data} disabled={inativa || ocupado} onChange={(e) => setCampos({ ...campos, data: e.target.value })} />
+        <input className="input" type="date" autoFocus aria-label={`Data (${titulo})`} value={campos.data} disabled={inativa || ocupado} onChange={(e) => setCampos({ ...campos, data: e.target.value })} />
       </td>
       <td>
         <input className="input" aria-label={`Descrição (${titulo})`} value={campos.descricao} maxLength={500} disabled={inativa || ocupado} onChange={(e) => setCampos({ ...campos, descricao: e.target.value })} />
@@ -449,7 +485,7 @@ function FormularioDaLinha({
         <input className="input" inputMode="decimal" aria-label={`Valor (${titulo})`} placeholder="-120,50" value={campos.valor} disabled={inativa || ocupado} onChange={(e) => setCampos({ ...campos, valor: e.target.value })} />
       </td>
       <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-        <button type="button" className="btn btn-primary" onClick={() => salvar(campos)} disabled={ocupado || inativa}>
+        <button type="button" className="btn btn-primary" data-retoma onClick={() => salvar(campos)} disabled={ocupado || inativa}>
           Salvar
         </button>{" "}
         <button
@@ -489,7 +525,7 @@ const LinhaEmLeitura = memo(function LinhaEmLeitura({
               Remover
             </button>{" "}
             {/* o ícone que trouxe até aqui sumiu: o foco vem para o que não apaga nada */}
-            <button type="button" className="btn btn-ghost" aria-label={`Manter linha ${linha.numero}`} disabled={ocupado} autoFocus onClick={() => setRemovendo(null)}>
+            <button type="button" className="btn btn-ghost" aria-label={`Manter linha ${linha.numero}`} disabled={ocupado} autoFocus data-retoma onClick={() => setRemovendo(null)}>
               Manter
             </button>
           </>
@@ -498,13 +534,14 @@ const LinhaEmLeitura = memo(function LinhaEmLeitura({
             <button
               type="button"
               className="btn btn-ghost"
+              data-abre={`corrigir-${linha.id}`}
               aria-label={`Corrigir linha ${linha.numero}`}
               disabled={bloqueada}
               onClick={() => editar(linha.id)}
             >
               <Pencil size={16} aria-hidden="true" />
             </button>
-            <button type="button" className="btn btn-ghost" aria-label={`Remover linha ${linha.numero}`} disabled={bloqueada} onClick={() => setRemovendo(linha.id)}>
+            <button type="button" className="btn btn-ghost" data-abre={`remover-${linha.id}`} aria-label={`Remover linha ${linha.numero}`} disabled={bloqueada} onClick={() => setRemovendo(linha.id)}>
               <Trash2 size={16} aria-hidden="true" />
             </button>
           </>
