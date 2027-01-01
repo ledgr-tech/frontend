@@ -1,5 +1,6 @@
 /**
- * Atalhos da tabela de comparação: setas e J/K andam entre as linhas, Enter abre.
+ * Atalhos da tabela de comparação: setas e J/K andam entre as linhas; o Enter é o do próprio botão da descrição.
+ * Só valem com o foco dentro da tabela (WCAG 2.1.4): fora dela, a tecla é da página, e o comando de voz não os aciona.
  * Não disparam com o foco num campo, nem com uma janela ou o painel da linha abertos.
  */
 
@@ -18,22 +19,13 @@ export function camadaModalAberta(): boolean {
   return Boolean(document.querySelector("dialog[open], .painel-lateral, [aria-modal='true']"));
 }
 
-export type PassoDoAtalho = -1 | 1 | "abrir";
-
-/**
- * O passo pedido pela tecla, ou null se o atalho não vale neste evento.
- * `abrir` é o Enter fora de um botão ou link: nesses, o próprio controle já abre.
- */
-export function passoDoAtalho(evento: KeyboardEvent): PassoDoAtalho | null {
+/** O passo pedido pela tecla, ou null se o atalho não vale neste evento. */
+export function passoDoAtalho(evento: KeyboardEvent): -1 | 1 | null {
   if (evento.defaultPrevented || evento.altKey || evento.ctrlKey || evento.metaKey) return null;
+  if (!(evento.target instanceof Element) || !evento.target.closest("table")) return null;
   if (focoEmCampo(evento.target) || camadaModalAberta()) return null;
   if (evento.key === "ArrowDown" || evento.key === "j" || evento.key === "J") return 1;
   if (evento.key === "ArrowUp" || evento.key === "k" || evento.key === "K") return -1;
-  if (evento.key === "Enter") {
-    const alvo = evento.target;
-    if (alvo instanceof HTMLElement && alvo.closest("button, a, summary")) return null;
-    return "abrir";
-  }
   return null;
 }
 

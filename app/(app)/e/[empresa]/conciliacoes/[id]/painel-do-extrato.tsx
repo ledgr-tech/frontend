@@ -13,6 +13,7 @@ import { explicarDivergencia, type Explicacao, type Indisponibilidade } from "..
 import { dadosDoLancamento, type ValorDoLado } from "./cartao-lancamento";
 import { acoesDoPainel, cabeNaLinha, ofereceExplicacao } from "./painel-da-comparacao";
 import type { Modo, Rascunho } from "./rascunhos";
+import { useFocoDoCampo } from "./foco-do-campo";
 import { pontasDoAceite, ResumoDoAceite } from "./aceite-do-valor";
 import { DetalhesDaLinha, ListaDeDetalhes, useDetalhesDaDivergencia } from "./[linha]/detalhes-da-divergencia";
 import { seloDaLinha, situacaoDaLinha } from "./situacao";
@@ -144,7 +145,6 @@ function QuadroDoLancamento({
   const modo = onde && aberto && cabeNaLinha(aberto, onde) ? aberto : null;
   const texto = (modo && rascunho.textos[modo]) ?? "";
   const erro = rascunho.erro?.motivo ?? null;
-  const campoTexto = useRef<HTMLTextAreaElement>(null);
   const [emBranco, setEmBranco] = useState(false);
   const [explicando, setExplicando] = useState(false);
   const [falhaDaExplicacao, setFalhaDaExplicacao] = useState<string | null>(null);
@@ -182,14 +182,8 @@ function QuadroDoLancamento({
   }, [recemExplicada, explicacaoNaTela, caixaDoDetalhe]);
   const selo = linha ? seloDaLinha(linha, rodada) : null;
 
-  // montado já com o campo aberto (o painel voltou à tela): devolve o foco a ele, só se o foco caiu no body (#602)
-  useEffect(() => {
-    const campo = campoTexto.current;
-    const ativo = document.activeElement;
-    if (!campo || (ativo !== null && ativo !== document.body)) return;
-    campo.focus({ preventScroll: true });
-    campo.setSelectionRange(campo.value.length, campo.value.length);
-  }, []);
+  const quadro = useRef<HTMLDivElement>(null);
+  useFocoDoCampo(quadro, modo, enviando);
 
   const ocupado = modo !== null || enviando || explicando;
   useEffect(() => {
@@ -271,6 +265,7 @@ function QuadroDoLancamento({
 
   return (
     <div
+      ref={quadro}
       className="comp-foco"
       data-tom={selo?.tom}
       data-erro={linha && situacaoDaLinha(linha, rodada) === "a_conferir" ? campoErrado(linha) : undefined}
@@ -322,7 +317,7 @@ function QuadroDoLancamento({
         data-abaixo={abaixo || undefined}
       >
       <div ref={conteudoDoDetalhe} className="comp-detalhe-conteudo">
-        <h3 className="comp-foco-titulo" title={dados?.titulo}>
+        <h3 className="comp-foco-titulo" tabIndex={-1} data-descanso title={dados?.titulo}>
           {dados ? dados.titulo : "Passe o mouse sobre uma linha"}
         </h3>
 
@@ -362,7 +357,6 @@ function QuadroDoLancamento({
             <div className="field">
               <label htmlFor={idCampo}>Observação (opcional)</label>
               <textarea
-                ref={campoTexto}
                 id={idCampo}
                 className="input"
                 rows={3}
@@ -381,7 +375,6 @@ function QuadroDoLancamento({
               <label htmlFor={idCampo}>{modo === "justificar" ? "Justificativa" : "Motivo da rejeição (opcional)"}</label>
               {modo === "justificar" && <MotivosProntos campo={idCampo} desligado={enviando} />}
               <textarea
-                ref={campoTexto}
                 id={idCampo}
                 className="input"
                 rows={modo === "justificar" ? 5 : 4}
@@ -528,7 +521,7 @@ function QuadroDoLancamento({
             >
               Desfazer aprovação
             </button>
-            <button type="button" className="btn btn-secondary" disabled={enviando} onClick={voltar}>
+            <button type="button" className="btn btn-secondary" data-seguro disabled={enviando} onClick={voltar}>
               Voltar
             </button>
           </>
@@ -544,7 +537,7 @@ function QuadroDoLancamento({
           </>
         )}
         {!modo && ofereceAbrir("aceitarValor") && onAceitarValor && (
-          <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => abrirCampo("aceitarValor")}>
+          <button type="button" className="btn btn-secondary" data-abre="aceitarValor" disabled={enviando} onClick={() => abrirCampo("aceitarValor")}>
             Aceitar valor do banco
           </button>
         )}
@@ -554,6 +547,7 @@ function QuadroDoLancamento({
               type="button"
               className="btn btn-secondary"
               data-tutorial="justificar"
+              data-abre="justificar"
               disabled={enviando}
               onClick={() => abrirCampo("justificar")}
             >
@@ -586,7 +580,7 @@ function QuadroDoLancamento({
                 {`Aprovar as ${(linha?.decisao?.loteTamanho ?? 0).toLocaleString("pt-BR")} do lote`}
               </button>
             )}
-            <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => abrirCampo("rejeitar")}>
+            <button type="button" className="btn btn-secondary" data-abre="rejeitar" disabled={enviando} onClick={() => abrirCampo("rejeitar")}>
               Rejeitar
             </button>
             {abrir(false, "Abrir")}
@@ -605,7 +599,7 @@ function QuadroDoLancamento({
           </button>
         )}
         {!modo && acoes?.desfazerAprovacao && (
-          <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => abrirCampo("desfazerAprovacao")}>
+          <button type="button" className="btn btn-secondary" data-abre="desfazerAprovacao" disabled={enviando} onClick={() => abrirCampo("desfazerAprovacao")}>
             Desfazer aprovação…
           </button>
         )}

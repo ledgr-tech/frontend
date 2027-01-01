@@ -427,6 +427,16 @@ describe("LoginPage", () => {
     );
   });
 
+  it("o erro da volta do Google não leva o foco à saudação sorteada", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.99);
+    window.history.replaceState(null, "", "/login?error=AccessDenied");
+    render(<LoginPage />);
+
+    await screen.findByRole("alert");
+    expect(screen.getByRole("heading", { level: 1 })).not.toHaveAccessibleName(SAUDACOES[0]);
+    expect(document.body).toHaveFocus();
+  });
+
   it("shows a generic sign-in failure for a NextAuth error that is not Google's (A-05)", async () => {
     window.history.replaceState(null, "", "/login?error=Configuration");
     render(<LoginPage />);

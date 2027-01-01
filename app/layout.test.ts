@@ -44,6 +44,22 @@ describe("site metadata", () => {
     expect(canonicos).toEqual(sitemap().map(({ url }) => url));
   });
 
+  // o openGraph de uma página substitui o do layout inteiro: sem repetir tudo, a prévia perde o endereço ou a imagem
+  it("a prévia do link de cada página pública tem o título, o endereço e a imagem dela", async () => {
+    const inicial = await paginaEm("/");
+    expect(inicial.openGraph?.url).toBe("https://ledgrfinance.com.br");
+    for (const [caminhoDaPagina, modulo] of [
+      ["/cadastro", await import("./(auth)/cadastro/page")],
+      ["/privacidade", await import("./(marketing)/privacidade/page")],
+      ["/termos", await import("./(marketing)/termos/page")],
+    ] as const) {
+      const { title, description, openGraph } = modulo.metadata;
+      expect(openGraph).toMatchObject({ title, description, url: `https://ledgrfinance.com.br${caminhoDaPagina}`, siteName: "Ledgr" });
+      expect(openGraph?.images).toMatchObject({ url: "/opengraph-image" });
+    }
+    expect((await paginaEm("/login")).openGraph?.url).toBeUndefined();
+  });
+
   it("os parâmetros do endereço não entram no canônico", async () => {
     expect((await paginaEm("/cadastro?plano=padrao&utm_source=x")).alternates?.canonical).toBe("https://ledgrfinance.com.br/cadastro");
   });

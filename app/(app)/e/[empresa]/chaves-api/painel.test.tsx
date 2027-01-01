@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ProvedorDaConta } from "../conta";
 import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
@@ -205,6 +205,57 @@ describe("PainelDeChavesApi", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Chave “Planilha do financeiro” revogada.");
     expect(within(screen.getByText("1 chave revogada").closest("details")!).getByText("Revogada")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Revogar" })).not.toBeInTheDocument();
+  });
+
+  it("criar e revogar não perdem o foco", async () => {
+    criarChaveApi.mockResolvedValueOnce({ ok: false, status: 503, erro: "Fora do ar." }).mockResolvedValueOnce({
+      ok: true,
+      dados: { chave: { ...chave, id: "k2", nome: "Power BI" }, token: "ledgr_novo-token" },
+    });
+    revogarChaveApi.mockResolvedValueOnce({ ok: false, status: 503, erro: "Fora do ar." }).mockResolvedValueOnce({ ok: true, dados: null });
+    const user = userEvent.setup();
+    abrir();
+    const criar = () => screen.getByRole("button", { name: "Criar chave" });
+
+    await user.click(await screen.findByRole("button", { name: "Criar chave" }));
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(criar()).toHaveFocus());
+
+    await user.click(criar());
+    await user.type(screen.getByLabelText("Nome"), "Power BI");
+    await user.click(criar());
+    await waitFor(() => expect(screen.getByLabelText("Nome")).toHaveFocus());
+    await user.click(criar());
+    expect(await screen.findByRole("button", { name: "Copiar chave" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Já guardei" }));
+    await waitFor(() => expect(criar()).toHaveFocus());
+
+    const linha = within(screen.getByText("Planilha do financeiro").closest("li")!);
+    await user.click(linha.getByRole("button", { name: "Revogar" }));
+    expect(linha.getByRole("button", { name: "Cancelar" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(linha.getByRole("button", { name: "Revogar" })).toHaveFocus());
+
+    await user.click(linha.getByRole("button", { name: "Revogar" }));
+    await user.click(linha.getByRole("button", { name: "Revogar" }));
+    await waitFor(() => expect(linha.getByRole("button", { name: "Cancelar" })).toHaveFocus());
+    await user.click(linha.getByRole("button", { name: "Revogar" }));
+    await waitFor(() => expect(screen.getByText("Chave “Planilha do financeiro” revogada.")).toHaveFocus());
+  });
+
+  it("depois da décima chave, o foco vai ao motivo de não dar para criar outra", async () => {
+    carregarChavesApi.mockResolvedValue({
+      ok: true,
+      dados: { itens: Array.from({ length: 9 }, (_, i) => ({ ...chave, id: `n${i}` })), endereco: null },
+    });
+    criarChaveApi.mockResolvedValue({ ok: true, dados: { chave: { ...chave, id: "k10", nome: "Power BI" }, token: "ledgr_novo-token" } });
+    const user = userEvent.setup();
+    abrir();
+    await user.click(await screen.findByRole("button", { name: "Criar chave" }));
+    await user.type(screen.getByLabelText("Nome"), "Power BI");
+    await user.click(screen.getByRole("button", { name: "Criar chave" }));
+    await user.click(await screen.findByRole("button", { name: "Já guardei" }));
+    await waitFor(() => expect(screen.getByText(/já tem 10 chaves ativas/)).toHaveFocus());
   });
 
   it("com 10 ativas o botão de criar desliga e diz por quê", async () => {

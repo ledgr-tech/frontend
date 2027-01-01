@@ -1,10 +1,55 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { DADOS_DA_CONEXAO } from "@/lib/conexao-ia";
 import PrivacidadePage from "./privacidade/page";
 import TermosPage from "./termos/page";
 
+/** Cada arquivo que grava no navegador, e o que a Política diz dele. Um novo entra aqui e na Política. */
+const GUARDADO_NO_NAVEGADOR: Record<string, RegExp> = {
+  "app/(ajuda)/ajuda/voltar.ts": /a tela para onde a Central de ajuda volta/,
+  "app/(app)/e/[empresa]/avisos.ts": /avisos lidos/,
+  "app/(app)/e/[empresa]/densidade.ts": /densidade das tabelas/,
+  "app/(app)/e/[empresa]/extratos/agrupamento.ts": /como cada lista é agrupada/,
+  "app/(app)/e/[empresa]/mascote-no-arco.tsx": /o mascote já acenou/,
+  "app/(app)/e/[empresa]/menu.ts": /menu recolhido/,
+  "app/(app)/e/[empresa]/movimento-do-mascote.ts": /mascote parado/,
+  "app/(app)/e/[empresa]/tema.ts": /tema/,
+  "app/(auth)/login/saudacao.tsx": /a saudação do login/,
+  "lib/colunas-do-csv.ts": /as colunas que você apontou num CSV/,
+  "lib/empresa-recente.ts": /a última empresa que você abriu, por até 1 ano/,
+  "app/(auth)/acoes.ts": /pelo Google, os dados dessa etapa, por até 2 horas/,
+  "lib/login.ts": /pelo Google, os dados dessa etapa, por até 2 horas/,
+  "lib/medidor-de-planos.ts": /o plano escolhido na página inicial/,
+  "lib/novidades-vistas.ts": /Novidades/,
+  "lib/preferencias.ts": /tutoriais/,
+  "lib/tentativas.ts": /a contagem de tentativas de entrada/,
+};
+// só troca o nome de chaves que já existem, apaga a da empresa ou é da demonstração, que nenhuma tela cria mais
+const SEM_DADO_NOVO = [
+  // a busca do painel da operação do Ledgr, que cliente nenhum abre
+  "app/(admin)/admin/acoes.ts",
+  "app/(sem-empresa)/acesso-empresas/limpar-recente.tsx",
+  "lib/chave-do-dono.ts",
+  "lib/mock-data.ts",
+];
+
 describe("Termos e Privacidade", () => {
+  it("a Política diz tudo o que o código grava no navegador, e nenhum cookie que não existe", () => {
+    const gravam = ["app", "lib"]
+      .flatMap((pasta) => readdirSync(pasta, { recursive: true, encoding: "utf8" }).map((nome) => `${pasta}/${nome.replaceAll("\\", "/")}`))
+      .filter((nome) => /\.tsx?$/.test(nome) && !nome.includes(".test."))
+      .filter((nome) => /\.setItem\(|document\.cookie =|cookies\(\)\)\.set\(|\bpote\.set\(/.test(readFileSync(nome, "utf8")));
+    expect(gravam.sort()).toEqual([...Object.keys(GUARDADO_NO_NAVEGADOR), ...SEM_DADO_NOVO].sort());
+
+    render(<PrivacidadePage />);
+    const politica = document.querySelector("main")!.textContent!.replace(/\s+/g, " ");
+    for (const frase of Object.values(GUARDADO_NO_NAVEGADOR)) expect(politica).toMatch(frase);
+    // os dois que o NextAuth grava sozinho, além do da sessão
+    expect(politica).toMatch(/a página para onde o login volta e um código que protege o login/);
+    expect(politica).not.toMatch(/aviso de conta inativa/);
+  });
+
   it.each([
     ["Política de privacidade", PrivacidadePage],
     ["Termos de uso", TermosPage],

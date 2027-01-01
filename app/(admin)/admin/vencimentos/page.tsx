@@ -6,7 +6,7 @@ import { listarVencimentos } from "../acoes";
 import { PRAZOS_DE_VENCIMENTO, ROTULO_DO_PERIODO, ROTULO_DO_STATUS, enderecoDaLista } from "../cobranca";
 import { FalhaDoPainel } from "../falha";
 import { NavDoAdmin, Paginacao } from "../navegacao";
-import { agoraEmMs, prazoDoTeste } from "../situacao";
+import { agoraEmMs, paginaPedida, prazoDoTeste, ultimaPagina } from "../situacao";
 
 type Busca = { dias?: string; pagina?: string };
 
@@ -16,11 +16,13 @@ type Busca = { dias?: string; pagina?: string };
  */
 export default async function VencimentosPage({ searchParams }: { searchParams: Promise<Busca> }) {
   const filtros = await searchParams;
-  const pagina = Number(filtros.pagina) || 1;
+  const pagina = paginaPedida(filtros.pagina);
   const r = await listarVencimentos({ dias: Number(filtros.dias) || 7, pagina });
   if (!r.ok && r.status === 401) await redirecionarNoApp("/login");
   if (!r.ok && (r.status === 403 || r.status === 404)) notFound();
   const dias = r.ok ? r.dados.dias : Number(filtros.dias) || 7;
+  const endereco = (n: number) => enderecoDaLista("/admin/vencimentos", { dias: String(dias) }, n);
+  if (r.ok && pagina > ultimaPagina(r.dados.total)) await redirecionarNoApp(endereco(ultimaPagina(r.dados.total)));
   const agora = agoraEmMs();
 
   return (
@@ -93,7 +95,7 @@ export default async function VencimentosPage({ searchParams }: { searchParams: 
               quantos={r.dados.itens.length}
               total={r.dados.total}
               nome="vencimentos"
-              endereco={(n) => enderecoDaLista("/admin/vencimentos", { dias: String(dias) }, n)}
+              endereco={endereco}
             />
           </div>
         )}

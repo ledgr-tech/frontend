@@ -30,6 +30,8 @@ A Visão geral importa o editor de tolerância por `tolerancia-editavel.tsx`. Im
 
 `/redefinir-senha` e `/aceitar-convite` mostram a regra da senha antes do envio, como o cadastro. Um erro, da tela ou do backend, leva o foco ao primeiro campo recusado, depois do render: durante o envio os campos estão desligados e não o recebem.
 
+Quando a etapa troca a tela inteira (senha redefinida, link vencido, convite, pedido de conexão), a `MolduraAuth` leva o foco ao título novo, se ele caiu no `body`. O primeiro título não o recebe: é o da página que abriu.
+
 ## A tela de login e o mascote
 
 O cartão (`.login-cartao`) é uma folha na frente do mascote, que apoia as mãos na borda de cima. O corpo fica em `.login-mascote-palco`, atrás e cortado na borda; as pontas dos dedos, em `.login-mascote-frente`, por cima. Nenhum dos dois recebe clique ou foco.

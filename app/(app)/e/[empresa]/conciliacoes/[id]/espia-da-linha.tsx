@@ -11,6 +11,7 @@ import { IconeOrigem } from "../../icone-origem";
 import { juntoComOutras, quemDecidiu } from "./cartao-lancamento";
 import { cabeNaLinha } from "./painel-da-comparacao";
 import { type Modo, type Rascunho } from "./rascunhos";
+import { useFocoDoCampo } from "./foco-do-campo";
 import { MensagemErro } from "@/app/(auth)/_compartilhado/mensagem-erro";
 import { SeloIa } from "../../selo-ia";
 import { useNome } from "../../conta";
@@ -150,6 +151,9 @@ export function EspiaDaLinha({
     };
   }, []);
 
+  // o campo de justificar já está na janela quando ela abre: só os que abrem e fecham levam o foco
+  useFocoDoCampo(dialogo, campo === "justificar" ? null : (campo ?? null), enviando);
+
   /** Uma gravação por vez; o texto fica no campo se ela falhar. */
   async function enviar(modo: Modo | null, acao: () => Promise<string | null>) {
     if (enviando) return;
@@ -256,7 +260,7 @@ export function EspiaDaLinha({
                     {`Aprovar as ${(linha.decisao.loteTamanho ?? 0).toLocaleString("pt-BR")} do lote`}
                   </button>
                 )}
-                <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir("rejeitar")}>
+                <button type="button" className="btn btn-secondary" data-abre="rejeitar" disabled={enviando} onClick={() => rascunho.abrir("rejeitar")}>
                   Rejeitar
                 </button>
               </div>
@@ -343,7 +347,7 @@ export function EspiaDaLinha({
             )}
             {/* a aprovada não se retira nem se refaz (o backend responde 409): antes, quem aprovou desfaz a aprovação */}
             {podeDecidir && aprovada && souQuemAprovou && !desfazendoAprovacao && (
-              <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir("desfazerAprovacao")}>
+              <button type="button" className="btn btn-secondary" data-abre="desfazerAprovacao" disabled={enviando} onClick={() => rascunho.abrir("desfazerAprovacao")}>
                 Desfazer aprovação…
               </button>
             )}
@@ -362,7 +366,7 @@ export function EspiaDaLinha({
                   >
                     Desfazer aprovação
                   </button>
-                  <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir(null)}>
+                  <button type="button" className="btn btn-secondary" data-seguro disabled={enviando} onClick={() => rascunho.abrir(null)}>
                     Voltar
                   </button>
                 </div>
@@ -387,7 +391,7 @@ export function EspiaDaLinha({
             )}
             {linha.decisao.texto && <p className="dialog-body">{linha.decisao.texto}</p>}
             {podeDecidir && aprovada && souQuemAprovou && !desfazendoAprovacao && (
-              <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir("desfazerAprovacao")}>
+              <button type="button" className="btn btn-secondary" data-abre="desfazerAprovacao" disabled={enviando} onClick={() => rascunho.abrir("desfazerAprovacao")}>
                 Desfazer aprovação…
               </button>
             )}
@@ -406,7 +410,7 @@ export function EspiaDaLinha({
                   >
                     Desfazer aprovação
                   </button>
-                  <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => rascunho.abrir(null)}>
+                  <button type="button" className="btn btn-secondary" data-seguro disabled={enviando} onClick={() => rascunho.abrir(null)}>
                     Voltar
                   </button>
                 </div>
@@ -422,6 +426,7 @@ export function EspiaDaLinha({
           <button
             type="button"
             className="btn btn-secondary"
+            data-abre="aceitarValor"
             disabled={enviando}
             onClick={() => rascunho.abrir("aceitarValor")}
           >
@@ -519,7 +524,7 @@ export function EspiaDaLinha({
           </table>
         )}
         <div className="dialog-actions">
-          <button type="button" className="btn btn-secondary" onClick={fechar}>
+          <button type="button" className="btn btn-secondary" data-descanso onClick={fechar}>
             Fechar
           </button>
           {/* o detalhe abre no painel sobre esta página, que fica montada: a janela sai antes */}

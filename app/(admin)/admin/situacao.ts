@@ -1,8 +1,20 @@
 /** Situação comercial de uma conta no painel interno (backend #176): rótulos, cor do selo e o prazo do teste. */
+import { diaEmSaoPaulo } from "@/lib/assinatura";
 
 export const SITUACOES = ["sem_plano", "teste", "teste_encerrado", "ativo", "inativa"] as const;
 
 export const POR_PAGINA = 20;
+
+/** O `?pagina=` do endereço: um inteiro a partir de 1, ou a primeira. */
+export function paginaPedida(texto: string | undefined): number {
+  const n = Number(texto);
+  return Number.isSafeInteger(n) && n > 0 ? n : 1;
+}
+
+/** A última página da lista: pedir além dela leva a ela, em vez de dizer que não há nada. */
+export function ultimaPagina(total: number): number {
+  return Math.max(1, Math.ceil(total / POR_PAGINA));
+}
 
 export const COOKIE_DA_BUSCA = "ledgr-admin-busca";
 
@@ -35,9 +47,10 @@ export function classeDoSelo(chave: string): string {
   return "selo";
 }
 
-/** "em 5 dias", "há 8 dias", "hoje": quanto falta ou faz desde o fim do teste. `agora` entra de fora para o teste fixar a data. */
+/** "em 5 dias", "há 8 dias", "hoje": os dias de calendário, em São Paulo, até ou desde o fim do teste. `agora` entra de fora para o teste fixar a data. */
 export function prazoDoTeste(iso: string, agora: number): string {
-  const dias = Math.round((Date.parse(iso) - agora) / 86_400_000);
+  const dia = (texto: string) => Date.parse(diaEmSaoPaulo(texto) ?? texto);
+  const dias = Math.round((dia(iso) - dia(new Date(agora).toISOString())) / 86_400_000);
   if (dias === 0) return "hoje";
   const n = Math.abs(dias);
   const texto = `${n} ${n === 1 ? "dia" : "dias"}`;

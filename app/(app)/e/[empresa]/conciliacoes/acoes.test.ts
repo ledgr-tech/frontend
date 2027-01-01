@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
 import { SO_O_GESTOR_APROVA, SO_O_GESTOR_FECHA, SO_QUEM_APROVOU } from "@/lib/gestor";
 import type { Papel } from "@/lib/papel";
 import type { ExecucaoAPI, ItemConciliacaoAPI, ItemExtratoAPI } from "@/lib/adaptadores";
-import { ErroBackend } from "@/lib/backend";
+import { ErroBackend, SEM_EXPLICACAO } from "@/lib/backend";
 import {
   aprovarLote,
   aprovarPendentes,
@@ -1087,7 +1087,7 @@ describe("listarExtratos", () => {
       if (caminho.startsWith("/extratos?")) {
         return { total: 1, limit: 100, offset: 0, itens: [extrato(SISTEMA)] };
       }
-      throw new ErroBackend(500, "O servidor respondeu 500.");
+      throw new ErroBackend(500, SEM_EXPLICACAO);
     });
 
     const resultado = await listarExtratos();
@@ -1177,7 +1177,7 @@ describe("os maços de Extratos: ligados e paresIncompletos", () => {
   it("sem /execucoes, avisa que os pares podem faltar em vez de deixar o maço pela metade em silêncio (#457)", async () => {
     chamarBackend.mockImplementation(async (caminho: string) => {
       if (caminho.startsWith("/extratos?")) return { total: 2, itens: [item(BANCO, "banco"), item("s-1", "sistema")] };
-      throw new ErroBackend(502, "O servidor respondeu 502.");
+      throw new ErroBackend(502, SEM_EXPLICACAO);
     });
     const resultado = await listarExtratos();
     if (!resultado.ok) throw new Error(resultado.erro);
@@ -1199,7 +1199,7 @@ describe("listarMesesFechados", () => {
   });
 
   it("sem a rota, null: a tela não supõe mês aberto", async () => {
-    chamarBackend.mockRejectedValue(new ErroBackend(500, "O servidor respondeu 500."));
+    chamarBackend.mockRejectedValue(new ErroBackend(500, SEM_EXPLICACAO));
     expect(await listarMesesFechados()).toBeNull();
   });
 });
@@ -2026,7 +2026,7 @@ describe("registrarDecisao", () => {
   });
 
   it("dá texto nosso ao 422 de validação do aceite e mantém o texto do backend quando ele explica", async () => {
-    chamarBackend.mockRejectedValueOnce(new ErroBackend(422, "O servidor respondeu 422.", ["outra_chave"]));
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(422, SEM_EXPLICACAO, ["outra_chave"]));
     const generico = await registrarDecisao(BANCO_RECENTE, "lb-1", "valor_do_banco_aceito", undefined, "ls-9");
     expect(generico).toMatchObject({ ok: false, status: 422 });
     expect(generico.ok ? "" : generico.erro).toMatch(/^Só dá para aceitar o valor do banco/);
@@ -2038,7 +2038,7 @@ describe("registrarDecisao", () => {
       erro: "Este mês está fechado. Reabra o mês para mudar as decisões.",
     });
 
-    chamarBackend.mockRejectedValueOnce(new ErroBackend(403, "O servidor respondeu 403."));
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(403, SEM_EXPLICACAO));
     expect(await registrarDecisao(BANCO_RECENTE, "lb-1", "valor_do_banco_desfeito")).toEqual({
       ok: false,
       status: 403,
@@ -2262,16 +2262,24 @@ describe("prazo do upload e da conciliação", () => {
   });
 
   it.each([
-    ["sem Retry-After", undefined],
-    ["com Retry-After", 42],
-  ])("o 429 do upload %s continua com o texto dos envios (#631 não muda)", async (_, segundos) => {
+    [undefined, "Muitos envios seguidos. Espere um minuto e tente de novo."],
+    [42, "Muitos envios seguidos. Tente de novo em 42 segundos."],
+  ])("o 429 do upload fala de envios, com o tempo do Retry-After (%s)", async (segundos, texto) => {
     chamarBackend.mockRejectedValue(new ErroBackend(429, "Rate limit exceeded", [], {}, segundos));
 
     expect(await enviarExtrato(formulario({ arquivo: new File(["x"], "extrato.ofx"), origem: "banco" }))).toEqual({
       ok: false,
       status: 429,
-      erro: "Muitos envios seguidos. Espere um minuto e tente de novo.",
+      erro: texto,
     });
+  });
+
+  it("o 429 de uma leitura ou de uma decisão não fala de envios", async () => {
+    chamarBackend.mockRejectedValue(new ErroBackend(429, "Rate limit exceeded", [], {}, 120));
+    const erro = "Muitas tentativas seguidas. Tente de novo em 2 minutos.";
+
+    expect(await situacaoDoExtrato(BANCO_RECENTE)).toEqual({ ok: false, status: 429, erro });
+    expect(await registrarDecisao(BANCO_RECENTE, "lb-1", "conferida")).toEqual({ ok: false, status: 429, erro });
   });
 
   it("a conciliação vai com prazo próprio", async () => {
@@ -2562,7 +2570,7 @@ describe("fecharMes", () => {
   });
 
   it("um 409 sem texto não diz 'aguardando aprovação': a mesa ainda oferece a ressalva", async () => {
-    chamarBackend.mockRejectedValueOnce(new ErroBackend(409, "O servidor respondeu 409."));
+    chamarBackend.mockRejectedValueOnce(new ErroBackend(409, SEM_EXPLICACAO));
     const resultado = await fecharMes("2026-09");
     expect(resultado).toMatchObject({ ok: false, status: 409 });
     expect(resultado.ok ? "" : resultado.erro).not.toMatch(/aguardando aprovação/);
@@ -2758,7 +2766,7 @@ describe("carregarConciliacaoEmRodadas", () => {
   it("abre a conciliação mesmo quando não dá para saber do fechamento", async () => {
     const execucoes = duasRodadas();
     chamarBackend.mockImplementation(async (caminho: string) => {
-      if (caminho.startsWith("/fechamentos")) throw new ErroBackend(500, "O servidor respondeu 500.");
+      if (caminho.startsWith("/fechamentos")) throw new ErroBackend(500, SEM_EXPLICACAO);
       if (caminho.startsWith("/execucoes")) return { total: 2, limit: 100, offset: 0, itens: execucoes };
       return { extrato_id: BANCO_RECENTE, total: 1, limit: 1000, offset: 0, itens: [itemConciliacao] };
     });

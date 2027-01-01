@@ -90,21 +90,21 @@ export type ContagensConciliacao = {
   divergente_data: number;
 };
 
-/** Só o 401 e o 429 precisam de texto nosso; o resto o FastAPI já explica bem. */
-function traduzir(erro: unknown): Falha {
+/** O 429, com o tempo do `Retry-After` quando ele vem. */
+function limite(motivo: string, segundos: number | undefined): string {
+  if (segundos === undefined) return `${motivo}. Espere um minuto e tente de novo.`;
+  if (segundos < 60) return `${motivo}. Tente de novo em ${segundos} ${segundos === 1 ? "segundo" : "segundos"}.`;
+  const minutos = Math.ceil(segundos / 60);
+  return `${motivo}. Tente de novo em ${minutos} ${minutos === 1 ? "minuto" : "minutos"}.`;
+}
+
+/** Só o 401 e o 429 precisam de texto nosso; o resto o FastAPI já explica bem. `noLimite` é o começo do texto do 429. */
+function traduzir(erro: unknown, noLimite = "Muitas tentativas seguidas"): Falha {
   if (erro instanceof ErroBackend) {
     if (erro.status === 401) {
       return { ok: false, status: 401, erro: "Sua sessão expirou. Entre de novo para continuar." };
     }
-    if (erro.status === 429) {
-      // limite de 10 req/min por IP no upload — mensagem específica, não "erro
-      // inesperado", porque a ação certa é simplesmente esperar
-      return {
-        ok: false,
-        status: 429,
-        erro: "Muitos envios seguidos. Espere um minuto e tente de novo.",
-      };
-    }
+    if (erro.status === 429) return { ok: false, status: 429, erro: limite(noLimite, erro.segundosParaTentar) };
     return { ok: false, status: erro.status, erro: erro.detalhe };
   }
   // o prazo do lib/backend estourou: o servidor aceitou a conexão e não respondeu a tempo
@@ -156,7 +156,7 @@ export async function enviarExtrato(dados: FormData): Promise<Resultado<{ extrat
     );
     return { ok: true, dados: { extratoId: resposta.extrato_id } };
   } catch (erro) {
-    return traduzir(erro);
+    return traduzir(erro, "Muitos envios seguidos");
   }
 }
 
@@ -1580,15 +1580,6 @@ export async function carregarDetalhesDaDivergencia(conciliacaoId: string): Prom
 // numa chamada real de teste levou 6,6 s. 30 s dá folga sem prender a tela.
 const PRAZO_DA_EXPLICACAO_MS = 30_000;
 
-// Limite por minuto da explicação (backend #319): 30 por usuário, e o cache também conta.
-// O texto do 429 do upload ("Muitos envios seguidos") não serve aqui.
-function limiteDaExplicacao(segundos: number | undefined): string {
-  if (segundos === undefined) return "Muitas explicações em pouco tempo. Espere um minuto e tente de novo.";
-  if (segundos < 60) return `Muitas explicações em pouco tempo. Tente de novo em ${segundos} ${segundos === 1 ? "segundo" : "segundos"}.`;
-  const minutos = Math.ceil(segundos / 60);
-  return `Muitas explicações em pouco tempo. Tente de novo em ${minutos} ${minutos === 1 ? "minuto" : "minutos"}.`;
-}
-
 /**
  * Por que uma linha é divergência, em linguagem natural (`POST /explicacoes`).
  * Só as cinco categorias de divergência são elegíveis; a tela nem oferece o
@@ -1628,7 +1619,6 @@ export async function explicarDivergencia(conciliacaoId: string): Promise<Result
     if (erro instanceof ErroBackend && erro.status === 404) {
       return { ok: false, status: 404, erro: LINHA_MUDOU };
     }
-    if (erro instanceof ErroBackend && erro.status === 429) return { ok: false, status: 429, erro: limiteDaExplicacao(erro.segundosParaTentar) };
     if (erro instanceof DOMException && erro.name === "TimeoutError") {
       return {
         ok: false,
@@ -1636,7 +1626,8 @@ export async function explicarDivergencia(conciliacaoId: string): Promise<Result
         erro: "A explicação demorou mais que o normal. Tente de novo em instantes.",
       };
     }
-    return traduzir(erro);
+    // 30 por minuto por pessoa (backend #319), e o cache também conta
+    return traduzir(erro, "Muitas explicações em pouco tempo");
   }
 }
 
@@ -1660,16 +1651,13 @@ const TIPOS_DE_EVENTO = Object.keys({
 
 const TIPOS_DO_VALOR_ACEITO: readonly TipoEvento[] = ["valor_do_banco_aceito", "valor_do_banco_desfeito"];
 
-/** O texto que o `lib/backend` monta quando o FastAPI não manda `detail` em texto (o 422 de validação, por exemplo). */
-const DETALHE_GENERICO = /^O servidor respondeu \d+\.$/;
-
 /**
  * Os erros de aceitar e desfazer o valor do banco (backend #217) com texto nosso quando o backend não explica:
- * o 422 de validação do FastAPI chega como lista e vira "O servidor respondeu 422.".
+ * o 422 de validação do FastAPI chega como lista e vira o `CONFIRA_OS_DADOS`.
  */
 function traduzirDoValorAceito(erro: unknown): Falha {
   const falha = traduzir(erro);
-  if (!(erro instanceof ErroBackend) || ehContaInativa(erro) || !DETALHE_GENERICO.test(erro.detalhe)) return falha;
+  if (!(erro instanceof ErroBackend) || ehContaInativa(erro) || erro.explicado) return falha;
   const texto: Record<number, string> = {
     403: "Seu papel não permite mudar esta decisão.",
     409: "Este mês está fechado. Reabra o mês para mudar as decisões.",

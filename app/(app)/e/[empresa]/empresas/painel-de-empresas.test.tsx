@@ -581,6 +581,15 @@ describe("o cadastro de empresa", () => {
     expect(screen.getByLabelText("CNPJ")).toHaveValue("11.444.777/0001-61");
   });
 
+  it("o campo CNPJ recebe inteiro o número colado com espaços em volta", async () => {
+    const { user } = await formulario();
+
+    await user.click(screen.getByLabelText("CNPJ"));
+    await user.paste("  11.444.777/0001-61 ");
+
+    expect(screen.getByLabelText("CNPJ")).toHaveValue("11.444.777/0001-61");
+  });
+
   it("CNPJ inválido e razão social vazia são recusados na tela, sem chamar a ação", async () => {
     const { user } = await formulario();
 

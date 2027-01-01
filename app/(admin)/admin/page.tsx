@@ -9,7 +9,7 @@ import { FalhaDoPainel } from "./falha";
 import { NavDoAdmin, Paginacao } from "./navegacao";
 import { enderecoDaLista } from "./cobranca";
 import { UFS } from "@/lib/uf";
-import { COOKIE_DA_BUSCA, ROTULO_DA_SITUACAO, SITUACOES, UF_NAO_INFORMADA, agoraEmMs, chaveDaSituacao, classeDoSelo, localDaConta, prazoDoTeste } from "./situacao";
+import { COOKIE_DA_BUSCA, ROTULO_DA_SITUACAO, SITUACOES, UF_NAO_INFORMADA, agoraEmMs, chaveDaSituacao, classeDoSelo, localDaConta, paginaPedida, prazoDoTeste, ultimaPagina } from "./situacao";
 
 type Busca = { situacao?: string; ordem?: string; uf?: string; pagina?: string; com_busca?: string };
 
@@ -26,11 +26,13 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const filtros = await searchParams;
   const busca = filtros.com_busca === "1" ? (await cookies()).get(COOKIE_DA_BUSCA)?.value ?? "" : "";
   const { situacao, ordem, uf } = filtros;
-  const pagina = Number(filtros.pagina) || 1;
+  const pagina = paginaPedida(filtros.pagina);
   const r = await listarContas({ busca, situacao: filtros.situacao, ordem: filtros.ordem, uf: filtros.uf, pagina });
   if (!r.ok && r.status === 401) await redirecionarNoApp("/login");
   // não é da equipe do Ledgr: a rota não existe para a pessoa
   if (!r.ok && (r.status === 403 || r.status === 404)) notFound();
+  const endereco = (n: number) => enderecoDaLista("/admin", { situacao, ordem, uf, com_busca: busca ? "1" : undefined }, n);
+  if (r.ok && pagina > ultimaPagina(r.dados.total)) await redirecionarNoApp(endereco(ultimaPagina(r.dados.total)));
   const agora = agoraEmMs();
   const situacaoAtual = filtros.situacao ?? "";
 
@@ -143,7 +145,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               quantos={r.dados.itens.length}
               total={r.dados.total}
               nome="contas"
-              endereco={(p) => enderecoDaLista("/admin", { situacao, ordem, uf, com_busca: busca ? "1" : undefined }, p)}
+              endereco={endereco}
             />
           </div>
         )}
