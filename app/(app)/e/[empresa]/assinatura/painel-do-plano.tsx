@@ -16,7 +16,6 @@ import {
   type PlanoId,
   type PrecoDoPlano,
 } from "@/lib/assinatura";
-import { COMERCIAL, escreverPara } from "@/lib/contatos";
 import { textoDoLimite, type Limite, type LimitesDaConta } from "@/lib/limites";
 import { useRoteador } from "@/lib/roteador";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
@@ -144,7 +143,6 @@ export function PainelDoPlano({
       }}
       className="extrato-painel fech-painel ass-painel"
       aria-label="Plano escolhido"
-      aria-live="polite"
     >
       {modo === "conta" && (
         <SuaAssinatura
@@ -207,7 +205,7 @@ function SuaAssinatura({
     <>
       <p className="rotulo rotulo-secao" style={{ margin: 0 }}>Sua assinatura · {pendente ? "pagamento pendente" : termina ? "termina no fim do período" : "em dia"}</p>
       <div className="extrato-painel-topo">
-        <h2 className="extrato-painel-nome">{NOME_DO_PLANO[plano]}</h2>
+        <h2 className="extrato-painel-nome" aria-live="polite">{NOME_DO_PLANO[plano]}</h2>
         {!pendente && !termina && <Image src="/mascotes/mascote-joinha.png" alt="" width={1073} height={1173} sizes="56px" className="ass-painel-mascote" />}
       </div>
       {(preco || franquia) && (
@@ -250,7 +248,7 @@ function SuaAssinatura({
           </Passo>
         )}
       </ol>
-      <GerenciarAssinatura />
+      <GerenciarAssinatura texto="Trocar de plano ou de cartão, ver faturas e cancelar." />
     </>
   );
 }
@@ -259,7 +257,7 @@ function SuaAssinatura({
  * O portal do cliente da Stripe, na mesma aba: plano, cartão, faturas e cancelamento ficam lá. Só o admin;
  * para os outros, o texto diz quem gerencia. Uma `ref` trava antes do primeiro `await`.
  */
-function GerenciarAssinatura() {
+function GerenciarAssinatura({ texto }: { texto: string }) {
   const admin = usePapel() === "admin";
   const { refresh } = useRoteador();
   const travado = useRef(false);
@@ -285,7 +283,7 @@ function GerenciarAssinatura() {
 
   return (
     <>
-      <p className="fech-passo-texto ass-painel-texto">Trocar de plano ou de cartão, ver faturas e cancelar.</p>
+      <p className="fech-passo-texto ass-painel-texto">{texto}</p>
       {erro && (
         <p role="alert" className="ass-plano-erro">
           {erro}
@@ -330,7 +328,7 @@ function Comparacao({
     <>
       <p className="rotulo rotulo-secao" style={{ margin: 0 }}>{planoAtual ? "Comparando com o seu plano" : "Plano"}</p>
       <div className="extrato-painel-topo">
-        <h2 className="extrato-painel-nome">{NOME_DO_PLANO[plano]}</h2>
+        <h2 className="extrato-painel-nome" aria-live="polite">{NOME_DO_PLANO[plano]}</h2>
       </div>
       <DadosDoPlano
         preco={preco}
@@ -355,12 +353,7 @@ function Comparacao({
           Neste mês você fez <b>{usadas} conciliações</b>, e este plano inclui até <b>{teto}</b>.
         </p>
       )}
-      <p className="fech-passo-texto ass-painel-texto">Para trocar de plano, fale com a gente.</p>
-      <div className="conc-previa-acoes">
-        <a href={escreverPara(COMERCIAL, "Trocar de plano")} className="btn btn-primary">
-          Fale com a gente para trocar
-        </a>
-      </div>
+      <GerenciarAssinatura texto="A troca de plano é feita na Stripe, em “Gerenciar assinatura”." />
       {aoVoltar && (
         <button type="button" className="fech-link ass-painel-voltar" onClick={aoVoltar}>
           Voltar à sua assinatura
@@ -412,7 +405,7 @@ function ParaAssinar({
     <>
       <p className="rotulo rotulo-secao" style={{ margin: 0 }}>{emTeste || situacao === "sem_plano" ? "Para assinar" : "Para conciliar de novo"}</p>
       <div className="extrato-painel-topo">
-        <h2 className="extrato-painel-nome">{NOME_DO_PLANO[plano]}</h2>
+        <h2 className="extrato-painel-nome" aria-live="polite">{NOME_DO_PLANO[plano]}</h2>
         {emTeste && <Image src="/mascotes/mascote-explicando.png" alt="" width={1000} height={1000} sizes="56px" className="ass-painel-mascote" />}
       </div>
       <DadosDoPlano preco={preco} franquia={franquia} />

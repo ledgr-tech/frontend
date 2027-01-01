@@ -383,7 +383,13 @@ describe("AssinaturaPage", () => {
         await abrir(user, "Essencial");
         expect(within(painel()).getByRole("heading", { name: "Essencial" })).toBeInTheDocument();
         expect(painel()).toHaveTextContent("R$ 150,00 a menos por mês que o Padrão");
-        expect(within(painel()).getByRole("link", { name: "Fale com a gente para trocar" })).toBeInTheDocument();
+        // um caminho só para trocar: o portal, como no próprio plano
+        expect(painel()).toHaveTextContent("A troca de plano é feita na Stripe");
+        expect(within(painel()).getByRole("button", { name: "Gerenciar assinatura" })).toBeEnabled();
+        expect(painel()).not.toHaveTextContent(/fale com a gente/i);
+        // na troca, só o nome do plano é anunciado
+        expect(painel()).not.toHaveAttribute("aria-live");
+        expect(within(painel()).getByRole("heading", { name: "Essencial" })).toHaveAttribute("aria-live", "polite");
 
         await abrir(user, "Avançado");
         expect(painel()).toHaveTextContent("R$ 300,00 a mais por mês que o Padrão");

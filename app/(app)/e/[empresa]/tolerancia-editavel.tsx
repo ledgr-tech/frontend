@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { avisarToleranciaSalva } from "@/lib/eventos";
 import { useRoteador } from "@/lib/roteador";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
@@ -37,6 +37,8 @@ export function ToleranciaEditavel({
   const valido = Number.isInteger(dias) && dias >= 0 && dias <= maximo;
   const mudou = texto !== String(regras.toleranciaDias);
   const confirmarPadrao = !mudou && !salvas && regras.atualizadoEm === null;
+  const foraDoLimite = !valido && texto.trim() !== "";
+  const idAviso = useId();
   const limite = `Escolha de 0 a ${maximo} dias.`;
   const roteador = useRoteador();
   const inativa = useContaInativa();
@@ -96,6 +98,8 @@ export function ToleranciaEditavel({
           inputMode="numeric"
           value={texto}
           disabled={salvando || inativa}
+          aria-invalid={foraDoLimite || undefined}
+          aria-describedby={foraDoLimite || erro ? idAviso : undefined}
           onChange={(evento) => mudar(evento.target.value)}
         />
         <span className="cfg-numero-unidade">{dias === 1 ? "dia" : "dias"}</span>
@@ -129,10 +133,9 @@ export function ToleranciaEditavel({
         </div>
       )}
       <AvisoDeContaInativa />
-      {!valido && texto.trim() !== "" && <p className="cfg-numero-aviso">{limite}</p>}
-      {erro && (
-        <p role="alert" className="cfg-numero-aviso">
-          {erro}
+      {(foraDoLimite || erro) && (
+        <p id={idAviso} role="alert" className="cfg-numero-aviso">
+          {foraDoLimite ? limite : erro}
         </p>
       )}
       {salvas && (

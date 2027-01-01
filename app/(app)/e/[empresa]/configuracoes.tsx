@@ -858,6 +858,12 @@ export function Configuracoes({
         { titulo: "Buscar valor, fornecedor ou data", controle: <span className="cfg-teclas"><Tecla>{ctrl}</Tecla><Tecla>K</Tecla></span> },
         { titulo: "Recolher ou abrir o menu", controle: <span className="cfg-teclas"><Tecla>{ctrl}</Tecla><Tecla>B</Tecla></span> },
         { titulo: "Abrir as configurações", controle: <span className="cfg-teclas"><Tecla>{ctrl}</Tecla><Tecla>,</Tecla></span> },
+        {
+          titulo: "Andar entre as linhas da comparação",
+          descricao: "Com o foco na tabela.",
+          controle: <span className="cfg-teclas"><Tecla>↓</Tecla><Tecla>↑</Tecla> ou <Tecla>J</Tecla><Tecla>K</Tecla></span>,
+        },
+        { titulo: "Abrir a linha da comparação", descricao: "Com o foco na linha.", controle: <span className="cfg-teclas"><Tecla>Enter</Tecla></span> },
         { titulo: "Fechar janelas e menus", controle: <span className="cfg-teclas"><Tecla>Esc</Tecla></span> },
       ],
     },
