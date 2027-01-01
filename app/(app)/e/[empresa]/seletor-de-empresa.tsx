@@ -11,6 +11,7 @@ import { destinoDaTroca } from "@/lib/rotas";
 import type { SituacaoDaEmpresa } from "@/lib/adaptadores";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { caracteresCnpj, formatarCnpj } from "@/lib/cnpj";
+import { normalizarTexto } from "./conciliacoes/[id]/ordenar";
 import { carregarEmpresas, marcarFavorita } from "./empresas/acoes";
 import { ModalDaTela } from "./empresas/modal-da-tela";
 
@@ -49,9 +50,9 @@ function Cabeca({ coluna, ordem, onOrdenar, children }: { coluna: Coluna; ordem:
   );
 }
 
-/** A busca da janela e da tela Empresas: pelo nome, pela razão social ou pelo CNPJ, com ou sem a máscara. */
+/** A busca da janela e da tela Empresas: pelo nome, pela razão social (com ou sem acento) ou pelo CNPJ, com ou sem a máscara. */
 export function combina(empresa: { nome?: string; razaoSocial: string; cnpj: string }, termo: string): boolean {
-  const procurado = termo.trim().toLowerCase();
+  const procurado = normalizarTexto(termo.trim());
   if (!procurado) return true;
   // o CNPJ pode ter letras (o alfanumérico), mas só um termo com dígito procura nele: "Ana" é nome
   const cnpjProcurado = caracteresCnpj(termo);
@@ -61,8 +62,8 @@ export function combina(empresa: { nome?: string; razaoSocial: string; cnpj: str
     .reduce((maior, atual) => (atual.length > maior.length ? atual : maior), "");
   const cnpj = caracteresCnpj(empresa.cnpj);
   return (
-    (empresa.nome ?? "").toLowerCase().includes(procurado) ||
-    empresa.razaoSocial.toLowerCase().includes(procurado) ||
+    normalizarTexto(empresa.nome ?? "").includes(procurado) ||
+    normalizarTexto(empresa.razaoSocial).includes(procurado) ||
     (/\d/.test(cnpjProcurado) && cnpj.includes(cnpjProcurado)) ||
     // "cnpj 12345", "Loja 12.345": o trecho numérico procura no CNPJ; "Empresa 4" e "AB12" seguem só nome
     (digitos.length >= 5 && cnpj.includes(digitos))

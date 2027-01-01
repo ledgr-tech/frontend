@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import localFont from "next/font/local";
 import { PAGINAS_PUBLICAS } from "@/lib/site";
 import "./fonts/fontes.css";
-import { COR_DO_TEMA, DESCRICAO, TITULO, enderecoCanonico } from "./metadados";
+import { COR_DO_TEMA, DESCRICAO, TITULO, enderecoCanonico, previaDoLink } from "./metadados";
 import { Visitas } from "./visitas";
 import "./globals.css";
 
@@ -117,13 +117,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: TITULO,
     description: DESCRICAO,
-    openGraph: {
-      title: "Ledgr · Pare de conciliar extrato à mão.",
-      description: DESCRICAO,
-      siteName: "Ledgr",
-      locale: "pt_BR",
-      type: "website",
-    },
+    openGraph: previaDoLink({ title: "Ledgr · Pare de conciliar extrato à mão.", description: DESCRICAO, caminho: pagina }),
     twitter: { card: "summary_large_image" },
     // cada página pública aponta para si mesma; as telas com login e os passos de um fluxo não têm canônico
     ...(pagina && { alternates: { canonical: enderecoCanonico(pagina) } }),

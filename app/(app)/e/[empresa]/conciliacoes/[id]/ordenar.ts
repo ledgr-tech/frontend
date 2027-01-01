@@ -126,7 +126,8 @@ function valorCasa(valor: number | null, termoEspacos: string, termoValor: strin
   if (formatado.includes(termoEspacos)) return true;
   if (!termoValor) return false;
   const semMoeda = formatado.replace(/r\$\s*/g, "").replace(/\s+/g, "");
-  return semMoeda.includes(termoValor);
+  // sem o ponto de milhar também, como a busca do topo: "1183,90" acha R$ 1.183,90
+  return semMoeda.includes(termoValor) || semMoeda.replaceAll(".", "").includes(termoValor);
 }
 
 /**
@@ -162,7 +163,7 @@ export function recorteDaComparacao(busca: { get(nome: string): string | null })
 /**
  * Busca em memória sobre as linhas já carregadas: descrição (sem diferença de
  * acento ou caixa), data como a tabela mostra ("13/10") e valor do banco ou do
- * sistema escrito como a tela mostra ("1.183,90"), com ou sem "R$".
+ * sistema escrito como a tela mostra ("1.183,90"), com ou sem "R$" e o ponto de milhar.
  */
 export function buscarLinhas(linhas: LinhaComparacao[], termo: string): LinhaComparacao[] {
   const limpo = termo.trim();

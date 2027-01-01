@@ -59,7 +59,10 @@ test("F02 gestor convida somente uma pessoa com papel de analista", async ({ pag
   await expect(convite).toBeHidden();
   const pendentes = page.getByRole("table", { name: "Convites pendentes" });
   await pendentes.getByRole("button", { name: email }).click();
-  await page.getByRole("complementary", { name: "Convite escolhido" }).getByRole("button", { name: "Cancelar convite" }).click();
+  const cancelar = page.getByRole("complementary", { name: "Convite escolhido" }).getByRole("button", { name: "Cancelar convite" });
+  await cancelar.click();
+  await expect(page.getByText("O link do convite deixa de funcionar na hora.")).toBeVisible();
+  await cancelar.click();
   await expect(pendentes.getByRole("button", { name: email })).toHaveCount(0);
 });
 

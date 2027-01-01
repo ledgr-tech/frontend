@@ -370,7 +370,7 @@ export type DadosDasFiguras = Telas & { figuras: Record<string, FiguraCapturada>
  * demonstração, parada na cena que `gravar.mjs --figuras` capturou e recortada nos elementos marcados com
  * data-figura. O espaço vem de largura e altura (da página), reservado antes do arquivo chegar.
  */
-export function FiguraDaTela({ src, id, largura, altura, rotulo }: { src: string; id: string; largura: number; altura: number; rotulo: string }) {
+export function FiguraDaTela({ src, id, largura, altura, rotulo }: { src: string; id: string; largura: number; altura: number; rotulo?: string }) {
   const quadro = useRef<HTMLDivElement>(null);
   // Reserva a proporção desde o início, mas monta o HTML só perto da janela.
   const perto = useInView(quadro, { once: true, margin: "400px 0px" });
@@ -427,7 +427,8 @@ export function FiguraDaTela({ src, id, largura, altura, rotulo }: { src: string
   }, [aplicar, figura]);
 
   return (
-    <div className="ajd-fig" ref={quadro} role="img" aria-label={rotulo} data-menu-recolhido={figura?.menuRecolhido || undefined} style={{ aspectRatio: `${largura} / ${altura}` }}>
+    // sem rótulo, a figura está dentro de um botão que já diz o que ela é
+    <div className="ajd-fig" ref={quadro} {...(rotulo ? { role: "img", "aria-label": rotulo } : { "aria-hidden": true })} data-menu-recolhido={figura?.menuRecolhido || undefined} style={{ aspectRatio: `${largura} / ${altura}` }}>
       {dados && figura ? (
         <Replica
           dados={figura.barra ? { ...dados, barra: figura.barra } : dados}
