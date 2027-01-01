@@ -57,12 +57,12 @@ function blocosDaLista(visiveis: { mes: MesNaLista; linhas: ConciliacaoNaLista[]
   if (como === "mes")
     return visiveis.map(({ mes, linhas }) => ({ chave: mes.chave, cabecalho: <CabecalhoDoMes mes={mes} indisponivel={indisponivel} />, itens: itens(mes, linhas) }));
   if (como === "nenhum") return [{ chave: "todas", cabecalho: null, itens: visiveis.flatMap(({ mes, linhas }) => itens(mes, linhas)) }];
-  // os meses já vêm do mais recente para o mais antigo: cada troca de ano abre um bloco
+  // os meses abertos vêm antes dos fechados: o mesmo ano pode voltar depois de outro, e continua um bloco só
   const anos: { ano: string; meses: typeof visiveis }[] = [];
   for (const visivel of visiveis) {
     const ano = visivel.mes.chave.slice(0, 4);
-    const ultimo = anos.at(-1);
-    if (ultimo?.ano === ano) ultimo.meses.push(visivel);
+    const doAno = anos.find((item) => item.ano === ano);
+    if (doAno) doAno.meses.push(visivel);
     else anos.push({ ano, meses: [visivel] });
   }
   return anos.map(({ ano, meses }) => ({
@@ -401,10 +401,11 @@ function Previa({
       ? plural(pendentes, "pendência", "pendências")
       : "Sem pendência";
   return (
-    <aside ref={ref} className="conc-previa" aria-label="Conciliação escolhida" aria-live="polite" data-tutorial="previa">
-      <span className="rotulo">{tituloDaCompetencia(competencia)}</span>
-      <h2 className="conc-previa-titulo" tabIndex={-1}>{titulo}</h2>
-      <div className="conc-previa-arquivos">
+    <aside ref={ref} className="conc-previa" aria-label="Conciliação escolhida" data-tutorial="previa">
+      {/* na troca são anunciados o mês, o título e os arquivos, que dizem qual é ela; a prévia inteira seria lida a cada escolha */}
+      <span className="rotulo" aria-live="polite">{tituloDaCompetencia(competencia)}</span>
+      <h2 className="conc-previa-titulo" tabIndex={-1} aria-live="polite">{titulo}</h2>
+      <div className="conc-previa-arquivos" aria-live="polite">
         <span className="hist-arquivo">
           <IconeOrigem origem="banco" tamanho={14} />
           <NomeDoArquivo nome={arquivoBanco} />
