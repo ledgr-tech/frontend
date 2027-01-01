@@ -16,7 +16,7 @@ const SE_CONTINUAR = (
  * Sem status, a Server Action nem respondeu: para a pessoa, é o mesmo que o servidor fora.
  * Numa `releitura`, a tela pode ter acabado de gravar: não se afirma que nada mudou.
  */
-export function causaDaFalha(status?: number, releitura = false): {
+function causaDaFalha(status?: number, releitura = false): {
   texto: ReactNode;
   mascote: "neutro" | "tomadas" | "ampulheta" | "porta";
 } {

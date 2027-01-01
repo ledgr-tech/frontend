@@ -155,7 +155,7 @@ export type ListaConciliacaoAPI = CamposDeSaldoAPI & {
 };
 
 /** "2026-09-04" → "04/09", que é o formato da coluna no design. */
-export function paraDiaMes(iso: string): string {
+function paraDiaMes(iso: string): string {
   const [, mes, dia] = iso.split("-");
   return dia && mes ? `${dia}/${mes}` : iso;
 }

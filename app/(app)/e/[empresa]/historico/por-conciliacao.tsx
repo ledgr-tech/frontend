@@ -103,7 +103,7 @@ function caminhoDoHistorico(busca: URLSearchParams): string {
 }
 
 /** O link de outra página do histórico. Leva o filtro junto, que muda no endereço sem passar pelo servidor (#714). */
-export function LinkDaPagina({ pagina, children }: { pagina: number; children: ReactNode }) {
+function LinkDaPagina({ pagina, children }: { pagina: number; children: ReactNode }) {
   const busca = new URLSearchParams(useSearchParams());
   if (pagina === 0) busca.delete("pagina");
   else busca.set("pagina", String(pagina));
@@ -568,7 +568,7 @@ function Previa({
  * Os quadrados das rodadas, ligados pelo fio, com o da rodada que vale cheio: o desenho da faixa
  * da comparação, menor. Só para o olho; quem usa diz a rodada em texto ao lado.
  */
-export function QuadradosDasRodadas({ rodada, rodadas }: { rodada: number; rodadas: number }) {
+function QuadradosDasRodadas({ rodada, rodadas }: { rodada: number; rodadas: number }) {
   return (
     <span className="hist-rodadas" aria-hidden="true">
       {Array.from({ length: rodadas }, (_, indice) => (
