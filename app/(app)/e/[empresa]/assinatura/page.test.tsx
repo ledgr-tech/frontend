@@ -380,6 +380,8 @@ describe("AssinaturaPage", () => {
       it("outra folha compara com o seu plano, com a diferença de um mês, e volta", async () => {
         const user = userEvent.setup();
         await montar(assinante);
+        const regiao = painel().querySelector('[aria-live="polite"]')!;
+        expect(regiao).toHaveTextContent(/^Padrão$/);
         await abrir(user, "Essencial");
         expect(within(painel()).getByRole("heading", { name: "Essencial" })).toBeInTheDocument();
         expect(painel()).toHaveTextContent("R$ 150,00 a menos por mês que o Padrão");
@@ -387,9 +389,10 @@ describe("AssinaturaPage", () => {
         expect(painel()).toHaveTextContent("A troca de plano é feita na Stripe");
         expect(within(painel()).getByRole("button", { name: "Gerenciar assinatura" })).toBeEnabled();
         expect(painel()).not.toHaveTextContent(/fale com a gente/i);
-        // na troca, só o nome do plano é anunciado
+        // na troca, só o nome do plano é anunciado, pela região que já estava na tela
         expect(painel()).not.toHaveAttribute("aria-live");
-        expect(within(painel()).getByRole("heading", { name: "Essencial" })).toHaveAttribute("aria-live", "polite");
+        expect(regiao).toBeInTheDocument();
+        expect(regiao).toHaveTextContent(/^Essencial$/);
 
         await abrir(user, "Avançado");
         expect(painel()).toHaveTextContent("R$ 300,00 a mais por mês que o Padrão");
@@ -688,7 +691,7 @@ describe("AssinaturaPage", () => {
       await montar(montarConta());
       await user.click(within(painel()).getByRole("button", { name: "Assinar o Padrão" }));
       expect(iniciarCheckout).not.toHaveBeenCalled();
-      expect(within(painel()).getByText(aviso)).toBeInTheDocument();
+      expect(within(painel()).getByRole("alert")).toHaveTextContent(aviso);
       await user.click(within(painel()).getByRole("button", { name: "Assinar e pagar agora" }));
       expect(iniciarCheckout).toHaveBeenCalledWith("padrao", "mensal");
     });
