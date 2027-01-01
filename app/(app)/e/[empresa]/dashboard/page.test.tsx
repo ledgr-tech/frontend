@@ -292,11 +292,19 @@ describe("DashboardPage", () => {
     expect(titulos[0].parentElement).toHaveTextContent("2 conciliações");
   });
 
-  it("na troca, só o título da prévia é anunciado", async () => {
+  it("na troca, a prévia anuncia qual é a conciliação, e não os números", async () => {
+    const user = userEvent.setup();
     com();
     await renderizar();
+    await user.click(screen.getByRole("button", { name: "Todas (2)" }));
+    const anunciado = () => [...previa().querySelectorAll("[aria-live]")].map((regiao) => regiao.textContent).join(" · ");
+    const antes = anunciado();
+
+    await user.click(folhas()[1]);
     expect(previa()).not.toHaveAttribute("aria-live");
-    expect(within(previa()).getByRole("heading", { level: 2 })).toHaveAttribute("aria-live", "polite");
+    expect(anunciado()).toContain("Agosto de 2026 · Sem pendência");
+    expect(anunciado()).not.toBe(antes);
+    expect(anunciado()).not.toContain("conciliados");
   });
 
   it("swaps the preview when another sheet is chosen, and opens the comparison on a double click", async () => {

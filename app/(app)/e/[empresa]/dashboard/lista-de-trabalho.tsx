@@ -402,10 +402,10 @@ function Previa({
       : "Sem pendência";
   return (
     <aside ref={ref} className="conc-previa" aria-label="Conciliação escolhida" data-tutorial="previa">
-      <span className="rotulo">{tituloDaCompetencia(competencia)}</span>
-      {/* só o título é anunciado na troca: a prévia inteira seria lida a cada escolha */}
+      {/* na troca são anunciados o mês, o título e os arquivos, que dizem qual é ela; a prévia inteira seria lida a cada escolha */}
+      <span className="rotulo" aria-live="polite">{tituloDaCompetencia(competencia)}</span>
       <h2 className="conc-previa-titulo" tabIndex={-1} aria-live="polite">{titulo}</h2>
-      <div className="conc-previa-arquivos">
+      <div className="conc-previa-arquivos" aria-live="polite">
         <span className="hist-arquivo">
           <IconeOrigem origem="banco" tamanho={14} />
           <NomeDoArquivo nome={arquivoBanco} />
