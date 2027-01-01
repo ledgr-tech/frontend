@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { CHAVE_SAUDACAO, SAUDACOES, escolherSaudacao } from "./saudacoes";
+import { voltouAoLoginSemSair } from "@/lib/sessao-vencida";
+import { CHAVE_SAUDACAO, SAUDACOES, SESSAO_VENCEU, escolherSaudacao } from "./saudacoes";
 
 // a saudação fica sempre em uma linha: a fonte encolhe dentro desse intervalo até caber
 const TITULO_MAX_PX = 44;
@@ -72,7 +73,9 @@ export function Saudacao() {
     }
     // o sorteio (localStorage) e a preferência de movimento só existem no cliente
     setSemAnimacao(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
-    setSaudacao(SAUDACOES[indice]);
+    // quem saiu por conta própria chega sem o `voltar`
+    const venceu = new URLSearchParams(window.location.search).has("voltar") && voltouAoLoginSemSair();
+    setSaudacao(venceu ? SESSAO_VENCEU : SAUDACOES[indice]);
   }, []);
 
   useEffect(() => {

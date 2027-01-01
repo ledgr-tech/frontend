@@ -95,6 +95,10 @@ export default function PrivacidadePage() {
             </li>
             <li>a saudação do login e a contagem de tentativas de entrada;</li>
             <li>
+              se a sessão vence enquanto você escreve: a justificativa, a observação ou o motivo da rejeição, só
+              naquela aba, até você entrar e voltar à mesma comparação, sair da conta ou fechar a aba;
+            </li>
+            <li>
               até fechar a aba: o plano escolhido na página inicial, a tela para onde a Central de ajuda volta e se
               o mascote já acenou.
             </li>
@@ -338,6 +342,7 @@ export default function PrivacidadePage() {
         os <Link href="/termos">Termos de uso</Link>.
       </p>
       <ul>
+        <li>1º de janeiro de 2027: o texto que fica na aba do navegador quando a sessão vence.</li>
         <li>
           30 de dezembro de 2026: os endereços de contato passaram para o domínio do Ledgr, e entraram o
           ImprovMX, que encaminha esses e-mails, e o Gmail, onde a equipe os lê.
