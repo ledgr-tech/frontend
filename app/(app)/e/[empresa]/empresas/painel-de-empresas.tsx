@@ -486,9 +486,9 @@ function PreviaDaEmpresa({
   aoRemover: () => void;
 }) {
   return (
-    <aside ref={ref} className="conc-previa" aria-label="Empresa escolhida" aria-live="polite" data-tutorial="previa">
+    <aside ref={ref} className="conc-previa" aria-label="Empresa escolhida" data-tutorial="previa">
       <span className="rotulo">{ativa ? "Empresa cliente · aberta agora" : "Empresa cliente"}</span>
-      <h2 className="conc-previa-titulo" tabIndex={-1}>{empresa.nome}</h2>
+      <h2 className="conc-previa-titulo" tabIndex={-1} aria-live="polite">{empresa.nome}</h2>
       <DetalhesDaPrevia
         key={empresa.id}
         empresa={empresa}

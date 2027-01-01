@@ -99,6 +99,10 @@ describe("useFavoritaOtimista", () => {
 });
 
 describe("combina", () => {
+  it.each(["pao quente", "PÃO", "padaria sao joao"])("ignora acento e maiúscula: %s", (termo) => {
+    expect(combina({ nome: "Pão Quente", razaoSocial: "Padaria São João Ltda", cnpj: "11222333000144" }, termo)).toBe(true);
+  });
+
   it("acha CNPJ alfanumérico pelas letras e números", () => {
     expect(combina({ razaoSocial: "X", cnpj: "AB12CD34000155" }, "ab12")).toBe(true);
   });
