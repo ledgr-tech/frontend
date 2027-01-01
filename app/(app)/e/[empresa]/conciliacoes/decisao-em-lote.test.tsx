@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { naEmpresa, perguntaAoSair } from "@/tests/aviso-ao-sair";
 import { DecisaoEmLote } from "./decisao-em-lote";
@@ -14,6 +14,27 @@ describe("DecisaoEmLote", () => {
     expect(perguntaAoSair()).toBe(true);
     await user.click(screen.getByRole("button", { name: "Voltar" }));
     expect(perguntaAoSair()).toBe(false);
+  });
+
+  it("o foco vai ao motivo ao abrir a rejeição, e volta ao botão no Voltar", async () => {
+    const user = userEvent.setup();
+    render(<DecisaoEmLote quantidade={2} objeto={{ um: "justificativa", varios: "justificativas" }} onDecidir={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Rejeitar…" }));
+    expect(screen.getByRole("textbox", { name: "Motivo da rejeição (opcional)" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Voltar" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Rejeitar…" })).toHaveFocus());
+  });
+
+  it("com outro lote gravando, a rejeição já aberta espera", async () => {
+    const onDecidir = vi.fn().mockResolvedValue(null);
+    const props = { quantidade: 2, objeto: { um: "justificativa", varios: "justificativas" }, onDecidir };
+    const user = userEvent.setup();
+    const { rerender } = render(<DecisaoEmLote {...props} />);
+    await user.click(screen.getByRole("button", { name: "Rejeitar…" }));
+    rerender(<DecisaoEmLote {...props} desligado />);
+    expect(screen.getByRole("button", { name: "Rejeitar as 2 justificativas" })).toBeDisabled();
+    fireEvent.submit(screen.getByRole("textbox").closest("form")!);
+    expect(onDecidir).not.toHaveBeenCalled();
   });
 
   it("bloqueia a rejeição já aberta se a seleção ultrapassa o limite", async () => {

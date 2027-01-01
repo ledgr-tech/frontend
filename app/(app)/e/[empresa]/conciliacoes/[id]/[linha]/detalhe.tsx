@@ -30,6 +30,7 @@ import { aguardaAprovacao, aprovadaDepois, estaJustificada, valorDoBancoAceito }
 import { juntoComOutras } from "../cartao-lancamento";
 import { parDoOutroLado } from "../par";
 import { aceitarValorNoBackend, podeAceitarValor, pontasDoAceite, ResumoDoAceite } from "../aceite-do-valor";
+import { decididas, decidindo } from "../decididas";
 import { carregarConciliacaoEmRodadas, registrarDecisao } from "../../acoes";
 import { depoisDoDesfazerInterrompido, recusaConfirmada } from "./desfazer-aceite";
 import { AvisoDeContaInativa, useContaInativa } from "../../../conta";
@@ -118,6 +119,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
   const contaInativa = useContaInativa();
   // o botão que abre o formulário some ao abri-lo: o foco vai para o campo, não cai no body
   const campoDaObservacao = useRef<HTMLTextAreaElement>(null);
+  const botaoAceitar = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (aceitando) campoDaObservacao.current?.focus();
   }, [aceitando]);
@@ -300,7 +302,9 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
   function aceitarNoBackend(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     void gravar(async () => {
-      const resposta = await aceitarValorNoBackend(conciliacao.id, linha!, conciliacao.linhas, observacao);
+      const resposta = await decidindo([linha, pontasDoPar.linhaDoPar], () =>
+        aceitarValorNoBackend(conciliacao.id, linha!, conciliacao.linhas, observacao),
+      );
       if (!resposta.ok) {
         if (resposta.status === 401) roteador.push("/login");
         // a linha ou o mês mudaram depois que a tela abriu: relida, ela mostra o que vale agora
@@ -326,6 +330,8 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
 
   function desfazerNoBackend() {
     const pontas = pontasAceitas;
+    // toda saída daqui relê a comparação, que limpa as marcas
+    for (const ponta of pontas) decididas.add(chaveDaLinha(ponta));
     void gravar(async () => {
       let desfeitas = 0;
       for (const ponta of pontas) {
@@ -398,7 +404,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
           {/* no mock, aceitar é na hora, quando o banco tem a linha; com dado do backend (backend #217), só em
               "Valor diverge" e com o formulário que mostra as duas linhas que vão juntas */}
           {podeAceitar && !aceitando && (
-            <button type="button" className="btn btn-primary" onClick={real ? () => setAceitando(true) : aceitar}>
+            <button ref={botaoAceitar} type="button" className="btn btn-primary" onClick={real ? () => setAceitando(true) : aceitar}>
               Aceitar valor do banco
             </button>
           )}
@@ -457,6 +463,7 @@ export function DetalheDivergencia({ painel = false }: { painel?: boolean }) {
                 onClick={() => {
                   setAceitando(false);
                   setErro(null);
+                  requestAnimationFrame(() => botaoAceitar.current?.focus());
                 }}
               >
                 Voltar
