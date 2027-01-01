@@ -201,6 +201,9 @@ function lerCsv(texto) {
   const falta = ["data", "descricao", "valor"].filter((c) => !cab.includes(c));
   if (falta.length) throw new Error(`CSV não tem as colunas obrigatórias ${JSON.stringify(falta)}.`);
   const lancamentos = [];
+  // como o backend: coluna que ele lê, repetida, recusa o arquivo; as outras passam
+  const repetida = ["data", "valor", "descricao", "saldo"].find((c) => cab.filter((nome) => semAcento(nome) === c).length > 1);
+  if (repetida) throw new Error(`Não foi possível fazer o parsing do CSV (linha 1): a coluna ${repetida} aparece mais de uma vez no cabeçalho`);
   const erros = [];
   linhas.slice(1).forEach((linha, i) => {
     const col = Object.fromEntries(linha.split(sep).map((v, j) => [cab[j], v.trim()]));
@@ -620,6 +623,10 @@ const rodadaDe = (b, bancoId) => b.execucoes.filter((e) => e.extrato_banco_id ==
 const LOTE = process.env.LOTE_DE_JUSTIFICATIVAS !== "0";
 const camposDoLote = (lote) => (LOTE ? { lote_id: lote?.id ?? null, lote_tamanho: lote?.tamanho ?? null } : {});
 
+// com a aprovação ligada, o que foi aprovado só muda depois que quem aprovou desfaz a aprovação (backend #164 e #217)
+const TIRAM_A_APROVACAO = new Set(["justificada", "conferida", "justificativa_desfeita", "valor_do_banco_aceito", "valor_do_banco_desfeito"]);
+const presaPelaAprovacao = (decisao) => APROVACAO && decisao?.situacao === "aprovada";
+
 /** Aplica uma decisao; devolve { status, corpo }. */
 function decidir(b, eu, bancoId, chave, tipo, texto, em = agora(), lote = null) {
   const banco = b.extratos.get(bancoId);
@@ -635,7 +642,17 @@ function decidir(b, eu, bancoId, chave, tipo, texto, em = agora(), lote = null) 
   const atual = registro.decisao;
   const texto_ = typeof texto === "string" && texto.trim() ? texto.trim() : null;
 
-  if (tipo === "justificativa_aprovada" || tipo === "justificativa_rejeitada") {
+  if (TIRAM_A_APROVACAO.has(tipo) && presaPelaAprovacao(atual)) {
+    return { status: 409, corpo: { detail: atual.tipo === "valor_do_banco_aceito"
+      ? "Este valor do banco aceito está aprovado. Quem aprovou precisa desfazer a aprovação antes de alterá-lo ou retirá-lo."
+      : "Esta justificativa está aprovada. Quem aprovou precisa desfazer a aprovação antes de alterá-la ou retirá-la." } };
+  }
+  if (tipo === "aprovacao_desfeita") {
+    if (!gestao) return { status: 403, corpo: { detail: "Só o admin ou o gestor aprovam justificativas." } };
+    if (!presaPelaAprovacao(atual)) return { status: 422, corpo: { detail: "Não há aprovação para desfazer nesta linha." } };
+    if (atual.aprovada_por !== eu.nome) return { status: 403, corpo: { detail: "Só quem aprovou pode desfazer a aprovação." } };
+    registro.decisao = { ...atual, situacao: "pendente", aprovada_por: null, aprovada_em: null };
+  } else if (tipo === "justificativa_aprovada" || tipo === "justificativa_rejeitada") {
     if (!gestao) return { status: 403, corpo: { detail: "Só o admin ou o gestor aprovam justificativas." } };
     if ((atual?.tipo !== "justificada" && atual?.tipo !== "valor_do_banco_aceito") || atual.situacao !== "pendente") {
       return { status: 409, corpo: { detail: "Esta justificativa não está aguardando aprovação." } };
@@ -1666,6 +1683,12 @@ const servidor = createServer(async (req, res) => {
         if (linha.status !== "divergente_valor") return json(res, 422, { detail: "Só dá para aceitar o valor do banco numa linha \"Valor diverge\"." });
         if (b.decisoes.get(`${bancoId}|${linha.chave}`)?.decisao?.tipo === "valor_do_banco_aceito") return json(res, 422, { detail: "Esta linha já está conciliada." });
       }
+      // qualquer uma das pontas presa pela aprovação barra as duas; a resposta é a da ponta presa
+      const presa = lados.find((linha) => presaPelaAprovacao(b.decisoes.get(`${bancoId}|${linha.chave}`)?.decisao));
+      if (presa) {
+        const recusa = decidir(b, eu, bancoId, presa.chave, tipo, texto);
+        return json(res, recusa.status, recusa.corpo);
+      }
       const lote = { id: randomUUID(), tamanho: 2 };
       const em = agora();
       const r = decidir(b, eu, bancoId, uma.chave, tipo, texto, em, lote);
@@ -1719,7 +1742,7 @@ const servidor = createServer(async (req, res) => {
       const linha = linhas.get(chave);
       if (!linha) { motivos.nao_encontrada++; continue; }
       if (linha.status.startsWith("match_")) { motivos.nao_diverge++; continue; }
-      if (APROVACAO && b.decisoes.get(`${bancoId}|${chave}`)?.decisao?.situacao === "aprovada") { motivos.aprovada++; continue; }
+      if (presaPelaAprovacao(b.decisoes.get(`${bancoId}|${chave}`)?.decisao)) { motivos.aprovada++; continue; }
       validas.push(chave);
     }
     const lote = validas.length ? { id: randomUUID(), tamanho: validas.length } : null;

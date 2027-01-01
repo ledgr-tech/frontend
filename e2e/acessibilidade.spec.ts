@@ -2,8 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { ehViolacaoConhecida } from "./acessibilidade-conhecidas";
 
-// As regras da WCAG passam por um conjunto pequeno e estável: landing, login, cadastro e a Visão geral depois de
-// entrar. A ordem dos títulos (#734) passa pelas telas do app.
+// As regras da WCAG passam pela landing, login, cadastro, Central de ajuda e telas do app, estas nos dois temas.
+// A ordem dos títulos (#734) passa pelas telas do app.
 
 const EMAIL = "financeiro@telhacerta.com.br";
 const SENHA = "ledgr2026";
@@ -53,11 +53,11 @@ async function violacoesNovas(page: Page, tela: string) {
   return novas;
 }
 
-test("landing, login e cadastro não ganham violação nova de acessibilidade", async ({ page }) => {
-  for (const caminho of ["/", "/login", "/cadastro"] as const) {
+test("as páginas públicas e a Central não ganham violação nova de acessibilidade", async ({ page }) => {
+  for (const caminho of ["/", "/login", "/cadastro", "/termos", "/privacidade", "/novidades", "/ajuda", "/ajuda/comparacao", "/ajuda/conectar-ia"]) {
     const resposta = await page.goto(caminho);
-    expect(resposta?.ok()).toBe(true);
-    expect(await violacoesNovas(page, caminho), caminho).toEqual([]);
+    expect(resposta?.ok(), caminho).toBe(true);
+    expect.soft(await violacoesNovas(page, caminho), caminho).toEqual([]);
   }
 });
 
@@ -74,7 +74,9 @@ test("a Visão geral não ganha violação nova de acessibilidade", async ({ pag
 });
 
 // a tela inteira montada (menu, ajuda e painéis): os testes de cada tela só veem a parte deles (#734)
-test("nas telas do app, os títulos descem um nível de cada vez", async ({ page }) => {
+test("as telas do app não ganham violação nova, nos dois temas, e os títulos descem um nível de cada vez", async ({ page }) => {
+  // são dez telas, cada uma medida duas vezes
+  test.slow();
   const empresa = await entrarSemJanelas(page);
   await page.goto(`/e/${empresa}/dashboard`);
   const comparacao = await page.getByRole("link", { name: /^Abrir a comparação/ }).first().getAttribute("href");
@@ -88,5 +90,14 @@ test("nas telas do app, os títulos descem um nível de cada vez", async ({ page
     await page.waitForLoadState("networkidle");
     const { violations } = await new AxeBuilder({ page }).withRules(["heading-order"]).analyze();
     expect.soft(violations.flatMap((violacao) => violacao.nodes.map((no) => no.html)), tela).toEqual([]);
+    for (const tema of ["claro", "escuro"]) {
+      // as cores trocam com transição: medir no meio dela acusa um contraste que ninguém vê
+      await page.evaluate(async (valor) => {
+        document.documentElement.dataset.tema = valor;
+        const transicoes = document.getAnimations().filter((animacao) => animacao instanceof CSSTransition);
+        await Promise.allSettled(transicoes.map((transicao) => transicao.finished));
+      }, tema);
+      expect.soft(await violacoesNovas(page, tela), `${tela} (${tema})`).toEqual([]);
+    }
   }
 });
