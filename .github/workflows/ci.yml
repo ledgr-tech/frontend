@@ -27,8 +27,8 @@ jobs:
         with:
           # o commit do PR é o merge com a base: o segundo nível é ela, para a comparação abaixo
           fetch-depth: 2
-      # um PR só com texto em docs/ não muda o app: o e2e fica de fora. Este job roda sempre, e é ele que o
-      # merge na main exige; com `paths-ignore` no gatilho, a verificação ficaria pendente para sempre
+      # um PR só com texto em docs/ não muda o app: o e2e fica de fora. Este job e o `ci-ok` rodam sempre:
+      # com `paths-ignore` no gatilho, a verificação que o merge na main exige ficaria pendente para sempre
       - id: mudanca
         if: github.event_name == 'pull_request'
         run: |
@@ -94,3 +94,19 @@ jobs:
           name: e2e-trace-${{ matrix.parte }}
           path: test-results/
           retention-days: 7
+
+  # um nome só para o merge na main exigir: as partes do e2e mudam de nome quando ele é pulado. Roda sempre, porque o
+  # GitHub conta um job pulado como aprovado; e só aceita o e2e pulado no PR que o job `test` viu ser só de docs/
+  ci-ok:
+    needs: [test, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          TEST: ${{ needs.test.result }}
+          E2E: ${{ needs.e2e.result }}
+          SO_DOCS: ${{ needs.test.outputs.so_docs }}
+        run: |
+          echo "test: $TEST, e2e: $E2E, só docs: ${SO_DOCS:-false}"
+          [ "$TEST" = success ] && { [ "$E2E" = success ] || [ "$E2E/$SO_DOCS" = skipped/true ]; }
