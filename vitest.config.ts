@@ -21,5 +21,7 @@ export default defineConfig({
     // — ou seja, é orçamento de tempo, não travamento. Um travamento de verdade
     // continua falhando, só que 15s depois.
     testTimeout: 15_000,
+    // gerado pelo ledgr-visual e conferido lá: 2.897 linhas, quase todas de gestos que aqui ninguém pede
+    coverage: { exclude: ["**/mascote-vivo/motor.js"] },
   },
 });
