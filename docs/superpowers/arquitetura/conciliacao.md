@@ -2,7 +2,9 @@
 
 Como o front fala com o backend nesta área, o que está atrás de flag e o que foi decidido. Movido do CLAUDE.md sem reescrever; mantenha aqui, não no CLAUDE.md.
 
-- **Atalhos da tabela de comparação.** Setas e J/K andam entre as linhas à vista; Enter abre a linha (a janela, ou fixa no painel). Não disparam com o foco em campo, nem com a janela da linha ou o painel lateral abertos. A dica fica acima da tabela.
+- **Atalhos da tabela de comparação.** Com o foco dentro da tabela, setas e J/K andam entre as linhas à vista; o Enter é o do próprio botão da descrição (abre a janela, ou fixa no painel). Fora da tabela a tecla é da página: sem isso, o comando de voz aciona J e K sem querer (WCAG 2.1.4). Não disparam com o foco em campo, nem com a janela da linha ou o painel lateral abertos. A dica fica acima da tabela.
+- **Lotes da comparação.** Um lote por vez (`comATrava`, em `[id]/page.tsx`): enquanto um grava, a faixa da seleção inteira espera, inclusive um formulário já aberto. O Visto e o aceite do valor do banco não têm rota de lote: andam linha a linha (`[id]/acoes-em-lote.ts`), pulam a linha que a pessoa decidiu no meio do caminho (`[id]/decididas.ts`, que o detalhe aberto por cima também marca; vale até a comparação reler), param no que se repetiria em todas (401, 403, 404, 409, 429, 5xx e sem conexão) e dizem quantas faltaram, que continuam selecionadas. Com um deles andando, fechar a aba pergunta. O aceite em lote confirma antes, com a quantidade e a soma das diferenças (`AceitarEmLote`).
+- **Foco ao abrir e fechar um campo da linha.** No painel e na janela, `useFocoDoCampo` (`[id]/foco-do-campo.ts`) leva o foco ao campo aberto e o devolve ao botão usado, só quando ele caiu no `body`.
 
 - **Detalhe em página cheia: Anterior e Próxima.** A página `/conciliacoes/[id]/[linha]` anda na ordem da lista da comparação, com o filtro e a ordem do endereço. Nas pontas o botão fica desligado; com uma linha só, a navegação some. Os links são âncoras com `comEmpresa`: o `Link` do app seria interceptado pelo painel (`(.)[linha]`). O painel lateral continua andando entre as que pedem decisão.
 
