@@ -913,6 +913,8 @@ dialog::backdrop {
   color: color-mix(in srgb, var(--color-text) 66%, transparent);
 }
 .auth-principal { flex: 1; display: flex; align-items: center; justify-content: center; padding: clamp(12px, 3vh, 40px) 0; }
+/* o título da etapa nova recebe o foco pelo código, para o leitor de tela: não é um controle */
+.auth-principal h1:focus { outline: none; }
 .auth-rodape {
   display: flex; flex-wrap: wrap; justify-content: center; align-items: center; text-align: center; gap: 4px 22px;
   font-size: var(--texto-nota); color: color-mix(in srgb, var(--color-text) 66%, transparent);

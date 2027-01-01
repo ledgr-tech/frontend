@@ -126,6 +126,10 @@ export default function PrivacidadePage() {
           cookie para escolher a tela, e ele não vai ao servidor do Ledgr;
         </li>
         <li>
+          a página para onde o login volta e um código que protege o login contra pedidos forjados, até fechar
+          o navegador;
+        </li>
+        <li>
           durante uma entrada, um cadastro ou o aceite de um convite pelo Google, os dados dessa etapa, por
           até 2 horas.
         </li>

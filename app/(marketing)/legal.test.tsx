@@ -18,25 +18,35 @@ const GUARDADO_NO_NAVEGADOR: Record<string, RegExp> = {
   "app/(auth)/login/saudacao.tsx": /a saudação do login/,
   "lib/colunas-do-csv.ts": /as colunas que você apontou num CSV/,
   "lib/empresa-recente.ts": /a última empresa que você abriu, por até 1 ano/,
+  "app/(auth)/acoes.ts": /pelo Google, os dados dessa etapa, por até 2 horas/,
+  "lib/login.ts": /pelo Google, os dados dessa etapa, por até 2 horas/,
   "lib/medidor-de-planos.ts": /o plano escolhido na página inicial/,
   "lib/novidades-vistas.ts": /Novidades/,
   "lib/preferencias.ts": /tutoriais/,
   "lib/tentativas.ts": /a contagem de tentativas de entrada/,
 };
 // só troca o nome de chaves que já existem, apaga a da empresa ou é da demonstração, que nenhuma tela cria mais
-const SEM_DADO_NOVO = ["app/(sem-empresa)/acesso-empresas/limpar-recente.tsx", "lib/chave-do-dono.ts", "lib/mock-data.ts"];
+const SEM_DADO_NOVO = [
+  // a busca do painel da operação do Ledgr, que cliente nenhum abre
+  "app/(admin)/admin/acoes.ts",
+  "app/(sem-empresa)/acesso-empresas/limpar-recente.tsx",
+  "lib/chave-do-dono.ts",
+  "lib/mock-data.ts",
+];
 
 describe("Termos e Privacidade", () => {
   it("a Política diz tudo o que o código grava no navegador, e nenhum cookie que não existe", () => {
     const gravam = ["app", "lib"]
       .flatMap((pasta) => readdirSync(pasta, { recursive: true, encoding: "utf8" }).map((nome) => `${pasta}/${nome.replaceAll("\\", "/")}`))
       .filter((nome) => /\.tsx?$/.test(nome) && !nome.includes(".test."))
-      .filter((nome) => /\.setItem\(|document\.cookie =/.test(readFileSync(nome, "utf8")));
+      .filter((nome) => /\.setItem\(|document\.cookie =|cookies\(\)\)\.set\(|\bpote\.set\(/.test(readFileSync(nome, "utf8")));
     expect(gravam.sort()).toEqual([...Object.keys(GUARDADO_NO_NAVEGADOR), ...SEM_DADO_NOVO].sort());
 
     render(<PrivacidadePage />);
     const politica = document.querySelector("main")!.textContent!.replace(/\s+/g, " ");
     for (const frase of Object.values(GUARDADO_NO_NAVEGADOR)) expect(politica).toMatch(frase);
+    // os dois que o NextAuth grava sozinho, além do da sessão
+    expect(politica).toMatch(/a página para onde o login volta e um código que protege o login/);
     expect(politica).not.toMatch(/aviso de conta inativa/);
   });
 

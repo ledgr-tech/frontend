@@ -24,9 +24,10 @@ export function MolduraAuth({
   const principal = useRef<HTMLElement>(null);
   const tituloAntes = useRef<string | null>(null);
   // A etapa nova troca a tela inteira, e o botão usado some: o foco, que caiu no body, vai ao título dela, e o leitor de
-  // tela o lê (WCAG 2.4.3 e 4.1.3). O primeiro título é o da página que abriu, e quem já tem o foco num campo fica nele
+  // tela o lê (WCAG 2.4.3 e 4.1.3). O primeiro título é o da página que abriu, e quem já tem o foco num campo fica nele.
+  // Os que se digitam (`data-digitando`) ficam de fora: a saudação do login não é etapa, e o cadastro leva o foco sozinho
   useEffect(() => {
-    const titulo = principal.current?.querySelector("h1");
+    const titulo = principal.current?.querySelector<HTMLElement>("h1:not([data-digitando])");
     const texto = titulo?.textContent;
     if (!titulo || !texto) return;
     const trocou = tituloAntes.current !== null && tituloAntes.current !== texto;
