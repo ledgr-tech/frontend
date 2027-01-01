@@ -55,10 +55,10 @@ describe("importarViaIa: limite do envio", () => {
     expect(chamarBackend).not.toHaveBeenCalled();
   });
 
-  it("avisa da possível criação do rascunho após timeout sem repetir o envio", async () => {
+  it("na demora, diz o que fazer, sem repetir o envio", async () => {
     chamarBackend.mockRejectedValueOnce(new DOMException("demorou", "TimeoutError"));
     expect(await importarViaIa(dadosDoArquivo(120))).toMatchObject({
-      ok: false, status: 504, erro: expect.stringContaining("rascunho pode ter sido criado"),
+      ok: false, status: 504, erro: expect.stringContaining("envie de novo: um rascunho sem confirmação não entra em nenhum mês"),
     });
     expect(chamarBackend).toHaveBeenCalledTimes(1);
   });

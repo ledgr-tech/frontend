@@ -210,9 +210,9 @@ describe("ImportarViaIa", () => {
     expect(screen.queryByText("um.json")).not.toBeInTheDocument();
   });
 
-  it("na falha do envio, Tentar de novo reenvia o mesmo arquivo", async () => {
+  it.each([0, 504])("na falha do envio (%s), Tentar de novo reenvia o mesmo arquivo", async (status) => {
     importarViaIa
-      .mockResolvedValueOnce({ ok: false, status: 0, erro: "O Ledgr não conseguiu falar com o servidor agora.", erros: [], totalErros: 0 })
+      .mockResolvedValueOnce({ ok: false, status, erro: "O Ledgr não conseguiu falar com o servidor agora.", erros: [], totalErros: 0 })
       .mockResolvedValueOnce({ ok: true, dados: { importacaoId: "rascunho" } });
     const arquivo = new File(["{}"], "resposta.json", { type: "application/json" });
     const user = userEvent.setup();

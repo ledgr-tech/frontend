@@ -183,6 +183,47 @@ describe("Revisao da importação via IA", () => {
     expect(resumo().getByText(/R\$\s*100,00/)).toBeVisible();
   });
 
+  it("a edição abre com o foco no primeiro campo e o valor com vírgula, e Cancelar devolve o foco", async () => {
+    const user = userEvent.setup();
+    render(<Revisao inicial={{ ...INICIAL, itens: [{ ...LINHA, valor: "-1234.56" }, INICIAL.itens[1]] }} />);
+
+    await user.click(screen.getByRole("button", { name: "Corrigir linha 1" }));
+    expect(screen.getByLabelText("Data (linha 1)")).toHaveFocus();
+    expect(screen.getByLabelText("Valor (linha 1)")).toHaveValue("-1234,56");
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("button", { name: "Corrigir linha 1" })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "Acrescentar linha" }));
+    expect(screen.getByLabelText("Data (nova linha)")).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("button", { name: "Acrescentar linha" })).toHaveFocus();
+  });
+
+  it("salvar, remover e descartar não perdem o foco", async () => {
+    const user = userEvent.setup();
+    acoes.corrigir.mockResolvedValue({ ok: true, dados: { linha: LINHA, resumo: INICIAL.resumo } });
+    acoes.remover.mockResolvedValue({ ok: true, dados: null });
+    acoes.carregar.mockResolvedValue({ ok: true, dados: ATUALIZADO });
+    render(<Revisao inicial={INICIAL} />);
+
+    await user.click(screen.getByRole("button", { name: "Corrigir linha 1" }));
+    await user.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Corrigir linha 1" })).toHaveFocus());
+
+    await user.click(screen.getByRole("button", { name: "Remover linha 1" }));
+    await user.click(screen.getByRole("button", { name: "Manter linha 1" }));
+    expect(screen.getByRole("button", { name: "Remover linha 1" })).toHaveFocus();
+
+    await removerLinha1(user);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remover linha 2" })).toHaveFocus());
+
+    await user.click(screen.getByRole("button", { name: "Descartar importação" }));
+    expect(screen.getByRole("button", { name: "Voltar" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "Descartar importação" })).toHaveFocus();
+    expect(acoes.descartar).not.toHaveBeenCalled();
+  });
+
   it("aceita valor com vírgula na correção e manda o que a pessoa digitou", async () => {
     const user = userEvent.setup();
     acoes.corrigir.mockResolvedValue({ ok: true, dados: { linha: { ...LINHA, valor: "1234.56" }, resumo: { ...INICIAL.resumo, totalEntradas: "1334.56" } } });
