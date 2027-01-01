@@ -14,7 +14,6 @@ import {
   emailDaSessao,
   sessaoAusente,
   chamarBackend,
-  SEM_EXPLICACAO,
 } from "@/lib/backend";
 import { ehContaDeDemonstracao, RECUSA_DEMONSTRACAO } from "@/lib/demo";
 import type { TipoEvento, Decisao } from "@/lib/mock-data";
