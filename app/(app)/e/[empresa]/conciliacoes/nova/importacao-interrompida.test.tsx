@@ -89,6 +89,12 @@ describe("ImportacaoInterrompida", () => {
       expect(linha("CTA_CONTABIL").getByText("Não usada")).toBeInTheDocument();
     });
 
+    it("a tabela, que rola de lado no celular, recebe o foco do teclado e tem nome", async () => {
+      const { user } = montar();
+      await user.tab();
+      expect(screen.getByRole("region", { name: "Colunas encontradas no arquivo" })).toHaveFocus();
+    });
+
     it("os títulos descem um nível de cada vez, aqui e ao apontar as colunas (#734)", async () => {
       const { user } = montar();
       expect(saltosDeTitulo()).toEqual([]);
