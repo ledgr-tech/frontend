@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ProvedorDaConta } from "../conta";
 import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { quadroAntesDoReact } from "@/tests/quadro-adiantado";
 import type { Resultado } from "../conciliacoes/acoes";
 import type { ChaveApi, ChavesDaApi } from "./acoes";
 import { PainelDeChavesApi } from "./painel";
@@ -241,6 +242,28 @@ describe("PainelDeChavesApi", () => {
     await waitFor(() => expect(linha.getByRole("button", { name: "Cancelar" })).toHaveFocus());
     await user.click(linha.getByRole("button", { name: "Revogar" }));
     await waitFor(() => expect(screen.getByText("Chave “Planilha do financeiro” revogada.")).toHaveFocus());
+  });
+
+  it("com a resposta lenta, a falha devolve o foco ao nome, ao criar, e ao Cancelar, ao revogar", async () => {
+    const criacao = Promise.withResolvers<Resultado<{ chave: ChaveApi; token: string }>>();
+    const revogacao = Promise.withResolvers<Resultado<null>>();
+    criarChaveApi.mockReturnValueOnce(criacao.promise);
+    revogarChaveApi.mockReturnValueOnce(revogacao.promise);
+    const user = userEvent.setup();
+    abrir();
+    await user.click(await screen.findByRole("button", { name: "Criar chave" }));
+    await user.type(screen.getByLabelText("Nome"), "Power BI");
+    await user.click(screen.getByRole("button", { name: "Criar chave" }));
+    const linha = within(screen.getByText("Planilha do financeiro").closest("li")!);
+
+    quadroAntesDoReact();
+    await act(async () => criacao.resolve({ ok: false, status: 503, erro: "Fora do ar." }));
+    expect(screen.getByLabelText("Nome")).toHaveFocus();
+
+    await user.click(linha.getByRole("button", { name: "Revogar" }));
+    await user.click(linha.getByRole("button", { name: "Revogar" }));
+    await act(async () => revogacao.resolve({ ok: false, status: 503, erro: "Fora do ar." }));
+    expect(linha.getByRole("button", { name: "Cancelar" })).toHaveFocus();
   });
 
   it("depois da décima chave, o foco vai ao motivo de não dar para criar outra", async () => {

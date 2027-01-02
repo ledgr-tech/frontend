@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { memo, useCallback, useId, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import type { Convite, Pessoa } from "@/lib/adaptadores";
 import { useAcessoPorEmpresa } from "@/lib/empresa-ativa";
 import { dataDeAcesso, prazoValido, type Selecao } from "@/lib/acesso-empresa";
@@ -91,10 +92,9 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
   ) {
     if (emCurso) return;
     /** O botão da confirmação saiu da tela e o foco caiu no body. Quem já foi a outro lugar na espera fica onde está. */
-    const focar = (alvo: () => HTMLElement | null | undefined) =>
-      requestAnimationFrame(() => {
-        if (document.activeElement === document.body) alvo()?.focus();
-      });
+    const focar = (alvo: HTMLElement | null | undefined) => {
+      if (document.activeElement === document.body) alvo?.focus();
+    };
     const confirmava = confirmando === id;
     setEmCurso(id);
     setErroDeAcao("");
@@ -103,13 +103,17 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
     const resposta = await acao().catch(
       (): Resultado<T> => ({ ok: false, status: 0, erro: SEM_SERVIDOR }),
     );
-    setEmCurso(null);
-    setConfirmando(null);
-    if (resposta.ok) {
+    // o foco precisa da tela já trocada: com a resposta lenta, um quadro de espera chega antes do React
+    flushSync(() => {
+      setEmCurso(null);
+      setConfirmando(null);
+      if (!resposta.ok) return;
       aplicar((equipe) => depois(equipe, resposta.dados));
       aoConcluir?.(resposta.dados);
+    });
+    if (resposta.ok) {
       // o painel passa a mostrar outra pessoa: o foco vai ao título, e não ao "Remover" dela
-      if (confirmava) focar(() => painel.current?.querySelector("h2"));
+      if (confirmava) focar(painel.current?.querySelector("h2"));
       // os limites vêm do /me, lido uma vez por carregamento: a faixa e a barra se atualizam relendo a página
       router.refresh();
       return;
@@ -126,7 +130,7 @@ export const PainelDaEquipe = memo(function PainelDaEquipe({
       return;
     }
     setErroNoPainel({ id, texto: resposta.erro });
-    if (confirmava) focar(() => pedido.current);
+    if (confirmava) focar(pedido.current);
   }
 
   function desistir() {

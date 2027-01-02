@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PLANO_SEM_MCP, VOLTA_COM_O_PLANO } from "@/lib/conexao-ia";
 import { PAGINAS } from "../../../../(ajuda)/ajuda/paginas";
@@ -7,6 +7,7 @@ import { ProvedorDaConta } from "../conta";
 import type { ConexaoMcp } from "./acoes";
 import { PainelDeConexoes, textoDasEmpresas } from "./painel";
 import { saltosDeTitulo } from "@/tests/titulos";
+import { quadroAntesDoReact } from "@/tests/quadro-adiantado";
 
 const revogarConexaoMcp = vi.fn();
 vi.mock("./acoes", () => ({ revogarConexaoMcp: (id: string) => revogarConexaoMcp(id) }));
@@ -91,6 +92,19 @@ describe("PainelDeConexoes", () => {
     await user.click(revogar());
     await user.click(revogar());
     expect((await screen.findByText("Revogada")).closest("li")).toHaveFocus();
+  });
+
+  it("com a resposta lenta, a falha ao revogar devolve o foco ao Cancelar", async () => {
+    const espera = Promise.withResolvers<object>();
+    revogarConexaoMcp.mockReturnValueOnce(espera.promise);
+    const user = userEvent.setup();
+    render(<PainelDeConexoes itens={[conexao]} endereco={null} />);
+    await user.click(screen.getByRole("button", { name: "Revogar" }));
+    await user.click(screen.getByRole("button", { name: "Revogar" }));
+
+    quadroAntesDoReact();
+    await act(async () => espera.resolve({ ok: false, status: 503, erro: "Fora do ar." }));
+    expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
   });
 
   it("sem conexões, diz que não há e aponta os passos", () => {

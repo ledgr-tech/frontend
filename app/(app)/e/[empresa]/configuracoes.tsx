@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import Link from "@/lib/link-do-app";
 import { ToleranciaEditavel } from "./tolerancia-editavel";
 import {
@@ -182,11 +183,14 @@ function AcaoDaConta({
   const classeBotao = perigo ? "btn btn-perigo" : "btn btn-secondary";
 
   function fechar() {
-    setAberto(false);
-    setValores({});
-    setErro("");
-    // o botão volta no lugar do formulário: o foco vai para ele, não para o <body>
-    requestAnimationFrame(() => botaoAbrir.current?.focus());
+    // o botão volta no lugar do formulário: o foco vai para ele, não para o <body>. Com a resposta lenta, um
+    // quadro de espera chega antes do React: daí o flushSync
+    flushSync(() => {
+      setAberto(false);
+      setValores({});
+      setErro("");
+    });
+    botaoAbrir.current?.focus();
   }
 
   async function enviarFormulario(evento: FormEvent) {
