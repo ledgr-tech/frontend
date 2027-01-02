@@ -9,6 +9,11 @@ function mesNaFrase(chave: string): string {
   return tituloDaCompetencia(chave).split(" de ")[0].toLowerCase();
 }
 
+/** A taxa como está escrita no gráfico: a diferença entre dois meses sai dos números à vista. */
+function taxaNaTela(taxa: number): number {
+  return Number(formatarPercentual(taxa).replace("%", "").replace(",", "."));
+}
+
 /**
  * A taxa de match mês a mês, pelo mês do extrato, dos seis meses mais recentes. Mora no
  * histórico e aparece também na visão geral. É um fio, não blocos: a cor vai no traço, como
@@ -31,7 +36,7 @@ export function GraficoDeMatch({
   const meses = serie.length;
   const rotulos = rotulosDaSerie(serie);
   const alturas = alturasNoGrafico(serie.map((ponto) => ponto.taxa));
-  const variacao = !parcial && meses > 1 ? atual.taxa - serie[0].taxa : null;
+  const variacao = !parcial && meses > 1 ? taxaNaTela(atual.taxa) - taxaNaTela(serie[0].taxa) : null;
   // no meio de cada fatia da largura, a mesma conta na linha e nos pontos
   const xDe = (indice: number) => ((indice + 0.5) / meses) * 100;
   const fio = serie.map((_, indice) => `${xDe(indice) * meses},${(1 - alturas[indice]) * 100}`).join(" ");
@@ -50,8 +55,9 @@ export function GraficoDeMatch({
         {parcial && <span className="hist-nota">Taxas parciais. Os meses podem estar incompletos.</span>}
         {variacao !== null && (
           <span className="hist-nota">
-            {variacao >= 0 ? "Subiu" : "Caiu"} {formatarPercentual(Math.abs(variacao)).replace("%", "")} pontos
-            desde {mesNaFrase(serie[0].chave)}.
+            {variacao === 0
+              ? `Igual a ${mesNaFrase(serie[0].chave)}.`
+              : `${variacao > 0 ? "Subiu" : "Caiu"} ${formatarPercentual(Math.abs(variacao)).replace("%", "")} pontos desde ${mesNaFrase(serie[0].chave)}.`}
           </span>
         )}
       </div>

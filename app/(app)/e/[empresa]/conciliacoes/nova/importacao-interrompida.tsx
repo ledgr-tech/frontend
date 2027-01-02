@@ -191,7 +191,7 @@ export function ImportacaoInterrompida({
           <h2 id="colunas-encontradas" style={{ margin: "0 0 12px", fontSize: 20, fontWeight: 600 }}>
             Colunas encontradas no arquivo
           </h2>
-          <div className="dash-tabela-rolagem">
+          <div className="dash-tabela-rolagem" role="region" aria-labelledby="colunas-encontradas" tabIndex={0}>
             <table className="table" aria-labelledby="colunas-encontradas">
               <thead>
                 <tr>
