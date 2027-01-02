@@ -8,6 +8,7 @@ import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import type { RegrasDaEmpresa, Resultado } from "./conciliacoes/acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { saltosDeTitulo } from "@/tests/titulos";
+import { quadroAntesDoReact } from "@/tests/quadro-adiantado";
 
 // a tolerância é do backend; aqui as actions devolvem o que ele responderia
 const toleranciaDaUltimaConciliacao = vi.fn<() => Promise<number | null>>();
@@ -500,6 +501,24 @@ describe("Configuracoes", () => {
     expect(trocarSenha).toHaveBeenCalledWith("s3nha-velha", "s3nha-nova");
     expect(await screen.findByRole("status")).toHaveTextContent("Senha trocada.");
     expect(screen.queryByRole("form", { name: "Trocar senha" })).not.toBeInTheDocument();
+  });
+
+  it("com a resposta lenta, trocar a senha devolve o foco ao botão que abriu o formulário", async () => {
+    const espera = Promise.withResolvers<object>();
+    trocarSenha.mockReturnValueOnce(espera.promise);
+    const user = userEvent.setup();
+    abrir();
+    await user.click(secao("Conta"));
+    await user.click(screen.getByRole("button", { name: "Trocar senha" }));
+    const formulario = within(screen.getByRole("form", { name: "Trocar senha" }));
+    await user.type(formulario.getByLabelText("Senha atual"), "s3nha-velha");
+    await user.type(formulario.getByLabelText("Senha nova"), "s3nha-nova");
+    await user.type(formulario.getByLabelText("Repita a senha nova"), "s3nha-nova");
+    await user.click(formulario.getByRole("button", { name: "Trocar senha" }));
+
+    quadroAntesDoReact();
+    await act(async () => espera.resolve({ ok: true }));
+    expect(screen.getByRole("button", { name: "Trocar senha" })).toHaveFocus();
   });
 
   it("cada senha tem o botão de mostrar e ocultar, como no cadastro", async () => {
