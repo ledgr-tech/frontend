@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Decisao, LinhaComparacao, TipoEvento } from "@/lib/mock-data";
 import { useRoteador } from "@/lib/roteador";
@@ -16,7 +16,7 @@ import {
   textoDoLote,
   textoDoVistoEmLote,
 } from "./acoes-em-lote";
-import { decididas, decidindo } from "./decididas";
+import { decididas, decidindo, lotesDeixados } from "./decididas";
 import { decidir } from "./decidir";
 import { situacaoDaLinha } from "./situacao";
 
@@ -25,8 +25,11 @@ import { situacaoDaLinha } from "./situacao";
  * por vez, e uma gravação por vez no círculo de cada linha. As marcas de `decididas.ts` completam: o lote em curso
  * pula a linha que a pessoa decidiu no meio dele.
  *
- * A tela diz o que fazer com a seleção e com o foco: `aoConcluirLote` roda quando o lote foi inteiro, e
- * `aoContinuar`, quando a faixa da seleção ficou na tela.
+ * A trava e as marcas são desta tela: quem sai dela para o lote em sequência antes da próxima linha, e a volta diz
+ * quantas faltaram (`lotesDeixados`).
+ *
+ * A tela diz o que fazer com a seleção e com o foco: `aoConcluirLote` roda quando o lote gravou, com as chaves que
+ * continuam selecionadas, e `aoContinuar`, quando a faixa da seleção ficou na tela.
  */
 export function useDecisoes({
   conciliacao: { estado, substituir, recarregar },
@@ -36,7 +39,7 @@ export function useDecisoes({
 }: {
   conciliacao: ReturnType<typeof useConciliacao>;
   rodada: number;
-  aoConcluirLote: () => void;
+  aoConcluirLote: (semGravar?: string[]) => void;
   aoContinuar: () => void;
 }) {
   const router = useRoteador();
@@ -58,6 +61,31 @@ export function useDecisoes({
   useEffect(() => {
     if (!trava.current.lote) decididas.clear();
   }, [leitura]);
+
+  const saiu = useRef(false);
+  const andando = useRef<{ de: string; fim: Promise<string | null> } | null>(null);
+  // no layout, e não depois da pintura: o endereço já é o da outra tela, e a próxima linha iria com a empresa dela
+  useLayoutEffect(() => {
+    saiu.current = false;
+    return () => {
+      saiu.current = true;
+      if (andando.current) lotesDeixados.set(andando.current.de, andando.current.fim);
+    };
+  }, []);
+  const destaComparacao = conciliacao && `${conciliacao.id}|${conciliacao.extratoSistemaId}`;
+  useEffect(() => {
+    const deixado = destaComparacao && lotesDeixados.get(destaComparacao);
+    if (!deixado) return;
+    let vivo = true;
+    void deixado.then((texto) => {
+      if (!vivo) return;
+      lotesDeixados.delete(destaComparacao);
+      if (texto) setAviso(texto);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [destaComparacao]);
 
   function calar() {
     setAviso(null);
@@ -173,6 +201,7 @@ export function useDecisoes({
     setAndamento("");
     calar();
     try {
+      if (lotesDeixados.size > 0) await Promise.all(lotesDeixados.values());
       return await acao();
     } finally {
       trava.current.lote = false;
@@ -185,19 +214,25 @@ export function useDecisoes({
     linhas: LinhaComparacao[],
     rotulo: string,
     texto: (resultado: ResultadoDoLoteSequencial) => string,
-    rodar: (andamento: Pick<Parameters<typeof marcarVistoEmLote>[0], "mudou" | "onProgresso">) => Promise<ResultadoDoLoteSequencial>,
+    rodar: (andamento: Pick<Parameters<typeof marcarVistoEmLote>[0], "mudou" | "parar" | "onProgresso">) => Promise<ResultadoDoLoteSequencial>,
   ) {
-    if (trava.current.lote || linhas.length === 0 || linhas.length > LIMITE_DO_LOTE) return;
-    const resultado = await comATrava(() =>
+    if (!destaComparacao || trava.current.lote || linhas.length === 0 || linhas.length > LIMITE_DO_LOTE) return;
+    const lote = comATrava(() =>
       rodar({
         mudou: (linha) => decididas.has(chaveDaLinha(linha)),
+        parar: () => saiu.current,
         onProgresso: (feita, total) => setAndamento(`${rotulo}: ${feita} de ${total}`),
       }),
     );
-    if (resultado.status === 401) router.push("/login");
-    // parou no meio: as que faltaram continuam selecionadas, para tentar de novo
-    if (resultado.feitas > 0 && resultado.faltaram === 0) aoConcluirLote();
+    andando.current = { de: destaComparacao, fim: lote.then((fim) => (fim.semGravar.length > 0 ? texto(fim) : null)) };
+    const resultado = await lote;
+    andando.current = null;
+    if (!saiu.current) {
+      if (resultado.status === 401) router.push("/login");
+      if (resultado.feitas > 0) aoConcluirLote(resultado.semGravar);
+    }
     if (resultado.feitas > 0 || resultado.puladas > 0 || resultado.status === 404 || resultado.status === 409) recarregar();
+    if (saiu.current) return;
     flushSync(() => setAviso(texto(resultado)));
     aoContinuar();
   }
