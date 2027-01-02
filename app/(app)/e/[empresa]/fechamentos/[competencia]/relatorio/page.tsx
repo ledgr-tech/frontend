@@ -8,6 +8,7 @@ import { tituloDaCompetencia } from "../../fechamento";
 import { Folha } from "../../folha";
 import { montarRelatorio } from "../../relatorio";
 import { FalhaAoCarregar } from "../../../falha-ao-carregar";
+import { TelaCarregada } from "../../../../../../transicao-de-tela";
 import { Imprimir } from "./imprimir";
 
 /**
@@ -27,7 +28,7 @@ export default async function RelatorioPage({ params, searchParams }: PageProps<
   const dados = resposta.ok ? resposta.dados : null;
 
   return (
-    <div className="rel-pagina">
+    <TelaCarregada className="rel-pagina">
       <div className="rel-barra">
         <Link href={voltar} className="btn btn-ghost">
           <ArrowLeft size={16} aria-hidden />
@@ -50,6 +51,6 @@ export default async function RelatorioPage({ params, searchParams }: PageProps<
       ) : (
         <Folha relatorio={montarRelatorio(resposta.dados)} />
       )}
-    </div>
+    </TelaCarregada>
   );
 }

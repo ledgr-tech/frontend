@@ -4,7 +4,7 @@ import { dadosDaPromocao, type Promocao } from "./promocao";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { pareceUuid } from "@/lib/adaptadores";
-import { ErroBackend, chamarBackend } from "@/lib/backend";
+import { ErroBackend, SEM_EXPLICACAO, chamarBackend } from "@/lib/backend";
 import { ehUf } from "@/lib/uf";
 import type { Falha, Resultado } from "../../(app)/e/[empresa]/conciliacoes/acoes";
 import { ROTULO_DA_ORIGEM, dataDoFiltro, enderecoDaLista } from "./cobranca";
@@ -282,7 +282,7 @@ function traduzir(erro: unknown): Falha {
   // um 422 de validação de campo é o motivo; o de texto (período invertido) chega como o backend escreveu
   if (status === 422 && erro.campos.length > 0) return { ok: false, status, erro: "O motivo precisa ter de 1 a 500 caracteres." };
   // Só os textos conhecidos do painel podem chegar à tela; detalhes internos ficam fora, sem mudar o status.
-  return { ok: false, status, erro: ERROS_DO_PAINEL.has(erro.detalhe) ? erro.detalhe : "Não foi possível concluir agora. Tente de novo em instantes." };
+  return { ok: false, status, erro: ERROS_DO_PAINEL.has(erro.detalhe) ? erro.detalhe : SEM_EXPLICACAO };
 }
 
 /** A busca fica só no cookie do painel; a URL guarda apenas os filtros sem dados pessoais. */
@@ -398,7 +398,7 @@ export async function listarCancelamentos(filtros: { situacao?: string; origem?:
   const q = consultaDaLista(filtros);
   if (!(q instanceof URLSearchParams)) return q;
   if (filtros.situacao === "cancelada" || filtros.situacao === "agendada") q.set("situacao", filtros.situacao);
-  if (filtros.origem && filtros.origem in ROTULO_DA_ORIGEM) q.set("origem", filtros.origem);
+  if (filtros.origem && Object.hasOwn(ROTULO_DA_ORIGEM, filtros.origem)) q.set("origem", filtros.origem);
   type CancelamentoAPI = Omit<Cancelamento, "contaId" | "razaoSocial" | "periodoAtualFim" | "motivo" | "origem"> & {
     conta_id: string;
     razao_social: string;

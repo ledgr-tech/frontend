@@ -1,17 +1,27 @@
 "use client";
 
-import { LazyMotion, MotionConfig, domAnimation, m, useMotionValue, useTransform } from "motion/react";
-import { createContext, useContext, useRef, useSyncExternalStore } from "react";
-import type { CSSProperties, ReactNode } from "react";
+// o `m` vem de "motion/react-m": o módulo "motion/react" monta o `m` e o `motion` juntos, e quem importa um
+// leva o outro com arrastar e animação de layout (~70 KB a mais no pacote), o que anula o LazyMotion
+import { LazyMotion, MotionConfig, domAnimation, useMotionValue, useTransform } from "motion/react";
+import * as m from "motion/react-m";
+import { createContext, useContext } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import { PONTOS_DA_CURVA } from "@/lib/troca-suave";
+import { Reveal as RevealDoApp } from "./efeitos-do-app";
+import { useMovimentoReduzido } from "./movimento-reduzido";
 
-// dentro do app a troca de tela já anima a chegada; os blocos entrando em cascata por cima dela faziam o
+export { useMovimentoReduzido };
+
+// na Central, como no app, a troca de tela já anima a chegada; os blocos entrando em cascata por cima dela faziam o
 // conteúdo levar quase um segundo para assentar (revisão de animações de 29/10)
 const RevelarContexto = createContext(true);
 
 // ponytail: domAnimation (animação + gestos, ~15kb) em vez de domMax.
 // Trocar só se a landing precisar de drag ou layout animation.
-/** `revelar={false}` desliga a entrada dos `Reveal` de dentro: os blocos já chegam no lugar. */
+/**
+ * O site e a Central. As telas do app não o usam: ele traz a biblioteca de animação, e o `Reveal` delas é o de
+ * `efeitos-do-app.tsx`, que `revelar={false}` (a Central) também usa.
+ */
 export function MotionRoot({ children, revelar = true }: { children: ReactNode; revelar?: boolean }) {
   return (
     <RevelarContexto.Provider value={revelar}>
@@ -42,29 +52,16 @@ export function MotionRoot({ children, revelar = true }: { children: ReactNode; 
  * `amount: 0.15` ela ficava em opacidade 0 para sempre, com a tela em branco.
  */
 export function Reveal({
-  children,
   delay = 0,
-  style,
-  className,
   viewport,
-  tutorial,
-}: {
-  children: ReactNode;
+  ...bloco
+}: ComponentProps<typeof RevealDoApp> & {
   delay?: number;
-  style?: CSSProperties;
-  className?: string;
   viewport?: { amount?: number; margin?: string };
-  /** O `data-tutorial` do bloco, para o tutorial do mascote destacar. */
-  tutorial?: string;
 }) {
   const revelar = useContext(RevelarContexto);
-  if (!revelar) {
-    return (
-      <div data-tutorial={tutorial} className={className} style={style}>
-        {children}
-      </div>
-    );
-  }
+  if (!revelar) return <RevealDoApp {...bloco} />;
+  const { children, className, style, tutorial } = bloco;
   return (
     <m.div
       data-reveal
@@ -116,92 +113,6 @@ export function NumeralQueDesce({ children, className }: { children: ReactNode; 
         {children}
       </m.span>
     </span>
-  );
-}
-
-const INK_STROKE_MIN_DISTANCE = 16;
-
-const CONSULTA_MOVIMENTO = "(prefers-reduced-motion: reduce)";
-
-function observarMovimento(atualizar: () => void) {
-  const consulta = window.matchMedia?.(CONSULTA_MOVIMENTO);
-  consulta?.addEventListener?.("change", atualizar);
-  return () => consulta?.removeEventListener?.("change", atualizar);
-}
-
-function lerMovimentoReduzido() {
-  return window.matchMedia?.(CONSULTA_MOVIMENTO).matches ?? false;
-}
-
-// O HTML do servidor já chega parado, inclusive na primeira pintura de quem pediu menos movimento.
-// Os players de cenas passam `noServidor = false`: nascem no primeiro quadro, como a maioria vai ver, e quem
-// pediu menos movimento troca para o quadro parado sem transição (o CSS deles não tem).
-export function useMovimentoReduzido(noServidor = true) {
-  return useSyncExternalStore(observarMovimento, lerMovimentoReduzido, () => noServidor);
-}
-
-// teto de traços ao mesmo tempo, caso o animationend não chegue (bloco escondido não anima)
-const INK_MAX_DROPS = 12;
-
-export function InkHover({
-  children,
-  style,
-  className,
-  tone = "dark",
-  clip = true,
-  as: Tag = "div",
-  "aria-labelledby": rotuladoPor,
-}: {
-  children: ReactNode;
-  style?: CSSProperties;
-  className?: string;
-  tone?: "dark" | "light";
-  clip?: boolean;
-  /** `section` para o bloco que é uma região da tela, com o título em `aria-labelledby` */
-  as?: "div" | "section";
-  "aria-labelledby"?: string;
-}) {
-  const lastPoint = useRef<{ x: number; y: number } | null>(null);
-  const reducedMotion = useMovimentoReduzido();
-
-  return (
-    <Tag
-      className={className}
-      aria-labelledby={rotuladoPor}
-      style={{ position: "relative", overflow: clip ? "hidden" : "visible", ...style }}
-      onMouseMove={(e) => {
-        const bloco = e.currentTarget;
-        const r = bloco.getBoundingClientRect();
-        const x = e.clientX - r.left;
-        const y = e.clientY - r.top;
-
-        const last = lastPoint.current;
-        lastPoint.current = { x, y };
-        if (!last || reducedMotion) return;
-        const dx = x - last.x;
-        const dy = y - last.y;
-        const length = Math.hypot(dx, dy);
-        if (length < INK_STROKE_MIN_DISTANCE) return;
-
-        // o traço vai direto para o DOM, fora do React: mexer o mouse não re-renderiza o bloco inteiro
-        const anteriores = bloco.querySelectorAll(":scope > [data-ink-drop]");
-        if (anteriores.length >= INK_MAX_DROPS) anteriores[0].remove();
-        const drop = document.createElement("span");
-        drop.dataset.inkDrop = "";
-        drop.className = tone === "light" ? "ink-drop ink-drop-light" : "ink-drop";
-        drop.style.left = `${(x + last.x) / 2}px`;
-        drop.style.top = `${(y + last.y) / 2}px`;
-        drop.style.width = `${length}px`;
-        drop.style.transform = `translate(-50%, -50%) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI}deg)`;
-        drop.addEventListener("animationend", () => drop.remove(), { once: true });
-        bloco.append(drop);
-      }}
-      onMouseLeave={() => {
-        lastPoint.current = null;
-      }}
-    >
-      {children}
-    </Tag>
   );
 }
 

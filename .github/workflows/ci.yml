@@ -10,15 +10,36 @@ on:
 permissions:
   contents: read
 
+# no PR, um push novo cancela a execução anterior do mesmo número; push na develop/main não cancela
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      so_docs: ${{ steps.mudanca.outputs.so_docs }}
     steps:
       # fixadas pelo commit, não pela tag (que o dono da action pode mover); o Dependabot atualiza os dois juntos
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # o commit do PR é o merge com a base: o segundo nível é ela, para a comparação abaixo
+          fetch-depth: 2
+      # um PR só com texto em docs/ não muda o app: o e2e fica de fora. Este job e o `ci-ok` rodam sempre:
+      # com `paths-ignore` no gatilho, a verificação que o merge na main exige ficaria pendente para sempre
+      - id: mudanca
+        if: github.event_name == 'pull_request'
+        run: |
+          arquivos=$(git diff --name-only --no-renames HEAD^1 HEAD)
+          if [ -n "$arquivos" ] && ! grep -qv '^docs/' <<< "$arquivos"; then
+            echo "so_docs=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
+          cache: npm
       - run: npm ci
       # só as dependências que vão para produção, e só o que é alto ou crítico:
       # o resto vira PR do Dependabot sem travar o merge de ninguém
@@ -26,25 +47,66 @@ jobs:
       - run: npm run lint
       - run: npm run test
       - run: npm run build
+      # o e2e reusa este build: um artefato, um `next start`, sem segundo `npm run build`.
+      # o `next start` não lê os .map; eles ficam de fora do artefato
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: next-build
+          path: |
+            .next
+            !.next/**/*.map
+            !.next/cache
+            !.next/cache/**
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
 
   # o caminho de todo mês (entrar, conciliar, justificar, fechar) de ponta a ponta, contra o
-  # backend de mentira (scripts/backend-fake.mjs): pega o que os testes de unidade não pegam
+  # backend de mentira (scripts/backend-fake.mjs): pega o que os testes de unidade não pegam.
+  # Em três máquinas, cada uma com o próprio simulador: dentro de uma, os arquivos seguem em fila
   e2e:
+    needs: test
+    if: needs.test.outputs.so_docs != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3]
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
+          cache: npm
       - run: npm ci
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: next-build
+          path: .next
       - run: npx playwright install --with-deps chromium
-      - run: npm run build
+      - run: npm run e2e -- --shard=${{ matrix.parte }}/3
         env:
-          LEDGR_API_URL: http://localhost:8000
-      - run: npm run e2e
+          LEDGR_MEDIR_ABERTURA: "1"
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-trace
+          name: e2e-trace-${{ matrix.parte }}
           path: test-results/
           retention-days: 7
+
+  # um nome só para o merge na main exigir: as partes do e2e mudam de nome quando ele é pulado. Roda sempre, porque o
+  # GitHub conta um job pulado como aprovado; e só aceita o e2e pulado no PR que o job `test` viu ser só de docs/
+  ci-ok:
+    needs: [test, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          TEST: ${{ needs.test.result }}
+          E2E: ${{ needs.e2e.result }}
+          SO_DOCS: ${{ needs.test.outputs.so_docs }}
+        run: |
+          echo "test: $TEST, e2e: $E2E, só docs: ${SO_DOCS:-false}"
+          [ "$TEST" = success ] && { [ "$E2E" = success ] || [ "$E2E/$SO_DOCS" = skipped/true ]; }

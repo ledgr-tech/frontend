@@ -10,6 +10,7 @@ import {
   entrar,
   entrarComGoogle,
   entrarLigandoGoogle,
+  manteveSessaoNaIdaAoGoogle,
   voltarDaIdaAoGoogle,
   entrarNaDemonstracao,
   desativarConta,
@@ -49,7 +50,10 @@ vi.mock("next/navigation", () => ({
 const cookiesGravados = vi.fn();
 const cookiesApagados = vi.fn();
 const cookiesExistentes = new Map<string, string>();
+// os cabeçalhos que o proxy deixa no pedido
+const cabecalhosDoPedido = new Headers();
 vi.mock("next/headers", () => ({
+  headers: async () => cabecalhosDoPedido,
   cookies: async () => ({
     get: (nome: string) =>
       cookiesExistentes.has(nome) ? { name: nome, value: cookiesExistentes.get(nome) } : undefined,
@@ -63,6 +67,12 @@ const emailDaSessao = vi.fn();
 vi.mock("@/lib/backend", async (original) => ({
   ...(await original<typeof import("@/lib/backend")>()),
   emailDaSessao: () => emailDaSessao(),
+}));
+
+// pela mesma razão do jose: aqui só este valor é um token que confere
+vi.mock("@/lib/token", async (original) => ({
+  ...(await original<typeof import("@/lib/token")>()),
+  lerToken: async (token: string) => (token === "jwt-da-sessao" ? { email: "ana@telhacerta.com.br" } : null),
 }));
 
 const fetch = vi.fn();
@@ -367,6 +377,13 @@ describe("entrarComGoogle", () => {
     expect(signIn).toHaveBeenLastCalledWith("google", { redirectTo: "/visao-geral" });
   });
 
+  it("volta à tela do link recebido, que também espera no cookie (#714)", async () => {
+    vi.stubEnv("AUTH_GOOGLE_ID", "client-id");
+    await entrarComGoogle("/fechamentos?mes=2026-09");
+    expect(signIn).toHaveBeenLastCalledWith("google", { redirectTo: "/fechamentos?mes=2026-09" });
+    expect(cookiesGravados).toHaveBeenCalledWith("ledgr-voltar-google", "/fechamentos?mes=2026-09", expect.objectContaining({ httpOnly: true }));
+  });
+
   it("guarda o consentimento num cookie para a volta sem sucesso, e o devolve uma vez só", async () => {
     vi.stubEnv("AUTH_GOOGLE_ID", "client-id");
     await entrarComGoogle("/autorizar-conexao?pedido=Ab_12");
@@ -384,6 +401,35 @@ describe("entrarComGoogle", () => {
     expect(await voltarDaIdaAoGoogle()).toBeNull();
     cookiesExistentes.delete("ledgr-voltar-google");
     expect(await voltarDaIdaAoGoogle()).toBeNull();
+  });
+
+  it("com 'Manter sessão ativa' desmarcada, a escolha espera num cookie httpOnly pela volta", async () => {
+    vi.stubEnv("AUTH_GOOGLE_ID", "client-id");
+    await entrarComGoogle(null, false);
+
+    expect(cookiesGravados).toHaveBeenCalledWith(
+      "ledgr-nao-manter-google",
+      "1",
+      // passa do 1 hora do id_token: quem conclui o cadastro no fim dela ainda leva a escolha
+      expect.objectContaining({ httpOnly: true, sameSite: "lax", path: "/", maxAge: 7200 }),
+    );
+    expect(cookiesGravados.mock.invocationCallOrder[0]).toBeLessThan(signIn.mock.invocationCallOrder[0]);
+  });
+
+  it("marcada, a escolha de uma ida anterior sai; sem dizer nada (repetir a mesma ida), ela fica", async () => {
+    vi.stubEnv("AUTH_GOOGLE_ID", "client-id");
+    await entrarComGoogle();
+    expect(cookiesApagados).not.toHaveBeenCalledWith("ledgr-nao-manter-google");
+    await entrarComGoogle(null, true);
+    expect(cookiesApagados).toHaveBeenCalledWith("ledgr-nao-manter-google");
+    expect(cookiesGravados).not.toHaveBeenCalled();
+  });
+
+  it("diz ao login a escolha que foi ao Google, sem gastá-la", async () => {
+    expect(await manteveSessaoNaIdaAoGoogle()).toBe(true);
+    cookiesExistentes.set("ledgr-nao-manter-google", "1");
+    expect(await manteveSessaoNaIdaAoGoogle()).toBe(false);
+    expect(cookiesApagados).not.toHaveBeenCalled();
   });
 
   it("não chama o NextAuth quando o servidor não tem o provider", async () => {
@@ -428,6 +474,25 @@ describe("cadastrarComGoogle", () => {
       nome: "Ana Souza",
     });
     expect(signIn).toHaveBeenCalledWith("google-cadastro", { redirect: false });
+  });
+
+  it("quem desmarcou 'Manter sessão ativa' antes do Google sai do cadastro com a sessão do navegador", async () => {
+    respostaDoBackend(201, { id: "u", empresa_id: "e", nome: "Ana Souza", email: "ana@gmail.com" });
+    cookiesExistentes.set("authjs.session-token", "jwt-da-sessao");
+    await cadastrarComGoogle(DADOS, "ana@gmail.com");
+    expect(cookiesGravados).not.toHaveBeenCalled();
+
+    respostaDoBackend(201, { id: "u", empresa_id: "e", nome: "Ana Souza", email: "ana@gmail.com" });
+    cookiesExistentes.set("ledgr-nao-manter-google", "1");
+    // o events.signIn do auth.ts apaga a escolha dentro do próprio signIn
+    signIn.mockImplementation(async () => void cookiesExistentes.delete("ledgr-nao-manter-google"));
+    await cadastrarComGoogle(DADOS, "ana@gmail.com");
+    expect(cookiesGravados).toHaveBeenCalledWith("authjs.session-token", "jwt-da-sessao", {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      secure: false,
+    });
   });
 
   it("sem nome, deixa o backend usar o da conta Google", async () => {
@@ -821,6 +886,20 @@ describe("contaDaSessao", () => {
     expect(redirect).toHaveBeenLastCalledWith("/login");
   });
 
+  it("a sessão que acabou leva ao login a tela pedida, para voltar a ela depois de entrar (#714)", async () => {
+    fetch.mockResolvedValue(Response.json({ detail: "Sessão encerrada." }, { status: 401 }));
+    cabecalhosDoPedido.set("x-ledgr-caminho", "/fechamentos?mes=2026-09");
+    try {
+      await expect(contaDaSessao()).rejects.toThrow();
+      expect(redirect).toHaveBeenLastCalledWith("/login?voltar=%2Ffechamentos%3Fmes%3D2026-09");
+      // trocar a senha com a sessão já encerrada também volta à tela em que a pessoa estava
+      await expect(trocarSenha("ledgr2026", "outra-senha-2026")).rejects.toThrow();
+      expect(redirect).toHaveBeenLastCalledWith("/login?voltar=%2Ffechamentos%3Fmes%3D2026-09");
+    } finally {
+      cabecalhosDoPedido.delete("x-ledgr-caminho");
+    }
+  });
+
   it("outra falha do /me segue como conta indisponível", async () => {
     fetch.mockResolvedValue(Response.json({ detail: "fora do ar" }, { status: 503 }));
 
@@ -1007,6 +1086,22 @@ describe("contaDaSessao", () => {
     expect(conta.integracaoSistemaHabilitada).toBe(false);
     expect(conta.empresas[0].integracaoSistemaConfigurada).toBe(false);
   });
+
+  it("sem e-mail no /me (backend anterior), quem diz se é a demonstração é a sessão", async () => {
+    vi.stubEnv("LEDGR_CONTA_TESTE_EMAIL", "demo@ledgr.com.br");
+    fetch.mockImplementation(async () => Response.json({ ...EU, email: undefined }));
+    expect((await contaDaSessao()).demonstracao).toBeUndefined();
+
+    emailDaSessao.mockResolvedValue("demo@ledgr.com.br");
+    expect((await contaDaSessao()).demonstracao).toBe(true);
+  });
+
+  it("diz à tela quando a conta é a de demonstração (#730)", async () => {
+    fetch.mockImplementation(async () => Response.json(EU));
+    expect((await contaDaSessao()).demonstracao).toBeUndefined();
+    vi.stubEnv("LEDGR_CONTA_TESTE_EMAIL", EU.email);
+    expect((await contaDaSessao()).demonstracao).toBe(true);
+  });
 });
 
 describe("salvarPreferencias", () => {
@@ -1024,11 +1119,11 @@ describe("salvarPreferencias", () => {
     expect(JSON.parse(init.body)).toEqual({ tutoriais_dispensados: ["historico"], roteiro_dispensado: false });
   });
 
-  it("não manda ao backend a tela que ele ainda não aceita (ledgr-tech/backend#273): o PATCH inteiro voltaria 422", async () => {
+  it("manda também a tela Empresas, que o backend aceita desde a ledgr-tech/backend#273", async () => {
     fetch.mockResolvedValue(Response.json({}));
 
     await expect(salvarPreferencias({ tutoriaisDispensados: ["historico", "empresas", "configuracoes"], roteiroDispensado: true })).resolves.toBe(true);
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ tutoriais_dispensados: ["historico", "configuracoes"], roteiro_dispensado: true });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ tutoriais_dispensados: ["historico", "empresas", "configuracoes"], roteiro_dispensado: true });
   });
 
   it("na conta de demonstração, não grava na conta: um visitante não esconde o tutorial dos outros", async () => {
@@ -1224,6 +1319,7 @@ describe("aceitarConvite", () => {
     [400, { detail: "Convite inválido ou expirado. Peça um novo convite." }, "convite_invalido"],
     [409, { detail: "E-mail já cadastrado." }, "email_cadastrado"],
     [422, { detail: [{ loc: ["body", "senha"], msg: "curta" }] }, "senha_invalida"],
+    [422, { detail: [{ loc: ["body", "nome"], msg: "longo" }] }, "nome_invalido"],
     [429, { error: "Rate limit exceeded" }, "muitas_tentativas"],
     [500, { detail: "x" }, "falha"],
   ])("com %i responde %s, sem tentar entrar", async (status, corpo, erro) => {

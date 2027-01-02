@@ -1,7 +1,8 @@
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { ehUuid } from "./rotas";
 import { empresaDaRequisicao } from "./rotas-servidor";
-import { lerToken } from "./token";
+import { lerToken, type ClaimsSessao } from "./token";
 
 /**
  * Único ponto de contato com o backend (FastAPI). Roda **só no servidor**:
@@ -23,10 +24,15 @@ const URL_BASE = process.env.LEDGR_API_URL ?? "http://localhost:8000";
  * voltam em menos de um segundo; 30 s cobre a partida a frio do Railway com folga. O estouro
  * chega como `DOMException` "TimeoutError".
  */
-export const PRAZO_PADRAO_MS = 30_000;
+const PRAZO_PADRAO_MS = 30_000;
 
 /** Nomes de cookie do NextAuth v5 — o prefixo `__Secure-` aparece sob https. */
 const COOKIES_SESSAO = ["__Secure-authjs.session-token", "authjs.session-token"];
+
+/** O `detalhe` de quando o backend não explica: o proxy sem corpo. */
+export const SEM_EXPLICACAO = "Não foi possível concluir agora. Tente de novo em instantes.";
+/** O do 422 de validação, que vem em lista: repetir sem mudar nada daria o mesmo erro. */
+export const CONFIRA_OS_DADOS = "Confira os dados e tente de novo.";
 
 export class ErroBackend extends Error {
   constructor(
@@ -45,8 +51,14 @@ export class ErroBackend extends Error {
     /** O `total_erros` desse mesmo 422: a lista `erros` para em 50, e este conta todos. */
     readonly totalErros?: number,
   ) {
-    super(detalhe);
+    // o número vai só no registro técnico: na tela, ele não diz nada a quem usa
+    super(detalhe === SEM_EXPLICACAO || detalhe === CONFIRA_OS_DADOS ? `O servidor respondeu ${status}.` : detalhe);
     this.name = "ErroBackend";
+  }
+
+  /** O `detalhe` é texto do backend, e não um dos nossos de quando ele não diz o motivo. */
+  get explicado() {
+    return this.detalhe !== SEM_EXPLICACAO && this.detalhe !== CONFIRA_OS_DADOS;
   }
 }
 
@@ -61,15 +73,22 @@ export function ehContaInativa(erro: unknown): erro is ErroBackend & { codigo: "
 /**
  * O valor do cookie já **é** o JWT que o backend espera: `auth.ts` troca o
  * encode do NextAuth pra HS256. Sem essa troca precisaria decodificar o JWE e
- * reassinar aqui.
+ * reassinar aqui. Só vale o token que `lerToken` aceita; o resto é sessão ausente. O token e os
+ * claims saem juntos, para o Bearer e as travas do front falarem sempre da mesma pessoa.
  */
-async function tokenDaSessao(): Promise<string | null> {
+async function tokenDaSessao(): Promise<{ token: string; claims: ClaimsSessao } | null> {
   const pote = await cookies();
   for (const nome of COOKIES_SESSAO) {
-    const valor = pote.get(nome)?.value;
-    if (valor) return valor;
+    const token = pote.get(nome)?.value;
+    const claims = token ? await lerToken(token) : null;
+    if (token && claims) return { token, claims };
   }
   return null;
+}
+
+/** O 401 de quem está sem sessão, igual ao do backend: as telas levam ao login. */
+export function sessaoAusente(): ErroBackend {
+  return new ErroBackend(401, "Sessão expirada.");
 }
 
 /**
@@ -78,8 +97,7 @@ async function tokenDaSessao(): Promise<string | null> {
  * navegador a trava via uma conta enquanto o backend recebia a outra.
  */
 export async function emailDaSessao(): Promise<string | null> {
-  const token = await tokenDaSessao();
-  return (token && (await lerToken(token))?.email) || null;
+  return (await tokenDaSessao())?.claims.email || null;
 }
 
 /**
@@ -137,13 +155,12 @@ async function erroDaResposta(resposta: Response): Promise<ErroBackend> {
       for (const item of itens) {
         if (typeof item.msg === "string") mensagens[String(item.loc[1])] ??= item.msg;
       }
-      return new ErroBackend(resposta.status, `O servidor respondeu ${resposta.status}.`, campos, mensagens);
+      return new ErroBackend(resposta.status, CONFIRA_OS_DADOS, campos, mensagens);
     }
   } catch {
     // resposta sem corpo JSON (502 do proxy, timeout do Railway)
   }
-  const detalhe =
-    resposta.status === 429 ? MUITAS_TENTATIVAS : `O servidor respondeu ${resposta.status}.`;
+  const detalhe = resposta.status === 429 ? MUITAS_TENTATIVAS : SEM_EXPLICACAO;
   return new ErroBackend(resposta.status, detalhe, [], {}, segundos);
 }
 
@@ -173,9 +190,9 @@ async function requisitar(caminho: string, init: Opcoes = {}): Promise<Response>
   const emCache = !!publica && typeof next?.revalidate === "number" && next.revalidate > 0;
   const cabecalhos = new Headers(resto.headers);
   if (!publica) {
-    const token = await tokenDaSessao();
-    if (!token) throw new ErroBackend(401, "Sessão expirada.");
-    cabecalhos.set("Authorization", `Bearer ${token}`);
+    const sessao = await tokenDaSessao();
+    if (!sessao) throw sessaoAusente();
+    cabecalhos.set("Authorization", `Bearer ${sessao.token}`);
     // a empresa da aba, conferida no backend a cada chamada (ADR-019); as rotas da conta a ignoram
     const ativa = empresa ?? (await empresaDaRequisicao());
     if (ativa && ehUuid(ativa)) cabecalhos.set("X-Ledgr-Empresa", ativa);
@@ -219,10 +236,25 @@ async function requisitar(caminho: string, init: Opcoes = {}): Promise<Response>
   return resposta;
 }
 
-export async function chamarBackend<T>(caminho: string, init: Opcoes = {}): Promise<T> {
+async function lerResposta(caminho: string, init: Opcoes): Promise<unknown> {
   const resposta = await requisitar(caminho, init);
-  if (resposta.status === 204) return undefined as T;
-  return (await resposta.json()) as T;
+  return resposta.status === 204 ? undefined : resposta.json();
+}
+
+/**
+ * A mesma leitura uma vez por render. O Next já faria isso com o `fetch`, mas o prazo (`signal`) de
+ * `requisitar` desliga a memoização dele. O `cache` do React vale só dentro de um render de Server
+ * Components: acaba com o pedido, então nada passa de uma pessoa, sessão ou empresa para outra, e numa
+ * Server Action ou Route Handler ele não guarda nada (reler depois de gravar vai ao backend).
+ */
+const lerUmaVez = cache((caminho: string) => lerResposta(caminho, {}));
+
+/**
+ * Sem `init` é uma leitura (GET com a sessão e a empresa do pedido), repetida de graça no mesmo render: quem
+ * a recebe divide o objeto com os outros e não o altera. Com `init`, cada chamada vai ao backend.
+ */
+export async function chamarBackend<T>(caminho: string, init?: Opcoes): Promise<T> {
+  return (init ? lerResposta(caminho, init) : lerUmaVez(caminho)) as Promise<T>;
 }
 
 /**

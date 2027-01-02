@@ -1,8 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { decididas } from "../decididas";
 import type { Conciliacao } from "@/lib/mock-data";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { naEmpresa, perguntaAoSair } from "@/tests/aviso-ao-sair";
+import { saltosDeTitulo } from "@/tests/titulos";
 import DetalheDivergenciaPage from "./page";
 import { DetalheDivergencia } from "./detalhe";
 
@@ -179,6 +182,7 @@ describe("DetalheDivergenciaPage", () => {
     render(<DetalheDivergenciaPage />);
 
     expect(await screen.findByText("O que provavelmente aconteceu")).toBeInTheDocument();
+    expect(saltosDeTitulo()).toEqual([]);
     expect(
       screen.getByText("Juros de dois dias de atraso não lançados no sistema."),
     ).toBeInTheDocument();
@@ -386,6 +390,20 @@ describe("DetalheDivergenciaPage", () => {
     expect(carregarConciliacao).toHaveBeenCalledWith(BANCO, SISTEMA);
   });
 
+  it("volta para a tabela no filtro e na ordem de onde a linha abriu (#714)", async () => {
+    const recorte = "status=revisao&direcao=saidas&ordem=-valorBanco";
+    rota.busca = recorte;
+    buscarConciliacao.mockReturnValue(conciliacao);
+    const { unmount } = render(<DetalheDivergenciaPage />);
+    expect(await screen.findByRole("link", { name: "Voltar para a conciliação" })).toHaveAttribute("href", `/conciliacoes/conc-1?${recorte}`);
+    unmount();
+
+    // no painel, quem volta à tabela é a página inteira aberta dele
+    render(<DetalheDivergencia painel />);
+    expect(await screen.findByRole("link", { name: "Próxima divergência" })).toHaveAttribute("href", `/conciliacoes/conc-1/lc-3?${recorte}`);
+    expect(screen.getByRole("link", { name: "Abrir em página inteira" })).toHaveAttribute("href", `/conciliacoes/conc-1/lc-2?${recorte}`);
+  });
+
   /** A conciliação como o backend devolve: a divergência não traz explicação. */
   function doBackend(lc2: Partial<Conciliacao["linhas"][number]>) {
     rota.id = BANCO;
@@ -416,10 +434,10 @@ describe("DetalheDivergenciaPage", () => {
   });
 
   it("has nothing to explain on a line that matched", async () => {
-    doBackend({ status: "match_exato", explicacao: "Bateu: mesmo valor e mesma data nos dois extratos." });
+    doBackend({ status: "match_exato", explicacao: "Conciliado: mesmo valor e mesma data nos dois extratos." });
     render(<DetalheDivergenciaPage />);
 
-    expect(await screen.findByText("Bateu: mesmo valor e mesma data nos dois extratos.")).toBeInTheDocument();
+    expect(await screen.findByText("Conciliado: mesmo valor e mesma data nos dois extratos.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Explicar/ })).not.toBeInTheDocument();
   });
 
@@ -428,6 +446,7 @@ describe("DetalheDivergenciaPage", () => {
     render(<DetalheDivergenciaPage />);
 
     expect(await screen.findByText("O banco cobrou R$ 36 de juros pelo atraso.")).toBeInTheDocument();
+    expect(saltosDeTitulo()).toEqual([]);
     // os Termos prometem o selo em todo texto escrito pela IA
     expect(screen.getByText("Gerada por IA · confira antes de decidir")).toBeInTheDocument();
     expect(document.querySelector(".det-causa img")?.getAttribute("src")).toContain("mascote-lupa");
@@ -469,6 +488,36 @@ describe("DetalheDivergenciaPage", () => {
 
       expect(await screen.findByRole("link", { name: "Voltar para a conciliação" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Fechar" })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Anterior e Próxima na página cheia", () => {
+    it("anda na ordem da lista, com as pontas desligadas", async () => {
+      buscarConciliacao.mockReturnValue(conciliacao);
+      render(<DetalheDivergenciaPage />);
+
+      expect(await screen.findByRole("link", { name: "Anterior" })).toHaveAttribute("href", "/conciliacoes/conc-1/lc-1");
+      expect(screen.getByRole("link", { name: "Próxima" })).toHaveAttribute("href", "/conciliacoes/conc-1/lc-3");
+      expect(screen.getByText("2 de 3")).toBeInTheDocument();
+    });
+
+    it("respeita o filtro e a ordem que vieram da comparação", async () => {
+      rota.busca = "status=revisao";
+      buscarConciliacao.mockReturnValue(conciliacao);
+      render(<DetalheDivergenciaPage />);
+
+      expect(await screen.findByRole("button", { name: "Anterior" })).toBeDisabled();
+      expect(screen.getByRole("link", { name: "Próxima" })).toHaveAttribute("href", "/conciliacoes/conc-1/lc-3?status=revisao");
+      expect(screen.getByText("1 de 2")).toBeInTheDocument();
+    });
+
+    it("com uma linha só, não mostra a navegação", async () => {
+      buscarConciliacao.mockReturnValue({ ...conciliacao, linhas: [conciliacao.linhas[1]] });
+      render(<DetalheDivergenciaPage />);
+
+      expect(await screen.findByRole("link", { name: "Voltar para a conciliação" })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Anterior" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Próxima" })).not.toBeInTheDocument();
     });
   });
 
@@ -556,6 +605,15 @@ describe("DetalheDivergenciaPage", () => {
       carregarConciliacao.mockResolvedValue(respostaDaRodada(linhas, extra));
     }
 
+    it("com a lista cortada e a outra ponta fora dela, não desfaz só metade do aceite", async () => {
+      doBackend([{ ...pontaBanco, decisao: aceito }], { truncada: true, totalLinhas: 12000 });
+      render(<DetalheDivergenciaPage />);
+
+      expect(await screen.findByRole("button", { name: "Desfazer aceite" })).toBeDisabled();
+      expect(screen.getByText(/a outra ainda não foi carregada/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Carregar mais linhas|Recarregar conciliação/ })).toBeEnabled();
+    });
+
     it("com o par à vista, mostra as duas linhas e grava a do banco em chave e a do sistema em outra_chave", async () => {
       doBackend([pontaBanco, pontaSistema]);
       registrarDecisao.mockResolvedValue({ ok: true, dados: { ...aceito, texto: "Juros do boleto." } });
@@ -574,6 +632,33 @@ describe("DetalheDivergenciaPage", () => {
       expect(await screen.findByText("Valor do banco aceito. Aguarda a aprovação do admin ou do gestor.")).toBeInTheDocument();
       // relida, a tela mostra as duas pontas como o backend gravou
       expect(carregarConciliacao.mock.calls.length).toBeGreaterThan(cargas);
+    });
+
+    it("marca as duas pontas para o lote da comparação, aberta atrás, não gravar por cima", async () => {
+      decididas.clear();
+      doBackend([pontaBanco, pontaSistema]);
+      registrarDecisao.mockResolvedValue({ ok: true, dados: aceito });
+      const user = userEvent.setup();
+      render(<DetalheDivergenciaPage />);
+      await user.click(await screen.findByRole("button", { name: "Aceitar valor do banco" }));
+      expect(decididas.size).toBe(0);
+      await user.click(screen.getByRole("button", { name: "Confirmar" }));
+      expect([...decididas].sort()).toEqual(["lb-2", "ls-9"]);
+    });
+
+    it("com a observação escrita, o navegador pergunta antes de fechar a aba, até voltar", async () => {
+      doBackend([pontaBanco, pontaSistema]);
+      const user = userEvent.setup();
+      render(naEmpresa(<DetalheDivergenciaPage />));
+
+      await user.click(await screen.findByRole("button", { name: "Aceitar valor do banco" }));
+      expect(perguntaAoSair()).toBe(false);
+      const formulario = within(screen.getByRole("form", { name: "Aceitar o valor do banco" }));
+      await user.type(formulario.getByLabelText("Observação (opcional)"), "Juros do boleto.");
+      expect(perguntaAoSair()).toBe(true);
+      await user.click(formulario.getByRole("button", { name: "Voltar" }));
+      expect(perguntaAoSair()).toBe(false);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Aceitar valor do banco" })).toHaveFocus());
     });
 
     it("da ponta do sistema, manda a do banco em chave do mesmo jeito", async () => {
@@ -809,6 +894,29 @@ describe("DetalheDivergenciaPage", () => {
       expect(screen.queryByText(/continua com o valor do banco aceito/)).toBeNull();
       expect(screen.queryByText("Aceite desfeito nas duas pontas.")).toBeNull();
       expect(registrarDecisao).toHaveBeenCalledTimes(2);
+    });
+
+    // acima da 10.000ª linha: a releitura volta ao bloco inicial, sem a linha que estava aberta
+    const soOComeco = respostaDaRodada([{ ...pontaBanco, id: "outra-linha" }], { truncada: true, totalLinhas: 10_001 });
+
+    it("confirma o aceite desfeito mesmo quando a releitura não traz mais a linha", async () => {
+      const desfazer = await abrirParAceito();
+      registrarDecisao.mockResolvedValue({ ok: true, dados: null });
+      carregarConciliacao.mockResolvedValue(soOComeco);
+
+      await desfazer();
+      expect(await screen.findByRole("button", { name: "Carregar mais linhas" })).toBeVisible();
+      expect(screen.getByText("Aceite desfeito nas duas pontas.")).toBeVisible();
+    });
+
+    it("diz também o que ficou pela metade quando a releitura não traz mais a linha", async () => {
+      const desfazer = await abrirParAceito();
+      registrarDecisao.mockResolvedValueOnce({ ok: true, dados: null }).mockResolvedValueOnce(semResposta);
+      carregarConciliacao.mockResolvedValue(soOComeco);
+
+      await desfazer();
+      expect(await screen.findByRole("button", { name: "Carregar mais linhas" })).toBeVisible();
+      expect(await screen.findByText(/Não foi possível confirmar se o aceite foi desfeito/)).toBeVisible();
     });
 
     it("mostra a recusa do mês fechado na primeira ponta e só recarrega a tela", async () => {

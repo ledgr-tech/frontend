@@ -37,6 +37,8 @@ describe("cabeçalhos de segurança", () => {
     for (const recurso of ["camera=()", "microphone=()", "geolocation=()"]) {
       expect(politica).toContain(recurso);
     }
+    // o Chrome não conhece mais este nome e escreve um erro no console de toda página
+    expect(politica).not.toContain("browsing-topics");
   });
 
   it("obriga HTTPS nas próximas visitas", async () => {
@@ -52,6 +54,33 @@ describe("cabeçalhos de segurança", () => {
   it("não anuncia que o site roda em Next", async () => {
     const { default: config } = await import("./next.config");
     expect(config.poweredByHeader).toBe(false);
+  });
+
+  it("permite ao Sentry gerar os mapas para upload com Turbopack e credenciais", async () => {
+    vi.stubEnv("TURBOPACK", "1");
+    vi.stubEnv("SENTRY_AUTH_TOKEN", "token-de-teste");
+    vi.stubEnv("SENTRY_ORG", "org-de-teste");
+    vi.stubEnv("SENTRY_PROJECT", "projeto-de-teste");
+    const { default: config } = await import("./next.config");
+    expect(config.productionBrowserSourceMaps).toBe(true);
+  });
+});
+
+describe("atalhos públicos do site", () => {
+  const destino = async (caminho: string) => {
+    const { getRedirectUrl, unstable_getResponseFromNextConfig } = await import("next/experimental/testing/server");
+    const { default: nextConfig } = await import("./next.config");
+    const resposta = await unstable_getResponseFromNextConfig({ url: `http://localhost${caminho}`, nextConfig });
+    return { status: resposta.status, url: getRedirectUrl(resposta) };
+  };
+
+  it("leva /precos e /seguranca ao destino que já existe, sem pedir login", async () => {
+    expect(await destino("/precos")).toEqual({ status: 308, url: "http://localhost/#preco" });
+    expect(await destino("/seguranca")).toEqual({ status: 308, url: "http://localhost/privacidade#seguranca" });
+  });
+
+  it("não inventa destino para /sobre, que a landing não tem", async () => {
+    expect(await destino("/sobre")).toEqual({ status: 200, url: null });
   });
 });
 

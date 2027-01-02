@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Check, FileJson, ShieldCheck } from "lucide-react";
+import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { useRoteador } from "@/lib/roteador";
 import { ARQUIVO_GRANDE_DEMAIS, TAMANHO_MAXIMO_UPLOAD_BYTES } from "@/lib/limite-de-upload";
 import { MensagemErro } from "../../../../../../(auth)/_compartilhado/mensagem-erro";
@@ -37,10 +38,21 @@ export function ImportarViaIa({ prompt }: { prompt: PromptDaIa }) {
   const [arrastando, setArrastando] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  // só a falha do envio oferece "Tentar de novo": recusa na escolha não reenvia o arquivo anterior
+  const [falhouEnvio, setFalhouEnvio] = useState(false);
   const [erros, setErros] = useState<ErroDeCampo[]>([]);
   // a lista para em 50: sem o total, quem corrige esses acha que acabou
   const [totalErros, setTotalErros] = useState(0);
   const trava = useRef(false);
+  // quem saiu da tela durante a espera não é puxado de volta
+  const vivo = useRef(true);
+  useEffect(() => {
+    vivo.current = true;
+    return () => {
+      vivo.current = false;
+    };
+  }, []);
+  useAvisoAoSair(arquivo !== null);
   // o limite vale já na escolha: o arquivo aparece, mas o botão não liga e o motivo fica ao lado dele
   const grandeDemais = arquivo !== null && arquivo.size > TAMANHO_MAXIMO_UPLOAD_BYTES;
 
@@ -48,6 +60,7 @@ export function ImportarViaIa({ prompt }: { prompt: PromptDaIa }) {
     setArquivo(escolhido);
     setErro(null);
     setErros([]);
+    setFalhouEnvio(false);
   }
 
   async function enviar(e: FormEvent) {
@@ -57,22 +70,36 @@ export function ImportarViaIa({ prompt }: { prompt: PromptDaIa }) {
     setEnviando(true);
     setErro(null);
     setErros([]);
+    setFalhouEnvio(false);
+    let navegando = false;
     try {
       const dados = new FormData();
       dados.append("arquivo", arquivo);
       const r = await importarViaIa(dados);
       if (!r.ok) {
+        // 401 é sessão expirada: de volta ao login, em vez de um texto na tela
+        if (r.status === 401) {
+          if (vivo.current) roteador.push("/login");
+          return;
+        }
         setErro(r.erro);
         setErros(r.erros);
         setTotalErros(r.totalErros);
+        // no 504 o rascunho pode ter sido criado: reenviar abre outro, e o que ninguém confirmar vence sem entrar no mês
+        setFalhouEnvio(r.erros.length === 0);
         return;
       }
-      roteador.push(`/conciliacoes/nova/ia/${r.dados.importacaoId}`);
+      // a trava segue fechada até a revisão abrir: outro clique criaria um segundo rascunho
+      navegando = true;
+      if (vivo.current) roteador.push(`/conciliacoes/nova/ia/${r.dados.importacaoId}`);
     } catch {
       setErro(SEM_SERVIDOR);
+      setFalhouEnvio(true);
     } finally {
-      trava.current = false;
-      setEnviando(false);
+      if (!navegando) {
+        trava.current = false;
+        setEnviando(false);
+      }
     }
   }
 
@@ -104,9 +131,19 @@ export function ImportarViaIa({ prompt }: { prompt: PromptDaIa }) {
             event.preventDefault();
             setArrastando(false);
             if (inativa) return;
-            const solto = event.dataTransfer.files[0];
+            const soltos = Array.from(event.dataTransfer.files);
+            if (soltos.length > 1) {
+              setErros([]);
+              setFalhouEnvio(false);
+              return setErro("Solte um arquivo por vez.");
+            }
+            const solto = soltos[0];
             if (!solto) return;
-            if (!/\.(json|txt)$/i.test(solto.name)) return setErro("O arquivo da IA precisa ser JSON ou TXT.");
+            if (!/\.(json|txt)$/i.test(solto.name)) {
+              setErros([]);
+              setFalhouEnvio(false);
+              return setErro("O arquivo da IA precisa ser JSON ou TXT.");
+            }
             escolher(solto);
           }}
         >
@@ -137,8 +174,14 @@ export function ImportarViaIa({ prompt }: { prompt: PromptDaIa }) {
             disabled={inativa}
             onChange={(e) => {
               // cancelar a janela de escolha não apaga o arquivo que já estava
-              const escolhido = e.target.files?.[0];
+              const lista = e.target.files ? Array.from(e.target.files) : [];
               e.target.value = "";
+              if (lista.length > 1) {
+                setErros([]);
+                setFalhouEnvio(false);
+                return setErro("Solte um arquivo por vez.");
+              }
+              const escolhido = lista[0];
               if (escolhido) escolher(escolhido);
             }}
           />
@@ -176,13 +219,18 @@ export function ImportarViaIa({ prompt }: { prompt: PromptDaIa }) {
             {enviando ? "Lendo o arquivo…" : "Importar e conferir"}
             {!enviando && <ArrowRight aria-hidden="true" />}
           </button>
+          {falhouEnvio && arquivo && !grandeDemais && !comErros && (
+            <button type="submit" className="btn btn-secondary" disabled={enviando || inativa}>
+              Tentar de novo
+            </button>
+          )}
         </div>
         <AvisoDeContaInativa />
         {/* embaixo do botão, no painel preso ao topo: debaixo do cartão do arquivo, o aviso caía fora da janela */}
         {aviso && <MensagemErro id="erro-importacao-ia">{aviso}</MensagemErro>}
         <p className="nova-nota">
           <ShieldCheck aria-hidden="true" />
-          <span>O Ledgr não usa nenhuma IA: ele só recebe o arquivo que você traz. Nada entra no sistema antes de você confirmar.</span>
+          <span>Nesta importação, o Ledgr não usa IA: ele só recebe o arquivo que você traz. Nada entra no sistema antes de você confirmar.</span>
         </p>
       </aside>
     </form>

@@ -1,11 +1,9 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ElementType, ReactNode } from "react";
+import { TelaCarregada } from "../../../transicao-de-tela";
 
 // Esqueleto de filete, sem shimmer: gradiente animado brigaria com a calma
 // editorial do sistema. A forma imita o bloco que vai chegar, para a página não
 // pular de lugar quando o conteúdo entra.
-//
-// ponytail: isso existe porque o mock é localStorage, logo client-only. Com um
-// backend de verdade, Server Components + Suspense resolvem sem esqueleto nenhum.
 
 export function Barra({
   largura = "100%",
@@ -20,7 +18,7 @@ export function Barra({
 }
 
 /** Cabeçalho de tela: título, uma linha de apoio e o botão da direita. */
-export function EsqueletoCabecalho() {
+function EsqueletoCabecalho() {
   return (
     <div className="dash-cabecalho">
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -51,9 +49,9 @@ export function EsqueletoTabela({ linhas = 5, colunas = 5 }: { linhas?: number; 
  * Casca de uma tela do app enquanto o conteúdo carrega. `aria-busy` avisa leitor
  * de tela; o texto escondido dá a mesma notícia para quem não vê a forma.
  */
-export function EsqueletoTela({ children }: { children?: React.ReactNode }) {
+export function EsqueletoTela({ children, caixa: Caixa = TelaCarregada }: { children?: ReactNode; caixa?: ElementType }) {
   return (
-    <div aria-busy="true">
+    <Caixa aria-busy="true">
       <span className="visualmente-oculto" role="status">
         Carregando…
       </span>
@@ -61,6 +59,6 @@ export function EsqueletoTela({ children }: { children?: React.ReactNode }) {
       <div style={{ padding: "32px 0 56px", display: "flex", flexDirection: "column", gap: 36 }}>
         {children ?? <EsqueletoTabela />}
       </div>
-    </div>
+    </Caixa>
   );
 }

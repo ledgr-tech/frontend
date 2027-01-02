@@ -1,11 +1,12 @@
 "use server";
 
 import { ehDataIso, pareceUuid } from "@/lib/adaptadores";
-import { ErroBackend, chamarBackend, ehContaInativa, emailDaSessao } from "@/lib/backend";
+import { ErroBackend, chamarBackend, ehContaInativa, emailDaSessao, sessaoAusente } from "@/lib/backend";
 import { RECUSA_DEMONSTRACAO, ehContaDeDemonstracao } from "@/lib/demo";
 import { ARQUIVO_GRANDE_DEMAIS, TAMANHO_MAXIMO_UPLOAD_BYTES } from "@/lib/limite-de-upload";
 import { conciliar, situacaoDoExtrato, verificarNovaVersao, type Falha, type Resultado } from "../../acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { VALOR_INVALIDO, valorParaOBackend } from "./[id]/valor-da-linha";
 
 /**
  * Importação do relatório de lançamentos via IA (backend #158/#159, PRs #172 e #173; front #224 e #225): o
@@ -31,7 +32,16 @@ export type ResumoDoRascunho = {
 
 export type LinhaDoRascunho = { id: string; numero: number; data: string; valor: string; descricao: string };
 
-export type Rascunho = { id: string; resumo: ResumoDoRascunho; total: number; itens: LinhaDoRascunho[] };
+/** Uma página do rascunho. O resumo é sempre o do rascunho inteiro. */
+export type Rascunho = {
+  id: string;
+  resumo: ResumoDoRascunho;
+  total: number;
+  /** A página que veio, a partir de 1: a pedida pode não existir mais. */
+  pagina: number;
+  porPagina: number;
+  itens: LinhaDoRascunho[];
+};
 
 /** O que falhou na leitura do arquivo: o texto e, quando o backend lista, cada campo errado. */
 export type FalhaDaImportacao = Falha & { erros: ErroDeCampo[]; totalErros: number };
@@ -50,8 +60,10 @@ type ResumoAPI = {
   saldo_data?: string | null;
 };
 type LinhaAPI = { id: string; numero: number; data: string; valor: string | number; descricao: string };
+type RascunhoAPI = { importacao_id: string; resumo: ResumoAPI; total: number; itens: LinhaAPI[] };
 
-const LIMITE_DE_LINHAS = 1000;
+/** O teto do backend por página. */
+const LINHAS_POR_PAGINA = 1000;
 
 function resumo(r: ResumoAPI): ResumoDoRascunho {
   return {
@@ -120,9 +132,13 @@ export async function importarViaIa(
     const r = await chamarBackend<{ importacao_id: string; quantidade_lancamentos: number }>("/importacoes-ia", {
       method: "POST",
       corpo,
+      signal: AbortSignal.timeout(120_000),
     });
     return { ok: true, dados: { importacaoId: r.importacao_id, quantidade: r.quantidade_lancamentos } };
   } catch (erro) {
+    if (erro instanceof DOMException && erro.name === "TimeoutError") {
+      return { ok: false, status: 504, erro: "A resposta demorou, e não dá para saber se o arquivo chegou. Espere um minuto e envie de novo: um rascunho sem confirmação não entra em nenhum mês.", erros: [], totalErros: 0 };
+    }
     return {
       ...traduzir(erro),
       erros: erro instanceof ErroBackend ? erro.erros : [],
@@ -203,7 +219,9 @@ export async function importarDoSistema(
       totalErros: 0,
     };
   }
-  if (process.env.LEDGR_CONTA_TESTE_EMAIL && ehContaDeDemonstracao(await emailDaSessao())) {
+  const email = await emailDaSessao();
+  if (!email) return traduzirDoSistema(sessaoAusente());
+  if (ehContaDeDemonstracao(email)) {
     return { ok: false, status: 403, erro: RECUSA_DEMONSTRACAO, erros: [], totalErros: 0 };
   }
   try {
@@ -217,14 +235,25 @@ export async function importarDoSistema(
   }
 }
 
-/** O rascunho e suas linhas (até 1.000: a tela avisa se há mais). */
-export async function carregarRascunho(id: string): Promise<Resultado<Rascunho>> {
+/** Uma página do rascunho. Se a pedida ficou vazia (a última linha dela foi removida), vem a última que existe. */
+export async function carregarRascunho(id: string, pedida = 1): Promise<Resultado<Rascunho>> {
   if (!ehUuid(id)) return { ok: false, status: 404, erro: "Importação não encontrada." };
-  try {
-    const r = await chamarBackend<{ importacao_id: string; resumo: ResumoAPI; total: number; itens: LinhaAPI[] }>(
-      `/importacoes-ia/${id}?limit=${LIMITE_DE_LINHAS}`,
+  const ler = (pagina: number) =>
+    chamarBackend<RascunhoAPI>(
+      `/importacoes-ia/${id}?limit=${LINHAS_POR_PAGINA}${pagina > 1 ? `&offset=${(pagina - 1) * LINHAS_POR_PAGINA}` : ""}`,
     );
-    return { ok: true, dados: { id: r.importacao_id, resumo: resumo(r.resumo), total: r.total, itens: r.itens.map(linha) } };
+  // Server Action é endpoint público: a página vira offset na URL do backend, então só entra inteiro positivo
+  let pagina = Number.isSafeInteger(pedida) && pedida > 1 && Number.isSafeInteger((pedida - 1) * LINHAS_POR_PAGINA) ? pedida : 1;
+  try {
+    let r = await ler(pagina);
+    if (r.itens.length === 0 && pagina > 1) {
+      pagina = Math.max(1, Math.ceil(r.total / LINHAS_POR_PAGINA));
+      r = await ler(pagina);
+    }
+    return {
+      ok: true,
+      dados: { id: r.importacao_id, resumo: resumo(r.resumo), total: r.total, pagina, porPagina: LINHAS_POR_PAGINA, itens: r.itens.map(linha) },
+    };
   } catch (erro) {
     return traduzir(erro);
   }
@@ -240,6 +269,14 @@ function soOsCampos(campos: CamposDaLinha): CamposDaLinha | null {
 }
 
 const CAMPOS_INVALIDOS: Falha = { ok: false, status: 422, erro: "Preencha a data, o valor e a descrição." };
+const VALOR_RECUSADO: Falha = { ok: false, status: 422, erro: VALOR_INVALIDO };
+
+/** Converte o valor para o ponto do backend. Sem isso, "120,50" chega como texto e o backend recusa. */
+function camposComValorDoBackend(campos: CamposDaLinha): CamposDaLinha | Falha {
+  const valor = valorParaOBackend(campos.valor);
+  if (valor === null) return VALOR_RECUSADO;
+  return { ...campos, valor };
+}
 
 /** Falha de uma linha: o backend manda cada campo em `erros`; aqui vira uma frase só. */
 function falhaDeLinha(erro: unknown): Falha {
@@ -257,10 +294,12 @@ export async function corrigirLinhaDoRascunho(
   if (!ehUuid(id) || !ehUuid(linhaId)) return { ok: false, status: 404, erro: "Lançamento não encontrado." };
   const corpo = soOsCampos(campos);
   if (!corpo) return CAMPOS_INVALIDOS;
+  const enviado = camposComValorDoBackend(corpo);
+  if ("ok" in enviado) return enviado;
   try {
     const r = await chamarBackend<{ lancamento: LinhaAPI; resumo: ResumoAPI }>(`/importacoes-ia/${id}/lancamentos/${linhaId}`, {
       method: "PATCH",
-      corpo,
+      corpo: enviado,
     });
     return { ok: true, dados: { linha: linha(r.lancamento), resumo: resumo(r.resumo) } };
   } catch (erro) {
@@ -285,10 +324,12 @@ export async function acrescentarLinhaAoRascunho(
   if (!ehUuid(id)) return { ok: false, status: 404, erro: "Importação não encontrada." };
   const corpo = soOsCampos(campos);
   if (!corpo) return CAMPOS_INVALIDOS;
+  const enviado = camposComValorDoBackend(corpo);
+  if ("ok" in enviado) return enviado;
   try {
     const r = await chamarBackend<{ lancamento: LinhaAPI; resumo: ResumoAPI }>(`/importacoes-ia/${id}/lancamentos`, {
       method: "POST",
-      corpo,
+      corpo: enviado,
     });
     return { ok: true, dados: { linha: linha(r.lancamento), resumo: resumo(r.resumo) } };
   } catch (erro) {

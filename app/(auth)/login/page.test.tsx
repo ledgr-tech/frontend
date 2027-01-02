@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import LoginPage from "./page";
 import { SAUDACOES } from "./saudacoes";
+import { entrouNoApp, voltouAoLoginSemSair } from "@/lib/sessao-vencida";
 import { LIMITE_TENTATIVAS, registrarSenhaErrada } from "@/lib/tentativas";
 
 const push = vi.fn();
@@ -16,6 +17,7 @@ const abrirSessao = vi.fn();
 const entrarNaDemonstracao = vi.fn();
 const entrarComGoogle = vi.fn();
 const voltarDaIdaAoGoogle = vi.fn(async (): Promise<string | null> => null);
+const manteveSessaoNaIdaAoGoogle = vi.fn(async () => true);
 const entrarLigandoGoogle = vi.fn();
 const emailParaLigarGoogle = vi.fn(async (): Promise<string | null> => null);
 vi.mock("../acoes", () => ({
@@ -25,6 +27,7 @@ vi.mock("../acoes", () => ({
   entrarComGoogle: (...args: unknown[]) => entrarComGoogle(...args),
   entrarNaDemonstracao: (...args: unknown[]) => entrarNaDemonstracao(...args),
   voltarDaIdaAoGoogle: () => voltarDaIdaAoGoogle(),
+  manteveSessaoNaIdaAoGoogle: () => manteveSessaoNaIdaAoGoogle(),
 }));
 
 const FALHA_DE_SESSAO = "Não foi possível abrir a sessão. Tente de novo em instantes.";
@@ -169,10 +172,9 @@ describe("LoginPage", () => {
   it("offers Google as the only alternative sign-in when the demo is on", () => {
     vi.stubEnv("NEXT_PUBLIC_LEDGR_DEMO_ABERTA", "1");
     render(<LoginPage />);
-    // o botão mostra só o símbolo do Google; o nome fica para leitor de tela
+    // o nome fica à vista, e não só para leitor de tela
     const google = screen.getByRole("button", { name: "Entrar com Google" });
-    expect(google).toHaveAttribute("aria-label", "Entrar com Google");
-    expect(google).not.toHaveTextContent(/\S/);
+    expect(google).toHaveTextContent("Entrar com Google");
     expect(google.querySelector("svg")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Certificado digital" })).not.toBeInTheDocument();
   });
@@ -183,18 +185,25 @@ describe("LoginPage", () => {
     expect(screen.queryByText("ou")).not.toBeInTheDocument();
   });
 
-  it("signs in with Google through the demo shortcut, without validating the empty fields", async () => {
+  it("starts the demo on click, without waiting for animations or validating the empty fields", async () => {
     vi.stubEnv("NEXT_PUBLIC_LEDGR_DEMO_ABERTA", "1");
-    const user = userEvent.setup();
+    const resposta = Promise.withResolvers<boolean>();
+    entrarNaDemonstracao.mockReturnValueOnce(resposta.promise);
     render(<LoginPage />);
 
-    await user.click(screen.getByRole("button", { name: "Entrar com Google" }));
+    const botao = screen.getByRole("button", { name: "Entrar com Google" });
+    fireEvent.click(botao);
 
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/visao-geral"));
     // a conta de teste fica no servidor: o navegador não manda credencial nenhuma
-    expect(entrarNaDemonstracao).toHaveBeenCalledWith(true);
+    expect(entrarNaDemonstracao).toHaveBeenCalledExactlyOnceWith(true);
     expect(abrirSessao).not.toHaveBeenCalled();
+    expect(botao).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Entrando…" })).toBeDisabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+
+    await act(async () => resposta.resolve(true));
+    expect(push).toHaveBeenCalledWith("/visao-geral");
   });
 
   it("shows the session failure when the server refuses the demo shortcut", async () => {
@@ -233,6 +242,20 @@ describe("LoginPage", () => {
     expect(entrarComGoogle).toHaveBeenCalledTimes(1);
     expect(entrarNaDemonstracao).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Entrar com Google" })).toBeDisabled();
+  });
+
+  it("leva ao Google a escolha de manter a sessão", async () => {
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_GOOGLE", "1");
+    entrarComGoogle.mockResolvedValue(false);
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.click(screen.getByRole("button", { name: "Entrar com Google" }));
+    expect(entrarComGoogle).toHaveBeenLastCalledWith(null, true);
+
+    await user.click(screen.getByRole("checkbox", { name: "Manter sessão ativa" }));
+    await user.click(screen.getByRole("button", { name: "Entrar com Google" }));
+    expect(entrarComGoogle).toHaveBeenLastCalledWith(null, false);
   });
 
   // Next 16 rejeita a action com o redirect enquanto a página já vai ao Google: não pode piscar erro
@@ -341,6 +364,14 @@ describe("LoginPage", () => {
     await waitFor(() => expect(abrirSessao).toHaveBeenCalledWith("outra@telhacerta.com.br", "ledgr2026", true));
   });
 
+  it.each(["google=email_com_senha", "error=AccessDenied"])("na volta do Google (?%s), a caixa fica como a pessoa deixou", async (volta) => {
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_GOOGLE", "1");
+    manteveSessaoNaIdaAoGoogle.mockResolvedValueOnce(false);
+    window.history.replaceState(null, "", `/login?${volta}`);
+    render(<LoginPage />);
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Manter sessão ativa" })).not.toBeChecked());
+  });
+
   it("se o vínculo falha por um erro do servidor, o botão volta a ser o Entrar comum", async () => {
     vi.stubEnv("NEXT_PUBLIC_LEDGR_GOOGLE", "1");
     emailParaLigarGoogle.mockResolvedValueOnce("ana@telhacerta.com.br");
@@ -395,6 +426,16 @@ describe("LoginPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Não foi possível entrar com o Google. Tente de novo em instantes.",
     );
+  });
+
+  it("o erro da volta do Google não leva o foco à saudação sorteada", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.99);
+    window.history.replaceState(null, "", "/login?error=AccessDenied");
+    render(<LoginPage />);
+
+    await screen.findByRole("alert");
+    expect(screen.getByRole("heading", { level: 1 })).not.toHaveAccessibleName(SAUDACOES[0]);
+    expect(document.body).toHaveFocus();
   });
 
   it("shows a generic sign-in failure for a NextAuth error that is not Google's (A-05)", async () => {
@@ -540,13 +581,23 @@ describe("LoginPage", () => {
     });
   });
 
-  it("shows the loading state, then signs in and redirects to the overview", async () => {
+  it("starts signing in on submit and ignores a second submission while waiting for the server", async () => {
+    const resposta = Promise.withResolvers<{ ok: true }>();
+    abrirSessao.mockReturnValueOnce(resposta.promise);
     render(<LoginPage />);
-    await preencherEEntrar("financeiro@telhacerta.com.br", "ledgr2026");
+    fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "financeiro@telhacerta.com.br" } });
+    fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "ledgr2026" } });
+    const botao = screen.getByRole<HTMLButtonElement>("button", { name: "Entrar" });
+    fireEvent.click(botao);
 
-    expect(screen.getByRole("button", { name: "Entrando…" })).toBeDisabled();
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/visao-geral"));
     expect(abrirSessao).toHaveBeenCalledWith("financeiro@telhacerta.com.br", "ledgr2026", true);
+    expect(screen.getByRole("button", { name: "Entrando…" })).toBeDisabled();
+    fireEvent.submit(botao.form!);
+    expect(abrirSessao).toHaveBeenCalledOnce();
+    expect(push).not.toHaveBeenCalled();
+
+    await act(async () => resposta.resolve({ ok: true }));
+    expect(push).toHaveBeenCalledWith("/visao-geral");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -559,6 +610,42 @@ describe("LoginPage", () => {
     } finally {
       window.history.replaceState(null, "", "/");
     }
+  });
+
+  it("volta à tela do link que a pessoa recebeu (#714)", async () => {
+    const tela = "/e/3f1c0d5e-8a42-4b77-9c31-0d9e4a6f1b20/fechamentos?mes=2026-09";
+    window.history.replaceState(null, "", `/login?voltar=${encodeURIComponent(tela)}`);
+    render(<LoginPage />);
+    await preencherEEntrar("financeiro@telhacerta.com.br", "ledgr2026");
+    await waitFor(() => expect(push).toHaveBeenCalledWith(tela));
+  });
+
+  it("quem estava no app e caiu no login lê que a sessão venceu; quem chegou por um link, ou saiu, não", () => {
+    const venceu = () => screen.queryByRole("heading", { level: 1, name: "Sua sessão venceu. Entre de novo." });
+    const daTela = "/login?voltar=%2Fe%2F3f1c0d5e-8a42-4b77-9c31-0d9e4a6f1b20%2Fextratos";
+    window.history.replaceState(null, "", daTela);
+    const peloLink = render(<LoginPage />);
+    expect(venceu()).not.toBeInTheDocument();
+    peloLink.unmount();
+
+    entrouNoApp();
+    window.history.replaceState(null, "", "/login");
+    const saiu = render(<LoginPage />);
+    expect(venceu()).not.toBeInTheDocument();
+    saiu.unmount();
+
+    window.history.replaceState(null, "", daTela);
+    render(<LoginPage />);
+    expect(venceu()).toBeInTheDocument();
+    expect(voltouAoLoginSemSair()).toBe(false);
+  });
+
+  it("a demonstração não vai à empresa do link, que não é da conta dela (#714)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_DEMO_ABERTA", "1");
+    window.history.replaceState(null, "", "/login?voltar=%2Fe%2F3f1c0d5e-8a42-4b77-9c31-0d9e4a6f1b20%2Fextratos");
+    render(<LoginPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Entrar com Google" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/visao-geral"));
   });
 
   it("um voltar para fora do site leva à visão geral", async () => {

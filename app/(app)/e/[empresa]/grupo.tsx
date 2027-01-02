@@ -39,7 +39,7 @@ export function Grupo({
         </h2>
         <span className="grupo-meta">{resumo}</span>
       </div>
-      <div id={`${id}-corpo`} className="grupo-corpo" hidden={fechado}>
+      <div id={`${id}-corpo`} className="grupo-corpo" inert={fechado} aria-hidden={fechado || undefined}>
         {children}
       </div>
     </section>

@@ -15,30 +15,36 @@ preenchimento**, filete carregando a estrutura, identidade tipográfica.
 
 - **O dourado é para seis coisas:** a ação principal (`.btn-primary`, "Nova
   conciliação"), o foco do teclado, o status "atenção", desde 27/09 o rótulo
-  de cartão flutuante (o `h6` do cartão de lançamento e o do assistente, que
+  de cartão flutuante (o do cartão de lançamento e o do assistente, que
   aparecem por cima da tela), desde 02/10 o fio da linha das rodadas e, desde
   29/10, o envio dos extratos (as folhas da Nova conciliação e o "Enviar nova
   versão", que é o primário da casa). A lista oficial fica no comentário do
   `.app-shell`, em `globals.css`. Texto em dourado usa o tom 700: o base
   (`#b68235`) tem só 3:1 sobre o fundo. Hover e seleção usam `--tinta-hover` /
   `--tinta-ativa`, neutros. Cabeçalho de tabela, aba selecionada, rótulo pequeno
-  (`h6`) fora de cartão flutuante, item ativo do menu, botão fantasma
+  (`.rotulo`) fora de cartão flutuante, item ativo do menu, botão fantasma
   (`.btn-ghost`), link de ação dentro de lista ("Revisar") e numeral decorativo
   não são dourados. Fora da lista, por serem sinal pequeno e não acento: as etiquetas
   "Próximo passo", "Ativa" e "Aberta agora" e o contador de Avisos usam o dourado claro
-  (`.tag-accent`). Na landing o dourado também leva o olho: numerais romanos, fio das
-  trilhas, sublinhado do hero e links do rodapé.
+  (`.tag-accent`). Na landing o dourado também leva o olho: numerais romanos, fio da
+  trilha, sublinhado do hero e links do rodapé.
 - **Duas fontes:** títulos (`h1`–`h3` a partir de ~20px) e números em destaque em
   Newsreader (`--font-titulo`, com tamanho óptico); o resto em Inter. A Cormorant
   Garamond (`--font-display`) fica só na landing, e a itálica dela só no trecho em
   destaque de cada título principal da landing (`.titulo-misto` + `<em>`). Uma tela de acesso repete esse
   título nas duas vozes, carregando o itálico só nela (`fonteDestaque`): `/autorizar-conexao` (11/11). Desde 02/10, a fonte nunca vai em
   `style={{}}`: número ou título grande que não é `h1`–`h3` leva `.font-titulo`, e
-  rótulo pequeno em caixa alta leva `.rotulo` (12px, +0,08em; o `h6` de 14px é o
-  rótulo de seção). Os ícones Lucide têm traço 1,75 (`TRACO_ICONE`, que o Shell
+  rótulo pequeno em caixa alta leva `.rotulo` (12px, +0,08em; com `.rotulo-secao`,
+  os 14px do rótulo de seção). Os ícones Lucide têm traço 1,75 (`TRACO_ICONE`, que o Shell
   passa a todos). `app/(app)/e/[empresa]/guia-de-estilo.test.ts` confere essas regras,
   e também a régua do rótulo em caixa alta (+0,08em, em 11, 12 ou 14px) e a entrada
   suave das janelas.
+- **A tag do título segue a ordem da tela; a aparência vem da classe** (29/12, #734): `h1` da tela,
+  `h2` de cada bloco, `h3` dentro dele, sem pular nível. Uma janela começa no `h2`, que é o título da
+  `ModalDaTela` (com `soRotulo`, ele é só o rótulo, e o `h2` vem nos filhos). O rótulo em caixa alta logo
+  acima de um título é `<p>`, não título; quando é ele que nomeia o bloco, é
+  `<h2 className="rotulo rotulo-secao">`. Tela nova entra nas duas conferências: `saltosDeTitulo`
+  (`tests/titulos.ts`), no teste dela, e a lista de `e2e/acessibilidade.spec.ts`, que abre a página montada.
 - **Banco e sistema são duas folhas** de canto arredondado: `--folha-banco` (papel
   claro) e `--folha-sistema` (cinza quente) — mesmo matiz, só a claridade muda;
   outra cor diria "outra coisa", não "outra folha". Com o ícone de origem
@@ -94,8 +100,8 @@ preenchimento**, filete carregando a estrutura, identidade tipográfica.
   junto. Só para quem não pediu menos movimento. O fundo segue a regra de 27/09.
 - **Uma curva só para entrar e sair** (29/10): `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`),
   e `CURVA_DE_SAIDA` em `lib/troca-suave.ts` no JS. A troca de tela é uma `ViewTransition`: a
-  tela que sai some em 120ms e a nova sobe em 200ms. Por isso, **dentro do app e da Central de
-  ajuda os blocos não entram mais em cascata** (`MotionRoot revelar={false}`): a cascata por
+  tela que sai some em 200ms enquanto a nova sobe em 300ms (`--dur-padrao` e `--dur-painel`, desde
+  23/12). **Dentro do app e da Central de ajuda os blocos não entram mais em cascata**: a cascata por
   cima da troca de tela fazia o conteúdo levar quase um segundo para assentar. O `Reveal`
   continua na landing.
 - **Tutorial do mascote é cartão no canto, não janela** (15/10): o destaque do passo é traço
@@ -116,9 +122,10 @@ preenchimento**, filete carregando a estrutura, identidade tipográfica.
     endireitada, fica sem transformação.
   - **Cap. II:** as folhas chegam de lados opostos, as linhas descem, os marcadores estalam e o
     4.218 conta do zero.
-  - **Trilhas de Por dentro e Preço:** o fio desenha com a rolagem, e a etapa entra quando a
+  - **Trilha de Por dentro:** o fio desenha com a rolagem, e a etapa entra quando a
     ponta dele chega a 60% da tela.
-  - **Por que o Ledgr:** a seção fica presa e os painéis correm de lado.
+  - **Por que o Ledgr:** a seção fica presa e os painéis correm de lado, dois por vez a partir de
+    1280px.
   - **Janela animada:** toca só quando está na tela, com cursor e clique desenhados e as telas
     de verdade.
   - **Barra do topo:** transparente no começo da página; com fundo, desfoque e filete depois de
@@ -139,11 +146,7 @@ Todas as telas do app faziam `return null` e estalavam o conteúdo. Era a primei
 impressão de toda navegação.
 
 Resolvido com esqueletos de filete (sem shimmer — gradiente animado quebraria a
-calma editorial) e `aria-busy`, em `app/(app)/esqueleto.tsx`.
-
-> **Nota estrutural:** isso existe porque o mock é `localStorage`, logo client-only.
-> Quando o backend entrar, Server Components + Suspense elimina o problema em vez
-> de mascará-lo. O esqueleto é ponte consciente, não solução final.
+calma editorial) e `aria-busy`, em `app/(app)/e/[empresa]/esqueleto.tsx`.
 
 ### 2. Undo em vez de confirmação — ✅ feito
 
@@ -249,10 +252,9 @@ fundo claro desfocado da tela de acesso (`.recuperar-fundo`).
 > viram e aprovaram — fica como decisão de vocês, não minha.
 >
 > **Decidido em 27/09:** o scroll-reveal fica, e vale para todas as telas do app.
-> Os blocos abaixo do cabeçalho entram com `Reveal`, em sequência
-> (0, 0,08, 0,16 s); os mascotes das telas levam o rastro de tinta (`InkHover`).
-> O `MotionRoot` está no template do app (`app/(app)/template.tsx`), então tela
-> nova só usa o `Reveal` de `app/reveal.tsx`. O `NumeroAnimado` continua
+> Os blocos abaixo do cabeçalho entram com `Reveal`; os mascotes das telas levam o rastro
+> de tinta (`InkHover`). Tela nova do app usa o `Reveal` de `app/efeitos-do-app.tsx`; o de
+> `app/reveal.tsx` é o do site, com sequência (0, 0,08, 0,16 s) e a biblioteca de animação. O `NumeroAnimado` continua
 > animando só a consequência, nunca a chegada.
 >
 > **Mudado em 29/09:** o `Reveal` anima uma vez só em todo lugar, landing

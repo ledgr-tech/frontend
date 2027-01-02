@@ -5,9 +5,9 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 import { NumeroAnimado, pediuMenosMovimento } from "@/app/(app)/e/[empresa]/numero-animado";
 import { formatarVolume, teclarNoMedidor, useAlturaQueDesliza } from "@/app/medidor-suave";
+import { COMERCIAL, escreverPara } from "@/lib/contatos";
 import { cobrancaNoSite, planosDoTeste, textoDosLimites, type PlanoId, type PrecoDoPlano } from "@/lib/assinatura";
 import {
-  CONTATO,
   DETALHES,
   ESCOLHER_PLANO,
   MARCAS,
@@ -55,8 +55,8 @@ function quandoVisivel(no: Element | null, acao: () => void): () => void {
 
 /**
  * Os planos do Cap. V como uma escolha guiada: a pergunta, o medidor sobre a régua (o traço
- * é o controle, a marca do plano indicado acende) e o plano numa folha de papel, como os cards de "Em
- * todo plano" no hover. "Começar com o …" guarda o plano para a Assinatura abrir nele depois do cadastro.
+ * é o controle, a marca do plano indicado acende) e o plano numa folha de papel. "Começar com o …"
+ * guarda o plano para a Assinatura abrir nele depois do cadastro.
  *
  * O preço e os limites vêm de GET /assinatura/precos (`precos`, lido pela landing no servidor), nunca
  * escritos aqui: a landing só mostra preço quando o backend tem a cobrança ligada e o catálogo. Sem
@@ -137,10 +137,7 @@ export function ReguaQueMede({ precos }: { precos: PrecoDoPlano[] | null }) {
   return (
     <div className="regua-mede">
       <div className="regua-mede-pergunta">
-        <div className="preco-regua-topo">
-          <p className="preco-rotulo">Os planos</p>
-          <span className="preco-regua-nota">pelo tamanho do seu mês</span>
-        </div>
+        <p className="preco-rotulo">Os planos</p>
         <p className="titulo-misto regua-mede-titulo">
           Quantas conciliações você <em>faz por mês?</em>
         </p>
@@ -234,11 +231,11 @@ export function ReguaQueMede({ precos }: { precos: PrecoDoPlano[] | null }) {
                 {`Começar com o ${plano.nome}`}
               </Link>
             ) : (
-              <a className="btn regua-mede-acao" href={`mailto:${CONTATO}?subject=${encodeURIComponent("Plano Volume")}`}>
+              <a className="btn regua-mede-acao" href={escreverPara(COMERCIAL, "Plano Volume")}>
                 Fale com a gente
               </a>
             )}
-            {!plano && <p className="regua-mede-rodape">{CONTATO}</p>}
+            {!plano && <p className="regua-mede-rodape">{COMERCIAL}</p>}
           </div>
         </div>
       </section>

@@ -1,5 +1,6 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
+import { CONTATO, escreverPara } from "@/lib/contatos";
+import { CabecalhoSite } from "./cabecalho-site";
 
 /**
  * A moldura dos Termos de uso e da Política de privacidade: texto corrido na
@@ -13,28 +14,23 @@ import type { ReactNode } from "react";
  */
 export function DocumentoLegal({ titulo, versao, children }: { titulo: string; versao: string; children: ReactNode }) {
   return (
-    <main>
-      <div className="legal-topo">
-        <Link href="/" className="legal-marca">
-          Ledgr
-        </Link>
-        <Link href="/login" className="btn btn-secondary">
-          Entrar
-        </Link>
-      </div>
-      <article className="legal">
-        <h1>{titulo}</h1>
-        <p className="legal-data">Versão preliminar de {versao}</p>
-        <p role="note" className="aviso-demonstracao">
-          <strong>Em revisão jurídica.</strong> Este texto descreve como o Ledgr funciona hoje. Os pontos
-          marcados como <em>em definição</em> dependem dessa revisão.
-        </p>
-        {children}
-        <p className="legal-contato">
-          Dúvidas e pedidos: <a href="mailto:ledgrtech@gmail.com">ledgrtech@gmail.com</a>
-        </p>
-      </article>
-    </main>
+    <>
+      <CabecalhoSite foraDaLanding />
+      <main>
+        <article className="legal">
+          <h1>{titulo}</h1>
+          <p className="legal-data">Versão preliminar de {versao}</p>
+          <p role="note" className="aviso-demonstracao">
+            <strong>Em revisão jurídica.</strong> Este texto descreve como o Ledgr funciona hoje. Os pontos
+            marcados como <em>em definição</em> dependem dessa revisão.
+          </p>
+          {children}
+          <p className="legal-contato">
+            Dúvidas e pedidos: <a href={escreverPara(CONTATO)}>{CONTATO}</a>
+          </p>
+        </article>
+      </main>
+    </>
   );
 }
 

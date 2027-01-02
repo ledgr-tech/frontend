@@ -15,6 +15,27 @@ export function data(iso: string): string {
   return iso.split("-").reverse().join("/");
 }
 
+/** "01/09/2026 a 30/09/2026", ou uma data só quando o período é de um dia. */
+export function periodo(inicio: string, fim: string): string {
+  return inicio === fim ? data(inicio) : `${data(inicio)} a ${data(fim)}`;
+}
+
+type ComPeriodo = { periodo_inicio?: string | null; periodo_fim?: string | null };
+
+/**
+ * O período de cada extrato, escrito para a tela, quando os dois não têm nenhum dia em comum: quase sempre é um
+ * arquivo do mês errado (#676). Null se eles se cruzam ou se falta o período de um lado.
+ */
+export function periodosSemDiaEmComum(banco: ComPeriodo, sistema: ComPeriodo): Record<"banco" | "sistema", string> | null {
+  if (!banco.periodo_inicio || !banco.periodo_fim || !sistema.periodo_inicio || !sistema.periodo_fim) return null;
+  // AAAA-MM-DD ordena como texto
+  if (banco.periodo_inicio <= sistema.periodo_fim && sistema.periodo_inicio <= banco.periodo_fim) return null;
+  return {
+    banco: periodo(banco.periodo_inicio, banco.periodo_fim),
+    sistema: periodo(sistema.periodo_inicio, sistema.periodo_fim),
+  };
+}
+
 /** "Saldo final de R$ 1.000,00 em 10/09/2026", ou o aviso de sem saldo. Para uma frase solta. */
 export function fraseDoSaldoFinal(saldo: SaldoDoExtrato | null): string {
   return saldo ? `Saldo final de ${formatarMoeda(saldo.final)} em ${data(saldo.data)}` : SEM_SALDO;

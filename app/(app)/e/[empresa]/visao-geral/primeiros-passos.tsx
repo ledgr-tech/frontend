@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import Link from "@/lib/link-do-app";
 import { ArrowRight } from "lucide-react";
 import type { RegrasDaEmpresa } from "../conciliacoes/acoes";
-import { ToleranciaEditavel } from "../configuracoes";
+import { ToleranciaEditavel } from "../tolerancia-editavel";
 import { useAssinatura, usePreferencias } from "../conta";
 import type { PassoDoRoteiro } from "./roteiro";
 
@@ -116,7 +116,7 @@ export function LadoDaTolerancia({
       <section className="vg-bloco pp-bloco" aria-labelledby="pp-tolerancia-titulo" data-tutorial="tolerancia">
         <EtiquetaDoPasso passos={passos} id="tolerancia" />
         <h2 id="pp-tolerancia-titulo" className="pp-bloco-titulo">
-          Quantos dias de diferença ainda contam como bateu?
+          Até quantos dias de diferença dois lançamentos ainda são conciliados?
         </h2>
         <p className="vg-nota">
           O banco às vezes registra um pagamento um ou dois dias depois do seu sistema. Dá para mudar

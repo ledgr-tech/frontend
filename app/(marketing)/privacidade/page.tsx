@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { DADOS_DA_CONEXAO } from "@/lib/conexao-ia";
+import { CONTATO, escreverPara } from "@/lib/contatos";
+import { metadadosDaPagina } from "../../metadados";
 import { DocumentoLegal, EmDefinicao } from "../documento-legal";
 
-export const metadata: Metadata = {
-  title: "Política de privacidade · Ledgr",
-  description: "Como o Ledgr trata os dados dos extratos que você envia e os da sua conta.",
-};
+export const metadata: Metadata = metadadosDaPagina(
+  "/privacidade",
+  "Política de privacidade · Ledgr",
+  "Como o Ledgr trata os dados dos extratos que você envia e os da sua conta.",
+);
 
 export default function PrivacidadePage() {
   return (
-    <DocumentoLegal titulo="Política de privacidade" versao="2 de dezembro de 2026">
+    <DocumentoLegal titulo="Política de privacidade" versao="1º de janeiro de 2027">
       <h2>Quem é quem</h2>
       <p>
         O Ledgr concilia o extrato do banco com o extrato do sistema de gestão da sua empresa. Nos
@@ -60,6 +64,10 @@ export default function PrivacidadePage() {
           e-mail. Sem erro, nada é enviado.
         </li>
         <li>
+          <strong>E-mails que você nos envia:</strong> o seu endereço de e-mail, o assunto e o que você
+          escrever ou anexar, para responder a você.
+        </li>
+        <li>
           <strong>Endereço IP:</strong> quando você entra, se cadastra, pede uma senha nova, aceita um
           convite ou faz outra ação com limite de tentativas, o servidor do app repassa ao servidor do
           Ledgr o endereço IP do seu navegador, para limitar as tentativas e proteger as contas.
@@ -71,10 +79,30 @@ export default function PrivacidadePage() {
           o seu nome, o seu e-mail nem o que você digita.
         </li>
         <li>
-          <strong>O que fica só no seu navegador:</strong> as preferências de tela (tema, densidade das
-          tabelas, menu recolhido), a saudação do login e a contagem de tentativas de entrada. O cadastro
-          também pergunta o sistema de gestão e o e-mail do responsável; hoje essas respostas não são
-          enviadas nem guardadas.
+          <strong>O que fica só no seu navegador:</strong>
+          <ul>
+            <li>
+              as preferências de tela: tema, densidade das tabelas, menu recolhido, mascote parado e como cada
+              lista é agrupada;
+            </li>
+            <li>
+              o que você já viu: avisos lidos, Novidades e tutoriais. Os tutoriais dispensados também podem ficar
+              guardados na sua conta;
+            </li>
+            <li>
+              as colunas que você apontou num CSV, para o próximo arquivo igual já vir preenchido. Do arquivo fica
+              só um resumo do cabeçalho, sem os nomes das colunas;
+            </li>
+            <li>a saudação do login e a contagem de tentativas de entrada;</li>
+            <li>
+              se a sessão vence enquanto você escreve: a justificativa, a observação ou o motivo da rejeição, só
+              naquela aba, até você entrar e voltar à mesma comparação, sair da conta ou fechar a aba;
+            </li>
+            <li>
+              até fechar a aba: o plano escolhido na página inicial, a tela para onde a Central de ajuda volta e se
+              o mascote já acenou.
+            </li>
+          </ul>
         </li>
       </ul>
 
@@ -87,7 +115,7 @@ export default function PrivacidadePage() {
       </p>
       <EmDefinicao>
         a base legal das finalidades que não são o contrato, como a proteção das contas, a contagem de
-        visitas e saber em que regiões estão os clientes.
+        visitas, a resposta a quem nos escreve e saber em que regiões estão os clientes.
       </EmDefinicao>
 
       <h2>Cookies</h2>
@@ -98,18 +126,21 @@ export default function PrivacidadePage() {
       </p>
       <ul>
         <li>
-          a última empresa que você abriu, para o app voltar a ela: o servidor do app lê esse cookie para
-          escolher a tela, e ele não vai ao servidor do Ledgr;
+          a última empresa que você abriu, por até 1 ano, para o app voltar a ela: o servidor do app lê esse
+          cookie para escolher a tela, e ele não vai ao servidor do Ledgr;
+        </li>
+        <li>
+          a página para onde o login volta e um código que protege o login contra pedidos forjados, até fechar
+          o navegador;
         </li>
         <li>
           durante uma entrada, um cadastro ou o aceite de um convite pelo Google, os dados dessa etapa, por
-          até 1 hora;
+          até 2 horas.
         </li>
-        <li>o aviso de conta inativa, por até 10 minutos depois de uma ação recusada.</li>
       </ul>
       <p>
-        A página não consegue ler o cookie da sessão nem os do Google e do aviso. Não há cookie de
-        publicidade nem de análise de audiência.
+        A página não consegue ler o cookie da sessão nem os do Google. Não há cookie de publicidade nem de
+        análise de audiência.
       </p>
 
       <h2>Quando os dados saem da sua conta por escolha sua</h2>
@@ -129,24 +160,23 @@ export default function PrivacidadePage() {
         </li>
         <li>
           <strong>Conexão com o ChatGPT ou o Claude:</strong> o administrador ou o gestor da conta pode
-          conectar uma dessas IAs a uma empresa, para perguntar sobre as conciliações dela numa conversa. O
-          que ela lê e para onde os dados vão estão na seção seguinte.
+          conectar uma dessas IAs a uma ou várias empresas da conta, para perguntar sobre as conciliações
+          delas numa conversa. O que ela lê e para onde os dados vão estão na seção seguinte.
         </li>
       </ul>
 
       <h2 id="conexao-ia">Conexão com o ChatGPT ou o Claude</h2>
       <p>
         A conexão é opcional e só lê: não confere, não justifica, não fecha mês e não muda nada no Ledgr. Só
-        o administrador ou o gestor da conta pode autorizá-la, cada conexão vale para uma empresa, e a conta
-        tem no máximo 10 conexões ativas.
+        o administrador ou o gestor da conta pode autorizá-la. Cada conexão vale para uma ou várias empresas
+        da conta, escolhidas por quem autoriza, e a conta tem no máximo 10 conexões ativas.
       </p>
       <ul>
         <li>
-          <strong>O que a IA lê:</strong> a razão social e o CNPJ da empresa escolhida (numa empresa
-          individual, a razão social costuma ser o nome do dono), os meses com conciliação e se estão
-          fechados, os números de cada mês e de cada conciliação, as divergências (categoria, data, valor,
-          situação e o lado, banco ou sistema), o período de cada extrato e a data de cada conciliação, e os
-          fechamentos, com a informação de se houve ressalva.
+          <strong>O que a IA lê</strong>
+          <ul>
+            {DADOS_DA_CONEXAO.map((item) => <li key={item}>{item}.</li>)}
+          </ul>
         </li>
         <li>
           <strong>O que ela nunca recebe:</strong> a descrição dos lançamentos, o texto das justificativas e
@@ -163,14 +193,15 @@ export default function PrivacidadePage() {
         <li>
           <strong>Como parar:</strong> o administrador ou o gestor revoga a conexão a qualquer momento em
           Configurações › Conexões, e o acesso acaba na hora. Remover o Ledgr no ChatGPT ou no Claude pode
-          não revogar a conexão: para ter certeza, revogue também no Ledgr. Ela também acaba sozinha quando
-          quem a criou sai da equipe, desativa a própria conta ou passa a analista. Revogar não apaga o que a
-          IA já leu.
+          não revogar a conexão. Para ter certeza, revogue também no Ledgr. A conexão termina quando quem
+          a criou troca ou redefine a senha, sai da equipe, desativa a própria conta ou passa a analista.
+          Uma nova autorização do mesmo assistente pode substituir a conexão anterior. Revogar não apaga
+          o que a IA já leu.
         </li>
         <li>
           <strong>O que o Ledgr registra:</strong> qual ferramenta foi usada, por qual conexão e se deu
           certo, sem guardar o que foi respondido. A lista de conexões mostra quem autorizou cada uma,
-          quando, a empresa e o último uso.
+          quando, as empresas e o último uso.
         </li>
       </ul>
 
@@ -232,6 +263,12 @@ export default function PrivacidadePage() {
         atuam como suboperadores, com a autorização prevista nos{" "}
         <Link href="/termos">Termos de uso</Link>.
       </p>
+      <p>
+        Quando você nos escreve, a mensagem passa por mais dois fornecedores, que também processam dados fora do
+        Brasil: o ImprovMX, que recebe os e-mails enviados aos endereços do Ledgr e os encaminha, e o Google,
+        dono do Gmail, onde a equipe lê e guarda as mensagens. A nossa resposta sai pelo Resend. Não mande extratos
+        por e-mail: envie pelo app.
+      </p>
       <EmDefinicao>
         o registro das cláusulas-padrão de transferência internacional com cada fornecedor (Resolução
         CD/ANPD nº 19/2024).
@@ -263,8 +300,13 @@ export default function PrivacidadePage() {
           O que vai para a OpenAI para gerar uma explicação fica até 30 dias nos registros de
           monitoramento de abuso dela.
         </li>
+        <li>
+          O ImprovMX apaga o e-mail que você nos envia depois de entregar. O remetente, o destinatário e o assunto
+          ficam 7 dias nos registros dele.
+        </li>
       </ul>
       <EmDefinicao>o prazo de exclusão dos dados depois que a conta é encerrada.</EmDefinicao>
+      <EmDefinicao>por quanto tempo a equipe guarda os e-mails que você nos envia.</EmDefinicao>
       <EmDefinicao>
         a guarda dos registros de acesso (data, hora e endereço IP) por 6 meses, como pede o Marco Civil da
         Internet (art. 15).
@@ -287,7 +329,7 @@ export default function PrivacidadePage() {
         também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD), pelo site gov.br/anpd.
       </p>
       <p>
-        Por enquanto, os pedidos são feitos por e-mail. Nas configurações, você desativa a sua conta: o
+        Por enquanto, os pedidos são feitos por e-mail, em <a href={escreverPara(CONTATO)}>{CONTATO}</a>. Nas configurações, você desativa a sua conta: o
         acesso acaba e o e-mail fica livre. A exclusão dos dados da empresa é feita a pedido, por e-mail.
         Nos extratos, em que a sua empresa é a controladora, o pedido de uma
         pessoa citada numa descrição é atendido pela sua empresa, com a ajuda do Ledgr.
@@ -300,6 +342,23 @@ export default function PrivacidadePage() {
         os <Link href="/termos">Termos de uso</Link>.
       </p>
       <ul>
+        <li>1º de janeiro de 2027: o texto que fica na aba do navegador quando a sessão vence.</li>
+        <li>
+          30 de dezembro de 2026: os endereços de contato passaram para o domínio do Ledgr, e entraram o
+          ImprovMX, que encaminha esses e-mails, e o Gmail, onde a equipe os lê.
+        </li>
+        <li>
+          30 de dezembro de 2026: o cadastro não pede mais o sistema de gestão, que nunca foi enviado
+          nem guardado.
+        </li>
+        <li>
+          28 de dezembro de 2026: o cadastro não pede mais o e-mail do responsável, que nunca foi enviado
+          nem guardado.
+        </li>
+        <li>
+          Em 25 de dezembro de 2026, detalhamos os dados que o ChatGPT ou o Claude pode ler nas empresas
+          escolhidas e quando a conexão termina. Uma conexão pode valer para várias empresas.
+        </li>
         <li>
           2 de dezembro de 2026: o endereço IP, a contagem de visitas da Vercel, o cookie da última empresa,
           todos os direitos da LGPD com os prazos de resposta, e o que ainda está em definição sobre base

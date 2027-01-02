@@ -8,10 +8,12 @@ import { useRoteador } from "@/lib/roteador";
 import { TransicaoEntrePaginas } from "../../../../../transicao-de-tela";
 import { useEmpresaAtiva, useEmpresasDaConta } from "@/lib/empresa-ativa";
 import { ArrowRight, Check, Link2, Scale, ShieldCheck } from "lucide-react";
+import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { caminhoDaConciliacao } from "@/lib/caminhos";
-import { abrirConfiguracoes, TOLERANCIA_SALVA } from "@/lib/eventos";
+import { abrirConfiguracoes, avisarConciliacaoMudou, avisarMascote, TOLERANCIA_SALVA } from "@/lib/eventos";
 import { comEmpresa, ehUuid } from "@/lib/rotas";
 import { extratoGrandeDemais, TAMANHO_MAXIMO_UPLOAD_BYTES } from "@/lib/limite-de-upload";
+import { colunasLembradas, lembrarColunas, type EscolhaDeColunas } from "@/lib/colunas-do-csv";
 import {
   carregarContextoDoReenvio,
   carregarRegras,
@@ -26,28 +28,38 @@ import {
 import {
   aguardarProcessamento,
   conferirCsv,
+  DEMORA_PROCESSAMENTO,
+  type EnvioConfirmado,
   ERRO_SEM_RESPOSTA,
   marcarEtapa,
   motivoDaRecusa,
+  mesmoArquivo,
   segurarEtapa,
-  subir,
+  enviarSeNecessario,
+  type Enviados,
   type Etapa,
   type Origem,
   type Pendente,
 } from "../envio";
-import { ImportacaoInterrompida } from "./importacao-interrompida";
+import { CartaoDaIaNoReenvio, ImportacaoInterrompida, ImportarDoSistema, PlanosBloqueados } from "./pedacos";
 import { LinhasNaoLidas } from "../linhas-nao-lidas";
-import { PlanosBloqueados } from "./planos-bloqueados";
-import { AvisoDeContaInativa, useAssinatura, useCobranca, useContaInativa } from "../../conta";
+import {
+  AvisoDeContaInativa,
+  useAssinatura,
+  useCobranca,
+  useContaInativa,
+  useDemonstracao,
+  useEmail,
+  useIntegracaoSistemaHabilitada,
+} from "../../conta";
 import { bloqueiaConciliacao, type PrecoDoPlano } from "@/lib/assinatura";
 import { carregarPrecos } from "../../assinatura/acoes";
 import { Cabecalho } from "../../cabecalho";
 import { FalhaAoCarregar } from "../../falha-ao-carregar";
 import { tituloDaCompetencia } from "../../fechamentos/fechamento";
+import { periodosSemDiaEmComum } from "../../saldo";
 import { FolhaDeExtrato } from "../folha-de-extrato";
 import { Palco } from "../palco";
-import { CartaoDaIaNoReenvio } from "./cartao-da-ia-no-reenvio";
-import { ImportarDoSistema } from "./importar-do-sistema";
 import { importarViaIa, type FalhaDaImportacao } from "./ia/acoes";
 import { ErrosImportacaoIa } from "./ia/erros-importacao-ia";
 import { Guia, type Passo } from "./guia";
@@ -56,7 +68,8 @@ export default function NovaConciliacaoPage() {
   const parametros = useSearchParams();
   // outro par na mesma rota (?banco=&sistemaAnterior=) é outra tela: sem a key, o contexto e os arquivos
   // do par anterior ficariam valendo até a leitura do novo terminar
-  const chave = `${parametros?.get("banco") ?? ""}|${parametros?.get("sistemaAnterior") ?? ""}`;
+  const empresa = useEmpresaAtiva();
+  const chave = JSON.stringify([empresa?.id, parametros?.get("banco"), parametros?.get("sistemaAnterior"), parametros?.get("sistema")]);
   return <NovaConciliacao key={chave} />;
 }
 
@@ -77,6 +90,8 @@ function NovaConciliacao() {
   const [arquivoSistema, setArquivoSistema] = useState<File | null>(null);
   const [etapa, setEtapa] = useState<Etapa>("ocioso");
   const [erro, setErro] = useState<string | null>(null);
+  // PDF na folha do envio padrão: o recado aponta Importar via IA, e o outro lado já escolhido fica
+  const [pdfRecusado, setPdfRecusado] = useState(false);
   // o JSON do reenvio que o backend recusou (422), com os erros por lançamento
   const [erroIa, setErroIa] = useState<FalhaDaImportacao | null>(null);
   // o contexto do reenvio: null enquanto carrega; a falha vira a tela de falha, com "Tentar de novo"
@@ -90,14 +105,20 @@ function NovaConciliacao() {
   // o backend recusou a conciliação pelo plano (402): o texto dele vai no lugar do envio
   const [recusa, setRecusa] = useState<string | null>(null);
   const [precos, setPrecos] = useState<PrecoDoPlano[] | null>(null);
-  const [pendente, setPendente] = useState<Pendente | null>(null);
-  // os dois extratos subiram, mas algum veio lido em parte: a conciliação espera a pessoa decidir.
+  const [pendente, setPendente] = useState<(Pendente & { lembradas: EscolhaDeColunas | null }) | null>(null);
+  const integracaoHabilitada = useIntegracaoSistemaHabilitada();
+  // a conta de demonstração é de todo visitante: sem dono, as colunas do CSV não são guardadas nem lidas
+  const email = useEmail();
+  const dono = useDemonstracao() ? "" : email;
+  // os dois extratos estão lidos, mas algum veio em parte ou eles não têm nenhum dia em comum (`periodos`,
+  // #676): a conciliação espera a pessoa decidir.
   // `enviados` são os que esta tentativa subiu (nunca o banco mantido da nova versão nem o sistema da IA)
   const [parcial, setParcial] = useState<{
     banco: string;
     sistema: string;
     enviados: string[];
     lidosEmParte: SituacaoExtrato[];
+    periodos: Record<Origem, string> | null;
   } | null>(null);
   // a tolerância que esta conciliação vai usar; sem resposta (404, erro), a linha não aparece
   const [toleranciaDias, setToleranciaDias] = useState<number | null>(null);
@@ -108,6 +129,8 @@ function NovaConciliacao() {
   const vivo = useRef(true);
   // trava também os cliques que chegam antes do próximo render: o envio sobe arquivos e não tem volta
   const emAndamento = useRef(false);
+  const enviados = useRef<Enviados>({});
+  const conferidos = useRef(new WeakSet<File>());
   // quando a etapa do palco começou: cada uma fica um mínimo na tela (segurarEtapa)
   const inicioDaEtapa = useRef(0);
 
@@ -138,6 +161,8 @@ function NovaConciliacao() {
 
   useEffect(() => {
     if (!emReenvio) return;
+    // baixa junto com a leitura do extrato, para o cartão não empurrar a tela depois dela
+    void CartaoDaIaNoReenvio.preparar().catch(() => undefined);
     let viva = true;
     carregarContextoDoReenvio(bancoDoReenvio, anteriorDoReenvio)
       .then((lido) => viva && setContexto(lido))
@@ -160,8 +185,16 @@ function NovaConciliacao() {
   function escolher(origem: Origem, arquivo: File) {
     setErro(null);
     setErroIa(null);
+    setPdfRecusado(false);
+    delete enviados.current[origem];
     if (origem === "banco") setArquivoBanco(arquivo);
     else setArquivoSistema(arquivo);
+  }
+
+  function recusarPdf() {
+    setErro(null);
+    setErroIa(null);
+    setPdfRecusado(true);
   }
 
   function falhar(falha: Falha) {
@@ -179,16 +212,28 @@ function NovaConciliacao() {
    * subir como está; senão abre a importação interrompida ou mostra o erro.
    */
   async function conferir(arquivo: File, origem: Origem): Promise<boolean> {
+    if (conferidos.current.has(arquivo)) return true;
     const conferido = await conferirCsv(arquivo, origem);
-    if (conferido.pronto) return true;
+    if (!vivo.current) return false;
+    if (conferido.pronto) {
+      conferidos.current.add(arquivo);
+      return true;
+    }
     if ("erro" in conferido) setErro(conferido.erro);
-    else setPendente(conferido.pendente);
+    else {
+      const lembradas = await colunasLembradas(dono, empresaAtiva?.id ?? "", conferido.pendente.analise);
+      if (vivo.current) setPendente({ ...conferido.pendente, lembradas });
+    }
     return false;
   }
 
   async function conciliarExtratos(banco = arquivoBanco, sistema = arquivoSistema) {
     // no reenvio o banco não sobe: ele já está no Ledgr
     if (emAndamento.current || (!banco && !reenvio) || (!sistema && !sistemaDaIa)) return;
+    if (banco && sistema && mesmoArquivo(banco, sistema)) {
+      setErro(ARQUIVOS_IGUAIS);
+      return;
+    }
 
     const grande = [banco, sistema].find((arquivo) => arquivo && arquivo.size > TAMANHO_MAXIMO_UPLOAD_BYTES);
     if (grande) {
@@ -254,10 +299,13 @@ function NovaConciliacao() {
   }
 
   /** Mapeamento confirmado: troca o arquivo pelo reescrito e continua de onde parou. */
-  function retomar(reescrito: File) {
+  function retomar(reescrito: File, escolha: EscolhaDeColunas) {
     if (!pendente) return;
+    void lembrarColunas(dono, empresaAtiva?.id ?? "", pendente.analise, escolha);
     const banco = pendente.origem === "banco" ? reescrito : arquivoBanco;
     const sistema = pendente.origem === "sistema" ? reescrito : arquivoSistema;
+    // as linhas não lidas vão no fim dele: conferido de novo, voltaria ao mapeamento
+    conferidos.current.add(reescrito);
     setArquivoBanco(banco);
     setArquivoSistema(sistema);
     setPendente(null);
@@ -272,27 +320,32 @@ function NovaConciliacao() {
   }
 
   async function enviarEConciliar(arquivoBanco: File | null, arquivoSistema: File | null) {
-    const banco = arquivoBanco
-      ? await subir(arquivoBanco, "banco")
+    const banco: Resultado<EnvioConfirmado> | null = arquivoBanco
+      ? await enviarSeNecessario(arquivoBanco, "banco", enviados.current, () => vivo.current)
       : { ok: true as const, dados: { extratoId: reenvio?.banco ?? "" } };
+    if (!vivo.current || !banco) return;
     if (!banco.ok) return falhar(banco);
     // o sistema da importação via IA já é um extrato lido: só o banco sobe e espera
-    const sistema = arquivoSistema
-      ? await subir(arquivoSistema, "sistema")
+    const sistema: Resultado<EnvioConfirmado> | null = arquivoSistema
+      ? await enviarSeNecessario(arquivoSistema, "sistema", enviados.current, () => vivo.current)
       : { ok: true as const, dados: { extratoId: sistemaDaIa ?? "" } };
+    if (!vivo.current || !sistema) return;
     if (!sistema.ok) return falhar(sistema);
 
     if (!(await passarPara("processando"))) return;
+    // o lado que não subiu agora (o banco mantido, o sistema da IA) já está lido: vem só pelo período dele.
+    // Se essa leitura falha, a conciliação para com o erro, em vez de seguir sem a conferência
     const situacoes = await Promise.all([
-      ...(arquivoBanco ? [aguardarProcessamento(banco.dados.extratoId, () => vivo.current)] : []),
-      ...(arquivoSistema ? [aguardarProcessamento(sistema.dados.extratoId, () => vivo.current)] : []),
+      banco.dados.leitura ?? aguardarProcessamento(banco.dados.extratoId, () => vivo.current),
+      sistema.dados.leitura ?? aguardarProcessamento(sistema.dados.extratoId, () => vivo.current),
     ]);
 
-    const lidosEmParte: SituacaoExtrato[] = [];
+    if (!vivo.current) return;
+    const lidos: SituacaoExtrato[] = [];
     for (const situacao of situacoes) {
       if (situacao === null) {
         setEtapa("ocioso");
-        setErro("O processamento demorou mais que o esperado. Tente de novo em instantes.");
+        setErro(DEMORA_PROCESSAMENTO);
         return;
       }
       if ("ok" in situacao) return falhar(situacao);
@@ -301,26 +354,34 @@ function NovaConciliacao() {
         setErro(motivoDaRecusa(situacao));
         return;
       }
-      if (situacao.status === "concluido_com_erros") lidosEmParte.push(situacao);
+      lidos.push(situacao);
     }
-    if (lidosEmParte.length > 0) {
-      // conciliar com linhas de fora não tem volta do lado do banco (não há nova versão dele nem rota
-      // para apagar a conciliação): a conciliação só nasce depois da decisão, e continuar reaproveita os uploads
+    const [doBanco, doSistema] = lidos;
+    const periodos = periodosSemDiaEmComum(doBanco, doSistema);
+    const lidosEmParte = [...(arquivoBanco ? [doBanco] : []), ...(arquivoSistema ? [doSistema] : [])].filter(
+      (situacao) => situacao.status === "concluido_com_erros",
+    );
+    if (lidosEmParte.length > 0 || periodos) {
+      // conciliar com linhas de fora ou com o mês errado não tem volta do lado do banco (não há nova versão dele nem
+      // rota para apagar a conciliação): ela só nasce depois da decisão, e continuar reaproveita os uploads
       setParcial({
         banco: banco.dados.extratoId,
         sistema: sistema.dados.extratoId,
         enviados: [...(arquivoBanco ? [banco.dados.extratoId] : []), ...(arquivoSistema ? [sistema.dados.extratoId] : [])],
         lidosEmParte,
+        periodos,
       });
       setEtapa("ocioso");
       return;
     }
+    avisarMascote("extrato-lido");
     await concluir(banco.dados.extratoId, sistema.dados.extratoId);
   }
 
   async function concluir(bancoId: string, sistemaId: string) {
     if (!(await passarPara("conciliando"))) return;
     const resultado = await conciliar(bancoId, sistemaId);
+    if (!vivo.current) return;
     // com a cobrança desligada não há planos a oferecer: o 402 (um limite) é um erro como os outros
     if (!resultado.ok && resultado.status === 402 && cobranca) {
       setEtapa("ocioso");
@@ -328,6 +389,7 @@ function NovaConciliacao() {
       return;
     }
     if (!resultado.ok) return falhar(resultado);
+    avisarConciliacaoMudou();
 
     // A listagem do resultado parte do extrato do banco (o do sistema seria
     // ambíguo, porque pode ter sido conciliado com vários extratos de banco), e
@@ -337,7 +399,7 @@ function NovaConciliacao() {
     router.push(caminhoDaConciliacao(bancoId, sistemaId));
   }
 
-  async function continuarComLinhasValidas() {
+  async function continuarMesmoAssim() {
     if (!parcial || emAndamento.current) return;
     emAndamento.current = true;
     setErro(null);
@@ -356,10 +418,17 @@ function NovaConciliacao() {
     // o arquivo lido em parte sai da folha, à espera do corrigido; o outro fica, e a próxima tentativa
     // sobe os dois de novo: os desta tentativa saem de Extratos (backend #185). Sem esperar e sem erro na
     // tela: se o descarte falha, o extrato só fica em Extratos, como antes
+    enviados.current = {};
     for (const id of parcial.enviados) void descartarExtrato(id).catch(() => undefined);
-    for (const { origem } of parcial.lidosEmParte) {
-      if (origem === "banco") setArquivoBanco(null);
-      else setArquivoSistema(null);
+    if (parcial.periodos) {
+      // não dá para saber qual é o do período errado: as folhas ficam, e a pessoa troca a errada. No reenvio o
+      // banco é o da comparação, então o errado é o do sistema
+      if (reenvio) setArquivoSistema(null);
+    } else {
+      for (const { origem } of parcial.lidosEmParte) {
+        if (origem === "banco") setArquivoBanco(null);
+        else setArquivoSistema(null);
+      }
     }
     setParcial(null);
     setErro(null);
@@ -367,18 +436,34 @@ function NovaConciliacao() {
 
   const sistemaPronto = arquivoSistema !== null || sistemaDaIa !== null;
   const bancoPronto = arquivoBanco !== null || reenvio !== null;
-  const podeConciliar = bancoPronto && sistemaPronto;
+  const excedente = [arquivoBanco, arquivoSistema].find((a) => a && a.size > TAMANHO_MAXIMO_UPLOAD_BYTES);
+  const duplicados = Boolean(arquivoBanco && arquivoSistema && mesmoArquivo(arquivoBanco, arquivoSistema));
+  const aviso = excedente ? extratoGrandeDemais(excedente.name) : duplicados ? ARQUIVOS_IGUAIS : erro;
+  // a importação via IA abre outra página (#260): o arquivo já escolhido não vai junto
+  const avisoDoArquivoNaIa =
+    arquivoBanco && arquivoSistema
+      ? "Os extratos que você já escolheu não vão junto: Importar via IA abre outra página."
+      : arquivoBanco
+        ? "O extrato do banco que você já escolheu não vai junto: Importar via IA abre outra página."
+        : arquivoSistema
+          ? "O extrato do sistema que você já escolheu não vai junto: Importar via IA abre outra página."
+          : null;
+  const podeConciliar = bancoPronto && sistemaPronto && !excedente && !duplicados;
   const ocupado = etapa !== "ocioso";
   const prontos = (bancoPronto ? 1 : 0) + (sistemaPronto ? 1 : 0);
-  const falta =
-    !bancoPronto && !sistemaPronto
-      ? "Envie os dois extratos para conciliar."
-      : !bancoPronto
-        ? "Falta o extrato do banco."
-        : "Falta o extrato do sistema.";
+  const falta = excedente
+    ? "Troque o arquivo acima de 4 MB."
+    : duplicados
+      ? ARQUIVOS_IGUAIS
+      : !bancoPronto && !sistemaPronto
+        ? "Envie os dois extratos para conciliar."
+        : !bancoPronto
+          ? "Falta o extrato do banco."
+          : "Falta o extrato do sistema.";
 
   // teste acabado ou assinatura encerrada (backend #180), ou o 402 do backend: os planos no lugar do envio
   const bloqueada = (assinatura !== null && bloqueiaConciliacao(assinatura.situacao)) || recusa !== null;
+  useAvisoAoSair(!bloqueada && (arquivoBanco !== null || arquivoSistema !== null));
 
   // os preços da Stripe, os mesmos da Assinatura, só quando a tela bloqueia
   useEffect(() => {
@@ -399,6 +484,7 @@ function NovaConciliacao() {
           nome={pendente.arquivo.name}
           origem={pendente.origem}
           analise={pendente.analise}
+          lembradas={pendente.lembradas}
           onPronto={retomar}
           onOutroArquivo={subirOutro}
         />
@@ -449,13 +535,28 @@ function NovaConciliacao() {
       <div style={{ padding: "36px 0 64px" }}>
         <div className="importacao">
           <div>
-            <h1 className="importacao-titulo">Nem todas as linhas foram lidas</h1>
+            <h1 className="importacao-titulo">
+              {parcial.periodos ? "Os extratos são de períodos diferentes" : "Nem todas as linhas foram lidas"}
+            </h1>
             <p className="importacao-texto">
+              {parcial.periodos && "Os períodos não têm nenhum dia em comum. Isso pode gerar divergências na conciliação. "}
+              {parcial.lidosEmParte.length > 0 &&
+                `${reenvio ? "A nova rodada" : "A conciliação"} usará somente as linhas válidas. `}
+              {!parcial.periodos
+                ? "Volte para corrigir o arquivo ou confirme que deseja continuar sem as linhas rejeitadas. "
+                : sistemaDaIa
+                  ? "Volte para trocar o extrato do banco. Para trocar o do sistema, faça uma nova importação. "
+                  : "Você pode voltar para trocar o arquivo ou conciliar mesmo assim. "}
               {reenvio
-                ? "A nova rodada usará somente as linhas válidas. Volte para corrigir o arquivo ou confirme que deseja continuar sem as linhas rejeitadas. Se sair desta tela sem escolher, o arquivo enviado fica em Extratos, sem conciliação."
-                : "A conciliação usará somente as linhas válidas. Volte para corrigir o arquivo ou confirme que deseja continuar sem as linhas rejeitadas. Se sair desta tela sem escolher, os dois arquivos enviados ficam em Extratos, sem conciliação."}
+                ? "Se sair desta tela sem escolher, o arquivo enviado fica em Extratos, sem conciliação."
+                : "Se sair desta tela sem escolher, os dois arquivos ficam em Extratos, sem conciliação."}
             </p>
           </div>
+          {parcial.periodos && (
+            <p role="alert" className="selo selo-risco nova-versao-erro">
+              {`Banco: ${parcial.periodos.banco}. Sistema: ${parcial.periodos.sistema}.`}
+            </p>
+          )}
           {parcial.lidosEmParte.map(({ origem, erros }) => (
             <LinhasNaoLidas key={origem} origem={origem} erros={erros} />
           ))}
@@ -469,8 +570,8 @@ function NovaConciliacao() {
             <button type="button" className="btn btn-secondary" autoFocus onClick={voltarParaCorrigir}>
               Voltar para corrigir
             </button>
-            <button type="button" className="btn btn-primary" onClick={() => void continuarComLinhasValidas()}>
-              Continuar com linhas válidas
+            <button type="button" className="btn btn-primary" onClick={() => void continuarMesmoAssim()}>
+              {parcial.periodos ? "Conciliar mesmo assim" : "Continuar com linhas válidas"}
             </button>
           </div>
         </div>
@@ -494,11 +595,22 @@ function NovaConciliacao() {
       />
 
       {/* em cima de tudo, perto de onde a pessoa acabou de soltar ou clicar */}
-      {erro && (
+      {pdfRecusado && !reenvio ? (
         <p role="alert" className="selo selo-risco nova-erro">
-          {erro}
+          {/* .selo é inline-flex: sem o span, o link vira coluna no meio da frase */}
+          <span>
+            O PDF não entra neste envio. Use{" "}
+            {/* página inteira: o painel da linha intercepta /conciliacoes/nova/ia (#260) */}
+            <a href={comEmpresa(empresaAtiva?.id ?? "", "/conciliacoes/nova/ia")}>Importar via IA</a>
+            {" "}para transformar o relatório no arquivo do Ledgr.
+            {avisoDoArquivoNaIa ? ` ${avisoDoArquivoNaIa}` : ""}
+          </span>
         </p>
-      )}
+      ) : aviso ? (
+        <p role="alert" className="selo selo-risco nova-erro">
+          {aviso}
+        </p>
+      ) : null}
 
       {erroIa && <ErrosImportacaoIa erro={erroIa.erro} erros={erroIa.erros} totalErros={erroIa.totalErros} />}
 
@@ -541,7 +653,11 @@ function NovaConciliacao() {
                   formatos="OFX ou CSV"
                   arquivo={arquivoBanco}
                   onArquivo={(arquivo) => escolher("banco", arquivo)}
-                  onRecusado={setErro}
+                  onRecusado={(recado) => {
+                    setPdfRecusado(false);
+                    setErro(recado);
+                  }}
+                  onPdf={recusarPdf}
                 />
               )}
               <span className="nova-elo-no" aria-hidden="true">
@@ -556,7 +672,10 @@ function NovaConciliacao() {
                   formatos="CSV ou JSON"
                   arquivo={arquivoSistema}
                   onArquivo={(arquivo) => escolher("sistema", arquivo)}
-                  onRecusado={setErro}
+                  onRecusado={(recado) => {
+                    setPdfRecusado(false);
+                    setErro(recado);
+                  }}
                 />
               ) : sistemaDaIa ? (
                 // o rascunho (da IA ou do sistema de gestão) já virou extrato ao confirmar: a folha vem pronta
@@ -579,27 +698,40 @@ function NovaConciliacao() {
                   formatos="CSV"
                   arquivo={arquivoSistema}
                   onArquivo={(arquivo) => escolher("sistema", arquivo)}
-                  onRecusado={setErro}
+                  onRecusado={(recado) => {
+                    setPdfRecusado(false);
+                    setErro(recado);
+                  }}
+                  onPdf={recusarPdf}
                 />
               )}
             </div>
             {reenvio && <CartaoDaIaNoReenvio desligado={ocupado} />}
             {!reenvio && !sistemaDaIa && (
               <>
-                <ImportarDoSistema temArquivoBanco={arquivoBanco !== null} />
+                {integracaoHabilitada && <ImportarDoSistema temArquivoBanco={arquivoBanco !== null} />}
                 <section className="nova-ia-card" aria-labelledby="nova-ia-titulo">
-                  <h3 id="nova-ia-titulo" className="font-titulo">
+                  <h2 id="nova-ia-titulo" className="font-titulo">
                     Só tem o PDF do relatório?
-                  </h3>
+                  </h2>
                   <p>
                     Use a IA que você já tem, como o ChatGPT ou o Claude, para transformar o PDF no arquivo do
                     Ledgr. Você confere as linhas antes de confirmar.
                   </p>
+                  {avisoDoArquivoNaIa && (
+                    <p id="nova-ia-arquivo-fica" role="status">
+                      {avisoDoArquivoNaIa}
+                    </p>
+                  )}
                   {/* página inteira de propósito: na navegação do cliente, o painel do detalhe da linha
                       (conciliacoes/[id]/@painel/(.)[linha]) intercepta /conciliacoes/nova/ia como a linha "ia"
                       da conciliação "nova" (#260). shortcut: sai quando a importação deixar /conciliacoes/ */}
                   <TransicaoEntrePaginas />
-                  <a className="btn btn-secondary" href={comEmpresa(empresaAtiva?.id ?? "", "/conciliacoes/nova/ia")}>
+                  <a
+                    className="btn btn-secondary"
+                    href={comEmpresa(empresaAtiva?.id ?? "", "/conciliacoes/nova/ia")}
+                    aria-describedby={avisoDoArquivoNaIa ? "nova-ia-arquivo-fica" : undefined}
+                  >
                     Importar via IA <ArrowRight aria-hidden="true" />
                   </a>
                   <Image
@@ -640,13 +772,13 @@ function NovaConciliacao() {
                   <span className="nova-checklist-marca" aria-hidden="true">
                     <Check />
                   </span>
-                  Banco{reenvio ? ": mantido" : arquivoBanco ? ": enviado" : ": falta"}
+                  Banco{reenvio ? ": mantido" : arquivoBanco ? ": escolhido" : ": falta"}
                 </li>
                 <li data-feito={sistemaPronto ? "" : undefined}>
                   <span className="nova-checklist-marca" aria-hidden="true">
                     <Check />
                   </span>
-                  Extrato do sistema{sistemaPronto ? ": enviado" : ": falta"}
+                  Extrato do sistema{arquivoSistema ? ": escolhido" : sistemaDaIa ? ": importado" : ": falta"}
                 </li>
               </ul>
             </div>
@@ -718,6 +850,9 @@ function NovaConciliacao() {
     </div>
   );
 }
+
+const ARQUIVOS_IGUAIS =
+  "O mesmo arquivo foi escolhido para o banco e para o sistema. Envie o extrato de cada lado.";
 
 const PASSOS: Passo[] = [
   { titulo: "Envie os dois extratos", texto: "O do banco e o do sistema, do mesmo período." },

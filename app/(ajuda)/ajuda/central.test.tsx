@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { CentralDeAjuda } from "./central";
 import { PAGINAS, ajudaDaTela, paginaDeAjuda } from "./paginas";
 import { TELAS_DO_TUTORIAL } from "@/lib/preferencias";
-import PaginaDaAjuda from "./[pagina]/page";
+import PaginaDaAjuda, { generateMetadata } from "./[pagina]/page";
 
 const notFound = vi.fn(() => {
   throw new Error("NEXT_NOT_FOUND");
@@ -77,17 +77,17 @@ describe("CentralDeAjuda", () => {
     );
   });
 
-  it("sem vídeo, a capa diz que ele vem e lista os capítulos", () => {
+  it("sem vídeo, fica só a capa, sem prometer o vídeo nem listar capítulos dele", () => {
     // Removemos a demonstração só durante este teste.
     const historico = PAGINAS.find((p) => p.id === "historico")!;
     const demonstracao = historico.demonstracao;
     delete historico.demonstracao;
     try {
       render(<CentralDeAjuda id="historico" />);
-      expect(screen.getByText("Vídeo desta tela em breve")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: `Ver a tela ${historico.titulo} maior` })).toBeInTheDocument();
+      expect(screen.queryByText(/em breve/)).not.toBeInTheDocument();
       expect(document.querySelector("video")).toBeNull();
-      const capitulos = screen.getByRole("list", { name: "Capítulos do vídeo" });
-      expect(within(capitulos).getAllByRole("listitem")).toHaveLength(historico.funcoes.length);
+      expect(screen.queryByRole("list", { name: "Capítulos do vídeo" })).not.toBeInTheDocument();
     } finally {
       historico.demonstracao = demonstracao;
     }
@@ -96,9 +96,9 @@ describe("CentralDeAjuda", () => {
   it("clicar numa imagem a abre grande, e Fechar fecha", async () => {
     const user = userEvent.setup();
     render(<CentralDeAjuda id="extratos" />);
-    await user.click(screen.getByRole("button", { name: /Ampliar a imagem de O painel do arquivo/ }));
+    await user.click(screen.getByRole("button", { name: /Ampliar a imagem de O painel da conciliação e do arquivo/ }));
     const janela = screen.getByRole("dialog", { hidden: true });
-    expect(janela).toHaveAttribute("aria-label", "O painel do arquivo");
+    expect(janela).toHaveAttribute("aria-label", "O painel da conciliação e do arquivo");
     await user.click(within(janela).getByRole("button", { name: "Fechar", hidden: true }));
     expect(screen.queryByRole("dialog", { hidden: true })).not.toBeInTheDocument();
   });
@@ -111,6 +111,14 @@ describe("a rota /ajuda/[pagina]", () => {
         params: Promise.resolve({ pagina: "nao-existe" }),
       } as PageProps<"/ajuda/[pagina]">),
     ).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("a aba leva o nome da página da Central (#714)", async () => {
+    const params = Promise.resolve({ pagina: "extratos" });
+    expect(await generateMetadata({ params } as PageProps<"/ajuda/[pagina]">)).toEqual({ title: "Extratos · Central de ajuda" });
+    // a página que não existe é um 404, que tem o nome dele
+    const outra = Promise.resolve({ pagina: "nao-existe" });
+    expect(await generateMetadata({ params: outra } as PageProps<"/ajuda/[pagina]">)).toEqual({ title: null });
   });
 
   it("publica Assinatura com as ações do administrador", async () => {
@@ -149,7 +157,7 @@ describe("o conteúdo da ajuda", () => {
       expect(cadastrar.passos?.join(" "), botao).toContain(botao);
     }
     const passosDoLimite = empresas.funcoes.find((funcao) => funcao.id === "limite")!.passos?.join(" ") ?? "";
-    expect(passosDoLimite).toContain("ledgrtech@gmail.com");
+    expect(passosDoLimite).toContain("comercial@ledgrfinance.com.br");
     expect(passosDoLimite).not.toContain("**Assinatura**");
 
     // a equipe mudou das Configurações para a aba Equipe desta página
@@ -247,6 +255,8 @@ describe("a página Conectar o ChatGPT ou o Claude", () => {
     const chatgpt = screen.getByRole("tab", { name: "ChatGPT" });
     expect(chatgpt).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", chatgpt.id);
+    // a lista numerada continua lista dentro do painel
+    expect(within(screen.getByRole("tabpanel")).getByRole("list")).toBeInTheDocument();
     // o clique dá o foco; um focus() direto perde para o foco no título, que a Central põe ao montar
     await user.click(chatgpt);
     await user.keyboard("{ArrowRight}{ArrowRight}");
@@ -293,7 +303,8 @@ describe("a ajuda diz o que a tela mostra (#610)", () => {
 
   const textoDaSecao = (paginaId: string, funcaoId: string) => {
     const secao = paginaDeAjuda(paginaId)!.funcoes.find((f) => f.id === funcaoId)!;
-    return [secao.faz, ...(secao.passos ?? []), secao.nota ?? ""].join(" ");
+    const abas = (secao.abas ?? []).flatMap((aba) => aba.passos.map((passo) => passo.texto));
+    return [secao.faz, ...(secao.passos ?? []), ...abas, secao.nota ?? ""].join(" ");
   };
 
   it("descreve os botões de Assinatura", () => {
@@ -308,7 +319,7 @@ describe("a ajuda diz o que a tela mostra (#610)", () => {
       funcao: "primeiros-passos",
       tela: [`${E}/visao-geral/primeiros-passos.tsx`, `${E}/visao-geral/page.tsx`],
       nomes: [
-        "Quantos dias de diferença ainda contam como bateu?",
+        "Até quantos dias de diferença dois lançamentos ainda são conciliados?",
         "Nova conciliação",
         "Resolver as divergências",
         "Fechar o mês",
@@ -329,7 +340,7 @@ describe("a ajuda diz o que a tela mostra (#610)", () => {
         "Executada em",
         "Arquivos",
         "Lançamentos",
-        "Match",
+        "Conciliação automática",
         "Ver",
       ],
     },
@@ -382,7 +393,6 @@ describe("a ajuda diz o que a tela mostra (#610)", () => {
         "Conciliado",
         "Valor do banco aceito",
         "Justificada",
-        "Aguardando aprovação",
         "Precisa de ajuste",
         "Data do lançamento",
         "Tipo",
@@ -408,6 +418,103 @@ describe("a ajuda diz o que a tela mostra (#610)", () => {
       funcao: "equipe",
       tela: [`${E}/empresas/painel-da-equipe.tsx`],
       nomes: ["Convites pendentes", "Cancelar convite"],
+    },
+    // a revisão da #678
+    {
+      pagina: "visao-geral",
+      funcao: "estado-do-mes",
+      tela: [`${E}/visao-geral/page.tsx`],
+      nomes: ["Saldo do banco", "Ver a conciliação", "Pendências", "Revisar"],
+    },
+    {
+      pagina: "extratos",
+      funcao: "painel",
+      tela: [`${E}/extratos/macos.tsx`],
+      nomes: ["Abrir a conciliação", "Enviar nova versão do sistema", "Ver a versão em uso"],
+    },
+    {
+      pagina: "conciliacoes",
+      funcao: "previa",
+      tela: [`${E}/dashboard/lista-de-trabalho.tsx`, `${E}/conciliacoes/[id]/nova-versao.tsx`],
+      nomes: ["Conferidas", "Abrir a comparação", "Enviar nova versão"],
+    },
+    {
+      pagina: "comparacao",
+      funcao: "filtros",
+      tela: [`${E}/conciliacoes/[id]/page.tsx`],
+      nomes: ["Todos", "Só revisão", "Justificadas", "Valor aceito", "Todas", "Entradas", "Saídas", "Descrição, valor ou data", "Visto", "Padrão", "Compacta"],
+    },
+    {
+      pagina: "comparacao",
+      funcao: "selecionar",
+      tela: [`${E}/conciliacoes/[id]/page.tsx`],
+      nomes: ["Selecionar todas", "Selecionar todas as divergências do filtro", "Limpar seleção"],
+    },
+    {
+      pagina: "comparacao",
+      funcao: "revisao",
+      tela: [`${E}/conciliacoes/[id]/revisao-da-conciliacao.tsx`, `${E}/conciliacoes/[id]/aviso-de-tudo-decidido.tsx`],
+      nomes: ["Ver a revisão", "Vale olhar de novo", "Rever as justificadas", "Rever os valores aceitos", "Ir para o fechamento"],
+    },
+    {
+      pagina: "detalhe-da-linha",
+      funcao: "decidir",
+      tela: [`${E}/conciliacoes/[id]/[linha]/detalhe.tsx`, `${E}/conciliacoes/[id]/painel-do-extrato.tsx`, `${E}/conciliacoes/[id]/page.tsx`],
+      nomes: ["Aceitar valor do banco", "Confirmar", "Desfazer aceite", "Histórico do lançamento", "Visto", "Justificar", "Desfazer justificativa"],
+    },
+    {
+      pagina: "fechamentos",
+      funcao: "relatorio",
+      tela: [`${E}/fechamentos/mesa.tsx`, `${E}/conciliacoes/[id]/exportar-csv.tsx`],
+      nomes: ["Baixar PDF", "Exportar CSV"],
+    },
+    {
+      pagina: "historico",
+      funcao: "lista",
+      tela: [`${E}/historico/por-conciliacao.tsx`],
+      nomes: ["Todas", "Com pendência", "Exportar histórico", "Exportar esta página"],
+    },
+    {
+      pagina: "historico",
+      funcao: "rodadas",
+      tela: [`${E}/historico/por-conciliacao.tsx`],
+      nomes: ["Abrir a comparação", "Anterior", "Ver", "Vigência não confirmada", "Substituída"],
+    },
+    {
+      pagina: "empresas",
+      funcao: "abrir",
+      tela: [`${E}/empresas/painel-de-empresas.tsx`],
+      nomes: ["Abrir esta empresa", "Ir para a Visão geral"],
+    },
+    {
+      pagina: "configuracoes",
+      funcao: "conta",
+      tela: [`${E}/configuracoes.tsx`, `${E}/empresas/transferir-admin.tsx`, `${E}/empresas/menu-de-papel.tsx`],
+      nomes: ["Trocar senha", "Abrir a Equipe", "Trocar e-mail", "Enviar link", "Sair", "Desativar conta", "Desativar minha conta", "Tornar administrador", "Pedir por e-mail"],
+    },
+    {
+      pagina: "configuracoes",
+      funcao: "tolerancia",
+      tela: [`${E}/tolerancia-editavel.tsx`],
+      nomes: ["Salvar", "Descartar"],
+    },
+    {
+      pagina: "configuracoes",
+      funcao: "aparencia",
+      tela: [`${E}/configuracoes.tsx`],
+      nomes: ["Tema", "Densidade das tabelas", "Mascote no app", "Animado", "Parado", "Menu lateral", "Tutoriais", "Mostrar de novo"],
+    },
+    {
+      pagina: "assinatura",
+      funcao: "assinar",
+      tela: [`${E}/assinatura/painel-do-plano.tsx`],
+      nomes: ["Assinar o", "Assinar e pagar agora"],
+    },
+    {
+      pagina: "conectar-ia",
+      funcao: "passo-a-passo",
+      tela: [`${E}/conexoes-mcp/painel.tsx`],
+      nomes: ["Claude", "Usa o Claude Code, no terminal?", "Autorizar a leitura", "Copiar"],
     },
   ])("$pagina/$funcao usa os mesmos nomes em negrito que estão no código da tela", ({ pagina, funcao, tela, nomes }) => {
     const texto = textoDaSecao(pagina, funcao);
@@ -443,6 +550,37 @@ describe("a ajuda diz o que a tela mostra (#610)", () => {
 
     expect(textoDaSecao("visao-geral", "atalhos")).not.toContain("não foram lidas");
     expect(textoDaSecao("empresas", "equipe")).toContain("o gestor cancela só convites de analista");
+  });
+
+  // desligada em produção (backend #132): os textos dela ficam em comentário até a flag ligar. Fora daqui sobra a
+  // pergunta 8 de lib/perguntas-para-a-ia.ts, que também está na tela de Conexões
+  it("nenhuma explicação, passo ou nota fala da aprovação de justificativas", () => {
+    for (const pagina of PAGINAS) {
+      for (const funcao of pagina.funcoes) {
+        expect(textoDaSecao(pagina.id, funcao.id), `${pagina.id}/${funcao.id}`).not.toMatch(/(aguard|esper)\S* aprovação|foi aprovada/i);
+      }
+    }
+  });
+
+  it("não promete o que a tela não faz (#678)", () => {
+    expect(textoDaSecao("comparacao", "selecionar")).not.toContain("à vista");
+    expect(textoDaSecao("comparacao", "filtros")).not.toContain("**Buscar nesta conciliação**");
+    expect(textoDaSecao("configuracoes", "tolerancia")).toContain("**Usar N dias**");
+    expect(textoDaSecao("extratos", "painel")).toContain("“Não informado no arquivo”");
+    expect(textoDaSecao("assinatura", "periodo")).not.toContain("Confira os limites de empresas");
+    expect(textoDaSecao("assinatura", "periodo")).toContain("**Uso neste mês**");
+    const conciliar = paginaDeAjuda("nova-conciliacao")!.funcoes.find((f) => f.faz.includes("A comparação abre sozinha"))!;
+    expect(textoDaSecao("nova-conciliacao", conciliar.id)).toMatch(/\*\*Conciliar mesmo assim\*\*.*\*\*Continuar com linhas válidas\*\*/);
+    const conexao = paginaDeAjuda("conectar-ia")!;
+    expect(`${conexao.serve} ${textoDaSecao("conectar-ia", "perguntar")}`).not.toMatch(/meses da empresa/);
+  });
+
+  it("dá um nome só ao que foi conciliado: saldos e somas é que batem (#734)", () => {
+    for (const pagina of PAGINAS) {
+      for (const funcao of pagina.funcoes) {
+        expect(textoDaSecao(pagina.id, funcao.id), `${pagina.id}/${funcao.id}`).not.toMatch(/\bbate(u|ram)\b|lançamentos batem|\bmatch\b/i);
+      }
+    }
   });
 
   it("toda citação em exportar-sistema bate com o título exato de importar-via-ia", () => {

@@ -48,6 +48,34 @@ describe("POST /api/csp (S1-19c)", () => {
     expect(aviso.mock.calls[0][1]).toContain("img-src");
   });
 
+  it("troca o id da empresa e corta o endereço que não se lê como URL", async () => {
+    const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const id = "3f1c0d5e-8a42-4b77-9c31-0d9e4a6f1b20";
+    const relatorio = { "csp-report": { "violated-directive": `img-src\n${"é".repeat(300)}`, "blocked-uri": `/e/${id}/x?a=b#c`, "document-uri": `https://ledgr.app/e/${id}/conciliacoes/${id}` } };
+
+    expect((await POST(pedido(JSON.stringify(relatorio)))).status).toBe(204);
+    const registrado = JSON.parse(aviso.mock.calls[0][1]);
+    expect(registrado).toMatchObject({ bloqueado: "/e/[id]/x", pagina: "https://ledgr.app/e/[id]/conciliacoes/[id]" });
+    expect(registrado.diretiva).toBe(`img-src?${"?".repeat(192)}`);
+  });
+
+  it("registra até 30 por minuto e volta a registrar no minuto seguinte", async () => {
+    vi.useFakeTimers({ now: Date.now() + 3_600_000 });
+    try {
+      const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const enviar = () => POST(pedido(JSON.stringify({ "csp-report": { "violated-directive": "img-src" } })));
+      const juntos = await Promise.all(Array.from({ length: 40 }, enviar));
+      expect(juntos.filter(({ status }) => status === 204)).toHaveLength(30);
+      expect((await enviar()).status).toBe(429);
+      expect(aviso).toHaveBeenCalledTimes(30);
+      vi.advanceTimersByTime(60_000);
+      expect((await enviar()).status).toBe(204);
+      expect(aviso).toHaveBeenCalledTimes(31);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("recusa sem registrar: tipo errado, sem tamanho, grande demais ou fora do formato", async () => {
     const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
 

@@ -139,7 +139,7 @@ describe("guia de estilo nas telas do app", () => {
     expect(tituloNaInter).toEqual([]);
   });
 
-  it("rótulo em caixa alta segue uma régua só: +0,08em, em 11px (tabela), 12px ou 14px (h6)", () => {
+  it("rótulo em caixa alta segue uma régua só: +0,08em, em 11px (tabela), 12px ou 14px (rótulo de seção)", () => {
     const foraDaRegua = regrasDoApp
       .filter((r) => r.decl["text-transform"] === "uppercase")
       .filter((r) => r.decl["letter-spacing"] !== "0.08em" || !["var(--texto-micro)", "var(--texto-legenda)", "var(--texto-corpo)"].includes(r.decl["font-size"] ?? "var(--texto-legenda)"))
@@ -173,6 +173,28 @@ describe("guia de estilo nas telas do app", () => {
     expect(animadas[".modal-suave[open]::backdrop"]).toMatch(/modal-suave-fundo/);
     // o menu de papel da Equipe também
     expect(animadas[".equipe-menu"]).toMatch(/equipe-menu-entra/);
+  });
+
+  it("nenhum :has() termina num alvo genérico nem depende das linhas da tabela: a tela inteira seria recalculada", () => {
+    const pesadas: string[] = [];
+    postcss.parse(readFileSync(join(RAIZ, "app", "globals.css"), "utf8")).walkRules((r) => {
+      const pai = r.parent;
+      if (pai?.type === "atrule" && (pai as postcss.AtRule).params === "print") return;
+      for (const s of r.selectors) {
+        const generico = /:has\(.*\)\s*[>+~\s]\s*(\*|:not\()/.test(s) || /:has\([+~]\s*(\*|:not\()/.test(s);
+        if (generico || /^\.tabela-folhas.*:has\(/.test(s)) pesadas.push(s);
+      }
+    });
+    expect(pesadas).toEqual([]);
+  });
+
+  it("nenhum :is(), :where() ou :has() leva pseudo-elemento: o navegador descarta essa parte sem avisar", () => {
+    const perdidas: string[] = [];
+    postcss.parse(readFileSync(join(RAIZ, "app", "globals.css"), "utf8")).walkRules((r) => {
+      // até dois níveis de parênteses, como em :is(a:not(.b), c::after)
+      if (/:(?:is|where|has|not)\((?:[^()]|\([^()]*\))*::/.test(r.selector)) perdidas.push(r.selector);
+    });
+    expect(perdidas).toEqual([]);
   });
 
   it("ícone não escolhe o próprio traço: o do guia (1,75) vem do TRACO_ICONE", () => {

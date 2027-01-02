@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PLANO_SEM_MCP, VOLTA_COM_O_PLANO } from "@/lib/conexao-ia";
 import { PAGINAS } from "../../../../(ajuda)/ajuda/paginas";
 import { ProvedorDaConta } from "../conta";
 import type { ConexaoMcp } from "./acoes";
 import { PainelDeConexoes, textoDasEmpresas } from "./painel";
+import { saltosDeTitulo } from "@/tests/titulos";
+import { quadroAntesDoReact } from "@/tests/quadro-adiantado";
 
 const revogarConexaoMcp = vi.fn();
 vi.mock("./acoes", () => ({ revogarConexaoMcp: (id: string) => revogarConexaoMcp(id) }));
@@ -35,6 +37,8 @@ describe("PainelDeConexoes", () => {
     expect(lista).toHaveTextContent("Lê Telha Certa Ltda · só leitura");
     expect(lista).toHaveTextContent(/Autorizada por Ana em .* · ainda não usada/);
     expect(screen.getByRole("heading", { name: "Perguntas que você pode fazer" })).toBeInTheDocument();
+    // a seção mora sob o h2 "Conexões" das Configurações (#734)
+    expect(saltosDeTitulo(document.body, 2)).toEqual([]);
   });
 
   it("mostra todas as empresas de cada conexão: o resumo e, com muitas, a lista inteira num recolhível", async () => {
@@ -72,6 +76,35 @@ describe("PainelDeConexoes", () => {
     expect(revogarConexaoMcp).toHaveBeenCalledWith("c1");
     expect(await screen.findByText("Revogada")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Perguntas que você pode fazer" })).not.toBeInTheDocument();
+  });
+
+  it("revogar leva o foco ao botão seguro, Cancelar o devolve e o resultado fica na linha", async () => {
+    revogarConexaoMcp.mockResolvedValue({ ok: true, dados: null });
+    const user = userEvent.setup();
+    render(<PainelDeConexoes itens={[conexao]} endereco={null} />);
+    const revogar = () => screen.getByRole("button", { name: "Revogar" });
+
+    await user.click(revogar());
+    expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(revogar()).toHaveFocus());
+
+    await user.click(revogar());
+    await user.click(revogar());
+    expect((await screen.findByText("Revogada")).closest("li")).toHaveFocus();
+  });
+
+  it("com a resposta lenta, a falha ao revogar devolve o foco ao Cancelar", async () => {
+    const espera = Promise.withResolvers<object>();
+    revogarConexaoMcp.mockReturnValueOnce(espera.promise);
+    const user = userEvent.setup();
+    render(<PainelDeConexoes itens={[conexao]} endereco={null} />);
+    await user.click(screen.getByRole("button", { name: "Revogar" }));
+    await user.click(screen.getByRole("button", { name: "Revogar" }));
+
+    quadroAntesDoReact();
+    await act(async () => espera.resolve({ ok: false, status: 503, erro: "Fora do ar." }));
+    expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
   });
 
   it("sem conexões, diz que não há e aponta os passos", () => {
@@ -140,6 +173,32 @@ describe("PainelDeConexoes", () => {
     expect(writeText).toHaveBeenCalledWith(comando);
   });
 
+  it("quando o navegador não deixa copiar, avisa e deixa o texto selecionado", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockRejectedValue(new Error("negado"));
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<PainelDeConexoes itens={[]} endereco="https://api.ledgr.test/mcp" />);
+
+    const copiarEndereco = screen.getByRole("button", { name: "Copiar o endereço do conector" });
+    await user.click(copiarEndereco);
+    const recusaDoEndereco = "O navegador não deixou copiar: o endereço está selecionado, use Ctrl+C.";
+    expect(await screen.findByRole("alert")).toHaveTextContent(recusaDoEndereco);
+    expect(copiarEndereco).toHaveAccessibleDescription(recusaDoEndereco);
+    expect(window.getSelection()?.toString()).toBe("https://api.ledgr.test/mcp");
+
+    // um aviso só, o da última tentativa
+    await user.click(screen.getByRole("button", { name: "Claude" }));
+    await user.click(screen.getByText("Usa o Claude Code, no terminal?"));
+    await user.click(screen.getByRole("button", { name: "Copiar o comando" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("O navegador não deixou copiar: o comando está selecionado, use Ctrl+C.");
+    expect(window.getSelection()?.toString()).toBe("claude mcp add --transport http ledgr https://api.ledgr.test/mcp");
+
+    writeText.mockResolvedValue(undefined);
+    await user.click(copiarEndereco);
+    expect(screen.getByRole("button", { name: "Endereço do conector copiado" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   // conexão pausada pelo plano mostra o selo e o aviso de volta, mantém Revogar e esconde as perguntas sugeridas (#393)
   it("marca a conexão pausada pelo plano, mantém o revogar e oculta as perguntas sugeridas", () => {
     render(
@@ -185,6 +244,7 @@ describe("PainelDeConexoes", () => {
 
     const secao = screen.getByRole("region", { name: "Fora do seu plano" });
     expect(within(secao).getByText(PLANO_SEM_MCP)).toBeInTheDocument();
+    expect(saltosDeTitulo(document.body, 2)).toEqual([]);
     expect(within(secao).getByRole("link", { name: "Ver planos" }).getAttribute("href")).toMatch(/\/assinatura$/);
     expect(screen.queryByRole("heading", { name: "Como conectar" })).not.toBeInTheDocument();
     expect(screen.queryByText("Endereço do conector")).not.toBeInTheDocument();

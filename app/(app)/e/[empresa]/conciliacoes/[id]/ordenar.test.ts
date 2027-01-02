@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Decisao, LinhaComparacao, StatusLinha } from "@/lib/mock-data";
 import { juntarGrupos } from "./grupos";
-import { buscarLinhas, filtrarDirecao, filtrarLinhas, ordenarLinhas } from "./ordenar";
+import { buscarLinhas, filtrarDirecao, filtrarLinhas, linhasNaOrdemDaComparacao, ordenarLinhas, recorteDaComparacao } from "./ordenar";
 
 function linha(
   id: string,
@@ -58,7 +58,7 @@ describe("ordenarLinhas", () => {
 
   it("ordena por status pelo rótulo que aparece na tela", () => {
     const rotulos = ordenarLinhas(lista, { coluna: "status", crescente: true }).map((l) => l.status);
-    // "Match exato" < "Sem correspondência no sistema" < "Valor diverge na mesma data"
+    // "Conciliado por valor e data" < "Sem correspondência no sistema" < "Valor diverge na mesma data"
     expect(rotulos).toEqual(["match_exato", "match_exato", "sem_correspondencia", "divergente_valor"]);
   });
 
@@ -253,6 +253,60 @@ describe("filtrarLinhas com justificativas aguardando aprovação (backend #132)
   });
 });
 
+describe("filtrarLinhas com o valor do banco aceito (#646)", () => {
+  const base = { texto: null, autor: "Bia", em: "2026-10-20T10:00:00Z", rodada: 1 };
+  const aceite = (
+    id: string,
+    situacao?: "pendente" | "aprovada",
+    status: StatusLinha = "divergente_valor",
+  ): LinhaComparacao => ({
+    ...linha(id, "04/09", "Aço Norte", 100, 90, status),
+    decisao: { ...base, tipo: "valor_do_banco_aceito", ...(situacao ? { situacao } : {}) },
+  });
+  const justificada = (id: string): LinhaComparacao => ({
+    ...linha(id, "05/09", "Fornecedor Sul", 200, 180, "divergente_valor"),
+    decisao: { ...base, tipo: "justificada", texto: "Juros." },
+  });
+
+  it("traz em 'aceitas' só as que valem, com situação aprovada ou sem situação", () => {
+    const linhas = [
+      aceite("sem-situacao"),
+      aceite("aprovada", "aprovada"),
+      aceite("pendente", "pendente"),
+      linha("aberta", "06/09", "Boleto em aberto", 300, 250, "divergente_valor"),
+    ];
+    expect(filtrarLinhas(linhas, "aceitas").map((l) => l.id)).toEqual(["sem-situacao", "aprovada"]);
+  });
+
+  it("deixa fora de 'aceitas' a aceita pendente, a justificada e a linha que já bateu", () => {
+    const linhas = [
+      aceite("pendente", "pendente"),
+      justificada("justificada"),
+      aceite("batida", "aprovada", "match_exato"),
+    ];
+    expect(filtrarLinhas(linhas, "aceitas")).toEqual([]);
+    expect(filtrarLinhas(linhas, "aguardando").map((l) => l.id)).toEqual(["pendente"]);
+    expect(filtrarLinhas(linhas, "revisao").map((l) => l.id)).toEqual(["pendente"]);
+  });
+
+  it("não conta nenhuma linha duas vezes e cobre todas junto com a batida", () => {
+    const linhas = [
+      linha("batida", "01/09", "Folha de pagamento", 48200, 48200),
+      linha("a-conferir", "02/09", "Boleto em aberto", 300, 250, "divergente_valor"),
+      justificada("justificada"),
+      aceite("aceita", "aprovada"),
+      aceite("aceita-pendente", "pendente"),
+    ];
+    const revisao = filtrarLinhas(linhas, "revisao").map((l) => l.id);
+    const justificadas = filtrarLinhas(linhas, "justificadas").map((l) => l.id);
+    const aceitas = filtrarLinhas(linhas, "aceitas").map((l) => l.id);
+    const combinados = [...revisao, ...justificadas, ...aceitas];
+
+    expect(new Set(combinados).size).toBe(combinados.length);
+    expect([...combinados, "batida"].sort()).toEqual(filtrarLinhas(linhas, "todos").map((l) => l.id).sort());
+  });
+});
+
 describe("buscarLinhas", () => {
   const linhasBusca: LinhaComparacao[] = [
     linha("a", "01/10", "PIX RECEBIDO MADEIREIRA PINHEIRAL", 1183.9, 1183.9),
@@ -284,6 +338,10 @@ describe("buscarLinhas", () => {
     expect(buscarLinhas(linhasBusca, "1.183,90").map((l) => l.id)).toEqual(["a"]);
     expect(buscarLinhas(linhasBusca, "R$ 1.183,90").map((l) => l.id)).toEqual(["a"]);
     expect(buscarLinhas(linhasBusca, "r$1.183,90").map((l) => l.id)).toEqual(["a"]);
+    // sem o ponto de milhar também; com ele fora do lugar, não
+    expect(buscarLinhas(linhasBusca, "1183,90").map((l) => l.id)).toEqual(["a"]);
+    expect(buscarLinhas(linhasBusca, "R$ 12604").map((l) => l.id)).toEqual(["b"]);
+    expect(buscarLinhas(linhasBusca, "11.83,90")).toEqual([]);
     // valor só do lado do sistema
     expect(buscarLinhas(linhasBusca, "12.604,00").map((l) => l.id)).toEqual(["b"]);
     // valor negativo: com ou sem sinal e com ou sem R$
@@ -317,5 +375,19 @@ describe("buscarLinhas", () => {
     expect(buscarLinhas(lote, "beta").map((l) => l.id)).toEqual(["p", "m1", "m2"]);
     expect(buscarLinhas(lote, "13/10").map((l) => l.id)).toEqual(["p", "m1", "m2", "x"]);
     expect(buscarLinhas(lote, "ted").map((l) => l.id)).toEqual(["x"]);
+  });
+});
+
+describe("linhasNaOrdemDaComparacao", () => {
+  it("segue o filtro e a ordem da tabela", () => {
+    const recorte = recorteDaComparacao(new URLSearchParams("status=revisao&ordem=-data"));
+    expect(recorte.filtro).toBe("revisao");
+    expect(linhasNaOrdemDaComparacao(lista, recorte).map((l) => l.id)).toEqual(["d", "a"]);
+  });
+
+  it("valor estranho no endereço cai no padrão: todas as linhas, por data", () => {
+    const recorte = recorteDaComparacao(new URLSearchParams("status=nao-existe&ordem=xyz"));
+    expect(recorte).toMatchObject({ filtro: "todos", direcao: "todas" });
+    expect(linhasNaOrdemDaComparacao(lista, recorte).map((l) => l.id)).toEqual(["a", "d", "b", "c"]);
   });
 });

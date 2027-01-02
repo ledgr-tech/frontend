@@ -1,8 +1,7 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FocusEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   cadastrar,
@@ -13,7 +12,9 @@ import {
   type ResultadoCadastro,
   type ResultadoVerificacao,
 } from "../acoes";
+import { MENSAGEM_GOOGLE, ehIdaAoGoogle, googleLigado } from "@/lib/google";
 import { CampoLista, CampoTexto } from "../_compartilhado/campo-texto";
+import { MascoteNoCartao } from "../_compartilhado/mascote-no-cartao";
 import { MensagemErro } from "../_compartilhado/mensagem-erro";
 import { MolduraAuth } from "../_compartilhado/moldura-auth";
 import { TituloDigitado } from "../_compartilhado/titulo-digitado";
@@ -23,6 +24,8 @@ import { CriandoConta, type FaseCriacao } from "./criando-conta";
 
 // mesma pausa do login: dá tempo de ler "Criando sua conta…" antes de trocar de tela
 const ATRASO_CONCLUSAO_MS = 700;
+// quanto dura o joinha do mascote ao passar de etapa; não segura a troca
+const JOINHA_MS = 1400;
 
 type Valores = Record<string, string>;
 type Erros = Record<string, string | undefined>;
@@ -124,12 +127,31 @@ export function FormularioCadastro({ google }: PropsCadastro) {
   const chaveAtual = useRef("");
   // a cidade e o estado que a Receita preencheu: o passo para uma vez com este aviso
   const [avisoReceita, setAvisoReceita] = useState<string | null>(null);
+  // o Google no primeiro passo: só com o login pelo Google ligado, e nunca no cadastro que já voltou de lá
+  const [indoAoGoogle, setIndoAoGoogle] = useState(false);
+  const [erroGoogle, setErroGoogle] = useState<string>();
+
+  // Como no login, Voltar pode restaurar a página exatamente como estava ao sair para o Google.
+  useEffect(() => {
+    function aoVoltar(evento: PageTransitionEvent) {
+      if (evento.persisted) setIndoAoGoogle(false);
+    }
+    window.addEventListener("pageshow", aoVoltar);
+    return () => window.removeEventListener("pageshow", aoVoltar);
+  }, []);
+
+  // o que o mascote precisa saber: onde a pessoa está, se a senha está à mostra e se acabou de passar de etapa
+  const [campoEmUso, setCampoEmUso] = useState<string | null>(null);
+  const [senhaAMostra, setSenhaAMostra] = useState(false);
+  const [passou, setPassou] = useState(false);
+  const timerJoinha = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const passo = passos[indicePasso];
   const ultimoPasso = indicePasso === passos.length - 1;
 
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
+    if (timerJoinha.current) clearTimeout(timerJoinha.current);
   }, []);
 
   // ao trocar de passo o foco vai para o título novo, para o leitor de tela anunciar onde a pessoa está
@@ -144,7 +166,9 @@ export function FormularioCadastro({ google }: PropsCadastro) {
       return;
     }
     titulo.current?.focus();
-  }, [indicePasso]);
+    // concluindo: o formulário some em "Criando sua conta" e volta se o cadastro falhar; o campo recusado
+    // só existe de novo depois dessa volta
+  }, [indicePasso, concluindo]);
 
   // o erro geral não aponta campo: com o formulário recriado, o foco volta ao botão
   useEffect(() => {
@@ -180,6 +204,14 @@ export function FormularioCadastro({ google }: PropsCadastro) {
     });
   }
 
+  // o campo de senha renasce escondido, e o navegador não avisa a saída de um campo que sumiu da tela
+  function irPara(indice: number) {
+    setCampoEmUso(null);
+    setSenhaAMostra(false);
+    setPassou(false);
+    setIndicePasso(indice);
+  }
+
   // recusa do backend: volta ao primeiro passo com campo recusado e mostra o erro nele
   function voltarAoCampo(novos: Erros) {
     const ids = Object.keys(novos);
@@ -192,18 +224,19 @@ export function FormularioCadastro({ google }: PropsCadastro) {
     const primeiro = passos[destino].campos.find((campo) => ids.includes(campo.id))!;
     setErros(novos);
     tremer(ids);
-    // no mesmo passo o efeito da troca não roda: o foco vai direto
-    if (destino === indicePasso) {
-      campos.current[primeiro.id]?.focus();
+    campoAFocar.current = primeiro.id;
+    if (destino !== indicePasso) {
+      irPara(destino);
       return;
     }
-    campoAFocar.current = primeiro.id;
-    setIndicePasso(destino);
+    // no mesmo passo: se o formulário ainda está na tela, o foco vai agora; se ele saiu em "Criando sua
+    // conta", o efeito de `concluindo` foca quando o campo volta
+    campos.current[primeiro.id]?.focus();
   }
 
   /**
    * Ao sair do passo da empresa, o primeiro em que o CNPJ existe, o backend diz se e-mail e CNPJ
-   * estão livres (#78): quem já tem conta descobre aqui, e não depois do sistema. Sem
+   * estão livres (#78): quem já tem conta descobre aqui, antes de criar a conta. Sem
    * resposta, segue: o `/register` confere tudo de novo no fim.
    */
   async function livres(): Promise<boolean> {
@@ -277,6 +310,12 @@ export function FormularioCadastro({ google }: PropsCadastro) {
    * vindo da Receita, o passo para uma vez para a pessoa conferir.
    */
   function cobrarAposVerificar(preenchidos: Valores, chave: string): boolean {
+    // os campos seguem editáveis durante a espera: um apagado nela não passa
+    const mudados = errosDoPasso();
+    if (Object.keys(mudados).length > 0) {
+      voltarAoCampo(mudados);
+      return false;
+    }
     const atuais = { ...valoresAtuais.current, ...preenchidos };
     const novos: Erros = {};
     for (const campo of passo.campos) {
@@ -362,7 +401,8 @@ export function FormularioCadastro({ google }: PropsCadastro) {
   }
 
   async function avancar() {
-    if (concluindo || verificando) return;
+    if (concluindo || verificando || indoAoGoogle) return;
+    setErroGoogle(undefined);
     const novos = errosDoPasso();
     const invalidos = passo.campos.filter((campo) => novos[campo.id]);
     if (invalidos.length > 0) {
@@ -374,26 +414,21 @@ export function FormularioCadastro({ google }: PropsCadastro) {
 
     setErros(errosForaDoPasso);
     setErroGeral(undefined);
+    // a conferência do e-mail e do CNPJ é no passo da empresa, que agora é o último
+    if (passo.id === "empresa" && !(await livres())) return;
+    setSugestaoRazao(null);
+    setAvisoReceita(null);
     if (ultimoPasso) {
       setFase("criando");
       setConcluindo(true);
       timer.current = setTimeout(concluir, ATRASO_CONCLUSAO_MS);
       return;
     }
-    if (passo.id === "empresa" && !(await livres())) return;
-    setSugestaoRazao(null);
-    setAvisoReceita(null);
 
-    const proximoPasso = passos[indicePasso + 1];
-    // o e-mail do responsável começa igual ao e-mail de acesso
-    if (proximoPasso.id === "sistema" && !valores.emailResponsavel) {
-      setValores((atual) => {
-        const atualizados = { ...atual, emailResponsavel: (atual.email ?? "").trim() };
-        valoresAtuais.current = atualizados;
-        return atualizados;
-      });
-    }
-    setIndicePasso(indicePasso + 1);
+    irPara(indicePasso + 1);
+    setPassou(true);
+    if (timerJoinha.current) clearTimeout(timerJoinha.current);
+    timerJoinha.current = setTimeout(() => setPassou(false), JOINHA_MS);
   }
 
   function voltar() {
@@ -401,7 +436,7 @@ export function FormularioCadastro({ google }: PropsCadastro) {
     setAvisoReceita(null);
     setErros(errosForaDoPasso);
     setErroGeral(undefined);
-    setIndicePasso((atual) => Math.max(0, atual - 1));
+    irPara(Math.max(0, indicePasso - 1));
   }
 
   function enviar(evento: FormEvent<HTMLFormElement>) {
@@ -409,18 +444,50 @@ export function FormularioCadastro({ google }: PropsCadastro) {
     void avancar();
   }
 
+  function campoDe(alvo: EventTarget | null): string | null {
+    if (!(alvo instanceof Element)) return null;
+    if (alvo.closest(".login-senha-campo")) return "senha";
+    return passo.campos.find((campo) => alvo.id === `cadastro-${campo.id}`)?.id ?? null;
+  }
+
+  function reacaoDoMascote() {
+    if (concluindo) return fase === "criando" ? "esperar" : "entrou";
+    if (verificando || indoAoGoogle) return "esperar";
+    // o erro geral fica na tela depois de lido, mas quem já voltou aos campos não tem de quê ser consolado
+    if (passo.campos.some((campo) => erros[campo.id]) || ((erroGeral || erroGoogle) && !campoEmUso)) return "consolar";
+    // no Safari o clique no olho não dá foco a ele: com a senha à mostra, ele continua espiando
+    if (campoEmUso === "senha" || (!campoEmUso && senhaAMostra && valores.senha)) return senhaAMostra ? "espiar" : "tapar";
+    return passou && !campoEmUso ? "entrou" : "apoiar";
+  }
+
   return (
-    <MolduraAuth rotulo="Cadastro" larguraConteudo={884} linhaDireitaNaBorda>
-      <div className="cadastro-grid">
+    <MolduraAuth rotulo="Cadastro" larguraConteudo={488} linhaDireitaNaBorda>
+      <div
+        className="login-coluna cadastro-coluna"
+        data-google={google ? "" : undefined}
+        data-google-inicio={!google && googleLigado() ? "" : undefined}
+      >
+      {/* fora do formulário: é o mesmo mascote da primeira etapa até a conta criada */}
+      <MascoteNoCartao
+        surpresa
+        reacao={reacaoDoMascote()}
+        letras={campoEmUso && campoEmUso !== "senha" ? (valores[campoEmUso] ?? "").length : null}
+      />
       {concluindo ? (
-        <CriandoConta fase={fase} empresa={(valores.razaoSocial ?? "").trim()} />
+        <div className="login-cartao">
+          <CriandoConta fase={fase} empresa={(valores.razaoSocial ?? "").trim()} />
+        </div>
       ) : (
-      <form className="login-form" onSubmit={enviar} noValidate style={{ width: "100%", maxWidth: 424 }}>
-        <div className="login-eyebrow" style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: "clamp(10px, 2vh, 20px)" }}>
-          <span className="eyebrow" style={{ fontSize: 12, letterSpacing: "0.14em", textTransform: "uppercase", color: "var(--color-accent-700)" }}>
-            {passo.eyebrow}
-          </span>
-          <span style={{ flex: 1, maxWidth: 110, height: 1, background: "var(--color-divider)" }} />
+      <form
+        className="login-form login-cartao"
+        onSubmit={enviar}
+        onFocus={(evento: FocusEvent) => setCampoEmUso(campoDe(evento.target))}
+        onBlur={(evento: FocusEvent) => setCampoEmUso(campoDe(evento.relatedTarget))}
+        noValidate
+      >
+        <div className="login-eyebrow">
+          <span className="eyebrow login-eyebrow-texto">{passo.eyebrow}</span>
+          <span className="login-eyebrow-fio" />
         </div>
 
         {/* sempre o mesmo título do passo, digitado de novo a cada troca (key) com o traço acompanhando, como no login */}
@@ -430,7 +497,7 @@ export function FormularioCadastro({ google }: PropsCadastro) {
           texto={passo.titulo}
           style={{
             margin: "0 0 clamp(8px, 1.5vh, 14px)",
-            fontSize: "clamp(28px, 3.4vw, 38px)",
+            fontSize: "clamp(24px, 3.4vw, 30px)",
             fontWeight: 400,
             lineHeight: 1.12,
             letterSpacing: "-0.016em",
@@ -443,7 +510,7 @@ export function FormularioCadastro({ google }: PropsCadastro) {
           {passo.texto}
         </p>
 
-        <div className="cadastro-campos" style={{ display: "flex", flexDirection: "column", gap: "clamp(10px, 1.8vh, 16px)" }}>
+        <div className="cadastro-campos">
           {passo.campos.map((campo) => {
             const id = `cadastro-${campo.id}`;
             const valor = valores[campo.id] ?? "";
@@ -479,6 +546,7 @@ export function FormularioCadastro({ google }: PropsCadastro) {
                 tipo={campo.tipo}
                 exemplo={campo.exemplo}
                 alternarSenha={ehSenha}
+                aoAlternarSenha={setSenhaAMostra}
                 autoComplete={campo.autoComplete}
                 inputMode={campo.inputMode}
                 autoCapitalize={campo.autoCapitalize}
@@ -534,7 +602,14 @@ export function FormularioCadastro({ google }: PropsCadastro) {
                 type="button"
                 className="link-animado"
                 style={{ marginTop: 8, fontSize: 14.5 }}
-                onClick={() => void entrarComGoogle()}
+                onClick={() =>
+                  void entrarComGoogle().then(
+                    () => setErroGeral(ERRO_GERAL.google_indisponivel),
+                    (erro: unknown) => {
+                      if (!ehIdaAoGoogle(erro)) setErroGeral(MENSAGEM_GOOGLE.falha);
+                    },
+                  )
+                }
               >
                 Entrar com o Google de novo
               </button>
@@ -553,13 +628,59 @@ export function FormularioCadastro({ google }: PropsCadastro) {
             ref={botaoEnviar}
             type="submit"
             className="btn btn-primary"
-            disabled={verificando}
+            disabled={verificando || indoAoGoogle}
             aria-busy={verificando || undefined}
             style={{ flex: 1, fontSize: 15.5, padding: "clamp(10px, 1.6vh, 13px) 22px" }}
           >
             {verificando ? "Conferindo…" : passo.botao}
           </button>
         </div>
+
+        {/* o mesmo fluxo do login: entrarComGoogle leva ao Google; sem conta, volta em /cadastro/google */}
+        {indicePasso === 0 && !google && googleLigado() && (
+          <>
+            <div className="login-divisor">
+              <span className="login-divisor-fio" />
+              <span className="login-divisor-texto">ou</span>
+              <span className="login-divisor-fio" />
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary login-google"
+              disabled={indoAoGoogle || verificando}
+              aria-busy={indoAoGoogle || undefined}
+              onClick={() => {
+                if (indoAoGoogle) return;
+                setErroGoogle(undefined);
+                setIndoAoGoogle(true);
+                void entrarComGoogle(null, true).then(
+                  () => {
+                    setIndoAoGoogle(false);
+                    setErroGoogle(MENSAGEM_GOOGLE.indisponivel);
+                  },
+                  (erro: unknown) => {
+                    if (ehIdaAoGoogle(erro)) return;
+                    setIndoAoGoogle(false);
+                    setErroGoogle(MENSAGEM_GOOGLE.falha);
+                  },
+                );
+              }}
+            >
+              <svg viewBox="0 0 48 48" aria-hidden="true">
+                <path className="g-amarelo" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z" />
+                <path className="g-vermelho" d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z" />
+                <path className="g-verde" d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238C29.211 35.091 26.715 36 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z" />
+                <path className="g-azul" d="M43.611 20.083H42V20H24v8h11.303c-.792 2.237-2.231 4.166-4.087 5.571l.003-.002 6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z" />
+              </svg>
+              Continuar com o Google
+            </button>
+            {erroGoogle && (
+              <div className="login-erro-google">
+                <MensagemErro id="cadastro-erro-google">{erroGoogle}</MensagemErro>
+              </div>
+            )}
+          </>
+        )}
 
         {/* LGPD: o aceite fica claro antes de a pessoa enviar os dados */}
         {indicePasso === 0 && (
@@ -585,11 +706,12 @@ export function FormularioCadastro({ google }: PropsCadastro) {
           </p>
         )}
 
+        <div className="cadastro-rodape">
         {/* trilha de progresso: um traço por etapa, dourado até a etapa atual */}
         <ol
           className="cadastro-etapas"
           aria-label="Etapas do cadastro"
-          style={{ listStyle: "none", display: "flex", gap: 8, margin: "clamp(16px, 2.6vh, 24px) 0 0", padding: 0 }}
+          style={{ listStyle: "none", display: "flex", flex: 1, gap: 8, margin: 0, padding: 0 }}
         >
           {passos.map((etapa, indice) => (
             <li
@@ -611,41 +733,26 @@ export function FormularioCadastro({ google }: PropsCadastro) {
           ))}
         </ol>
 
-        <p className="cadastro-entrar" style={{ margin: "clamp(14px, 2.4vh, 22px) 0 0", fontSize: 14.5, lineHeight: 1.6, color: "color-mix(in srgb, var(--color-text) 66%, transparent)" }}>
+        <p className="cadastro-entrar" style={{ margin: 0, fontSize: 14, lineHeight: 1.6, color: "color-mix(in srgb, var(--color-text) 66%, transparent)" }}>
           Já tem conta?{" "}
           <Link href="/login" className="link-animado">
             Entrar
           </Link>
         </p>
+        </div>
       </form>
       )}
 
-      {/* o mascote acompanha o cadastro pela lateral direita, grande e apagado ao fundo (como no "Como funciona"
-          da landing), com a dica por cima; a key troca a imagem a cada passo e repete a entrada */}
-      <aside className="cadastro-lado">
-        <div key={passo.id} className="cadastro-mascote-fundo" aria-hidden="true">
-          <Image
-            data-testid="mascote-cadastro"
-            className="cadastro-mascote"
-            src={passo.mascote.src}
-            alt=""
-            width={passo.mascote.largura}
-            height={passo.mascote.altura}
-            sizes="460px"
-            {...(indicePasso === 0 ? { preload: true } : { loading: "eager" as const })}
-          />
-        </div>
-        {passo.dicaTitulo && (
-          <div key={`dica-${passo.id}`} className="cadastro-dica">
-            <div style={{ fontFamily: "var(--font-heading)", fontSize: 18, fontWeight: 600, lineHeight: 1.25, marginBottom: 6 }}>
-              {passo.dicaTitulo}
-            </div>
-            <div style={{ fontSize: 14, lineHeight: 1.65, color: "color-mix(in srgb, var(--color-text) 70%, transparent)" }}>
-              {passo.dicaTexto}
-            </div>
+      {passo.dicaTitulo && !concluindo && (
+        <aside key={passo.id} className="cadastro-dica">
+          <div style={{ fontFamily: "var(--font-heading)", fontSize: 18, fontWeight: 600, lineHeight: 1.25, marginBottom: 6 }}>
+            {passo.dicaTitulo}
           </div>
-        )}
-      </aside>
+          <div style={{ fontSize: 14, lineHeight: 1.65, color: "color-mix(in srgb, var(--color-text) 70%, transparent)" }}>
+            {passo.dicaTexto}
+          </div>
+        </aside>
+      )}
       </div>
     </MolduraAuth>
   );

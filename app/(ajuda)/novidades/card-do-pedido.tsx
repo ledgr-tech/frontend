@@ -1,7 +1,6 @@
 import Image from "next/image";
+import { SUPORTE, escreverPara } from "@/lib/contatos";
 import { EDICOES, ORIGENS, contarPedidos } from "@/lib/novidades";
-
-const SUGESTAO = `mailto:ledgrtech@gmail.com?subject=${encodeURIComponent("Sugestão para o Ledgr")}`;
 
 /** O card do pedido, no fim: preto com grão nos dois temas. A conta sai das edições, nunca escrita à mão. */
 export function CardDoPedido() {
@@ -19,7 +18,7 @@ export function CardDoPedido() {
           no Ledgr, ele aparece aqui com a etiqueta <strong>{rotulo}</strong>.
         </p>
         <div className="nov-pedido-acoes">
-          <a href={SUGESTAO} className="nov-cta">
+          <a href={escreverPara(SUPORTE, "Sugestão para o Ledgr")} className="nov-cta">
             Enviar uma sugestão <span aria-hidden="true">→</span>
           </a>
           <span>Abre o seu programa de e-mail.</span>
@@ -31,7 +30,7 @@ export function CardDoPedido() {
         aria-hidden="true"
         width={977}
         height={1122}
-        sizes="(max-width: 720px) 84px, 200px"
+        sizes="(max-width: 920px) 84px, 200px"
         className="nov-pedido-mascote"
       />
     </section>

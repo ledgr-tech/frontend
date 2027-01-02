@@ -1,11 +1,14 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Configuracoes } from "./configuracoes";
 import { ProvedorDaConta } from "./conta";
+import { chaveDoDono } from "@/lib/chave-do-dono";
 import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import type { RegrasDaEmpresa, Resultado } from "./conciliacoes/acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { saltosDeTitulo } from "@/tests/titulos";
+import { quadroAntesDoReact } from "@/tests/quadro-adiantado";
 
 // a tolerância é do backend; aqui as actions devolvem o que ele responderia
 const toleranciaDaUltimaConciliacao = vi.fn<() => Promise<number | null>>();
@@ -121,6 +124,47 @@ describe("Configuracoes", () => {
     expect(within(janela).getByRole("button", { name: "Aparência" })).toHaveAttribute("aria-current", "page");
   });
 
+  // Conexões, a única seção com títulos dentro, é conferida no teste do painel dela
+  it("nas seções que toda conta vê, o título é o h2 da janela (#734)", async () => {
+    const user = userEvent.setup();
+    abrir();
+    const janela = screen.getByRole("dialog", { name: "Configurações" });
+    for (const nome of ["Conta", "Aparência", "Conciliação", "Atalhos de teclado", "Privacidade", "Sobre"]) {
+      await user.click(secao(nome));
+      expect(within(janela).getByRole("heading", { level: 2, name: nome })).toBeInTheDocument();
+      expect(saltosDeTitulo(janela, 1), nome).toEqual([]);
+    }
+  });
+
+  it("o navegador fecha no meio da saída (dois Esc seguidos): ao reabrir, a janela aparece e volta a fechar", async () => {
+    const user = userEvent.setup();
+    const cancelar = vi.fn();
+    const janela = (aberta: boolean, onFechar: () => void) => (
+      <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO}>
+        <Configuracoes aberta={aberta} email={EMAIL} temSenha onFechar={onFechar} onSair={vi.fn()} onTema={vi.fn()} />
+      </ProvedorDaConta>
+    );
+    const onFechar = vi.fn();
+    const { rerender } = render(janela(true, onFechar));
+    const dialogo = screen.getByRole<HTMLDialogElement>("dialog", { name: "Configurações" });
+    // a saída não chega ao fim: o segundo Esc fecha antes
+    dialogo.animate = vi.fn(() => ({ finished: new Promise(() => {}) })) as unknown as typeof dialogo.animate;
+    dialogo.getAnimations = () => [{ cancel: cancelar } as unknown as Animation];
+    fireEvent(dialogo, new Event("cancel", { cancelable: true }));
+    expect(dialogo.animate).toHaveBeenCalledTimes(2);
+    dialogo.removeAttribute("open");
+    fireEvent(dialogo, new Event("close"));
+    expect(onFechar).toHaveBeenCalledTimes(1);
+
+    cancelar.mockClear();
+    rerender(janela(false, onFechar));
+    expect(cancelar).toHaveBeenCalled();
+    rerender(janela(true, onFechar));
+    expect(dialogo).toHaveAttribute("open");
+    await user.click(within(dialogo).getByRole("button", { name: "Fechar configurações" }));
+    expect(dialogo.animate).toHaveBeenCalledTimes(4);
+  });
+
   it("has nothing inside while closed", () => {
     abrir({ aberta: false });
     expect(screen.queryByRole("button", { name: "Sair" })).not.toBeInTheDocument();
@@ -139,6 +183,20 @@ describe("Configuracoes", () => {
     expect(document.documentElement.dataset.tema).toBeUndefined();
     expect(window.localStorage.getItem("ledgr_tema")).toBeNull();
     expect(screen.getByRole("button", { name: "Sistema" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("permite deixar o mascote parado neste navegador e voltar a animá-lo", async () => {
+    const user = userEvent.setup();
+    abrir();
+    const opcoes = within(screen.getByRole("group", { name: "Mascote no app" }));
+    const parado = opcoes.getByRole("button", { name: "Parado" });
+    const animado = opcoes.getByRole("button", { name: "Animado" });
+    expect(animado).toHaveAttribute("aria-pressed", "true");
+    await user.click(parado);
+    expect(parado).toHaveAttribute("aria-pressed", "true");
+    expect(localStorage.getItem("ledgr_mascote_estatico")).toBe("1");
+    await user.click(animado);
+    expect(localStorage.getItem("ledgr_mascote_estatico")).toBeNull();
   });
 
   it("changes the table density and the side menu on the spot", async () => {
@@ -237,9 +295,7 @@ describe("Configuracoes", () => {
       await user.click(within(linha).getByRole("button", { name: "Salvar" }));
 
       expect(salvarToleranciaDias).toHaveBeenCalledWith(4);
-      expect(await within(linha).findByRole("status")).toHaveTextContent(
-        "Tolerância salva: até 4 dias para mais ou para menos. Vale a partir da próxima conciliação; as que já rodaram continuam com a de quando rodaram.",
-      );
+      expect(await within(linha).findByRole("status")).toHaveTextContent("Tolerância salva: ±4 dias");
       expect(linha).toHaveTextContent("Alterada por Ana");
       expect(within(linha).queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument();
     });
@@ -275,7 +331,14 @@ describe("Configuracoes", () => {
       await user.clear(await campo());
       await user.type(await campo(), "9");
       expect(within(linha).getByRole("button", { name: "Salvar" })).toBeDisabled();
-      expect(within(linha).getByText("Escolha de 0 a 5 dias.")).toBeInTheDocument();
+      expect(within(linha).getByRole("alert")).toHaveTextContent("Escolha de 0 a 5 dias.");
+      expect(await campo()).toBeInvalid();
+      expect(await campo()).toHaveAccessibleDescription("Escolha de 0 a 5 dias.");
+
+      await user.clear(await campo());
+      await user.type(await campo(), "3");
+      expect(await campo()).toBeValid();
+      expect(await campo()).not.toHaveAttribute("aria-describedby");
     });
 
     it("discards a change that was not saved", async () => {
@@ -326,8 +389,22 @@ describe("Configuracoes", () => {
       await user.click(secao("Conciliação"));
       const linha = (await screen.findByText("± 2 dias")).closest("li")!;
       expect(within(linha).getByText("Tolerância de data")).toBeInTheDocument();
+      expect(linha).toHaveTextContent("dois lançamentos de mesmo valor ainda são conciliados. É a da última conciliação.");
+      expect(linha).not.toHaveTextContent(/backend/);
       expect(within(linha).queryByRole("button")).not.toBeInTheDocument();
       expect(within(linha).queryByRole("spinbutton")).not.toBeInTheDocument();
+    });
+
+    it("enquanto carrega, explica a tolerância sem falar do backend nem dizer de onde vem o número", async () => {
+      carregarRegras.mockReturnValue(new Promise(() => {}));
+      const user = userEvent.setup();
+      abrir();
+
+      await user.click(secao("Conciliação"));
+      const linha = linhaDe("Tolerância de data");
+      expect(within(linha).getByText("Carregando…")).toBeInTheDocument();
+      expect(linha).toHaveTextContent("dois lançamentos de mesmo valor ainda são conciliados.");
+      expect(linha).not.toHaveTextContent(/backend|última conciliação/);
     });
 
     it("says when there is no conciliation to read the tolerance from, without the route", async () => {
@@ -338,6 +415,58 @@ describe("Configuracoes", () => {
 
       await user.click(secao("Conciliação"));
       expect(await screen.findByText("Sem conciliação ainda")).toBeInTheDocument();
+      expect(linhaDe("Tolerância de data")).not.toHaveTextContent("última conciliação");
+    });
+
+    it("troca de empresa: relê as regras da empresa ativa, sem ficar com as da anterior", async () => {
+      const empresaA = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", razaoSocial: "Empresa A", nome: "Empresa A", cnpj: "" };
+      const empresaB = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", razaoSocial: "Empresa B", nome: "Empresa B", cnpj: "" };
+      carregarRegras
+        .mockResolvedValueOnce({ ok: true, dados: { ...REGRAS, toleranciaDias: 2 } })
+        .mockResolvedValueOnce({ ok: true, dados: { ...REGRAS, toleranciaDias: 5 } });
+      const user = userEvent.setup();
+      const janela = (empresa: typeof empresaA) => (
+        <ProvedorDaEmpresa ativa={empresa} empresas={[empresaA, empresaB]}>
+          <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO}>
+            <Configuracoes aberta email={EMAIL} temSenha onFechar={vi.fn()} onSair={vi.fn()} onTema={vi.fn()} />
+          </ProvedorDaConta>
+        </ProvedorDaEmpresa>
+      );
+      const { rerender } = render(janela(empresaA));
+      await user.click(secao("Conciliação"));
+      expect(await campo()).toHaveValue(2);
+
+      rerender(janela(empresaB));
+      await user.click(secao("Conciliação"));
+      expect(await campo()).toHaveValue(5);
+      expect(carregarRegras).toHaveBeenCalledTimes(2);
+    });
+
+    it("ignora as regras da empresa anterior se a leitura chega depois da troca", async () => {
+      const empresaA = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", razaoSocial: "Empresa A", nome: "Empresa A", cnpj: "" };
+      const empresaB = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", razaoSocial: "Empresa B", nome: "Empresa B", cnpj: "" };
+      let responderA: (valor: Resultado<RegrasDaEmpresa>) => void = () => {};
+      carregarRegras
+        .mockImplementationOnce(() => new Promise((ok) => (responderA = ok)))
+        .mockResolvedValueOnce({ ok: true, dados: { ...REGRAS, toleranciaDias: 4 } });
+      const user = userEvent.setup();
+      const janela = (empresa: typeof empresaA) => (
+        <ProvedorDaEmpresa ativa={empresa} empresas={[empresaA, empresaB]}>
+          <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO}>
+            <Configuracoes aberta email={EMAIL} temSenha onFechar={vi.fn()} onSair={vi.fn()} onTema={vi.fn()} />
+          </ProvedorDaConta>
+        </ProvedorDaEmpresa>
+      );
+      const { rerender } = render(janela(empresaA));
+      await user.click(secao("Conciliação"));
+      expect(linhaDe("Tolerância de data")).toHaveTextContent("Carregando…");
+
+      rerender(janela(empresaB));
+      await user.click(secao("Conciliação"));
+      expect(await campo()).toHaveValue(4);
+
+      await act(async () => responderA({ ok: true, dados: { ...REGRAS, toleranciaDias: 1 } }));
+      expect(await campo()).toHaveValue(4);
     });
   });
 
@@ -347,6 +476,8 @@ describe("Configuracoes", () => {
 
     await user.click(secao("Conta"));
     expect(screen.getByText(EMAIL)).toBeInTheDocument();
+    // o POST /logout derruba todos os aparelhos da pessoa (backend #200)
+    expect(linhaDe("Sair desta conta")).toHaveTextContent("Encerra a sessão em todos os seus aparelhos.");
     await user.click(screen.getByRole("button", { name: "Sair" }));
     expect(onSair).toHaveBeenCalled();
   });
@@ -370,6 +501,66 @@ describe("Configuracoes", () => {
     expect(trocarSenha).toHaveBeenCalledWith("s3nha-velha", "s3nha-nova");
     expect(await screen.findByRole("status")).toHaveTextContent("Senha trocada.");
     expect(screen.queryByRole("form", { name: "Trocar senha" })).not.toBeInTheDocument();
+  });
+
+  it("com a resposta lenta, trocar a senha devolve o foco ao botão que abriu o formulário", async () => {
+    const espera = Promise.withResolvers<object>();
+    trocarSenha.mockReturnValueOnce(espera.promise);
+    const user = userEvent.setup();
+    abrir();
+    await user.click(secao("Conta"));
+    await user.click(screen.getByRole("button", { name: "Trocar senha" }));
+    const formulario = within(screen.getByRole("form", { name: "Trocar senha" }));
+    await user.type(formulario.getByLabelText("Senha atual"), "s3nha-velha");
+    await user.type(formulario.getByLabelText("Senha nova"), "s3nha-nova");
+    await user.type(formulario.getByLabelText("Repita a senha nova"), "s3nha-nova");
+    await user.click(formulario.getByRole("button", { name: "Trocar senha" }));
+
+    quadroAntesDoReact();
+    await act(async () => espera.resolve({ ok: true }));
+    expect(screen.getByRole("button", { name: "Trocar senha" })).toHaveFocus();
+  });
+
+  it("cada senha tem o botão de mostrar e ocultar, como no cadastro", async () => {
+    const user = userEvent.setup();
+    abrir();
+    await user.click(secao("Conta"));
+    await user.click(screen.getByRole("button", { name: "Trocar senha" }));
+
+    const formulario = within(screen.getByRole("form", { name: "Trocar senha" }));
+    const nova = formulario.getByLabelText("Senha nova");
+    await user.type(nova, "s3nha-nova");
+    const botoes = formulario.getAllByRole("button", { name: "Mostrar senha" });
+    expect(botoes.map((botao) => botao.getAttribute("aria-controls"))).toEqual(
+      ["Senha atual", "Senha nova", "Repita a senha nova"].map((rotulo) => formulario.getByLabelText(rotulo).id),
+    );
+
+    await user.click(botoes[1]);
+    expect(nova).toHaveAttribute("type", "text");
+    expect(nova).toHaveValue("s3nha-nova");
+    expect(formulario.getByLabelText("Senha atual")).toHaveAttribute("type", "password");
+    expect(botoes[1]).toHaveAccessibleName("Ocultar senha");
+    expect(botoes[1]).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(botoes[1]);
+    expect(nova).toHaveAttribute("type", "password");
+  });
+
+  it("fechado com a senha à mostra, o formulário reabre com ela escondida, e o e-mail não tem o botão", async () => {
+    const user = userEvent.setup();
+    abrir();
+    await user.click(secao("Conta"));
+    const abrirTroca = () => user.click(screen.getByRole("button", { name: "Trocar e-mail" }));
+    const formulario = () => within(screen.getByRole("form", { name: "Trocar e-mail" }));
+
+    await abrirTroca();
+    await user.click(formulario().getByRole("button", { name: "Mostrar senha" }));
+    expect(formulario().getByLabelText("Senha atual")).toHaveAttribute("type", "text");
+    await user.click(formulario().getByRole("button", { name: "Cancelar" }));
+
+    await abrirTroca();
+    expect(formulario().getByLabelText("Senha atual")).toHaveAttribute("type", "password");
+    expect(formulario().getByLabelText("E-mail novo")).toHaveAttribute("type", "email");
   });
 
   it("warns before changing the password that API keys and AI connections will be turned off", async () => {
@@ -524,7 +715,7 @@ describe("Configuracoes", () => {
     const linha = linhaDe("Excluir os dados da empresa");
     expect(within(linha).getByRole("link", { name: "Pedir por e-mail" })).toHaveAttribute(
       "href",
-      "mailto:ledgrtech@gmail.com?subject=Excluir%20dados%20da%20empresa",
+      "mailto:contato@ledgrfinance.com.br?subject=Excluir%20dados%20da%20empresa",
     );
     expect(within(linha).getByText(/a partir do e-mail da conta/)).toBeInTheDocument();
   });
@@ -536,6 +727,7 @@ describe("Configuracoes", () => {
     await user.click(secao("Atalhos de teclado"));
     expect(screen.getByText("Buscar valor, fornecedor ou data")).toBeInTheDocument();
     expect(screen.getByText("Abrir as configurações")).toBeInTheDocument();
+    expect(screen.getByText("Andar entre as linhas da comparação")).toBeInTheDocument();
   });
 
   it("searches every section, ignoring accents, and says when nothing matches", async () => {
@@ -707,6 +899,50 @@ describe("Configuracoes", () => {
     expect(screen.queryByRole("button", { name: "Conexões" })).not.toBeInTheDocument();
   });
 
+  describe("quando as conexões não carregam", () => {
+    const LISTA = { ok: true, dados: { itens: [], endereco: "https://api.ledgr.test/mcp" } };
+
+    it.each([
+      ["o backend recusa", () => carregarConexoesMcp.mockResolvedValueOnce({ ok: false, status: 503, erro: "Fora do ar." })],
+      ["a action nem chega ao servidor", () => carregarConexoesMcp.mockRejectedValueOnce(new Error("Failed to fetch"))],
+    ])("%s: a seção continua no menu, diz que não carregou e tenta de novo", async (_caso, falhar) => {
+      carregarConexoesMcp.mockResolvedValue(LISTA);
+      falhar();
+      const user = userEvent.setup();
+      abrir();
+
+      await user.click(await screen.findByRole("button", { name: "Conexões" }));
+      const linha = linhaDe("ChatGPT e Claude");
+      expect(within(linha).getByText("Não foi possível carregar agora.")).toBeInTheDocument();
+      // sem a lista não há passo a passo embaixo
+      expect(linha).not.toHaveTextContent("Abaixo");
+      expect(screen.queryByText("painel das conexões")).not.toBeInTheDocument();
+
+      await user.click(within(linha).getByRole("button", { name: "Tentar de novo" }));
+      expect(await screen.findByText("painel das conexões")).toBeInTheDocument();
+      expect(carregarConexoesMcp).toHaveBeenCalledTimes(2);
+    });
+
+    it("tentando de novo pela busca, a linha fica no lugar em Carregando…", async () => {
+      carregarConexoesMcp.mockResolvedValueOnce({ ok: false, status: 0, erro: SEM_SERVIDOR }).mockReturnValue(new Promise(() => {}));
+      const user = userEvent.setup();
+      abrir();
+      await screen.findByRole("button", { name: "Conexões" });
+
+      await user.type(screen.getByRole("searchbox", { name: "Procurar nas configurações" }), "chatgpt");
+      await user.click(within(linhaDe("ChatGPT e Claude")).getByRole("button", { name: "Tentar de novo" }));
+      expect(linhaDe("ChatGPT e Claude")).toHaveTextContent("Carregando…");
+    });
+
+    it("pedida antes de carregar, a seção abre em Carregando… em vez de cair em outra", async () => {
+      carregarConexoesMcp.mockReturnValue(new Promise(() => {}));
+      abrir({ secao: "conexoes" });
+
+      expect(await screen.findByRole("heading", { name: "Conexões" })).toBeInTheDocument();
+      expect(linhaDe("ChatGPT e Claude")).toHaveTextContent("Carregando…");
+    });
+  });
+
   it("o analista não pergunta pelas conexões", () => {
     abrir({ papel: "analista" });
 
@@ -747,5 +983,121 @@ describe("Configuracoes", () => {
 
     expect(screen.queryByRole("button", { name: "Integração" })).not.toBeInTheDocument();
     expect(montagensDaIntegracao).toBe(0);
+  });
+});
+
+describe("Configurações: tutoriais, novidades, equipe e assinatura (22/12)", () => {
+  it("mostra os tutoriais de novo: zera os vistos desta pessoa, e o da tela volta a abrir", async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    render(
+      <ProvedorDaConta preferencias={{ tutoriaisDispensados: ["configuracoes", "extratos"], roteiroDispensado: false }} email={EMAIL}>
+        <Configuracoes aberta email={EMAIL} temSenha onFechar={vi.fn()} onSair={vi.fn()} onTema={vi.fn()} />
+      </ProvedorDaConta>,
+    );
+    await user.click(secao("Aparência"));
+    await user.click(within(linhaDe("Tutoriais")).getByRole("button", { name: "Mostrar de novo" }));
+
+    expect(within(linhaDe("Tutoriais")).getByRole("status")).toHaveTextContent("Feito");
+    const guardadas = JSON.parse(window.localStorage.getItem(chaveDoDono("ledgr:preferencias", EMAIL))!);
+    expect(guardadas.tutoriaisDispensados).toEqual([]);
+    // quem está nas Configurações já passou pela Visão geral: as boas-vindas não abrem por cima
+    expect(guardadas.boasVindasVista).toBe(true);
+  });
+
+  it("Sobre leva às Novidades com a data da última edição", async () => {
+    const user = userEvent.setup();
+    const { onFechar } = abrir();
+    await user.click(secao("Sobre"));
+    expect(linhaDe("Novidades")).toHaveTextContent(/Última atualização em \d{2}\/\d{2}\/\d{4}/);
+    const link = within(linhaDe("Novidades")).getByRole("link", { name: "Ver as novidades" });
+    expect(link).toHaveAttribute("href", "/novidades");
+    await user.click(link);
+    expect(onFechar).toHaveBeenCalled();
+  });
+
+  it("Sobre leva aos Termos de uso e à Política de privacidade, em outra aba", async () => {
+    const user = userEvent.setup();
+    const { onFechar } = abrir();
+    await user.click(secao("Sobre"));
+
+    const termos = within(linhaDe("Termos de uso")).getByRole("link", { name: "Ler os termos" });
+    const politica = within(linhaDe("Política de privacidade")).getByRole("link", { name: "Ler a política" });
+    expect(termos).toHaveAttribute("href", "/termos");
+    expect(politica).toHaveAttribute("href", "/privacidade");
+    for (const link of [termos, politica]) expect(link).toHaveAttribute("target", "_blank");
+    expect(onFechar).not.toHaveBeenCalled();
+  });
+
+  it("Conta leva à Equipe, e à Assinatura só com a cobrança ligada", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO}>
+        <Configuracoes aberta email={EMAIL} temSenha onFechar={vi.fn()} onSair={vi.fn()} onTema={vi.fn()} />
+      </ProvedorDaConta>,
+    );
+    await user.click(secao("Conta"));
+    expect(within(linhaDe("Equipe e papéis")).getByRole("link", { name: "Abrir a Equipe" })).toHaveAttribute("href", "/empresas?aba=equipe");
+    expect(screen.queryByText("Assinatura", { selector: ".cfg-linha-titulo" })).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO} cobrancaHabilitada>
+        <Configuracoes aberta email={EMAIL} temSenha onFechar={vi.fn()} onSair={vi.fn()} onTema={vi.fn()} />
+      </ProvedorDaConta>,
+    );
+    await user.click(secao("Conta"));
+    expect(within(linhaDe("Assinatura")).getByRole("link", { name: "Ver a assinatura" })).toHaveAttribute("href", "/assinatura");
+  });
+});
+
+describe("Configurações: o endereço da seção aberta", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/e/x/extratos?filtro=problema"));
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("acompanha a seção, sem mexer no resto do endereço nem criar um passo no histórico", async () => {
+    const user = userEvent.setup();
+    const passos = window.history.length;
+    abrir();
+    expect(window.location.search).toBe("?filtro=problema&configuracoes=aparencia");
+
+    await user.click(secao("Atalhos de teclado"));
+    expect(window.location.search).toBe("?filtro=problema&configuracoes=atalhos");
+    expect(window.history.length).toBe(passos);
+  });
+
+  it("volta ao endereço quando uma releitura da página faz o Next regravá-lo sem ela", () => {
+    const janela = () => (
+      <ProvedorDaConta preferencias={TUTORIAL_JA_VISTO}>
+        <Configuracoes aberta email={EMAIL} temSenha onFechar={vi.fn()} onSair={vi.fn()} onTema={vi.fn()} />
+      </ProvedorDaConta>
+    );
+    const { rerender } = render(janela());
+    window.history.replaceState(null, "", "/e/x/extratos?filtro=problema");
+    rerender(janela());
+    expect(window.location.search).toBe("?filtro=problema&configuracoes=aparencia");
+  });
+
+  it("traz à vista a aba da seção pedida: no celular, as abas rolam de lado", async () => {
+    // o jsdom não tem o método, e o resto da suíte conta com isso
+    const rolar = (Element.prototype.scrollIntoView = vi.fn());
+    onTestFinished(() => void Reflect.deleteProperty(Element.prototype, "scrollIntoView"));
+    abrir({ secao: "atalhos" });
+    const aba = await screen.findByRole("button", { name: "Atalhos de teclado", current: "page" });
+    expect(rolar.mock.contexts.at(-1)).toBe(aba);
+  });
+
+  it("uma seção que a pessoa não tem abre a primeira, e o endereço diz a que abriu", async () => {
+    abrir({ papel: "analista", secao: "api" });
+    expect(await screen.findByRole("heading", { name: "Conta" })).toBeInTheDocument();
+    expect(window.location.search).toBe("?filtro=problema&configuracoes=conta");
+  });
+
+  it("das Novidades a volta é à tela de antes, sem a janela", async () => {
+    const user = userEvent.setup();
+    // quem fecha tira a seção do endereço (menu-lateral.tsx)
+    abrir({ secao: "sobre", onFechar: () => window.history.replaceState(null, "", "/e/x/extratos?filtro=problema") });
+    await user.click(await screen.findByRole("link", { name: "Ver as novidades" }));
+    expect(sessionStorage.getItem("ledgr:voltar-da-ajuda")).toBe("/e/x/extratos?filtro=problema");
   });
 });

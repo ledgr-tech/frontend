@@ -22,10 +22,10 @@ export function PerguntasSugeridas() {
 
   return (
     <section className="conexao-parte" aria-labelledby={id}>
-      <h4 id={id} className="conexao-parte-titulo">Perguntas que você pode fazer</h4>
+      <h3 id={id}>Perguntas que você pode fazer</h3>
       {perguntasDisponiveis().map((grupo) => (
         <section key={grupo.tema} className="conexao-grupo" aria-labelledby={`${id}-${grupo.tema}`}>
-          <h5 id={`${id}-${grupo.tema}`} className="conexao-grupo-titulo">{grupo.titulo}</h5>
+          <h4 id={`${id}-${grupo.tema}`} className="conexao-grupo-titulo">{grupo.titulo}</h4>
           <ul className="api-lista" aria-label={grupo.titulo}>
             {grupo.perguntas.map((pergunta) => (
               <li key={pergunta.id} className="api-chave">

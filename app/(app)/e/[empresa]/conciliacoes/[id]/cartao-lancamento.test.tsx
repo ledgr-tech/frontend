@@ -30,6 +30,8 @@ describe("CartaoLancamento", () => {
   it("centers on the status column, above the line, with the arrow pointing at the status", () => {
     render(<CartaoLancamento id="c" aberto={{ linha: LINHA, ancora: celula(600, 500) }} />);
     const cartao = screen.getByRole("tooltip");
+    // um balão não entra na lista de títulos da tela (#734)
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
 
     // o meio da coluna fica em 672; o cartão tem 440 de largura
     expect(cartao.style.left).toBe("452px");

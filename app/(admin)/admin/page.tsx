@@ -1,19 +1,19 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
+import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { cookies } from "next/headers";
-import { formatarCnpj } from "../../(auth)/cadastro/passos";
-import { formatarDataHora } from "../../(app)/e/[empresa]/dashboard/resumo";
+import { formatarCnpj } from "@/lib/cnpj";
+import { formatarDataBrasilia } from "../../(app)/e/[empresa]/dashboard/resumo";
 import { buscarContas, listarContas } from "./acoes";
+import { FalhaDoPainel } from "./falha";
 import { NavDoAdmin, Paginacao } from "./navegacao";
 import { enderecoDaLista } from "./cobranca";
 import { UFS } from "@/lib/uf";
-import { COOKIE_DA_BUSCA, ROTULO_DA_SITUACAO, SITUACOES, UF_NAO_INFORMADA, agoraEmMs, chaveDaSituacao, classeDoSelo, localDaConta, prazoDoTeste } from "./situacao";
+import { COOKIE_DA_BUSCA, ROTULO_DA_SITUACAO, SITUACOES, UF_NAO_INFORMADA, agoraEmMs, chaveDaSituacao, classeDoSelo, localDaConta, paginaPedida, prazoDoTeste, ultimaPagina } from "./situacao";
 
 type Busca = { situacao?: string; ordem?: string; uf?: string; pagina?: string; com_busca?: string };
 
 const FILTROS = [{ valor: "", rotulo: "Todas" }, ...SITUACOES.map((s) => ({ valor: s, rotulo: ROTULO_DA_SITUACAO[s] }))];
-
-const dia = (iso: string) => formatarDataHora(iso).slice(0, 10);
 
 /**
  * As contas clientes (#222), no padrão da tela Empresas (opção B do 28/10): filtros de situação em abas,
@@ -26,11 +26,13 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const filtros = await searchParams;
   const busca = filtros.com_busca === "1" ? (await cookies()).get(COOKIE_DA_BUSCA)?.value ?? "" : "";
   const { situacao, ordem, uf } = filtros;
-  const pagina = Number(filtros.pagina) || 1;
+  const pagina = paginaPedida(filtros.pagina);
   const r = await listarContas({ busca, situacao: filtros.situacao, ordem: filtros.ordem, uf: filtros.uf, pagina });
-  if (!r.ok && r.status === 401) redirect("/login");
+  if (!r.ok && r.status === 401) await redirecionarNoApp("/login");
   // não é da equipe do Ledgr: a rota não existe para a pessoa
   if (!r.ok && (r.status === 403 || r.status === 404)) notFound();
+  const endereco = (n: number) => enderecoDaLista("/admin", { situacao, ordem, uf, com_busca: busca ? "1" : undefined }, n);
+  if (r.ok && pagina > ultimaPagina(r.dados.total)) await redirecionarNoApp(endereco(ultimaPagina(r.dados.total)));
   const agora = agoraEmMs();
   const situacaoAtual = filtros.situacao ?? "";
 
@@ -84,7 +86,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         </div>
 
         {!r.ok ? (
-          <p role="alert">{r.erro}</p>
+          <FalhaDoPainel oQue="as contas" falha={r} />
         ) : r.dados.itens.length === 0 ? (
           <p>Nenhuma conta encontrada.</p>
         ) : (
@@ -120,15 +122,15 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                       <td>
                         {c.testeTerminaEm ? (
                           <>
-                            {dia(c.testeTerminaEm)} <span className="adm-apagado">{`· ${prazoDoTeste(c.testeTerminaEm, agora)}`}</span>
+                            {formatarDataBrasilia(c.testeTerminaEm)} <span className="adm-apagado">{`· ${prazoDoTeste(c.testeTerminaEm, agora)}`}</span>
                           </>
                         ) : (
                           "—"
                         )}
                       </td>
-                      <td>{dia(c.criadaEm)}</td>
+                      <td>{formatarDataBrasilia(c.criadaEm)}</td>
                       <td className="adm-direita">
-                        <Link className="btn btn-ghost" href={`/admin/${c.id}`} aria-label={`Abrir ${c.razaoSocial}`}>
+                        <Link prefetch={false} className="btn btn-ghost" href={`/admin/${c.id}`} aria-label={`Abrir ${c.razaoSocial}`}>
                           Abrir
                         </Link>
                       </td>
@@ -143,7 +145,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               quantos={r.dados.itens.length}
               total={r.dados.total}
               nome="contas"
-              endereco={(p) => enderecoDaLista("/admin", { situacao, ordem, uf, com_busca: busca ? "1" : undefined }, p)}
+              endereco={endereco}
             />
           </div>
         )}

@@ -27,10 +27,18 @@ export const VALIDADE_ID_TOKEN_SEGUNDOS = 60 * 60;
 export const COOKIE_VINCULO_GOOGLE = "ledgr-vinculo-google";
 
 /**
- * O consentimento de uma conexão (o `voltar` do login) enquanto a pessoa está no Google: se ele recusar,
- * o `/login?google=<erro>` volta com ele, e entrar com a senha em seguida ainda leva ao pedido.
+ * A tela pedida (o `voltar` do login) enquanto a pessoa está no Google: se ele recusar, o
+ * `/login?google=<erro>` volta com ela, e entrar com a senha em seguida ainda leva até lá.
  */
 export const COOKIE_VOLTAR_GOOGLE = "ledgr-voltar-google";
+
+/**
+ * Quem desmarcou "Manter sessão ativa" e foi ao Google: a escolha espera neste cookie httpOnly. Dura mais que o
+ * `id_token`, que só nasce na volta e pode passar pelo cadastro. Na volta, a sessão termina com o navegador, como no login com
+ * senha (`app/api/auth/[...nextauth]/route.ts` e `cadastrarComGoogle`).
+ */
+export const COOKIE_NAO_MANTER_GOOGLE = "ledgr-nao-manter-google";
+export const VALIDADE_NAO_MANTER_SEGUNDOS = 2 * VALIDADE_ID_TOKEN_SEGUNDOS;
 
 /** O que volta ao login quando o Google não abre a sessão: vai em `/login?google=<erro>`. */
 export type ErroGoogle =

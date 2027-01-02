@@ -8,7 +8,7 @@ import LinkDoApp from "@/lib/link-do-app";
 import { comEmpresa } from "@/lib/rotas";
 import { useRoteador } from "@/lib/roteador";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
-import { formatarCnpj, validarCnpj } from "../../../../(auth)/cadastro/passos";
+import { formatarCnpj, validarCnpj } from "@/lib/cnpj";
 import type { Resultado } from "../conciliacoes/acoes";
 import { AvisoDeContaInativa, useContaInativa, useCobranca } from "../conta";
 import { cadastrarEmpresa } from "./acoes";
@@ -32,6 +32,8 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
   const [aviso, setAviso] = useState<{ texto: string; planos: boolean } | null>(null);
   const cobranca = useCobranca();
   const inativa = useContaInativa();
+  const campoCnpj = useRef<HTMLInputElement>(null);
+  const campoRazao = useRef<HTMLInputElement>(null);
   const cnpjId = useId();
   const razaoId = useId();
   const erroCnpjId = useId();
@@ -46,7 +48,10 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
     setErroDoCnpj(recusaDoCnpj);
     setErroDaRazao(recusaDaRazao);
     setAviso(null);
-    if (recusaDoCnpj || recusaDaRazao) return;
+    if (recusaDoCnpj || recusaDaRazao) {
+      (recusaDoCnpj ? campoCnpj : campoRazao).current?.focus();
+      return;
+    }
     emCurso.current = true;
     setEnviando(true);
     const resposta = await cadastrarEmpresa(cnpj, razaoSocial).catch(
@@ -66,6 +71,7 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
       router.push("/login");
     } else if (resposta.status === 409 || resposta.status === 422) {
       setErroDoCnpj(resposta.erro);
+      campoCnpj.current?.focus();
     } else if (resposta.status === 402) {
       // o contador da tela estava velho (outra aba, plano trocado): relê a página para atualizá-lo
       setAviso({ texto: resposta.erro, planos: true });
@@ -82,10 +88,12 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
       <div className="field">
         <label htmlFor={cnpjId}>CNPJ</label>
         <input
+          ref={campoCnpj}
           id={cnpjId}
           className="input"
           autoComplete="off"
-          maxLength={18}
+          // 18 com a máscara, e folga para os espaços que vêm na colagem: a máscara os tira
+          maxLength={24}
           value={cnpj}
           disabled={inativa}
           aria-invalid={erroDoCnpj ? true : undefined}
@@ -97,6 +105,7 @@ export function CadastrarEmpresa({ noLimite, aoCadastrar, aoFechar }: { noLimite
       <div className="field">
         <label htmlFor={razaoId}>Razão social</label>
         <input
+          ref={campoRazao}
           id={razaoId}
           className="input"
           autoComplete="off"

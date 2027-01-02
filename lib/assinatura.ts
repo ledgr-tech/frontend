@@ -25,14 +25,20 @@ export const PERIODOS: Periodo[] = ["mensal", "trimestral", "semestral", "anual"
 export const MESES_DO_PERIODO: Record<Periodo, number> = { mensal: 1, trimestral: 3, semestral: 6, anual: 12 };
 const NOMES: Record<PlanoId, string> = { essencial: "Essencial", padrao: "Padrão", avancado: "Avançado" };
 
-const HOJE_EM_SP = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" });
+let diaEmSP: Intl.DateTimeFormat | undefined;
+function hojeEmSP(data: Date) {
+  diaEmSP ??= new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
+  });
+  return diaEmSP.format(data);
+}
 
 /** O dia em São Paulo de uma data (`AAAA-MM-DD`, que passa como está) ou de uma data e hora ISO; null fora disso. */
 export function diaEmSaoPaulo(texto: string): string | null {
   if (/^\d{4}-\d{2}-\d{2}$/.test(texto)) return texto;
   if (!/^\d{4}-\d{2}-\d{2}T/.test(texto)) return null;
   const instante = new Date(texto);
-  return Number.isNaN(instante.getTime()) ? null : HOJE_EM_SP.format(instante);
+  return Number.isNaN(instante.getTime()) ? null : hojeEmSP(instante);
 }
 
 const ehPlano = (valor: unknown): valor is PlanoId => typeof valor === "string" && Object.hasOwn(NOMES, valor);
@@ -98,13 +104,13 @@ export function cobrancaImediata(assinatura: Assinatura, agora: Date): boolean {
 /** `2026-12-14` → `14/12`; fora do ano corrente em São Paulo, `14/12/2027` (a renovação do anual, a virada do ano). */
 export function formatarDiaCurto(dia: string, agora: Date): string {
   const [ano, mes, d] = dia.split("-");
-  return ano === HOJE_EM_SP.format(agora).slice(0, 4) ? `${d}/${mes}` : `${d}/${mes}/${ano}`;
+  return ano === hojeEmSP(agora).slice(0, 4) ? `${d}/${mes}` : `${d}/${mes}/${ano}`;
 }
 
 /** Dias de calendário até o fim do teste, contados em São Paulo; nunca negativo. */
 export function diasRestantes(testeTerminaEm: string, agora: Date): number {
   const [a, m, d] = testeTerminaEm.split("-").map(Number);
-  const [ha, hm, hd] = HOJE_EM_SP.format(agora).split("-").map(Number);
+  const [ha, hm, hd] = hojeEmSP(agora).split("-").map(Number);
   return Math.max(0, Math.round((Date.UTC(a, m - 1, d) - Date.UTC(ha, hm - 1, hd)) / 86_400_000));
 }
 
@@ -161,8 +167,11 @@ export type PrecoDoPlano = {
 /** Inteiro positivo, ou null: null é "não mostrar", nunca "ilimitado". */
 const limite = (valor: unknown) => (typeof valor === "number" && Number.isInteger(valor) && valor > 0 ? valor : null);
 
-const REAIS = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
-export const emReais = (centavos: number) => REAIS.format(centavos / 100).replace(/ /g, " ");
+let reais: Intl.NumberFormat | undefined;
+export function emReais(centavos: number) {
+  reais ??= new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+  return reais.format(centavos / 100).replace(/\u00a0/g, " ");
+}
 
 /** A lista de `GET /assinatura/precos` (backend #180); null sem nenhum preço válido. */
 export function adaptarPrecos(bruto: unknown): PrecoDoPlano[] | null {

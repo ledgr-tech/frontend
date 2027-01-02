@@ -1,27 +1,27 @@
 export type Agrupamento = "mes" | "ano" | "nenhum";
 
-const CHAVE = "ledgr_extratos_agrupamento";
-const VALIDOS: readonly Agrupamento[] = ["mes", "ano", "nenhum"];
+const TODOS: readonly Agrupamento[] = ["mes", "ano", "nenhum"];
+const chave = (tela: string) => `ledgr_${tela}_agrupamento`;
 
 /**
- * Como a galeria de extratos agrupa as folhas, lembrado entre as visitas, como a densidade das
- * tabelas (`../densidade.ts`). Fica no navegador de quem escolheu. Sem escolha, ou com um valor
- * que não é um agrupamento, agrupa por mês.
+ * Como uma tela agrupa a lista (Extratos, Conciliações, Fechamentos), lembrado entre as visitas, como a
+ * densidade das tabelas (`../densidade.ts`). Fica no navegador de quem escolheu, uma chave por tela (a de
+ * Extratos é a de sempre). Sem escolha, ou com um valor que a tela não oferece, fica o padrão dela.
  */
-export function agrupamentoSalvo(): Agrupamento {
-  if (typeof window === "undefined") return "mes";
+export function agrupamentoSalvo(tela = "extratos", validos: readonly Agrupamento[] = TODOS, padrao: Agrupamento = "mes"): Agrupamento {
+  if (typeof window === "undefined") return padrao;
   try {
-    const salvo = window.localStorage.getItem(CHAVE);
-    return VALIDOS.find((agrupamento) => agrupamento === salvo) ?? "mes";
+    const salvo = window.localStorage.getItem(chave(tela));
+    return validos.find((agrupamento) => agrupamento === salvo) ?? padrao;
   } catch {
-    return "mes";
+    return padrao;
   }
 }
 
-export function salvarAgrupamento(agrupamento: Agrupamento): void {
+export function salvarAgrupamento(agrupamento: Agrupamento, tela = "extratos"): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(CHAVE, agrupamento);
+    window.localStorage.setItem(chave(tela), agrupamento);
   } catch {
     // sem persistência, mas a visita atual ainda respeita a escolha
   }

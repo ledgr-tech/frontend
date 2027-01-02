@@ -1,8 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-
-// o fake que o playwright.config sobe, sempre: nunca o LEDGR_API_URL do terminal, que pode apontar
-// para um backend de verdade e levaria o token e as empresas criadas para lá
-const API = "http://localhost:8000";
+import { apiDoSimulador as API } from "./servidor-falso";
 
 const EMAIL = "financeiro@telhacerta.com.br";
 const SENHA = "ledgr2026";

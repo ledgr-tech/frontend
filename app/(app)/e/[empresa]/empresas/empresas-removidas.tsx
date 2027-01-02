@@ -5,7 +5,7 @@ import type { EmpresaCliente } from "@/lib/adaptadores";
 import { useRoteador } from "@/lib/roteador";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
-import { formatarCnpj } from "../../../../(auth)/cadastro/passos";
+import { formatarCnpj } from "@/lib/cnpj";
 import type { Resultado } from "../conciliacoes/acoes";
 import { formatarDataHora } from "../dashboard/resumo";
 import { AvisoDeContaInativa, useContaInativa } from "../conta";
@@ -138,7 +138,7 @@ export function EmpresasRemovidas({ aoFechar, aoRestaurar }: {
       <p className="dialog-body">As empresas podem ser restauradas até a data indicada, dentro do limite do plano.</p>
       <p role="status" className={carregando || aviso ? "empresas-nota" : "sr-only"}>{carregando ? "Carregando empresas removidas…" : aviso}</p>
       {erro && <MensagemErro id={erroId}>{erro}</MensagemErro>}
-      {!carregando && !erro && empresas.length === 0 && <p className="dialog-body">Nenhuma empresa removida disponível para restaurar.</p>}
+      {!carregando && !erro && empresas.length === 0 && <p className="dialog-body">Nenhuma empresa para restaurar. Quando você remover uma, ela fica aqui até a data limite.</p>}
       {!carregando && empresas.length > 0 && <AvisoDeContaInativa />}
       <ul className="empresas-removidas-lista">
         {empresas.map((empresa) => (

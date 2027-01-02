@@ -1,4 +1,5 @@
 import { registrarDecisaoNoMock, type Conciliacao, type LinhaComparacao, type TipoEvento } from "@/lib/mock-data";
+import { avisarConciliacaoMudou } from "@/lib/eventos";
 import { chaveDaLinha } from "@/lib/rodadas";
 import { registrarDecisao } from "../acoes";
 
@@ -33,6 +34,7 @@ export async function decidir({
 
   const resposta = await registrarDecisao(conciliacao.id, chave, tipo, texto);
   if (!resposta.ok) return resposta;
+  avisarConciliacaoMudou();
   return {
     ok: true,
     conciliacao: {

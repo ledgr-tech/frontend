@@ -65,11 +65,12 @@ function montar({
   empresas = [A, B],
   cobranca = true,
   inativa = false,
-}: { papel?: Papel; limites?: LimitesDaConta | null; aba?: "equipe"; empresas?: EmpresaCliente[]; cobranca?: boolean; inativa?: boolean } = {}) {
+  indisponivel = false,
+}: { papel?: Papel; limites?: LimitesDaConta | null; aba?: "equipe"; empresas?: EmpresaCliente[]; cobranca?: boolean; inativa?: boolean; indisponivel?: boolean } = {}) {
   if (aba) window.history.replaceState(null, "", "/e/x/empresas?aba=equipe");
   return render(
     <ProvedorDaEmpresa ativa={{ id: A.id, razaoSocial: A.razaoSocial, nome: A.nome, cnpj: A.cnpj }} empresas={[A, B]}>
-      <ProvedorDaConta cobrancaHabilitada={cobranca} preferencias={null} limites={limites} papel={papel} contaInativa={inativa}>
+      <ProvedorDaConta cobrancaHabilitada={cobranca} preferencias={null} limites={limites} papel={papel} contaInativa={inativa} indisponivel={indisponivel}>
         <PainelDeEmpresas empresas={empresas} />
       </ProvedorDaConta>
     </ProvedorDaEmpresa>,
@@ -98,6 +99,7 @@ describe("remoção e restauração", () => {
   it("confirma a empresa e as consequências; cancelar não envia e devolve o foco", async () => {
     const user = userEvent.setup();
     montar();
+    await user.click(screen.getByRole("button", { name: "Mercado Ltda" }));
     const abrir = screen.getByRole("button", { name: "Remover empresa" });
     await user.click(abrir);
     const dialogo = screen.getByRole("dialog", { name: "Remover empresa" });
@@ -116,6 +118,7 @@ describe("remoção e restauração", () => {
     removerEmpresa.mockReturnValue(new Promise((resolve) => { concluir = resolve; }));
     const user = userEvent.setup();
     montar();
+    await user.click(screen.getByRole("button", { name: "Mercado Ltda" }));
     await user.click(screen.getByRole("button", { name: "Remover empresa" }));
     const dialogo = screen.getByRole("dialog");
     const confirmar = within(dialogo).getByRole("button", { name: "Confirmar remoção" });
@@ -137,6 +140,7 @@ describe("remoção e restauração", () => {
     removerEmpresa.mockResolvedValue({ ok: false, status: 409, erro });
     const user = userEvent.setup();
     montar();
+    await user.click(screen.getByRole("button", { name: "Mercado Ltda" }));
     await user.click(screen.getByRole("button", { name: "Remover empresa" }));
     await user.click(screen.getByRole("button", { name: "Confirmar remoção" }));
     expect(screen.getByRole("alert")).toHaveTextContent(erro);
@@ -209,7 +213,7 @@ afterEach(() => {
 describe("a lista das empresas e o painel", () => {
   const painel = () => screen.getByRole("complementary", { name: "Empresa escolhida" });
 
-  it("lista razão social, CNPJ formatado e Ativa, em ordem alfabética, com a primeira já no painel", () => {
+  it("lista razão social, CNPJ formatado e Ativa, em ordem alfabética, com a empresa ativa já no painel", () => {
     montar();
 
     expect(screen.getByRole("heading", { level: 1, name: "Empresas" })).toBeInTheDocument();
@@ -219,11 +223,13 @@ describe("a lista das empresas e o painel", () => {
     expect(within(padaria).getByText("Ativa")).toBeInTheDocument();
     expect(within(linhaDe(/Mercado Ltda/)).queryByText("Ativa")).not.toBeInTheDocument();
 
-    // Mercado vem antes de Padaria e abre escolhida
-    expect(linhaDe(/Mercado Ltda/)).toHaveAttribute("aria-selected", "true");
-    expect(within(painel()).getByRole("heading", { level: 2, name: "Mercado Ltda" })).toBeInTheDocument();
-    expect(within(painel()).getByText("Ainda não verificado")).toBeInTheDocument();
-    expect(within(painel()).getByText("21/10/2026")).toBeInTheDocument();
+    // a lista segue alfabética (Mercado antes de Padaria), mas o painel abre na empresa ativa
+    expect(linhaDe(/Padaria Ltda/)).toHaveAttribute("aria-selected", "true");
+    expect(linhaDe(/Mercado Ltda/)).toHaveAttribute("aria-selected", "false");
+    expect(within(painel()).getByRole("heading", { level: 2, name: "Padaria Ltda" })).toBeInTheDocument();
+    expect(within(painel()).getByText("Empresa cliente · aberta agora")).toBeInTheDocument();
+    expect(within(painel()).getByText("CNPJ verificado")).toBeInTheDocument();
+    expect(within(painel()).getByText("08/10/2026")).toBeInTheDocument();
   });
 
   it("escolher outra linha mostra os dados dela no painel", async () => {
@@ -255,6 +261,7 @@ describe("a lista das empresas e o painel", () => {
     const user = userEvent.setup();
     montar();
 
+    await user.click(screen.getByRole("button", { name: "Mercado Ltda" }));
     await user.click(within(painel()).getByRole("button", { name: "Abrir esta empresa" }));
     expect(document.cookie).toContain(`ledgr-empresa-recente=${B.id}`);
     expect(router.push).toHaveBeenCalledWith(`/e/${B.id}/visao-geral`);
@@ -288,7 +295,10 @@ describe("a lista das empresas e o painel", () => {
 
     await user.clear(busca);
     await user.type(busca, "zzz");
-    expect(screen.getByText("Nenhuma empresa com esse filtro ou essa busca.")).toBeInTheDocument();
+    expect(screen.getByText("Nenhuma empresa bate com “zzz”.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ver todas" }));
+    expect(busca).toHaveValue("");
+    expect(screen.getByRole("row", { name: /Padaria Ltda/ })).toBeInTheDocument();
   });
 
   it("sem a situação e a favorita do backend #157, não há filtro, estrela nem coluna Mês", () => {
@@ -306,6 +316,32 @@ describe("a situação do mês e as favoritas", () => {
     { ...NOVA, favorita: false, situacao: "sem_conciliacao" as const },
   ];
   const painel = () => screen.getByRole("complementary", { name: "Empresa escolhida" });
+
+  it("atualiza ordem, contagem e seleção quando a lista muda com a busca ativa", async () => {
+    const user = userEvent.setup();
+    const lista = (empresas: EmpresaCliente[]) => (
+      <ProvedorDaEmpresa ativa={A} empresas={empresas}>
+        <ProvedorDaConta cobrancaHabilitada preferencias={null} limites={null} papel="admin" contaInativa={false}>
+          <PainelDeEmpresas empresas={empresas} />
+        </ProvedorDaConta>
+      </ProvedorDaEmpresa>
+    );
+    const tela = render(lista(COM_157));
+    await user.type(screen.getByRole("searchbox"), "ltda");
+    await user.click(screen.getByRole("button", { name: "Padaria Ltda" }));
+    expect(linhaDe(/Padaria Ltda/)).toHaveAttribute("aria-selected", "true");
+
+    tela.rerender(lista([
+      { ...COM_157[0], favorita: true, situacao: "em_aberto" },
+      { ...COM_157[1], favorita: false },
+      COM_157[2],
+    ]));
+    expect(screen.getByRole("searchbox")).toHaveValue("ltda");
+    expect(screen.getByRole("button", { name: "Mês em aberto (2)" })).toBeInTheDocument();
+    expect(screen.getAllByRole("row")[1]).toBe(linhaDe(/Padaria Ltda/));
+    expect(linhaDe(/Padaria Ltda/)).toHaveAttribute("aria-selected", "true");
+    expect(painel()).toHaveTextContent("Padaria Ltda");
+  });
 
   it("mostra a situação em cada linha e as favoritas primeiro", () => {
     montar({ empresas: COM_157 });
@@ -340,13 +376,14 @@ describe("a situação do mês e as favoritas", () => {
     expect(marcarFavorita).toHaveBeenCalledWith(A.id, true);
     expect(screen.getByRole("button", { name: "Tirar Padaria Ltda das favoritas" })).toHaveAttribute("aria-pressed", "true");
     // a estrela não escolhe a linha por baixo dela
-    expect(within(painel()).getByRole("heading", { level: 2, name: "Mercado Ltda" })).toBeInTheDocument();
+    expect(within(painel()).getByRole("heading", { level: 2, name: "Padaria Ltda" })).toBeInTheDocument();
   });
 
   it("uma recusa do backend desfaz a estrela e mostra o motivo", async () => {
     const user = userEvent.setup();
     marcarFavorita.mockResolvedValue({ ok: false, status: 403, erro: "A conta de demonstração não muda as favoritas." });
     montar({ empresas: COM_157 });
+    await user.click(screen.getByRole("button", { name: "Mercado Ltda" }));
 
     await user.click(within(painel()).getByRole("button", { name: "Tirar das favoritas" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("A conta de demonstração não muda as favoritas.");
@@ -458,6 +495,16 @@ describe("quem cadastra", () => {
     expect(screen.queryByRole("button", { name: "Adicionar empresa" })).not.toBeInTheDocument();
   });
 
+  it("com o GET /me fora do ar, não atribui a falta do botão ao papel e deixa tentar de novo", async () => {
+    const user = userEvent.setup();
+    montar({ papel: "analista", indisponivel: true });
+
+    expect(screen.queryByText("Só o admin e o gestor cadastram empresas.")).not.toBeInTheDocument();
+    expect(screen.getByText(/Não deu para confirmar o seu papel agora/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(router.refresh).toHaveBeenCalled();
+  });
+
   it.each<Papel>(["admin", "gestor"])("%s abre o formulário pelo botão do cabeçalho", async (papel) => {
     const user = userEvent.setup();
     montar({ papel });
@@ -484,6 +531,7 @@ describe("quem cadastra", () => {
     const user = userEvent.setup();
     const empresas = [{ ...A, favorita: false }, { ...B, favorita: true, nomeExibicao: null }];
     const tela = montar({ empresas, inativa: true });
+    await user.click(screen.getByRole("button", { name: "Mercado Ltda" }));
 
     expect(screen.getByRole("button", { name: "Adicionar empresa" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Empresas removidas" })).toBeEnabled();
@@ -533,6 +581,15 @@ describe("o cadastro de empresa", () => {
     expect(screen.getByLabelText("CNPJ")).toHaveValue("11.444.777/0001-61");
   });
 
+  it("o campo CNPJ recebe inteiro o número colado com espaços em volta", async () => {
+    const { user } = await formulario();
+
+    await user.click(screen.getByLabelText("CNPJ"));
+    await user.paste("  11.444.777/0001-61 ");
+
+    expect(screen.getByLabelText("CNPJ")).toHaveValue("11.444.777/0001-61");
+  });
+
   it("CNPJ inválido e razão social vazia são recusados na tela, sem chamar a ação", async () => {
     const { user } = await formulario();
 
@@ -542,6 +599,17 @@ describe("o cadastro de empresa", () => {
     expect(screen.getByText("Os dígitos do CNPJ não conferem. Confira o número.")).toBeInTheDocument();
     expect(screen.getByText("Informe a razão social.")).toBeInTheDocument();
     expect(cadastrarEmpresa).not.toHaveBeenCalled();
+    // com os dois recusados, o foco vai ao primeiro
+    expect(screen.getByLabelText("CNPJ")).toHaveFocus();
+  });
+
+  it("com o CNPJ certo, o foco vai à razão social que falta", async () => {
+    const { user } = await formulario();
+
+    await user.type(screen.getByLabelText("CNPJ"), "11444777000161");
+    await user.click(screen.getByRole("button", { name: "Cadastrar empresa" }));
+
+    expect(screen.getByLabelText("Razão social")).toHaveFocus();
   });
 
   it("cadastra, lembra a empresa nova e abre a Visão geral dela", async () => {
@@ -575,7 +643,7 @@ describe("o cadastro de empresa", () => {
   it.each([
     [409, "Esta empresa já está cadastrada no escritório."],
     [422, "CNPJ não encontrado na Receita."],
-  ])("o %s aparece sob o campo CNPJ", async (status, erro) => {
+  ])("o %s aparece sob o campo CNPJ, que recebe o foco", async (status, erro) => {
     cadastrarEmpresa.mockResolvedValue({ ok: false, status, erro });
     const { user } = await formulario();
 
@@ -584,6 +652,7 @@ describe("o cadastro de empresa", () => {
 
     const mensagem = await screen.findByText(erro);
     expect(screen.getByLabelText("CNPJ")).toHaveAttribute("aria-describedby", mensagem.closest("[role=alert]")!.id);
+    expect(screen.getByLabelText("CNPJ")).toHaveFocus();
     expect(router.push).not.toHaveBeenCalled();
   });
 
@@ -668,6 +737,7 @@ describe("Empresas e Equipe na faixa dos filtros", () => {
     const empresas = pilula(/^Empresas \(2\)/);
     expect(empresas).toHaveAttribute("aria-pressed", "true");
     expect(await screen.findByRole("button", { name: "Equipe (3)" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("table", { name: "Pessoas com acesso", hidden: true })).not.toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "CNPJ" })).toBeInTheDocument();
     expect(screen.queryByRole("table", { name: "Pessoas com acesso" })).not.toBeInTheDocument();
   });

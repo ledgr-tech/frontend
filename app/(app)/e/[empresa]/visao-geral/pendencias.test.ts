@@ -114,6 +114,18 @@ describe("pendenciasDoMes", () => {
       ["Valor diverge na mesma data", 3, 30],
       ["Tarifa bancária", 1, 45],
     ]);
-    expect(grupos[0].href).toBe("/conciliacoes/banco-b?sistema=sistema-b&status=divergente_valor");
+    expect(grupos[0].href).toBe("/dashboard?filtro=pendentes");
+    expect(grupos[1].href).toBe("/dashboard?filtro=pendentes");
+  });
+
+  it("com uma só conciliação pendente, cada grupo continua abrindo essa conciliação", () => {
+    const pendente = { ...conciliacao([linha("a1", "divergente_valor", -100, -90)]), id: "banco-a", extratoSistemaId: "sistema-a" };
+    const quieta = { ...conciliacao([linha("ok", "match_exato", 50, 50)]), id: "banco-b", extratoSistemaId: "sistema-b" };
+    expect(pendenciasDoMes([pendente, quieta])[0].href).toBe("/conciliacoes/banco-a?sistema=sistema-a&status=divergente_valor");
+  });
+
+  it("soma em centavos: 1,15 + 0,20 + 0,15 dá 1,50", () => {
+    const partes = [1.15, 0.2, 0.15].map((valor, i) => ({ ...conciliacao([linha(`t${i}`, "tarifa_bancaria", -valor, null)]), id: `b${i}` }));
+    expect(pendenciasDoMes(partes)[0].valor).toBe(1.5);
   });
 });

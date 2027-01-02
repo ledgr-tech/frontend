@@ -5,6 +5,7 @@ import { ErroBackend, chamarBackend, ehContaInativa } from "./backend";
 import {
   COOKIE_CADASTRO_GOOGLE,
   COOKIE_CONVITE_GOOGLE,
+  COOKIE_NAO_MANTER_GOOGLE,
   COOKIE_VINCULO_GOOGLE,
   COOKIE_VOLTAR_GOOGLE,
   type ErroConviteGoogle,
@@ -151,7 +152,7 @@ export async function aoVoltarDoGoogle(usuario: User, idToken: string | undefine
   const pote = await cookies();
   const convite = pote.get(COOKIE_CONVITE_GOOGLE)?.value;
   if (convite) return aceitarConviteNaVolta(usuario, convite, idToken);
-  // o consentimento de uma conexão que levou ao Google: a recusa volta ao login com ele
+  // a tela pedida que levou ao Google: a recusa volta ao login com ela
   const voltar = pote.get(COOKIE_VOLTAR_GOOGLE)?.value;
   pote.delete(COOKIE_VOLTAR_GOOGLE);
   const aoLogin = (motivo: string) =>
@@ -237,7 +238,7 @@ export async function autorizarDepoisDoCadastroGoogle(): Promise<User | null> {
 
 /**
  * Um login que deu certo apaga o que ficou de um Google pela metade (o id_token de um cadastro
- * abandonado, um convite não aceito): os dois valem 1 hora, e o próximo a usar o navegador os herdaria
+ * abandonado, um convite não aceito, a escolha de não manter a sessão): valem 1 hora, e o próximo a usar o navegador os herdaria
  * (S1-15). Roda no `events.signIn` do auth.ts, depois que os fluxos que leem esses cookies já os leram.
  */
 export async function esquecerGoogleIncompleto(): Promise<void> {
@@ -245,4 +246,5 @@ export async function esquecerGoogleIncompleto(): Promise<void> {
   pote.delete(COOKIE_CADASTRO_GOOGLE);
   pote.delete(COOKIE_CONVITE_GOOGLE);
   pote.delete(COOKIE_VINCULO_GOOGLE);
+  pote.delete(COOKIE_NAO_MANTER_GOOGLE);
 }

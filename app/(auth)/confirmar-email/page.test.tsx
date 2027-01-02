@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ConfirmarEmailPage from "./page";
 
@@ -24,6 +24,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   abrirLink("/");
 });
 
@@ -32,7 +33,7 @@ describe("ConfirmarEmailPage", () => {
     render(<ConfirmarEmailPage />);
 
     expect(await screen.findByRole("button", { name: "Confirmar e-mail novo" })).toBeInTheDocument();
-    expect(window.location.hash).toBe("");
+    await waitFor(() => expect(window.location.hash).toBe(""));
     expect(window.location.pathname).toBe("/confirmar-email");
     // o leitor de links do e-mail abre a página sozinho: abrir não pode gastar o token
     expect(confirmarEmail).not.toHaveBeenCalled();
@@ -44,7 +45,7 @@ describe("ConfirmarEmailPage", () => {
     await confirmar();
 
     expect(confirmarEmail).toHaveBeenCalledWith("token-do-link");
-    expect(await screen.findByRole("heading", { name: "E-mail trocado." })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "E-mail trocado." })).toHaveFocus();
     expect(screen.getByText(/ana@nova\.com\.br/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/login");
   });
@@ -82,10 +83,17 @@ describe("ConfirmarEmailPage", () => {
     expect(await screen.findByRole("heading", { name: "E-mail trocado." })).toBeInTheDocument();
   });
 
-  it("avisa que o link está incompleto sem token", async () => {
+  // recarregar a página cai aqui: o token já saiu do endereço, e o link pode continuar valendo
+  it("sem token no endereço, manda abrir de novo o link do e-mail", async () => {
     abrirLink("/confirmar-email");
     render(<ConfirmarEmailPage />);
 
-    expect(await screen.findByRole("heading", { name: "Este link está incompleto." })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Abra de novo o link do e-mail." })).toBeInTheDocument();
+
+    // colado na mesma aba, o link só troca o fragmento: a página precisa recarregar sozinha
+    const reload = vi.fn();
+    vi.stubGlobal("location", { hash: "#token=token-do-link", reload });
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(reload).toHaveBeenCalledOnce();
   });
 });

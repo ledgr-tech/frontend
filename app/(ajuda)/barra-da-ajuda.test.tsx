@@ -33,6 +33,7 @@ describe("BarraDaAjuda", () => {
     const user = userEvent.setup();
     render(<BarraDaAjuda />);
     await user.click(screen.getByRole("link", { name: "Voltar ao Ledgr" }));
-    expect(push).toHaveBeenCalledWith("/e/123/extratos");
+    // com o tipo da troca de sistema: o app volta esmaecendo em vez de aparecer a seco
+    expect(push).toHaveBeenCalledWith("/e/123/extratos", { transitionTypes: ["sistema"] });
   });
 });

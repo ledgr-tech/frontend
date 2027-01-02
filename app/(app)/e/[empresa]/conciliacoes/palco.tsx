@@ -37,7 +37,7 @@ export function Palco({ banco, sistema, etapa }: { banco: string; sistema: strin
       <div className="nova-palco-cabeca">
         <span className="rotulo">
           <IconeOrigem origem={origem} tamanho={15} />
-          {origem === "banco" ? "Banco" : "Sistema de gestão"}
+          {origem === "banco" ? "Banco" : "Sistema"}
         </span>
         <span>{nome}</span>
       </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useEmpresasDaConta } from "@/lib/empresa-ativa";
 import {
   dataDeAcesso,
@@ -13,11 +13,17 @@ import {
   type Selecao,
 } from "@/lib/acesso-empresa";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { formatarCnpj } from "@/lib/cnpj";
+import { useContaInativa } from "../conta";
 import { listarAcessos, alterarAcesso } from "../equipe/acoes";
+import { combina } from "../seletor-de-empresa";
 import { ModalDaTela, BotaoFecharJanela } from "./modal-da-tela";
 
-export function PrazoDoAcesso({ valor, mudar }: { valor: Prazo; mudar: (p: Prazo) => void }) {
-  const [personalizado, definir] = useState(false);
+const PRAZOS = [5, 7, 14];
+
+function PrazoDoAcesso({ valor, mudar }: { valor: Prazo; mudar: (p: Prazo) => void }) {
+  // o prazo digitado continua à vista quando o campo volta à tela
+  const [personalizado, definir] = useState("prazo_dias" in valor && !PRAZOS.includes(valor.prazo_dias));
   return (
     <div className="acesso-linha">
       <label className="field">
@@ -31,7 +37,7 @@ export function PrazoDoAcesso({ valor, mudar }: { valor: Prazo; mudar: (p: Prazo
             mudar(v === "sem" ? { sem_prazo: true } : { prazo_dias: v === "outro" ? 1 : Number(v) });
           }}
         >
-          {[5, 7, 14].map((n) => (
+          {PRAZOS.map((n) => (
             <option key={n} value={n}>
               {n} dias
             </option>
@@ -68,12 +74,10 @@ export function EscolherEmpresas({
 }) {
   const empresas = useEmpresasDaConta();
   const [busca, buscar] = useState("");
-  const opcoes = empresas.filter(
-    (c) =>
-      !ativas.includes(c.id) &&
-      (c.nome + " " + c.razaoSocial + " " + c.cnpj).toLowerCase().includes(busca.trim().toLowerCase()),
-  );
+  const jaAtivas = new Set(ativas);
+  const opcoes = empresas.filter((c) => !jaAtivas.has(c.id) && combina(c, busca));
   const ids = valor.empresa_ids;
+  const selecionadas = new Set(ids);
   return (
     <div className="acesso-pilha">
       <input
@@ -90,8 +94,8 @@ export function EscolherEmpresas({
           <label key={c.id} className="acesso-linha">
             <input
               type="checkbox"
-              checked={ids.includes(c.id)}
-              disabled={!ids.includes(c.id) && ids.length >= 100}
+              checked={selecionadas.has(c.id)}
+              disabled={!selecionadas.has(c.id) && ids.length >= 100}
               onChange={(e) =>
                 mudar({
                   ...valor,
@@ -99,7 +103,7 @@ export function EscolherEmpresas({
                 })
               }
             />
-            {c.nome} · {c.cnpj}
+            {c.nome} · {formatarCnpj(c.cnpj)}
           </label>
         ))}
       </div>
@@ -110,6 +114,8 @@ export function EscolherEmpresas({
 }
 
 const inicial: Selecao = { empresa_ids: [], prazo_dias: 7 };
+// o botão usado sai da tela com o formulário ou a confirmação: o foco vai ao resultado
+const focar = (resultado: HTMLElement | null) => resultado?.focus();
 const nome = (a: Acesso) => a.empresa.nome_exibicao || a.empresa.razao_social;
 
 export function GerenciarAcessos({
@@ -119,6 +125,7 @@ export function GerenciarAcessos({
   usuario: { id: string; nome: string };
   aoFechar: (alterado: boolean) => void;
 }) {
+  const inativa = useContaInativa();
   const [dados, mostrar] = useState<Acessos>();
   const [versao, atualizar] = useState(0);
   const [erro, falha] = useState("");
@@ -128,6 +135,8 @@ export function GerenciarAcessos({
   const [estender, editar] = useState<string>();
   const [prazo, alterarPrazo] = useState<Prazo>({ prazo_dias: 7 });
   const [confirmacao, confirmar] = useState<{ texto: string; pedido: MudancaAcesso }>();
+  /** O controle que abriu a confirmação: recebe o foco de volta em "Cancelar". */
+  const origem = useRef<HTMLElement>(null);
   const fechar = () => aoFechar(versao > 0);
 
   useEffect(() => {
@@ -190,6 +199,7 @@ export function GerenciarAcessos({
             <button
               type="button"
               className="btn btn-secondary"
+              disabled={inativa}
               onClick={() => {
                 editar(a.id === estender ? undefined : a.id);
                 alterarPrazo({ prazo_dias: 7 });
@@ -202,18 +212,19 @@ export function GerenciarAcessos({
             <button
               type="button"
               className="btn btn-ghost"
-              onClick={() =>
+              onClick={(e) => {
+                origem.current = e.currentTarget;
                 confirmar({
                   texto: `Revogar o acesso de ${usuario.nome} a ${nome(a)}?`,
                   pedido: { acao: "revogar", id: a.id },
-                })
-              }
+                });
+              }}
             >
               Revogar
             </button>
           )}
         </div>
-        {a.id === estender && (
+        {!inativa && a.id === estender && (
           <>
             <PrazoDoAcesso valor={prazo} mudar={alterarPrazo} />
             <button
@@ -234,8 +245,9 @@ export function GerenciarAcessos({
   return (
     <ModalDaTela titulo={`Acesso de ${usuario.nome}`} aoFechar={fechar} ocupado={ocupado} classe="acesso-modal">
       <div className="acesso-pilha">
-        {aviso && <p role="status">{aviso}</p>}
-        {erro && <p role="alert">{erro}</p>}
+        {inativa && <p className="vg-nota">Com a conta inativa, você só pode restringir ou revogar acessos.</p>}
+        {aviso && <p ref={focar} tabIndex={-1} role="status">{aviso}</p>}
+        {erro && <p ref={focar} tabIndex={-1} role="alert">{erro}</p>}
         {!dados &&
           (erro ? (
             <button
@@ -250,43 +262,57 @@ export function GerenciarAcessos({
           ) : (
             <p role="status">Carregando acessos…</p>
           ))}
-        {dados &&
-          (confirmacao ? (
-            <div className="acesso-pilha">
-              <p role="alert">{confirmacao.texto}</p>
-              <div className="acesso-linha">
-                <button className="btn btn-secondary" onClick={() => confirmar(undefined)}>
-                  Cancelar
-                </button>
-                <button className="btn btn-primary" onClick={() => salvar(confirmacao.pedido)}>
-                  Confirmar
-                </button>
-              </div>
+        {confirmacao && (
+          <div className="acesso-pilha">
+            <p role="alert">{confirmacao.texto}</p>
+            <div className="acesso-linha">
+              <button
+                className="btn btn-secondary"
+                autoFocus
+                onClick={() => {
+                  confirmar(undefined);
+                  requestAnimationFrame(() => origem.current?.focus());
+                }}
+              >
+                Cancelar
+              </button>
+              <button className="btn btn-primary" onClick={() => salvar(confirmacao.pedido)}>
+                Confirmar
+              </button>
             </div>
-          ) : (
-            <fieldset className="acesso-pilha" disabled={ocupado}>
-              <label className="acesso-linha">
-                <input
-                  type="checkbox"
-                  checked={dados.restrito}
-                  onChange={(e) =>
-                    confirmar({
-                      texto: e.target.checked
-                        ? ativos.length
-                          ? `Restringir a ${ativos.length} empresa(s) com acesso ativo? As demais deixarão de aparecer.`
-                          : "Restringir sem acessos ativos? A pessoa ficará sem empresas."
-                        : "Permitir acesso a todas as empresas? Os prazos individuais ficarão sem efeito.",
-                      pedido: { acao: "restringir", restrito: e.target.checked },
-                    })
-                  }
-                />
-                Restringir às empresas liberadas
-              </label>
-              {!dados.restrito && (
-                <p>Hoje esta pessoa vê todas as empresas. Conceda os acessos antes de ligar a restrição.</p>
-              )}
-              <details open={!ativos.length}>
-                <summary>Conceder acesso</summary>
+          </div>
+        )}
+        {/* escondida, e não desmontada: o botão que abriu a confirmação ainda existe para receber o foco */}
+        {dados && (
+          <fieldset className="acesso-pilha" hidden={!!confirmacao} disabled={ocupado}>
+            <label className="acesso-linha">
+              <input
+                type="checkbox"
+                checked={dados.restrito}
+                disabled={inativa && dados.restrito}
+                onChange={(e) => {
+                  origem.current = e.currentTarget;
+                  confirmar({
+                    texto: e.target.checked
+                      ? ativos.length
+                        ? `Restringir a ${ativos.length} empresa(s) com acesso ativo? As demais deixarão de aparecer.`
+                        : "Restringir sem acessos ativos? A pessoa ficará sem empresas."
+                      : "Permitir acesso a todas as empresas? Os prazos individuais ficarão sem efeito.",
+                    pedido: { acao: "restringir", restrito: e.target.checked },
+                  });
+                }}
+              />
+              Restringir às empresas liberadas
+            </label>
+            {!dados.restrito && (
+              <p>
+                Hoje esta pessoa vê todas as empresas.
+                {!inativa && " Conceda os acessos antes de ligar a restrição."}
+              </p>
+            )}
+            <details open={!inativa && !ativos.length}>
+              <summary>Conceder acesso</summary>
+              <fieldset className="acesso-pilha" disabled={inativa}>
                 <EscolherEmpresas valor={selecao} mudar={selecionar} ativas={ativos.map((a) => a.empresa.id)} />
                 <button
                   className="btn btn-primary"
@@ -300,15 +326,16 @@ export function GerenciarAcessos({
                 >
                   Conceder às selecionadas
                 </button>
-              </details>
-              <h3>Acessos ativos ({ativos.length})</h3>
-              {ativos.length ? ativos.map(linha) : <p>Nenhuma concessão ativa.</p>}
-              <details>
-                <summary>Histórico ({historico.length})</summary>
-                {historico.length ? historico.map(linha) : <p>Nenhum acesso vencido ou revogado.</p>}
-              </details>
-            </fieldset>
-          ))}
+              </fieldset>
+            </details>
+            <h3>Acessos ativos ({ativos.length})</h3>
+            {ativos.length ? ativos.map(linha) : <p>Nenhuma concessão ativa.</p>}
+            <details>
+              <summary>Histórico ({historico.length})</summary>
+              {historico.length ? historico.map(linha) : <p>Nenhum acesso vencido ou revogado.</p>}
+            </details>
+          </fieldset>
+        )}
         <BotaoFecharJanela className="btn btn-secondary" disabled={ocupado} aoFechar={fechar}>
           Fechar
         </BotaoFecharJanela>

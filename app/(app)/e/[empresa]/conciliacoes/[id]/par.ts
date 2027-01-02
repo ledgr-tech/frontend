@@ -61,7 +61,8 @@ export function linhaDoOutroLado(linha: LinhaComparacao, linhas: LinhaComparacao
 
   const distancia = (outra: LinhaComparacao) =>
     linha.status === "divergente_valor"
-      ? Math.abs(((doBanco ? outra.valorSistema : outra.valorBanco) as number) - valor)
+      ? // em centavos inteiros: em float, 1 centavo para cima e 1 para baixo não empatam
+        Math.abs(Math.round(((doBanco ? outra.valorSistema : outra.valorBanco) as number) * 100) - Math.round(valor * 100))
       : Math.abs(Date.parse(outra.dataISO!) - Date.parse(linha.dataISO!));
   const [melhor] = [...candidatos].sort(
     (a, b) =>

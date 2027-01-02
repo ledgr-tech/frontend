@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { SECOES } from "./rotas";
+import { destinoDepoisDoLogin, SECOES } from "./rotas";
 
 /**
  * O guarda da empresa ativa na URL (spec 2026-10-21-empresa-ativa-na-url): toda tela de `app/(app)/e/[empresa]`
@@ -28,7 +28,8 @@ const ABRE_CRU = new RegExp(String.raw`window\.open\(\s*${ASPA}/${SECAO}\b`);
 const LOCATION_CRU = new RegExp(String.raw`location\.(?:href\s*=|assign\()\s*${ASPA}/${SECAO}\b`);
 
 // <a href={x}> com expressão que não passa por comEmpresa: o endereço de uma tela da empresa sairia sem o prefixo
-const ANCORA_DINAMICA = /<a\b[^>]*\bhref=\{\s*(?!comEmpresa\(|enderecoExterno\()/;
+// (escreverPara é sempre um mailto)
+const ANCORA_DINAMICA = /<a\b[^>]*\bhref=\{\s*(?!comEmpresa\(|enderecoExterno\(|escreverPara\()/;
 
 const REGRAS: { nome: string; acha: (fonte: string) => boolean }[] = [
   { nome: 'importa Link de "next/link" (use @/lib/link-do-app)', acha: (f) => /from\s*["']next\/link["']/.test(f) },
@@ -57,6 +58,21 @@ describe("as telas da empresa navegam pelos auxiliares da empresa ativa", () => 
       }
     }
     expect(ofensores, `\n${ofensores.join("\n")}\n`).toEqual([]);
+  });
+
+  it("ninguém manda ao login por um redirect cru: é o redirecionarNoApp que leva a tela pedida (#714)", () => {
+    const crus = arquivos(path.join(process.cwd(), "app"))
+      .filter((arquivo) => /\bredirect\(\s*["'`]\/login["'`?]/.test(fs.readFileSync(arquivo, "utf8")))
+      .map((arquivo) => path.relative(process.cwd(), arquivo).split(path.sep).join("/"));
+    expect(crus).toEqual([]);
+  });
+
+  it("todo filtro que uma tela guarda no endereço volta com ela depois do login (#714)", () => {
+    const nomes = arquivos(RAIZ).flatMap((arquivo) =>
+      [...fs.readFileSync(arquivo, "utf8").matchAll(/useFiltroNaUrl\("(\w+)"/g)].map(([, nome]) => nome),
+    );
+    expect(nomes).toContain("status");
+    for (const nome of nomes) expect(destinoDepoisDoLogin(`/extratos?${nome}=x`)).toBe(`/extratos?${nome}=x`);
   });
 
   it("o guarda enxerga os arquivos da árvore (não passa em vão por uma pasta vazia)", () => {

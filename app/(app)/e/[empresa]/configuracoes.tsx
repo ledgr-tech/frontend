@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import Link from "@/lib/link-do-app";
-import { useRoteador } from "@/lib/roteador";
-import { avisarToleranciaSalva } from "@/lib/eventos";
+import { ToleranciaEditavel } from "./tolerancia-editavel";
 import {
   ArrowLeftRight,
   Info,
@@ -14,36 +14,43 @@ import {
   Palette,
   Search,
   ShieldCheck,
+  Undo2,
   UserRound,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { desativarConta, trocarEmail, trocarSenha, type ResultadoConta } from "../../../(auth)/acoes";
 import { ehRedirectDoNext } from "@/lib/redirect-do-next";
+import { BotaoVerSenha } from "../../../(auth)/_compartilhado/botao-ver-senha";
 import { MensagemErro } from "../../../(auth)/_compartilhado/mensagem-erro";
 import { EMAIL_VALIDO, MENSAGEM_EMAIL_INCOMPLETO } from "../../../(auth)/_compartilhado/validacao";
 import { SENHA_MINIMA } from "../../../(auth)/cadastro/passos";
 import {
   carregarRegras,
-  salvarToleranciaDias,
   toleranciaDaUltimaConciliacao,
   type RegrasDaEmpresa,
   type Resultado,
 } from "./conciliacoes/acoes";
 import { formatarDataHora } from "./dashboard/resumo";
 import { aplicarDensidade, densidadeAtual, type Densidade } from "./densidade";
+import { permitirMovimentoDoMascote, useMovimentoDoMascote } from "./movimento-do-mascote";
 import { alternarMenu, menuRecolhido } from "./menu";
 import { aplicarTema, escolhaDeTema, seguirSistema, temaDoSistema, type EscolhaDeTema, type Tema } from "./tema";
 import { useEmpresaAtiva } from "@/lib/empresa-ativa";
 import { useTeclaDeAtalho } from "@/lib/plataforma";
 import { podeFecharMes, type Papel } from "@/lib/papel";
-import { AvisoDeContaInativa, useContaInativa, useIntegracaoSistemaHabilitada } from "./conta";
+import { sairComSuavidade } from "@/lib/troca-suave";
+import { useCobranca, useIntegracaoSistemaHabilitada, usePreferencias } from "./conta";
+import { gravarNoEndereco } from "./gravar-no-endereco";
+import { CONTATO, SUPORTE, escreverPara } from "@/lib/contatos";
+import { EDICOES } from "@/lib/novidades";
+import { TROCA_DE_SISTEMA } from "../../../transicao-de-tela";
+import { lembrarDeOndeVeio } from "../../../(ajuda)/ajuda/voltar";
 import { PainelDeChavesApi } from "./chaves-api/painel";
 import { carregarConexoesMcp, type ConexaoMcp } from "./conexoes-mcp/acoes";
 import { PainelDeConexoes } from "./conexoes-mcp/painel";
 import { PainelDeIntegracao } from "./integracao-sistema/painel";
 import { Tutorial } from "./tutorial/tutorial";
-import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
 /**
  * As configurações, numa janela no meio da tela (como a do Claude): seções à
@@ -107,6 +114,27 @@ function Segmentado<T extends string>({
 
 type CampoDaConta = { id: string; rotulo: string; tipo: "email" | "password"; autoComplete: string };
 
+/** O campo guarda se a senha está à mostra: fechar o formulário o desmonta, e ele reabre com ela escondida. */
+function CampoDaAcao({ campo, id, ...input }: { campo: CampoDaConta; id: string } & ComponentProps<"input">) {
+  const [visivel, setVisivel] = useState(false);
+  const comOlho = campo.tipo === "password";
+  return (
+    <div className="field">
+      <label htmlFor={id}>{campo.rotulo}</label>
+      <div className={comOlho ? "login-senha-campo" : undefined}>
+        <input
+          {...input}
+          id={id}
+          className="input"
+          type={visivel ? "text" : campo.tipo}
+          autoComplete={campo.autoComplete}
+        />
+        {comOlho && <BotaoVerSenha campoId={id} visivel={visivel} onAlternar={() => setVisivel(!visivel)} />}
+      </div>
+    </div>
+  );
+}
+
 const SENHA_ATUAL: CampoDaConta = {
   id: "senha_atual",
   rotulo: "Senha atual",
@@ -150,14 +178,19 @@ function AcaoDaConta({
   const [salvo, setSalvo] = useState(false);
   const botaoAbrir = useRef<HTMLButtonElement>(null);
   const erroId = useId();
+  // dois formulários abertos têm o mesmo campo (a senha atual): cada um com os seus ids
+  const formId = useId();
   const classeBotao = perigo ? "btn btn-perigo" : "btn btn-secondary";
 
   function fechar() {
-    setAberto(false);
-    setValores({});
-    setErro("");
-    // o botão volta no lugar do formulário: o foco vai para ele, não para o <body>
-    requestAnimationFrame(() => botaoAbrir.current?.focus());
+    // o botão volta no lugar do formulário: o foco vai para ele, não para o <body>. Com a resposta lenta, um
+    // quadro de espera chega antes do React: daí o flushSync
+    flushSync(() => {
+      setAberto(false);
+      setValores({});
+      setErro("");
+    });
+    botaoAbrir.current?.focus();
   }
 
   async function enviarFormulario(evento: FormEvent) {
@@ -218,22 +251,18 @@ function AcaoDaConta({
     <form className="cfg-form" onSubmit={enviarFormulario} noValidate aria-label={abrir}>
       {aviso && <p className="cfg-form-aviso">{aviso}</p>}
       {campos.map((campo, indice) => (
-        <div key={campo.id} className="field">
-          <label htmlFor={`cfg-${campo.id}`}>{campo.rotulo}</label>
-          <input
-            id={`cfg-${campo.id}`}
-            className="input"
-            type={campo.tipo}
-            autoComplete={campo.autoComplete}
-            // abriu porque a pessoa pediu: o foco vai para onde ela vai digitar
-            autoFocus={indice === 0}
-            // o erro é do formulário (senha errada, rota que não existe), não de um campo: sem borda vermelha
-            aria-describedby={erro ? erroId : undefined}
-            disabled={enviando}
-            value={valores[campo.id] ?? ""}
-            onChange={(evento) => setValores((atuais) => ({ ...atuais, [campo.id]: evento.target.value }))}
-          />
-        </div>
+        <CampoDaAcao
+          key={campo.id}
+          campo={campo}
+          id={`${formId}-${campo.id}`}
+          // abriu porque a pessoa pediu: o foco vai para onde ela vai digitar
+          autoFocus={indice === 0}
+          // o erro é do formulário (senha errada, rota que não existe), não de um campo: sem borda vermelha
+          aria-describedby={erro ? erroId : undefined}
+          disabled={enviando}
+          value={valores[campo.id] ?? ""}
+          onChange={(evento) => setValores((atuais) => ({ ...atuais, [campo.id]: evento.target.value }))}
+        />
       ))}
       {erro && <MensagemErro id={erroId}>{erro}</MensagemErro>}
       <div className="cfg-form-botoes">
@@ -269,147 +298,43 @@ function estadoDasRegras(resposta: Resultado<RegrasDaEmpresa>): EstadoDasRegras 
   return resposta.status === 404 || resposta.status === 405 ? { situacao: "sem-rota" } : { situacao: "falhou" };
 }
 
-/** A confirmação ao salvar repete o valor nos dois sentidos: "1 dia" sozinho soa como só para frente. */
-function toleranciaSalva(dias: number): string {
-  const regra = dias === 0 ? "só no mesmo dia" : `até ${dias} ${dias === 1 ? "dia" : "dias"} para mais ou para menos`;
-  return `Tolerância salva: ${regra}. Vale a partir da próxima conciliação; as que já rodaram continuam com a de quando rodaram.`;
-}
-
-/**
- * A tolerância de data, de 0 ao máximo que o backend diz, com − e +. Salvar é por botão, que só
- * aparece com alguma mudança; "Descartar" volta ao valor salvo. Enquanto ela nunca foi salva, "Usar
- * N dias" confirma o padrão: é o que marca o passo da tolerância nos primeiros passos. Salvar relê a
- * tela (`refresh`), e a Visão geral atrás da janela vê o passo marcado.
- */
-export function ToleranciaEditavel({
-  regras,
-  onSalvas,
-}: {
-  regras: RegrasDaEmpresa;
-  onSalvas: (regras: RegrasDaEmpresa) => void;
-}) {
-  const [texto, setTexto] = useState(String(regras.toleranciaDias));
-  const [salvando, setSalvando] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
-  const [salvas, setSalvas] = useState(false);
-  const maximo = regras.toleranciaDiasMaximo;
-  const dias = texto.trim() === "" ? Number.NaN : Number(texto);
-  const valido = Number.isInteger(dias) && dias >= 0 && dias <= maximo;
-  const mudou = texto !== String(regras.toleranciaDias);
-  const confirmarPadrao = !mudou && !salvas && regras.atualizadoEm === null;
-  const limite = `Escolha de 0 a ${maximo} dias.`;
-  const roteador = useRoteador();
-  const inativa = useContaInativa();
-
-  function mudar(proximo: string) {
-    setTexto(proximo);
-    setErro(null);
-    setSalvas(false);
-  }
-
-  async function salvar() {
-    setSalvando(true);
-    setErro(null);
-    let resposta: Resultado<RegrasDaEmpresa>;
-    try {
-      resposta = await salvarToleranciaDias(dias);
-    } catch {
-      // a Server Action lançou (rede caída, deploy novo no meio) em vez de devolver um Resultado
-      resposta = { ok: false, status: 0, erro: SEM_SERVIDOR };
-    }
-    setSalvando(false);
-    if (resposta.ok) {
-      onSalvas(resposta.dados);
-      setTexto(String(resposta.dados.toleranciaDias));
-      setSalvas(true);
-      // a Nova conciliação, atrás da janela, mostra a tolerância e não é relida pelo refresh
-      avisarToleranciaSalva(resposta.dados.toleranciaDias);
-      roteador.refresh();
-      return;
-    }
-    // o 422 é o valor fora do limite do backend: diz o limite, não "confira os campos"
-    setErro(resposta.status === 422 ? limite : resposta.erro);
-  }
-
-  return (
-    <div className="cfg-acao">
-      <div className="cfg-numero">
-        <button
-          type="button"
-          className="cfg-numero-botao"
-          aria-label="Um dia a menos"
-          disabled={salvando || inativa || !valido || dias <= 0}
-          onClick={() => mudar(String(dias - 1))}
-        >
-          −
-        </button>
-        <span className="cfg-numero-unidade" aria-hidden="true">
-          ±
-        </span>
-        <input
-          type="number"
-          className="input cfg-numero-campo"
-          aria-label="Tolerância de data, em dias para mais ou para menos"
-          min={0}
-          max={maximo}
-          step={1}
-          inputMode="numeric"
-          value={texto}
-          disabled={salvando || inativa}
-          onChange={(evento) => mudar(evento.target.value)}
-        />
-        <span className="cfg-numero-unidade">{dias === 1 ? "dia" : "dias"}</span>
-        <button
-          type="button"
-          className="cfg-numero-botao"
-          aria-label="Um dia a mais"
-          disabled={salvando || inativa || !valido || dias >= maximo}
-          onClick={() => mudar(String(dias + 1))}
-        >
-          +
-        </button>
-      </div>
-      {/* numa linha embaixo: ao lado, eles empurrariam o − e o + para a esquerda no primeiro clique,
-          e o segundo cairia fora do botão */}
-      {mudou && (
-        <div className="cfg-numero-botoes">
-          <button type="button" className="btn btn-primary" disabled={salvando || inativa || !valido} onClick={() => void salvar()}>
-            Salvar
-          </button>
-          <button type="button" className="btn btn-ghost" disabled={salvando} onClick={() => mudar(String(regras.toleranciaDias))}>
-            Descartar
-          </button>
-        </div>
-      )}
-      {confirmarPadrao && (
-        <div className="cfg-numero-botoes">
-          <button type="button" className="btn btn-primary" disabled={salvando || inativa} onClick={() => void salvar()}>
-            {`Usar ${dias} ${dias === 1 ? "dia" : "dias"}`}
-          </button>
-        </div>
-      )}
-      <AvisoDeContaInativa />
-      {!valido && texto.trim() !== "" && <p className="cfg-numero-aviso">{limite}</p>}
-      {erro && (
-        <p role="alert" className="cfg-numero-aviso">
-          {erro}
-        </p>
-      )}
-      {salvas && (
-        <p role="status" className="cfg-feito cfg-numero-aviso">
-          {toleranciaSalva(regras.toleranciaDias)}
-        </p>
-      )}
-    </div>
-  );
-}
+/** O que a tolerância faz, sem o limite: enquanto as regras carregam, se falharam ou com o backend sem a rota. */
+const SOBRE_A_TOLERANCIA = "Até quantos dias de diferença, para mais ou para menos, dois lançamentos de mesmo valor ainda são conciliados.";
 
 /** A frase da linha da tolerância: o que ela faz, o limite e quem mudou por último. */
 function descricaoDaTolerancia(regras: RegrasDaEmpresa): string {
-  const base = `Até quantos dias de diferença, para mais ou para menos, dois lançamentos de mesmo valor ainda casam, de 0 a ${regras.toleranciaDiasMaximo} dias. Vale a partir da próxima conciliação.`;
+  const base = `Até quantos dias de diferença, para mais ou para menos, dois lançamentos de mesmo valor ainda são conciliados, de 0 a ${regras.toleranciaDiasMaximo} dias. Vale a partir da próxima conciliação.`;
   return regras.atualizadoPor && regras.atualizadoEm
     ? `${base} Alterada por ${regras.atualizadoPor} em ${formatarDataHora(regras.atualizadoEm)}.`
     : base;
+}
+
+/** As conexões com o ChatGPT e o Claude (#195): lidas na primeira vez que a janela abre. */
+type EstadoDasConexoes =
+  | { situacao: "prontas"; itens: ConexaoMcp[]; endereco: string | null }
+  /** 404: a conexão está desligada no backend, e a seção não existe. */
+  | { situacao: "carregando" | "desligada" | "falhou" };
+
+function lerConexoes(): Promise<EstadoDasConexoes> {
+  return carregarConexoesMcp().then(
+    (resposta) =>
+      resposta.ok ? { situacao: "prontas", ...resposta.dados } : { situacao: resposta.status === 404 ? "desligada" : "falhou" },
+    () => ({ situacao: "falhou" }),
+  );
+}
+
+const SOBRE_AS_CONEXOES = "Pergunte ao ChatGPT ou ao Claude sobre os meses de uma empresa, em português.";
+
+/** O que a linha não conseguiu carregar, no lugar do controle dela. */
+function NaoCarregou({ aoTentar }: { aoTentar: () => void }) {
+  return (
+    <div className="cfg-acao">
+      <span className="cfg-valor">Não foi possível carregar agora.</span>
+      <button type="button" className="btn btn-secondary" onClick={aoTentar}>
+        Tentar de novo
+      </button>
+    </div>
+  );
 }
 
 function Tecla({ children }: { children: ReactNode }) {
@@ -452,23 +377,30 @@ export function Configuracoes({
   onTema: (tema: Tema) => void;
 }) {
   const dialogo = useRef<HTMLDialogElement>(null);
+  const saindo = useRef(false);
   const [secaoId, setSecaoId] = useState("aparencia");
   const [busca, setBusca] = useState("");
   const [montadas, setMontadas] = useState<string[]>([]);
+  const animarMascote = useMovimentoDoMascote();
   const [tema, setTema] = useState<EscolhaDeTema>("sistema");
   const [densidade, setDensidade] = useState<Densidade>("compacta");
   const [recolhido, setRecolhido] = useState(false);
   const [toleranciaDias, setToleranciaDias] = useState<number | null | undefined>(undefined);
   // undefined até a janela abrir pela primeira vez (e de novo no "Tentar de novo")
   const [regras, setRegras] = useState<EstadoDasRegras | undefined>(undefined);
-  // as conexões com o ChatGPT e o Claude (#195): null enquanto não se sabe, ou quando o backend está com a
-  // conexão desligada (404) ou falhou; só com a lista na mão a seção aparece
-  const [conexoes, setConexoes] = useState<{ itens: ConexaoMcp[]; endereco: string | null } | null>(null);
-  const [conexoesLidas, setConexoesLidas] = useState(false);
+  // undefined até a primeira resposta
+  const [conexoes, setConexoes] = useState<EstadoDasConexoes | undefined>(undefined);
   const gerencia = podeFecharMes(papel);
   const integracaoHabilitada = useIntegracaoSistemaHabilitada();
   const empresaAtiva = useEmpresaAtiva();
+  const empresaId = empresaAtiva?.id ?? "";
+  const empresaDasRegras = useRef(empresaId);
   const ctrl = useTeclaDeAtalho();
+  const cobranca = useCobranca();
+  const { mostrarTutoriaisDeNovo } = usePreferencias();
+  const [tutoriaisDeNovo, setTutoriaisDeNovo] = useState(false);
+  // a edição mais nova das Novidades: a data dela é a da última atualização que o cliente viu anunciada
+  const ultimaEdicao = EDICOES.reduce((maior, edicao) => (edicao.data > maior.data ? edicao : maior), EDICOES[0]);
 
   useEffect(() => {
     const elemento = dialogo.current;
@@ -484,38 +416,85 @@ export function Configuracoes({
       if (typeof elemento.showModal === "function") elemento.showModal();
       else elemento.setAttribute("open", "");
     }
-    if (!aberta && elemento.open) {
-      if (typeof elemento.close === "function") elemento.close();
-      else elemento.removeAttribute("open");
+    if (!aberta) {
+      if (elemento.open) {
+        if (typeof elemento.close === "function") elemento.close();
+        else elemento.removeAttribute("open");
+      }
+      // a saída fica parada no último quadro (transparente): sem cancelar, a janela reabriria invisível. Vale também
+      // para a que o navegador já fechou sozinho: o segundo Esc seguido não espera a saída
+      elemento.getAnimations?.({ subtree: true }).forEach((animacao) => animacao.cancel());
+      saindo.current = false;
     }
   }, [aberta, secaoPedida]);
 
-  // as regras são do backend: busca na primeira vez que a janela abre
+  // o Esc, o × e o fundo tocam a saída antes de fechar, como nas outras janelas (ModalDaTela)
+  function fecharSuave() {
+    if (saindo.current) return;
+    saindo.current = true;
+    void Promise.all([
+      sairComSuavidade(
+        dialogo.current,
+        [
+          { opacity: 1, transform: "translateY(0) scale(1)" },
+          { opacity: 0, transform: "translateY(8px) scale(0.99)" },
+        ],
+        140,
+      ),
+      sairComSuavidade(dialogo.current, [{ opacity: 1 }, { opacity: 0 }], 140, "::backdrop"),
+    ]).then(onFechar);
+  }
+
+  // com a janela aberta só ela rola: a página de trás trava (globals.css, html[data-configuracoes-abertas]). O Esc
+  // do <dialog> passa por onFechar, então o fechar sempre desmarca
   useEffect(() => {
-    if (!aberta || regras !== undefined) return;
-    carregarRegras().then(
-      (resposta) => setRegras(estadoDasRegras(resposta)),
-      () => setRegras({ situacao: "falhou" }),
-    );
-  }, [aberta, regras]);
+    if (!aberta) return;
+    const raiz = document.documentElement;
+    raiz.toggleAttribute("data-configuracoes-abertas", true);
+    return () => raiz.removeAttribute("data-configuracoes-abertas");
+  }, [aberta]);
+
+  // as regras são da empresa ativa: busca na primeira vez que a janela abre, e de novo se a empresa mudar
+  if (empresaDasRegras.current !== empresaId) {
+    empresaDasRegras.current = empresaId;
+    setRegras(undefined);
+    setToleranciaDias(undefined);
+  }
 
   useEffect(() => {
-    if (!aberta || !gerencia || conexoesLidas) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setConexoesLidas(true);
-    carregarConexoesMcp().then(
-      (resposta) => setConexoes(resposta.ok ? resposta.dados : null),
-      () => setConexoes(null),
+    if (!aberta || regras !== undefined) return;
+    const pedido = empresaId;
+    carregarRegras().then(
+      (resposta) => {
+        if (empresaDasRegras.current !== pedido) return;
+        setRegras(estadoDasRegras(resposta));
+      },
+      () => {
+        if (empresaDasRegras.current !== pedido) return;
+        setRegras({ situacao: "falhou" });
+      },
     );
-  }, [aberta, gerencia, conexoesLidas]);
+  }, [aberta, regras, empresaId]);
+
+  useEffect(() => {
+    if (!aberta || !gerencia || conexoes !== undefined) return;
+    void lerConexoes().then(setConexoes);
+  }, [aberta, gerencia, conexoes]);
 
   // sem a rota das configurações, a tolerância que se mostra é a da última conciliação
   useEffect(() => {
     if (regras?.situacao !== "sem-rota" || toleranciaDias !== undefined) return;
+    const pedido = empresaId;
     toleranciaDaUltimaConciliacao()
-      .then(setToleranciaDias)
-      .catch(() => setToleranciaDias(null));
-  }, [regras, toleranciaDias]);
+      .then((dias) => {
+        if (empresaDasRegras.current !== pedido) return;
+        setToleranciaDias(dias);
+      })
+      .catch(() => {
+        if (empresaDasRegras.current !== pedido) return;
+        setToleranciaDias(null);
+      });
+  }, [regras, toleranciaDias, empresaId]);
 
   function escolherTema(escolha: EscolhaDeTema) {
     if (escolha === "sistema") seguirSistema();
@@ -597,13 +576,36 @@ export function Configuracoes({
             ]
           : []),
         {
+          titulo: "Equipe e papéis",
+          descricao: "As pessoas do escritório e o papel de cada uma.",
+          controle: (
+            <Link href="/empresas?aba=equipe" className="btn btn-secondary" onClick={onFechar}>
+              Abrir a Equipe
+            </Link>
+          ),
+        },
+        // a cobrança está desligada em produção: sem ela, não há assinatura para mostrar
+        ...(cobranca
+          ? [
+              {
+                titulo: "Assinatura",
+                descricao: "O plano da conta e o uso dele.",
+                controle: (
+                  <Link href="/assinatura" className="btn btn-secondary" onClick={onFechar}>
+                    Ver a assinatura
+                  </Link>
+                ),
+              },
+            ]
+          : []),
+        {
           titulo: "Sessão",
           descricao:
             "Vale por 7 dias. Com “Manter sessão ativa” desmarcado no login, termina quando o navegador fecha.",
         },
         {
           titulo: "Sair desta conta",
-          descricao: "Encerra a sessão neste navegador.",
+          descricao: "Encerra a sessão em todos os seus aparelhos.",
           controle: (
             <button type="button" className="btn btn-secondary" onClick={onSair}>
               Sair
@@ -631,7 +633,7 @@ export function Configuracoes({
           descricao:
             "Apaga os extratos, as conciliações e o histórico da empresa no Ledgr. É feito a pedido, por e-mail, a partir do e-mail da conta.",
           controle: (
-            <a href="mailto:ledgrtech@gmail.com?subject=Excluir%20dados%20da%20empresa" className="btn btn-secondary">
+            <a href={escreverPara(CONTATO, "Excluir dados da empresa")} className="btn btn-secondary">
               Pedir por e-mail
             </a>
           ),
@@ -676,6 +678,21 @@ export function Configuracoes({
           ),
         },
         {
+          titulo: "Mascote no app",
+          descricao: "Gestos breves no menu, no chat, nas boas-vindas e na confirmação da assinatura. Respeita a redução de movimento do dispositivo.",
+          controle: (
+            <Segmentado
+              rotulo="Mascote no app"
+              valor={animarMascote ? "animado" : "parado"}
+              onEscolher={(valor) => permitirMovimentoDoMascote(valor === "animado")}
+              opcoes={[
+                { id: "animado", rotulo: "Animado" },
+                { id: "parado", rotulo: "Parado" },
+              ]}
+            />
+          ),
+        },
+        {
           titulo: "Menu lateral",
           descricao: `Recolhido, o menu mostra só os ícones. Atalho: ${ctrl}+B.`,
           controle: (
@@ -688,6 +705,29 @@ export function Configuracoes({
                 { id: "recolhido", rotulo: "Recolhido" },
               ]}
             />
+          ),
+        },
+        {
+          titulo: "Tutoriais",
+          descricao: tutoriaisDeNovo
+            ? "Pronto: o tutorial de cada tela abre de novo na próxima vez que você entrar nela."
+            : "Os tutoriais do mascote abrem sozinhos uma vez em cada tela. Para revê-los, mostre de novo.",
+          controle: tutoriaisDeNovo ? (
+            <span className="cfg-feito" role="status">
+              Feito
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                mostrarTutoriaisDeNovo();
+                setTutoriaisDeNovo(true);
+              }}
+            >
+              <Undo2 size={16} aria-hidden="true" />
+              Mostrar de novo
+            </button>
           ),
         },
       ],
@@ -704,6 +744,7 @@ export function Configuracoes({
               descricao: descricaoDaTolerancia(regras.regras),
               controle: (
                 <ToleranciaEditavel
+                  key={empresaId}
                   regras={regras.regras}
                   onSalvas={(salvas) => setRegras({ situacao: "prontas", regras: salvas })}
                 />
@@ -712,20 +753,12 @@ export function Configuracoes({
           : regras?.situacao === "falhou"
             ? {
                 titulo: "Tolerância de data",
-                descricao: "Até quantos dias de diferença, para mais ou para menos, dois lançamentos de mesmo valor ainda casam.",
-                controle: (
-                  <div className="cfg-acao">
-                    <span className="cfg-valor">Não foi possível carregar agora.</span>
-                    <button type="button" className="btn btn-secondary" onClick={() => setRegras(undefined)}>
-                      Tentar de novo
-                    </button>
-                  </div>
-                ),
+                descricao: SOBRE_A_TOLERANCIA,
+                controle: <NaoCarregou aoTentar={() => { setRegras(undefined); setToleranciaDias(undefined); }} />,
               }
             : {
                 titulo: "Tolerância de data",
-                descricao:
-                  "Quantos dias de diferença, para mais ou para menos, o motor aceita para casar dois lançamentos de mesmo valor. É a da última conciliação; ajustar por aqui chega quando o backend tiver a rota das configurações da empresa.",
+                descricao: typeof toleranciaDias === "number" ? `${SOBRE_A_TOLERANCIA} É a da última conciliação.` : SOBRE_A_TOLERANCIA,
                 // carregando as regras, ou o backend sem a rota: a da última conciliação, para leitura
                 controle: (
                   <span className="cfg-valor">
@@ -785,7 +818,8 @@ export function Configuracoes({
           },
         ]
       : []),
-    ...(gerencia && conexoes
+    // enquanto não se sabe se a conexão está ligada, a seção só aparece para quem pediu por ela
+    ...(gerencia && (conexoes ? conexoes.situacao !== "desligada" : secaoId === "conexoes")
       ? [
           {
             id: "conexoes",
@@ -795,11 +829,27 @@ export function Configuracoes({
             linhas: [
               {
                 titulo: "ChatGPT e Claude",
-                descricao:
-                  "Pergunte ao ChatGPT ou ao Claude sobre os meses de uma empresa, em português. Abaixo, o que a conexão lê e como ligar em quatro passos.",
+                ...(conexoes?.situacao === "prontas"
+                  ? { descricao: `${SOBRE_AS_CONEXOES} Abaixo, o que a conexão lê e como ligar em quatro passos.` }
+                  : {
+                      descricao: SOBRE_AS_CONEXOES,
+                      controle:
+                        conexoes?.situacao === "falhou" ? (
+                          <NaoCarregou
+                            aoTentar={() => {
+                              setConexoes({ situacao: "carregando" });
+                              void lerConexoes().then(setConexoes);
+                            }}
+                          />
+                        ) : (
+                          <span className="cfg-valor">Carregando…</span>
+                        ),
+                    }),
               },
             ],
-            conteudo: <PainelDeConexoes itens={conexoes.itens} endereco={conexoes.endereco} onFechar={onFechar} />,
+            conteudo: conexoes?.situacao === "prontas" && (
+              <PainelDeConexoes itens={conexoes.itens} endereco={conexoes.endereco} onFechar={onFechar} />
+            ),
           },
         ]
       : []),
@@ -812,6 +862,12 @@ export function Configuracoes({
         { titulo: "Buscar valor, fornecedor ou data", controle: <span className="cfg-teclas"><Tecla>{ctrl}</Tecla><Tecla>K</Tecla></span> },
         { titulo: "Recolher ou abrir o menu", controle: <span className="cfg-teclas"><Tecla>{ctrl}</Tecla><Tecla>B</Tecla></span> },
         { titulo: "Abrir as configurações", controle: <span className="cfg-teclas"><Tecla>{ctrl}</Tecla><Tecla>,</Tecla></span> },
+        {
+          titulo: "Andar entre as linhas da comparação",
+          descricao: "Com o foco na tabela.",
+          controle: <span className="cfg-teclas"><Tecla>↓</Tecla><Tecla>↑</Tecla> ou <Tecla>J</Tecla><Tecla>K</Tecla></span>,
+        },
+        { titulo: "Abrir a linha da comparação", descricao: "Com o foco na linha.", controle: <span className="cfg-teclas"><Tecla>Enter</Tecla></span> },
         { titulo: "Fechar janelas e menus", controle: <span className="cfg-teclas"><Tecla>Esc</Tecla></span> },
       ],
     },
@@ -841,6 +897,24 @@ export function Configuracoes({
       linhas: [
         { titulo: "Ledgr", descricao: "Conciliação do extrato do banco com o extrato do sistema." },
         {
+          titulo: "Novidades",
+          descricao: `Última atualização em ${new Date(`${ultimaEdicao.data}T12:00:00`).toLocaleDateString("pt-BR")}: ${ultimaEdicao.titulo.inicio} ${ultimaEdicao.titulo.destaque}.`,
+          controle: (
+            <Link
+              href="/novidades"
+              className="btn btn-secondary"
+              transitionTypes={[TROCA_DE_SISTEMA]}
+              onClick={() => {
+                // fechar antes: tira a seção do endereço, e a volta é à tela, não à janela
+                onFechar();
+                lembrarDeOndeVeio();
+              }}
+            >
+              Ver as novidades
+            </Link>
+          ),
+        },
+        {
           titulo: "Site",
           controle: (
             <Link href="/" className="btn btn-secondary" onClick={onFechar}>
@@ -848,11 +922,28 @@ export function Configuracoes({
             </Link>
           ),
         },
+        // em outra aba: quem está no meio de uma conciliação não a perde para ler
+        {
+          titulo: "Termos de uso",
+          controle: (
+            <a href="/termos" target="_blank" rel="noopener" className="btn btn-secondary">
+              Ler os termos
+            </a>
+          ),
+        },
+        {
+          titulo: "Política de privacidade",
+          controle: (
+            <a href="/privacidade" target="_blank" rel="noopener" className="btn btn-secondary">
+              Ler a política
+            </a>
+          ),
+        },
         {
           titulo: "Contato",
           controle: (
-            <a href="mailto:ledgrtech@gmail.com" className="cfg-link">
-              ledgrtech@gmail.com
+            <a href={escreverPara(SUPORTE)} className="cfg-link">
+              {SUPORTE}
             </a>
           ),
         },
@@ -874,6 +965,19 @@ export function Configuracoes({
   const secao = secoes.find((item) => item.id === secaoId) ?? secoes[0];
   const visiveis = achados ? achados.map((item) => item.id) : [secao.id];
 
+  // cada seção tem o seu endereço (`?configuracoes=conexoes`), para mandar alguém direto a ela; só o id dela vai ali.
+  // Quem abre a janela lê, e tira ao fechar (menu-lateral.tsx). Sem dependências: quando a página se relê (ao salvar a
+  // tolerância, por exemplo), o Next regrava o endereço que ele conhece, sem a seção
+  useEffect(() => {
+    if (aberta) gravarNoEndereco("configuracoes", secao.id, window.history.state);
+  });
+
+  // no celular as abas rolam de lado, e a da seção pedida pode estar fora da vista
+  useEffect(() => {
+    if (!aberta) return;
+    dialogo.current?.querySelector('.cfg-item[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [aberta, secao.id]);
+
   // as seções que já apareceram nesta abertura da janela ficam montadas, só escondidas: assim a busca e a
   // troca de seção não apagam um formulário nem a chave mostrada uma vez só (#442). Fechada, a janela não
   // monta seção nenhuma; aqui só se zeram a lista e a busca para a próxima abertura
@@ -890,83 +994,95 @@ export function Configuracoes({
       ref={dialogo}
       className="cfg"
       aria-label="Configurações"
+      onCancel={(evento) => {
+        // o cancel de um campo de arquivo dentro da janela também borbulha até aqui
+        if (evento.target !== evento.currentTarget) return;
+        evento.preventDefault();
+        fecharSuave();
+      }}
       onClose={onFechar}
       // o clique no fundo escuro cai no próprio <dialog>; dentro da janela, cai num filho
-      onClick={(evento) => evento.target === evento.currentTarget && onFechar()}
+      onClick={(evento) => evento.target === evento.currentTarget && fecharSuave()}
     >
       {/* fechada, a janela não tem conteúdo: nada dela fica no caminho do leitor de tela */}
       {aberta && (
-        <div className="cfg-janela">
-          <aside className="cfg-lado">
-            <label className="cfg-busca">
-              <Search size={16} aria-hidden="true" />
-              <input
-                type="search"
-                placeholder="Procurar"
-                aria-label="Procurar nas configurações"
-                value={busca}
-                onChange={(evento) => setBusca(evento.target.value)}
-              />
-            </label>
-            {(["Configurações", "Ledgr"] as const).map((grupo) => (
-              <div key={grupo} className="cfg-grupo">
-                <p className="cfg-grupo-nome">{grupo}</p>
-                <nav aria-label={grupo}>
-                  {secoes
-                    .filter((item) => item.grupo === grupo)
-                    .map((item) => {
-                      const Icone = item.icone;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className="cfg-item"
-                          aria-current={!achados && item.id === secao.id ? "page" : undefined}
-                          onClick={() => {
-                            setSecaoId(item.id);
-                            setBusca("");
-                          }}
-                        >
-                          <Icone size={17} aria-hidden="true" />
-                          {item.nome}
-                        </button>
-                      );
-                    })}
-                </nav>
-              </div>
-            ))}
-          </aside>
-
-          <div className="cfg-conteudo">
-            <button type="button" className="cfg-fechar" aria-label="Fechar configurações" onClick={onFechar}>
+        <div className="cfg-moldura">
+          {/* a barra de cima, de lado a lado: o nome da janela e o fechar ficam parados enquanto o resto rola */}
+          <header className="cfg-topo">
+            <p className="cfg-topo-titulo">Configurações</p>
+            <button type="button" className="cfg-fechar" aria-label="Fechar configurações" onClick={fecharSuave}>
               <X size={18} aria-hidden="true" />
             </button>
+          </header>
+          <div className="cfg-janela">
+            <aside className="cfg-lado">
+              <label className="cfg-busca">
+                <Search size={16} aria-hidden="true" />
+                <input
+                  type="search"
+                  placeholder="Procurar"
+                  aria-label="Procurar nas configurações"
+                  value={busca}
+                  onChange={(evento) => setBusca(evento.target.value)}
+                />
+              </label>
+              {(["Configurações", "Ledgr"] as const).map((grupo) => (
+                <div key={grupo} className="cfg-grupo">
+                  <p className="cfg-grupo-nome">{grupo}</p>
+                  <nav aria-label={grupo}>
+                    {secoes
+                      .filter((item) => item.grupo === grupo)
+                      .map((item) => {
+                        const Icone = item.icone;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className="cfg-item"
+                            aria-current={!achados && item.id === secao.id ? "page" : undefined}
+                            onClick={() => {
+                              setSecaoId(item.id);
+                              setBusca("");
+                            }}
+                          >
+                            <Icone size={17} aria-hidden="true" />
+                            {item.nome}
+                          </button>
+                        );
+                      })}
+                  </nav>
+                </div>
+              ))}
+            </aside>
 
-            <div className="cfg-rolagem">
-              {secoes.map((item) => {
-                const abertaNestaSecao = item.id === secao.id;
-                const achado = achados?.find((resultado) => resultado.id === item.id);
-                const visivel = visiveis.includes(item.id);
-                if (!montadas.includes(item.id) && !visivel) return null;
-                return (
-                  <section
-                    key={item.id}
-                    aria-labelledby={`cfg-secao-${item.id}`}
-                    className={achados === null ? undefined : "cfg-achado"}
-                    hidden={!visivel}
-                  >
-                    <h2 id={`cfg-secao-${item.id}`} className="cfg-titulo">
-                      {item.titulo ?? item.nome}
-                    </h2>
-                    <Linhas linhas={item.linhas} visiveis={achado?.linhas} />
-                    {item.conteudo}
-                    {/* dentro da janela, para ficar na camada de cima com ela; só com ela aberta, ou o "?"
-                        da barra do topo abriria este também, escondido na janela fechada */}
-                    {achados === null && aberta && abertaNestaSecao && item.id === "conciliacao" && <Tutorial tela="configuracoes" />}
-                  </section>
-                );
-              })}
-              {achados?.length === 0 && <p className="cfg-vazio">{`Nada encontrado para “${busca.trim()}”.`}</p>}
+            <div className="cfg-conteudo">
+
+              <div className="cfg-rolagem">
+                {secoes.map((item) => {
+                  const abertaNestaSecao = item.id === secao.id;
+                  const achado = achados?.find((resultado) => resultado.id === item.id);
+                  const visivel = visiveis.includes(item.id);
+                  if (!montadas.includes(item.id) && !visivel) return null;
+                  return (
+                    <section
+                      key={item.id}
+                      aria-labelledby={`cfg-secao-${item.id}`}
+                      className={achados === null ? undefined : "cfg-achado"}
+                      hidden={!visivel}
+                    >
+                      <h2 id={`cfg-secao-${item.id}`} className="cfg-titulo">
+                        {item.titulo ?? item.nome}
+                      </h2>
+                      <Linhas linhas={item.linhas} visiveis={achado?.linhas} />
+                      {item.conteudo}
+                      {/* dentro da janela, para ficar na camada de cima com ela; só com ela aberta, ou o "?"
+                          da barra do topo abriria este também, escondido na janela fechada */}
+                      {achados === null && aberta && abertaNestaSecao && item.id === "conciliacao" && <Tutorial tela="configuracoes" />}
+                    </section>
+                  );
+                })}
+                {achados?.length === 0 && <p className="cfg-vazio">{`Nada encontrado para “${busca.trim()}”.`}</p>}
+              </div>
             </div>
           </div>
         </div>

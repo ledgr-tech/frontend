@@ -36,6 +36,9 @@ const REDES: { nome: string; href: string | null; icone: ReactNode }[] = [
   },
 ];
 
+/** Os endereços dos perfis oficiais, também nos dados para buscadores (dados-estruturados.tsx). */
+export const PERFIS = REDES.flatMap((rede) => rede.href ?? []);
+
 /** Os perfis do Ledgr, no rodapé: círculos com o filete das folhas, que acendem no dourado. */
 export function RedesSociais() {
   const comEndereco = REDES.filter((rede): rede is (typeof REDES)[number] & { href: string } => !!rede.href);

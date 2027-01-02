@@ -1,7 +1,9 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
+import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { formatarInteiro } from "../../../(app)/e/[empresa]/dashboard/resumo";
 import { contarContasPorUf } from "../acoes";
+import { FalhaDoPainel } from "../falha";
 import { NavDoAdmin } from "../navegacao";
 import { UF_NAO_INFORMADA } from "../situacao";
 
@@ -11,7 +13,7 @@ import { UF_NAO_INFORMADA } from "../situacao";
  */
 export default async function EstadosPage() {
   const r = await contarContasPorUf();
-  if (!r.ok && r.status === 401) redirect("/login");
+  if (!r.ok && r.status === 401) await redirecionarNoApp("/login");
   if (!r.ok && (r.status === 403 || r.status === 404)) notFound();
 
   return (
@@ -31,7 +33,7 @@ export default async function EstadosPage() {
 
       <div className="extratos-corpo adm-folga-topo">
         {!r.ok ? (
-          <p role="alert">{r.erro}</p>
+          <FalhaDoPainel oQue="a contagem por estado" falha={r} />
         ) : (
           <div className="card adm-cartao-tabela">
             <table className="table" aria-label="Contas por estado">
@@ -50,7 +52,7 @@ export default async function EstadosPage() {
                 {[...r.dados.ufs, { uf: UF_NAO_INFORMADA, ...r.dados.naoInformada }].map((g) => (
                   <tr key={g.uf}>
                     <td>
-                      <Link href={`/admin?uf=${g.uf}`}>{g.uf === UF_NAO_INFORMADA ? "Não informado" : g.uf}</Link>
+                      <Link prefetch={false} href={`/admin?uf=${g.uf}`}>{g.uf === UF_NAO_INFORMADA ? "Não informado" : g.uf}</Link>
                     </td>
                     <td className="rel-num">{formatarInteiro(g.contas)}</td>
                     <td className="rel-num">{formatarInteiro(g.assinando)}</td>

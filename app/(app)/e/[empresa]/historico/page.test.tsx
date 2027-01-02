@@ -2,19 +2,30 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Execucao } from "@/lib/adaptadores";
-import type { ListaExecucoes, Resultado } from "../conciliacoes/acoes";
+import type { BuscaDoHistorico, ListaExecucoes, MesesDoHistorico, Resultado } from "../conciliacoes/acoes";
 import HistoricoPage from "./page";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { saltosDeTitulo } from "@/tests/titulos";
 
 // quem fala com o backend é a action; aqui ela só devolve o que ele responderia
-const listarExecucoes = vi.fn<(pagina?: number) => Promise<Resultado<ListaExecucoes>>>();
+const listarExecucoes = vi.fn<(pagina?: number, competencia?: string) => Promise<Resultado<ListaExecucoes>>>();
+const listarMesesFechados = vi.fn<() => Promise<string[] | null>>(async () => []);
+const listarMesesDoHistorico = vi.fn<() => Promise<Resultado<MesesDoHistorico>>>(async () => ({
+  ok: true,
+  dados: { meses: ["2026-09", "2026-08"], incompleto: false },
+}));
+const buscarNoHistorico = vi.fn<(termo: unknown, competencia?: unknown) => Promise<Resultado<BuscaDoHistorico>>>();
 vi.mock("../conciliacoes/acoes", () => ({
-  listarExecucoes: (pagina?: number) => listarExecucoes(pagina),
+  listarExecucoes: (pagina?: number, competencia?: string) => listarExecucoes(pagina, competencia),
+  listarMesesFechados: () => listarMesesFechados(),
+  listarMesesDoHistorico: () => listarMesesDoHistorico(),
+  buscarNoHistorico: (termo: unknown, competencia?: unknown) => buscarNoHistorico(termo, competencia),
 }));
 
 const redirect = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
   // o redirect do Next interrompe a renderização lançando; o mock imita isso
   redirect: (destino: string) => {
     redirect(destino);
@@ -104,15 +115,19 @@ function com(execucoes: Execucao[], total = execucoes.length, meses: Record<stri
   listarExecucoes.mockResolvedValue({ ok: true, dados: { execucoes: comPeriodo, total, porPagina: 50 } });
 }
 
-function props(pagina?: string) {
+function props(pagina?: string, mes?: string) {
   return {
     params: Promise.resolve({}),
-    searchParams: Promise.resolve(pagina === undefined ? {} : { pagina }),
+    searchParams: Promise.resolve({
+      ...(pagina === undefined ? {} : { pagina }),
+      ...(mes === undefined ? {} : { mes }),
+    }),
   } as PageProps<"/e/[empresa]/historico">;
 }
 
-async function renderizar(pagina?: string) {
-  render(await HistoricoPage(props(pagina)));
+async function renderizar(pagina?: string, mes?: string) {
+  // O template da empresa já anima a navegação e desativa a animação dos blocos internos.
+  render(await HistoricoPage(props(pagina, mes)));
 }
 
 /** A folha de cada conciliação, na ordem da tela. */
@@ -131,8 +146,54 @@ function titulosDosMeses() {
 }
 
 describe("HistoricoPage", () => {
+  it.each(["0", "1"])("informa o alcance do gráfico e da planilha na página de índice %s", async (pagina) => {
+    com(RODADAS, 54, { B: "2026-09", A: "2026-08" });
+    await renderizar(pagina);
+    expect(screen.getByRole("button", { name: "Exportar esta página" })).toBeEnabled();
+    expect(screen.getByText(/Taxas parciais/)).toBeInTheDocument();
+    expect(screen.queryByText(/pontos desde/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Vale")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Rodada \d/)).not.toBeInTheDocument();
+    expect(screen.getByText("Substituída")).toBeVisible();
+    expect(screen.getAllByText("Vigência não confirmada")).toHaveLength(2);
+    expect(listarExecucoes).toHaveBeenCalledTimes(1);
+  });
+
+  it("uma rodada isolada na página seguinte não aparece como a única ou vigente", async () => {
+    com([RODADAS[2]], 51);
+    await renderizar("1");
+    expect(within(previa()).getByRole("heading", { level: 2 })).toHaveTextContent("Execução nesta página");
+    expect(screen.queryByText(/Rodada 1 de 1/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Abrir a comparação" })).toHaveAttribute("href", "/conciliacoes/B");
+  });
+
+  it("selecionar uma folha não refaz os grupos, e filtrar só redistribui os meses", async ({ onTestFinished }) => {
+    const funcoes = await import("./execucoes");
+    const agrupar = vi.spyOn(funcoes, "porConciliacao");
+    const meses = vi.spyOn(funcoes, "porMes");
+    onTestFinished(() => { agrupar.mockRestore(); meses.mockRestore(); });
+    const user = userEvent.setup();
+    com(RODADAS);
+    await renderizar();
+    expect(agrupar).toHaveBeenCalled();
+    expect(meses).toHaveBeenCalled();
+    agrupar.mockClear();
+    meses.mockClear();
+    await user.click(conciliacoes()[1]);
+    expect(meses).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: /Com pendência/ }));
+    expect(meses).toHaveBeenCalled();
+    expect(agrupar).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => {
+    window.history.replaceState(null, "", "/historico");
     listarExecucoes.mockReset();
+    listarMesesFechados.mockReset();
+    listarMesesFechados.mockResolvedValue([]);
+    listarMesesDoHistorico.mockReset();
+    listarMesesDoHistorico.mockResolvedValue({ ok: true, dados: { meses: ["2026-09", "2026-08"], incompleto: false } });
+    buscarNoHistorico.mockReset();
     redirect.mockClear();
   });
 
@@ -158,6 +219,7 @@ describe("HistoricoPage", () => {
     com([comTaxa("e3", "B", "2026-09-24T17:02:11Z", 4), comTaxa("e1", "A", "2026-08-02T19:20:00Z", 8)]);
     await renderizar();
     expect(screen.getByRole("heading", { level: 1, name: "Histórico" })).toBeInTheDocument();
+    expect(saltosDeTitulo()).toEqual([]);
     expect(screen.getByText("96,0% em setembro")).toBeInTheDocument();
     // de 92% em agosto para 96% em setembro
     expect(screen.getByText("Subiu 4,0 pontos desde agosto.")).toBeInTheDocument();
@@ -167,6 +229,20 @@ describe("HistoricoPage", () => {
     com([comTaxa("e2", "B", "2026-09-24T17:02:11Z", 20), comTaxa("e1", "A", "2026-08-02T19:20:00Z", 10)]);
     await renderizar();
     expect(screen.getByText("Caiu 10,0 pontos desde agosto.")).toBeInTheDocument();
+  });
+
+  // a diferença sai das taxas como aparecem no gráfico
+  it.each([
+    ["a mesma taxa", 100, 10, 10, "Igual a agosto."],
+    ["taxas que arredondam para o mesmo número", 10_000, 396, 404, "Igual a agosto."],
+    ["99,9% e depois 100%", 5_000, 0, 2, "Subiu 0,1 pontos desde agosto."],
+  ])("compara o que está à vista: %s", async (_caso, lancamentos, agora, antes, texto) => {
+    com([
+      { ...comTaxa("e2", "B", "2026-09-24T17:02:11Z", agora), lancamentos },
+      { ...comTaxa("e1", "A", "2026-08-02T19:20:00Z", antes), lancamentos },
+    ]);
+    await renderizar();
+    expect(screen.getByText(texto)).toBeInTheDocument();
   });
 
   it("has nothing to compare with a single month", async () => {
@@ -229,7 +305,7 @@ describe("HistoricoPage", () => {
     expect(setembro).toHaveTextContent("erp-setembro-v2.csv");
     expect(setembro).toHaveTextContent("Rodada 2 de 2");
     // 12 de 22 pelas contagens, como o gráfico e a lista de Conciliações
-    expect(setembro).toHaveTextContent("54,5% bateu");
+    expect(setembro).toHaveTextContent("54,5% conciliado automaticamente");
     expect(setembro.querySelector("time")).toHaveTextContent("24/09 14:02");
     expect(agosto).toHaveTextContent("Rodada 1 de 1");
   });
@@ -242,9 +318,17 @@ describe("HistoricoPage", () => {
     expect(setembro).toHaveAttribute("aria-pressed", "true");
     const painel = previa();
     expect(within(painel).getByRole("heading", { level: 2 })).toHaveTextContent("Rodada 2 de 2");
-    expect(painel).toHaveTextContent("12de 22 lançamentos batem");
+    expect(painel).toHaveTextContent("12 de 22 lançamentos conciliados");
     // pelo endereço só do banco, que abre a rodada mais recente
     expect(within(painel).getByRole("link", { name: "Abrir a comparação" })).toHaveAttribute("href", "/conciliacoes/B");
+  });
+
+  it("com um valor do banco aceito, cada número tem o seu nome: o do motor na folha, o total no painel (#734)", async () => {
+    com([{ ...RODADAS[0], valoresAceitos: 2, valoresAceitosPares: 1 }]);
+    await renderizar();
+
+    expect(conciliacoes()[0]).toHaveTextContent("54,5% conciliado automaticamente");
+    expect(previa()).toHaveTextContent("13 de 22 lançamentos conciliados");
   });
 
   it("lists every execution of the chosen conciliation in the panel", async () => {
@@ -255,7 +339,7 @@ describe("HistoricoPage", () => {
     const [vale, refeita, anterior] = within(lista).getAllByRole("listitem");
     expect(vale).toHaveTextContent("Rodada 2 · erp-setembro-v2.csv");
     expect(within(vale).getByText("Vale")).toBeInTheDocument();
-    expect(refeita).toHaveTextContent("41,7%");
+    expect(refeita).toHaveTextContent("41,7% conciliado automaticamente");
     expect(within(refeita).getByText("Substituída")).toBeInTheDocument();
     // o backend só guarda o resultado mais novo do par: não há o que abrir da refeita
     expect(within(refeita).queryByRole("link")).toBeNull();
@@ -377,7 +461,7 @@ describe("HistoricoPage", () => {
     com([execucao({ id: "e1", acerto: null, lancamentos: 0 })]);
     await renderizar();
     const [folha] = conciliacoes();
-    expect(folha).toHaveTextContent("— bateu");
+    expect(folha).toHaveTextContent("— conciliado automaticamente");
     expect(folha.querySelector(".hist-resultado-barra")).toBeNull();
   });
 
@@ -391,16 +475,29 @@ describe("HistoricoPage", () => {
     com(EXECUCOES, 120);
     await renderizar("1");
 
-    expect(listarExecucoes).toHaveBeenCalledWith(1);
+    expect(listarExecucoes).toHaveBeenCalledWith(1, undefined);
     expect(screen.getByText("51–53 de 120")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Mais recentes" })).toHaveAttribute("href", "/historico");
     expect(screen.getByRole("link", { name: "Mais antigas" })).toHaveAttribute("href", "/historico?pagina=2");
   });
 
+  it("abre no filtro do endereço, e as outras páginas o levam junto (#714)", async () => {
+    window.history.replaceState(null, "", "/historico?pagina=1&filtro=pendentes");
+    com([execucao({ id: "e2", lancamentos: 10, divergencias: { divergente_valor: 1 } }), execucao({ id: "e1", lancamentos: 10 })], 120);
+    await renderizar("1");
+
+    expect(screen.getByRole("button", { name: "Com pendência (1)" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("link", { name: "Mais recentes" })).toHaveAttribute("href", "/historico?filtro=pendentes");
+    expect(screen.getByRole("link", { name: "Mais antigas" })).toHaveAttribute("href", "/historico?pagina=2&filtro=pendentes");
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Todas (2)" }));
+    expect(window.location.search).toBe("?pagina=1");
+  });
+
   it("starts from the first page when the page in the URL makes no sense", async () => {
     com(EXECUCOES);
     await renderizar("-3");
-    expect(listarExecucoes).toHaveBeenCalledWith(0);
+    expect(listarExecucoes).toHaveBeenCalledWith(0, undefined);
     expect(screen.queryByRole("navigation", { name: "Páginas do histórico" })).not.toBeInTheDocument();
   });
 
@@ -432,5 +529,114 @@ describe("HistoricoPage", () => {
     listarExecucoes.mockResolvedValue({ ok: false, status: 401, erro: "Sua sessão expirou." });
     await expect(HistoricoPage(props())).rejects.toThrow("NEXT_REDIRECT");
     expect(redirect).toHaveBeenCalledWith("/login");
+  });
+
+  it("não conta mês fechado em Com pendência, como Conciliações", async () => {
+    const user = userEvent.setup();
+    com(
+      [
+        execucao({
+          id: "fechada",
+          extratoBancoId: "B-fechada",
+          arquivoBanco: "sicredi-agosto.ofx",
+          lancamentos: 10,
+          divergencias: { divergente_valor: 3 },
+          periodoInicio: "2026-08-01",
+        }),
+        execucao({
+          id: "aberta",
+          extratoBancoId: "B-aberta",
+          arquivoBanco: "sicredi-setembro.ofx",
+          lancamentos: 10,
+          divergencias: { divergente_valor: 1 },
+          periodoInicio: "2026-09-01",
+        }),
+      ],
+    );
+    listarMesesFechados.mockResolvedValue(["2026-08"]);
+    await renderizar();
+
+    expect(screen.getByRole("button", { name: "Com pendência (1)" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Com pendência (1)" }));
+    expect(conciliacoes()).toHaveLength(1);
+    expect(conciliacoes()[0]).toHaveTextContent("sicredi-setembro.ofx");
+  });
+
+  it("omite a situação do mês quando os fechamentos falham", async () => {
+    listarMesesFechados.mockResolvedValue(null);
+    com(RODADAS);
+    await renderizar();
+    expect(screen.getByText(/Não deu para saber quais meses/)).toBeInTheDocument();
+    expect(document.querySelector(".conc-mes-meta")).toHaveTextContent(/^2 conciliações$/);
+    expect(screen.queryByRole("button", { name: /Com pendência/ })).not.toBeInTheDocument();
+  });
+
+  it("descarta a busca do outro mês e separa falha de busca de resultado vazio", async () => {
+    const user = userEvent.setup();
+    com(EXECUCOES);
+    buscarNoHistorico.mockResolvedValueOnce({ ok: true, dados: { execucoes: RODADAS, incompleto: false } })
+      .mockRejectedValueOnce(new Error("offline"));
+    const { rerender } = render(await HistoricoPage(props()));
+    await user.type(screen.getByRole("searchbox"), "sicredi");
+    await screen.findAllByText("sicredi-setembro.ofx");
+    listarMesesDoHistorico.mockResolvedValue({ ok: false, status: 500, erro: SEM_SERVIDOR });
+    rerender(await HistoricoPage(props(undefined, "2026-08")));
+    expect(screen.getByRole("combobox", { name: "Mês" })).toHaveValue("2026-08");
+    expect(screen.queryByText("sicredi-setembro.ofx")).not.toBeInTheDocument();
+    expect(await screen.findByText(/Não deu para buscar no histórico/)).toBeInTheDocument();
+    expect(screen.queryByText(/Nenhuma conciliação bate/)).not.toBeInTheDocument();
+    expect(conciliacoes()).toHaveLength(0);
+  });
+
+  it("pede o mês ao backend e o deixa no endereço, sem a busca", async () => {
+    com([execucao({ id: "e1", periodoInicio: "2026-08-01" })]);
+    await renderizar(undefined, "2026-08");
+    expect(listarExecucoes).toHaveBeenCalledWith(0, "2026-08");
+    expect(screen.getByRole("combobox", { name: "Mês" })).toHaveValue("2026-08");
+  });
+
+  it("busca pelo arquivo além da página carregada e não põe o termo no endereço", async () => {
+    const user = userEvent.setup();
+    const daPagina = execucao({ id: "e2", arquivoBanco: "sicredi-setembro.ofx", arquivoSistema: "erp-setembro.csv" });
+    const antiga = execucao({
+      id: "e1",
+      extratoBancoId: "banco-antiga",
+      arquivoBanco: "itau-agosto.ofx",
+      arquivoSistema: "erp-agosto.csv",
+      executadaEm: "2026-08-02T19:20:00Z",
+    });
+    com([daPagina], 80);
+    buscarNoHistorico.mockResolvedValue({ ok: true, dados: { execucoes: [antiga], incompleto: false } });
+    await renderizar();
+
+    await user.type(screen.getByRole("searchbox", { name: "Buscar por arquivo" }), "itau");
+    expect(await screen.findAllByText("itau-agosto.ofx")).not.toHaveLength(0);
+    expect(screen.queryByText("sicredi-setembro.ofx")).not.toBeInTheDocument();
+    expect(buscarNoHistorico).toHaveBeenCalledWith("itau", undefined);
+    expect(window.location.search).not.toMatch(/itau/);
+  });
+
+  it("em janela estreita, o teclado leva o foco ao título da prévia", async () => {
+    vi.stubGlobal("matchMedia", (consulta: string) => ({
+      matches: consulta.includes("1100") ? false : true,
+      media: consulta,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    const rolar = vi.fn();
+    HTMLElement.prototype.scrollIntoView = rolar;
+    com([
+      execucao({ id: "e2", arquivoBanco: "sicredi-b.ofx" }),
+      execucao({ id: "e1", arquivoBanco: "sicredi-a.ofx", executadaEm: "2026-09-02T19:20:00Z" }),
+    ]);
+    await renderizar();
+
+    const folhas = conciliacoes();
+    folhas[1].focus();
+    folhas[1].dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    expect(rolar).toHaveBeenCalled();
+    await vi.waitFor(() => {
+      expect(within(previa()).getByRole("heading", { level: 2 })).toHaveFocus();
+    });
   });
 });

@@ -138,7 +138,9 @@ export type MesDoHistorico = { chave: string; titulo: string; conciliacoes: Conc
 export function porMes(conciliacoes: ConciliacaoNoHistorico[]): MesDoHistorico[] {
   const meses = new Map<string, ConciliacaoNoHistorico[]>();
   for (const conciliacao of conciliacoes) {
-    meses.set(conciliacao.competencia, [...(meses.get(conciliacao.competencia) ?? []), conciliacao]);
+    const grupo = meses.get(conciliacao.competencia);
+    if (grupo) grupo.push(conciliacao);
+    else meses.set(conciliacao.competencia, [conciliacao]);
   }
   // AAAA-MM ordena como texto
   return [...meses]
@@ -178,7 +180,7 @@ function porTomDoMotor(execucao: Execucao): Map<Tom, number> {
 /**
  * A execução em segmentos de uma barra, um por tom de status, só os que têm linha. O "Conciliado" é o mesmo
  * número de `conciliados` (o motor mais os pares com o valor do banco aceito), e as linhas aceitas saem do
- * "Valor diverge": a barra diz o mesmo que o "X de Y batem" e as pendências ao lado.
+ * "Valor diverge": a barra diz o mesmo que o "X de Y lançamentos conciliados" e as pendências ao lado.
  */
 export function segmentos(execucao: Execucao): Segmento[] {
   const porTom = porTomDoMotor(execucao);

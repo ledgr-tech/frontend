@@ -5,14 +5,15 @@ import { MockupDemo } from "./mockup-demo";
 
 /**
  * "Por dentro do Ledgr": a vida de uma linha, a #1082 da demonstração de "O
- * problema", dos dois extratos até o seu sistema de gestão, em quatro etapas
- * numa trilha vertical. Um fio em onda desce entre os numerais conforme a página
+ * problema", dos dois extratos até o mês fechado, em três etapas numa trilha
+ * vertical. Um fio em onda desce entre os numerais conforme a página
  * rola (`FioDaTrilha`) e termina numa animação do produto numa janela (`MockupDemo`, as telas do app; a
  * tela parada do app subiu para o hero em 03/11): cada etapa, e por último a janela,
  * aparece quando a ponta do fio chega nela. O fluxo conta, a animação mostra.
  *
- * Termina no sistema de gestão, e não numa decisão dentro do Ledgr, porque o app
- * ainda não grava decisão nenhuma (aceitar o valor do banco, fechar o mês).
+ * As duas últimas etapas são o que o app grava: a decisão de cada linha (aceitar o valor
+ * do banco ou justificar) e o fechamento do mês. O ajuste no sistema de gestão continua
+ * com a pessoa, porque o Ledgr não escreve nele.
  */
 
 // Altura da tela, em % a partir do topo, em que a ponta do fio desenha. As etapas e a janela se
@@ -43,25 +44,25 @@ export function PorDentro({ children }: { children: ReactNode }) {
         <div className="por-dentro-percurso">
           <FioDaTrilha ponta={PONTA_DO_FIO} />
           <ol className="por-dentro-trilha">
-            <Etapa num="I" titulo="Duas versões da mesma linha">
-              O pagamento ao fornecedor chega nos dois arquivos, no mesmo dia, com 36 reais de diferença.
+            <Etapa num="I" titulo="O Ledgr acha a diferença e diz o motivo">
+              O pagamento ao fornecedor chega nos dois arquivos, no mesmo dia, com 36 reais de diferença. O Ledgr junta
+              as duas linhas pela data e põe o caso em “Valor diverge na mesma data”, com o motivo mais provável. Em
+              agosto, há outros 40 do mesmo tipo.
             </Etapa>
-            <Etapa num="II" titulo="O Ledgr acha a diferença">
-              O Ledgr junta as duas pela data e mede a diferença. A linha entra em “Valor diverge na mesma data”, com
-              outras 40 do mesmo tipo em agosto.
+            <Etapa num="II" titulo="Você aceita ou justifica">
+              A decisão é sua: aceite o valor do banco ou justifique a diferença por escrito, e a linha sai da pendência.
+              Cada decisão guarda quem decidiu e quando, e os 36 reais você ajusta no seu sistema de gestão.
             </Etapa>
-            <Etapa num="III" titulo="E diz o motivo">
-              Cada divergência vem com o motivo mais provável, e o que corrigir fica por sua conta.
-            </Etapa>
-            <Etapa num="IV" titulo="Você corrige no seu sistema">
-              Como o banco é a referência, os 36 reais são ajustados no seu sistema de gestão. A linha também
-              sai no relatório em CSV que vai para o contador.
+            <Etapa num="III" titulo="E o mês fecha">
+              Com tudo decidido, o mês fecha num clique, e ninguém muda a conciliação sem reabrir. O relatório do mês
+              sai em PDF, com as divergências e como cada uma foi resolvida, e o de cada conciliação, em CSV: prontos
+              para o contador ou para o cliente.
             </Etapa>
           </ol>
         </div>
       </div>
       <Reveal viewport={NA_PONTA_DO_FIO} className="por-dentro-janela">
-        <MockupDemo descricao="Animação do Ledgr: os dois extratos sobem, a comparação marca cada linha, uma divergência é justificada e o mês aparece em Fechamentos" />
+        <MockupDemo descricao="Animação do Ledgr: os dois extratos sobem, a comparação marca cada linha, o valor do banco é aceito numa divergência, a tarifa leva uma justificativa e o mês fecha em Fechamentos" />
       </Reveal>
     </>
   );

@@ -17,7 +17,7 @@ import { SignJWT, jwtVerify } from "jose";
 /** ADR-003: 7 dias. O default do NextAuth é 30. */
 export const DURACAO_SESSAO_SEGUNDOS = 60 * 60 * 24 * 7;
 
-export const ALGORITMO = "HS256";
+const ALGORITMO = "HS256";
 
 export type ClaimsSessao = {
   usuarioId: string;
@@ -57,20 +57,21 @@ export async function assinarToken(claims: ClaimsSessao): Promise<string> {
 }
 
 /**
- * Devolve null em token inválido ou vencido — é sessão ausente, não erro. Exige `sub`, `exp` e `auth_time`,
- * como o backend, e o limite absoluto de 7 dias contado do `auth_time` (o `exp` anda a cada
+ * Devolve null em token inválido ou vencido — é sessão ausente, não erro. Exige `sub`, `exp` e um `auth_time`
+ * inteiro, como o backend, e o limite absoluto de 7 dias contado do `auth_time` (o `exp` anda a cada
  * renovação; o login, não).
  */
 export async function lerToken(token: string): Promise<ClaimsSessao | null> {
   try {
     const { payload } = await jwtVerify(token, segredo(), { algorithms: [ALGORITMO], requiredClaims: ["sub", "exp", "auth_time"] });
     const authTime = payload.auth_time;
-    if (Number.isInteger(authTime) && Date.now() / 1000 - (authTime as number) > DURACAO_SESSAO_SEGUNDOS) return null;
+    if (typeof authTime !== "number" || !Number.isInteger(authTime)) return null;
+    if (Date.now() / 1000 - authTime > DURACAO_SESSAO_SEGUNDOS) return null;
     return {
       usuarioId: String(payload.sub ?? ""),
       email: typeof payload.email === "string" ? payload.email : "",
       contaId: String(payload.conta_id ?? payload.empresa_id ?? ""),
-      ...(Number.isInteger(payload.auth_time) && { authTime: payload.auth_time as number }),
+      authTime,
     };
   } catch {
     return null;

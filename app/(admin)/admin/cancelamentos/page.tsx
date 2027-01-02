@@ -1,9 +1,12 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
-import { formatarDataHora } from "../../../(app)/e/[empresa]/dashboard/resumo";
+import { notFound } from "next/navigation";
+import { redirecionarNoApp } from "@/lib/rotas-servidor";
+import { formatarDataBrasilia } from "../../../(app)/e/[empresa]/dashboard/resumo";
 import { listarCancelamentos } from "../acoes";
 import { ROTULO_DA_ORIGEM, ROTULO_DO_PERIODO, enderecoDaLista } from "../cobranca";
+import { FalhaDoPainel } from "../falha";
 import { NavDoAdmin, Paginacao } from "../navegacao";
+import { paginaPedida, ultimaPagina } from "../situacao";
 
 type Busca = { situacao?: string; origem?: string; desde?: string; ate?: string; pagina?: string };
 
@@ -13,18 +16,18 @@ const FILTROS = [
   { valor: "cancelada", rotulo: "Cancelados" },
 ];
 
-const dia = (iso: string) => formatarDataHora(iso).slice(0, 10);
-
 /**
  * Assinaturas canceladas e com cancelamento agendado (#236, backend #182), com o motivo e quem cancelou
  * (cliente, falta de pagamento, operador ou o painel da Stripe). O período filtra a data do pedido.
  */
 export default async function CancelamentosPage({ searchParams }: { searchParams: Promise<Busca> }) {
   const filtros = await searchParams;
-  const pagina = Number(filtros.pagina) || 1;
+  const pagina = paginaPedida(filtros.pagina);
   const r = await listarCancelamentos({ ...filtros, pagina });
-  if (!r.ok && r.status === 401) redirect("/login");
+  if (!r.ok && r.status === 401) await redirecionarNoApp("/login");
   if (!r.ok && (r.status === 403 || r.status === 404)) notFound();
+  const endereco = (n: number) => enderecoDaLista("/admin/cancelamentos", filtros, n);
+  if (r.ok && pagina > ultimaPagina(r.dados.total)) await redirecionarNoApp(endereco(ultimaPagina(r.dados.total)));
   const situacaoAtual = filtros.situacao ?? "";
 
   return (
@@ -71,7 +74,7 @@ export default async function CancelamentosPage({ searchParams }: { searchParams
         </div>
 
         {!r.ok ? (
-          <p role="alert">{r.erro}</p>
+          <FalhaDoPainel oQue="os cancelamentos" falha={r} />
         ) : r.dados.itens.length === 0 ? (
           <p>Nenhum cancelamento encontrado.</p>
         ) : (
@@ -91,7 +94,7 @@ export default async function CancelamentosPage({ searchParams }: { searchParams
                 {r.dados.itens.map((c) => (
                   <tr key={`${c.contaId}-${c.data}`}>
                     <td>
-                      <Link href={`/admin/${c.contaId}`}>{c.razaoSocial}</Link>
+                      <Link prefetch={false} href={`/admin/${c.contaId}`}>{c.razaoSocial}</Link>
                     </td>
                     <td>
                       <span className={c.situacao === "agendada" ? "selo selo-atencao" : "selo selo-risco"}>{c.situacao === "agendada" ? "Agendado" : "Cancelado"}</span>
@@ -101,8 +104,8 @@ export default async function CancelamentosPage({ searchParams }: { searchParams
                       {c.origem ? (ROTULO_DA_ORIGEM[c.origem] ?? c.origem) : "—"}
                       {c.motivo && <div className="adm-nota">{c.motivo}</div>}
                     </td>
-                    <td>{dia(c.data)}</td>
-                    <td>{c.periodoAtualFim ? dia(c.periodoAtualFim) : "—"}</td>
+                    <td>{formatarDataBrasilia(c.data)}</td>
+                    <td>{c.periodoAtualFim ? formatarDataBrasilia(c.periodoAtualFim) : "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -113,7 +116,7 @@ export default async function CancelamentosPage({ searchParams }: { searchParams
               quantos={r.dados.itens.length}
               total={r.dados.total}
               nome="assinaturas"
-              endereco={(n) => enderecoDaLista("/admin/cancelamentos", filtros, n)}
+              endereco={endereco}
             />
           </div>
         )}

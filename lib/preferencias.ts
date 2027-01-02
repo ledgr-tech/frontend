@@ -1,3 +1,5 @@
+import { chaveDoDono } from "./chave-do-dono";
+
 /**
  * O que a pessoa dispensou no primeiro uso: os tutoriais que já abriram (ou todos, com "Não mostrar mais tutoriais") e o
  * roteiro fechado com "Já sei usar" (spec 2026-10-15-primeiro-uso). A fonte certa é a conta
@@ -5,6 +7,10 @@
  * continua valendo depois, somado a ela.
  */
 
+/**
+ * Espelha `TELAS_DO_TUTORIAL` de `app/models/usuario.py` no backend: uma tela fora da lista dele faz o
+ * `PATCH /me/preferencias` inteiro voltar 422. Tela nova entra lá primeiro.
+ */
 export const TELAS_DO_TUTORIAL = [
   "visao-geral",
   "conciliacoes",
@@ -19,13 +25,6 @@ export const TELAS_DO_TUTORIAL = [
 ] as const;
 
 export type TelaDoTutorial = (typeof TELAS_DO_TUTORIAL)[number];
-
-/**
- * As telas que o backend aceita em `tutoriais_dispensados` (`TELAS_DO_TUTORIAL` de `app/models/usuario.py`):
- * uma tela fora da lista dele faz o `PATCH /me/preferencias` inteiro voltar 422.
- */
-// ponytail: "empresas" fica só no navegador até ledgr-tech/backend#273 chegar à produção; aí esta lista volta a ser TELAS_DO_TUTORIAL
-export const TELAS_NO_BACKEND: readonly TelaDoTutorial[] = TELAS_DO_TUTORIAL.filter((tela) => tela !== "empresas");
 
 /** `boasVindasVista` é opcional só porque a conta (`GET /me`) ainda não a manda: ausente vale falso. */
 export type Preferencias = { tutoriaisDispensados: TelaDoTutorial[]; roteiroDispensado: boolean; boasVindasVista?: boolean };
@@ -44,7 +43,7 @@ export function preferenciasLocais(dono: string): Preferencias {
     const armazenamento = window.localStorage;
     // A chave antiga era compartilhada: não dá para atribuir as escolhas a uma pessoa.
     armazenamento.removeItem(CHAVE);
-    const bruto = JSON.parse(armazenamento.getItem(`${CHAVE}:${dono.toLowerCase()}`) ?? "null") as Record<string, unknown> | null;
+    const bruto = JSON.parse(armazenamento.getItem(chaveDoDono(CHAVE, dono)) ?? "null") as Record<string, unknown> | null;
     if (!bruto || typeof bruto !== "object") return PREFERENCIAS_VAZIAS;
     const telas = Array.isArray(bruto.tutoriaisDispensados) ? bruto.tutoriaisDispensados.filter(ehTela) : [];
     return {
@@ -61,7 +60,7 @@ export function preferenciasLocais(dono: string): Preferencias {
 export function guardarLocal(dono: string, preferencias: Preferencias): void {
   if (!dono) return;
   try {
-    window.localStorage.setItem(`${CHAVE}:${dono.toLowerCase()}`, JSON.stringify(preferencias));
+    window.localStorage.setItem(chaveDoDono(CHAVE, dono), JSON.stringify(preferencias));
   } catch {
     // sem armazenamento: a escolha vale até recarregar
   }

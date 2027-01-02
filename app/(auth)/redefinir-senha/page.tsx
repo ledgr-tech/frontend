@@ -7,6 +7,7 @@ import { CampoTexto } from "../_compartilhado/campo-texto";
 import { MensagemErro } from "../_compartilhado/mensagem-erro";
 import { MolduraAuth } from "../_compartilhado/moldura-auth";
 import { MascoteDoRelogio } from "../_compartilhado/mascote-do-relogio";
+import { lerTokenDoLink, useLinkNaMesmaAba } from "../_compartilhado/link-do-email";
 import {
   SENHA_MAXIMA_BYTES,
   SENHA_MINIMA,
@@ -62,19 +63,23 @@ export default function RedefinirSenhaPage() {
   const [confirmacao, setConfirmacao] = useState("");
   const [erros, setErros] = useState<Erros>({});
   const token = useRef("");
-  // o StrictMode roda o efeito duas vezes em dev: na segunda o fragmento já foi apagado
+  // o StrictMode roda o efeito duas vezes em dev: o link é lido só na primeira
   const tokenLido = useRef(false);
+  useLinkNaMesmaAba();
 
   useEffect(() => {
     if (tokenLido.current) return;
     tokenLido.current = true;
-    token.current = new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "";
-    if (window.location.hash) {
-      window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    }
+    token.current = lerTokenDoLink();
     // o fragmento só existe no navegador: não há como ler no primeiro render
     setEtapa(token.current ? "formulario" : "sem_token");
   }, []);
+
+  // o primeiro campo com erro recebe o foco depois do render: durante o envio ele está desligado
+  useEffect(() => {
+    const campo = (["senha", "confirmacao"] as const).find((id) => erros[id]);
+    if (campo) document.getElementById(`redefinir-${campo}`)?.focus();
+  }, [erros]);
 
   async function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -107,8 +112,8 @@ export default function RedefinirSenhaPage() {
   if (etapa === "sem_token" || etapa === "link_invalido" || etapa === "concluido") {
     const aviso = {
       sem_token: {
-        titulo: "Este link está incompleto.",
-        texto: "Abra o link direto do e-mail, sem cortar nenhuma parte, ou peça um novo em “Esqueci a senha”, na tela de login.",
+        titulo: "Abra de novo o link do e-mail.",
+        texto: "Por segurança, o endereço desta página não guarda o código do link. Se ele não abrir, peça um novo em “Esqueci a senha”, na tela de login.",
         acao: "Ir para o login",
       },
       link_invalido: {
@@ -143,6 +148,9 @@ export default function RedefinirSenhaPage() {
       <form className="login-form" onSubmit={enviar} noValidate style={{ width: "100%", maxWidth: 424 }}>
         <h1 style={estiloTitulo}>Crie uma senha nova.</h1>
         <p style={estiloTexto}>Ela passa a valer na hora. Depois, é só entrar com o seu e-mail e a senha nova.</p>
+        <p style={estiloTexto}>
+          Ao trocar a senha, as chaves de API e as conexões com o ChatGPT e o Claude que você criou são desligadas. Depois é só criar de novo.
+        </p>
 
         <div style={{ display: "flex", flexDirection: "column", gap: "clamp(10px, 1.8vh, 16px)" }}>
           <CampoTexto

@@ -1,8 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import NovaConciliacaoPage from "./page";
+import * as pedacos from "./pedacos";
 import { ProvedorDaConta } from "../../conta";
+import { saltosDeTitulo } from "@/tests/titulos";
 
 // O reenvio do extrato do sistema é a Nova conciliação com ?banco=&sistemaAnterior= (era uma janela da comparação).
 const BANCO = "3f1c0d5e-8a42-4b77-9c31-0d9e4a6f1b20";
@@ -85,6 +87,9 @@ async function enviar(arquivo = csv()) {
   return user;
 }
 
+// o que a tela baixa depois da abertura chega antes dos testes, como para quem já está nela
+beforeAll(() => Promise.all(Object.values(pedacos).map((pedaco) => pedaco.preparar())), 30_000);
+
 describe("Nova conciliação em modo reenvio", () => {
   beforeEach(() => {
     descartarExtrato.mockClear();
@@ -152,6 +157,7 @@ describe("Nova conciliação em modo reenvio", () => {
 
     expect(carregarContextoDoReenvio).toHaveBeenCalledWith(BANCO, ANTERIOR);
     expect(screen.getByRole("heading", { name: "Nova versão do extrato do sistema" })).toBeInTheDocument();
+    expect(saltosDeTitulo()).toEqual([]);
     expect(screen.getByText(/Setembro de 2026 · rodada 3/)).toBeInTheDocument();
     expect(screen.getByText(/rodada 3, com o mesmo extrato do banco/)).toBeInTheDocument();
     // a folha do banco só mostra qual é: não há onde soltar nem escolher arquivo do banco
@@ -231,7 +237,8 @@ describe("Nova conciliação em modo reenvio", () => {
     const [dados] = enviarExtrato.mock.calls[0] as [FormData];
     expect(dados.get("origem")).toBe("sistema");
     expect(conciliar).toHaveBeenCalledWith(BANCO, "extrato-novo");
-    expect(situacaoDoExtrato).toHaveBeenCalledTimes(1);
+    // o banco mantido também é lido, para comparar os períodos (#676)
+    expect(situacaoDoExtrato.mock.calls.map(([id]) => id)).toEqual([BANCO, "extrato-novo"]);
   });
 
   it("mostra o palco com o banco mantido e o arquivo novo enquanto concilia", async () => {
@@ -270,7 +277,9 @@ describe("Nova conciliação em modo reenvio", () => {
   });
 
   it("deixa voltar para corrigir sem conciliar o que veio em parte", async () => {
-    situacaoDoExtrato.mockResolvedValueOnce(situacao("concluido_com_erros", [{ identificador: "4", motivo: "Data inválida" }]));
+    situacaoDoExtrato
+      .mockResolvedValueOnce(situacao("concluido")) // o banco mantido
+      .mockResolvedValueOnce(situacao("concluido_com_erros", [{ identificador: "4", motivo: "Data inválida" }]));
     const user = await enviar();
     await user.click(await screen.findByRole("button", { name: "Voltar para corrigir" }));
 
@@ -285,6 +294,43 @@ describe("Nova conciliação em modo reenvio", () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/conciliacoes/${BANCO}?sistema=extrato-novo`));
     expect(enviarExtrato).toHaveBeenCalledTimes(2);
     expect(conciliar).toHaveBeenCalledTimes(1);
+  });
+
+  it("versão nova de outro mês: compara com o banco mantido e, ao voltar, só ela sai (#676)", async () => {
+    situacaoDoExtrato.mockImplementation((id: string) => {
+      const lido = situacao("concluido");
+      const mes = id === BANCO ? "2026-09" : "2026-10";
+      return Promise.resolve({ ...lido, dados: { ...lido.dados, periodo_inicio: `${mes}-01`, periodo_fim: `${mes}-30` } });
+    });
+    const user = await enviar();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Banco: 01/09/2026 a 30/09/2026. Sistema: 01/10/2026 a 30/10/2026.",
+    );
+    await user.click(screen.getByRole("button", { name: "Voltar para corrigir" }));
+
+    expect(conciliar).not.toHaveBeenCalled();
+    expect(descartarExtrato.mock.calls.map(([id]) => id)).toEqual(["extrato-novo"]);
+    expect(screen.getByRole("button", { name: "Conciliar de novo" })).toBeDisabled();
+  });
+
+  it("se o banco mantido não pode ser lido, para com o erro em vez de conciliar sem conferir o período (#676)", async () => {
+    situacaoDoExtrato.mockImplementation((id: string) =>
+      Promise.resolve(id === BANCO ? { ok: false, status: 429, erro: "Muitas consultas seguidas." } : situacao("concluido")),
+    );
+    await enviar();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Muitas consultas seguidas.");
+    expect(conciliar).not.toHaveBeenCalled();
+  });
+
+  it("as linhas não lidas do banco mantido não param a rodada nova: já foram aceitas na primeira", async () => {
+    situacaoDoExtrato.mockImplementation((id: string) =>
+      Promise.resolve(id === BANCO ? situacao("concluido_com_erros", [{ identificador: "4", motivo: "Data inválida" }]) : situacao("concluido")),
+    );
+    await enviar();
+
+    await waitFor(() => expect(conciliar).toHaveBeenCalledWith(BANCO, "extrato-novo"));
   });
 
   it("continua uma vez num clique duplo", async () => {
@@ -416,13 +462,13 @@ describe("Nova conciliação em modo reenvio", () => {
     expect(enviarExtrato).not.toHaveBeenCalled();
   });
 
-  it("lista as cinco primeiras linhas rejeitadas e conta o resto", async () => {
+  it("lista todas as linhas rejeitadas", async () => {
     const erros = Array.from({ length: 7 }, (_, indice) => ({ identificador: String(indice + 1), motivo: "Data inválida" }));
     situacaoDoExtrato.mockResolvedValue(situacao("concluido_com_erros", erros));
     await enviar();
 
-    expect(await screen.findByText("e mais 2 linhas não lidas.")).toBeInTheDocument();
-    expect(screen.getAllByText(/^Linha \d: Data inválida$/)).toHaveLength(5);
+    expect(await screen.findAllByText(/^Linha \d: Data inválida$/)).toHaveLength(7);
+    expect(screen.getByRole("button", { name: /^Copiar lista/ })).toBeInTheDocument();
   });
 
   it("pergunta mesmo quando o backend não lista as linhas rejeitadas", async () => {

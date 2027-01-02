@@ -55,12 +55,21 @@ describe("importarViaIa: limite do envio", () => {
     expect(chamarBackend).not.toHaveBeenCalled();
   });
 
+  it("na demora, diz o que fazer, sem repetir o envio", async () => {
+    chamarBackend.mockRejectedValueOnce(new DOMException("demorou", "TimeoutError"));
+    expect(await importarViaIa(dadosDoArquivo(120))).toMatchObject({
+      ok: false, status: 504, erro: expect.stringContaining("envie de novo: um rascunho sem confirmação não entra em nenhum mês"),
+    });
+    expect(chamarBackend).toHaveBeenCalledTimes(1);
+  });
+
   it("aceita exatamente 4 MB e envia o arquivo para o backend", async () => {
     const dados = dadosDoArquivo(4 * 1024 * 1024);
 
     expect(await importarViaIa(dados)).toEqual({ ok: true, dados: { importacaoId: "rascunho", quantidade: 2 } });
     expect(chamarBackend).toHaveBeenCalledWith("/importacoes-ia", {
       method: "POST",
+      signal: expect.any(AbortSignal),
       corpo: expect.any(FormData),
     });
     expect((chamarBackend.mock.calls[0][1].corpo as FormData).get("arquivo")).toBe(dados.get("arquivo"));
@@ -81,6 +90,61 @@ describe("importarViaIa: limite do envio", () => {
   it("sem o total, conta a lista", async () => {
     chamarBackend.mockRejectedValue(new ErroBackend(422, "x", [], {}, undefined, ERROS));
     expect(await importarViaIa(dadosDoArquivo(10))).toMatchObject({ totalErros: 1 });
+  });
+});
+
+describe("carregarRascunho: páginas (#730)", () => {
+  const id = "28bb6ccb-28bf-4a0d-8dd1-4b9c9648c87a";
+
+  /** Pagina como o backend: `numero` é a posição no rascunho, e o resumo é sempre do rascunho inteiro. */
+  function rascunhoCom(total: number) {
+    chamarBackend.mockReset();
+    chamarBackend.mockImplementation(async (caminho: string) => {
+      const busca = new URLSearchParams(caminho.split("?")[1]);
+      const limit = Number(busca.get("limit"));
+      const offset = Number(busca.get("offset") ?? 0);
+      const quantas = Math.max(0, Math.min(limit, total - offset));
+      return {
+        importacao_id: id,
+        total,
+        limit,
+        offset,
+        resumo: { quantidade: total, total_entradas: `${total}.00`, total_saidas: "0", periodo_inicio: "2026-10-01", periodo_fim: "2026-10-31", expira_em: "2026-11-10T12:00:00Z" },
+        itens: Array.from({ length: quantas }, (_, i) => ({ id: `l-${offset + i + 1}`, numero: offset + i + 1, data: "2026-10-01", valor: "1.00", descricao: `Linha ${offset + i + 1}` })),
+      };
+    });
+  }
+
+  it("a segunda página de um rascunho de 1.250 linhas traz da 1.001 à 1.250, com o resumo de todas", async () => {
+    rascunhoCom(1250);
+
+    const resultado = await carregarRascunho(id, 2);
+
+    if (!resultado.ok) throw new Error(resultado.erro);
+    expect(chamarBackend.mock.calls).toEqual([[`/importacoes-ia/${id}?limit=1000&offset=1000`]]);
+    expect(resultado.dados).toMatchObject({ pagina: 2, porPagina: 1000, total: 1250, resumo: { quantidade: 1250, totalEntradas: "1250.00" } });
+    expect(resultado.dados.itens).toHaveLength(250);
+    expect([resultado.dados.itens[0].numero, resultado.dados.itens.at(-1)?.numero]).toEqual([1001, 1250]);
+  });
+
+  it("a página que ficou vazia dá lugar à última que existe", async () => {
+    // a 1.001ª era a única da segunda página, e foi removida
+    rascunhoCom(1000);
+    const resultado = await carregarRascunho(id, 2);
+    if (!resultado.ok) throw new Error(resultado.erro);
+    expect(resultado.dados).toMatchObject({ pagina: 1, total: 1000 });
+    expect(resultado.dados.itens).toHaveLength(1000);
+
+    rascunhoCom(0);
+    expect(await carregarRascunho(id, 2)).toMatchObject({ ok: true, dados: { pagina: 1, total: 0, itens: [] } });
+  });
+
+  it("não deixa página inválida chegar ao backend: Server Action é endpoint público", async () => {
+    for (const pagina of [0, -1, 1.5, Number.NaN, Number.MAX_VALUE, Number.MAX_SAFE_INTEGER, "2&x=1" as unknown as number]) {
+      rascunhoCom(1250);
+      expect(await carregarRascunho(id, pagina)).toMatchObject({ ok: true, dados: { pagina: 1 } });
+      expect(chamarBackend.mock.calls).toEqual([[`/importacoes-ia/${id}?limit=1000`]]);
+    }
   });
 });
 
@@ -134,7 +198,7 @@ describe("nova versão da importação por IA", () => {
       .mockResolvedValueOnce({ total: 1, itens: [origem] })
       .mockResolvedValueOnce({ itens: [] })
       .mockRejectedValueOnce(new ErroBackend(409, "Importação já confirmada."))
-      .mockResolvedValueOnce({ extrato_id: novo, origem: "sistema", status: "concluido" })
+      .mockResolvedValueOnce({ extrato_id: novo, origem: "sistema", status: "concluido", erros: [] })
       .mockResolvedValueOnce({ total: 2 });
 
     expect(await concluirNovaVersaoIa(contexto, novo)).toMatchObject({ ok: false, status: 504, confirmada: true });
@@ -159,7 +223,7 @@ describe("nova versão da importação por IA", () => {
   it("recupera um extrato confirmado ao recarregar pelo ID do rascunho", async () => {
     chamarBackend
       .mockRejectedValueOnce(new ErroBackend(409, "Importação já confirmada."))
-      .mockResolvedValueOnce({ extrato_id: novo, origem: "sistema", status: "concluido" });
+      .mockResolvedValueOnce({ extrato_id: novo, origem: "sistema", status: "concluido", erros: [] });
 
     expect(await recuperarExtratoConfirmado(novo)).toEqual({ ok: true, dados: { extratoId: novo } });
     expect(chamarBackend.mock.calls).toEqual([[rascunho], [extrato]]);
@@ -256,6 +320,32 @@ describe("linhas do rascunho: só os três campos chegam ao backend (S1-04)", ()
     expect(await acrescentarLinhaAoRascunho(id, campos)).toMatchObject({ ok: false, status: 422 });
     expect(chamarBackend).not.toHaveBeenCalled();
   });
+
+  it.each(["1234,56", "1.234,56", "-45,90"])("converte o valor brasileiro %s para o ponto do backend", async (valor) => {
+    chamarBackend.mockResolvedValue({ lancamento, resumo: resumoApi });
+    const esperado = valor === "1234,56" ? "1234.56" : valor === "1.234,56" ? "1234.56" : "-45.90";
+    const campos = { data: "2026-10-01", valor, descricao: "x" };
+
+    await corrigirLinhaDoRascunho(id, linhaId, campos);
+    await acrescentarLinhaAoRascunho(id, campos);
+
+    for (const [, opcoes] of chamarBackend.mock.calls) {
+      expect(opcoes.corpo).toEqual({ data: "2026-10-01", valor: esperado, descricao: "x" });
+    }
+  });
+
+  it("mantém o ponto que o backend já aceitava", async () => {
+    chamarBackend.mockResolvedValue({ lancamento, resumo: resumoApi });
+    await corrigirLinhaDoRascunho(id, linhaId, { data: "2026-10-01", valor: "120.50", descricao: "x" });
+    expect(chamarBackend.mock.calls[0][1].corpo).toEqual({ data: "2026-10-01", valor: "120.50", descricao: "x" });
+  });
+
+  it("valor ambíguo responde 422 sem chamar o backend e sem ecoar o número", async () => {
+    const resultado = await corrigirLinhaDoRascunho(id, linhaId, { data: "2026-10-01", valor: "1,234.56", descricao: "x" });
+    expect(resultado).toMatchObject({ ok: false, status: 422 });
+    expect(resultado.ok ? "" : resultado.erro).not.toMatch(/1,234/);
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
 });
 
 describe("importarDoSistema (backend #253)", () => {
@@ -286,6 +376,14 @@ describe("importarDoSistema (backend #253)", () => {
       erros: [],
       totalErros: 0,
     });
+    expect(chamarBackend).not.toHaveBeenCalled();
+  });
+
+  it("sem sessão, pede para entrar de novo em vez de assumir a demonstração", async () => {
+    vi.stubEnv("LEDGR_CONTA_TESTE_EMAIL", "demo@ledgr.com.br");
+    emailDaSessao.mockResolvedValue(null);
+
+    expect(await importarDoSistema("2026-10-01", "2026-10-31")).toMatchObject({ ok: false, status: 401 });
     expect(chamarBackend).not.toHaveBeenCalled();
   });
 

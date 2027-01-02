@@ -169,3 +169,30 @@ test("F07 justificar três linhas em lote", async ({ page }) => {
   await page.getByRole("button", { name: "Justificar", exact: true }).click();
   await expect(page.getByText("3 linhas justificadas.", { exact: true })).toBeVisible();
 });
+
+test("a sessão vence enquanto a pessoa escreve: o login diz, e a justificativa volta com ela", async ({ page }) => {
+  await abrirComparacao(page, "financeiro@telhacerta.com.br", HORIZONTE);
+  const comparacao = page.url();
+  const caixa = page.getByRole("checkbox", { name: /^Selecionar:/ }).last();
+  const descricao = (await caixa.getAttribute("aria-label"))!.replace(/^Selecionar: \d\d\/\d\d /, "");
+  const linha = page.getByRole("button", { name: descricao, exact: true }).last();
+  const campo = page.getByLabel("Justificativa").first();
+
+  await linha.click();
+  await campo.fill("Tarifa cobrada pelo banco e não lançada.");
+  await page.context().clearCookies();
+  await page.getByRole("button", { name: "Justificar", exact: true }).first().click();
+
+  await expect(page.getByRole("heading", { level: 1, name: "Sua sessão venceu. Entre de novo." })).toBeVisible();
+  // o endereço não leva o texto, e o que ficou na aba não leva o e-mail
+  expect(page.url()).not.toContain("Tarifa");
+  expect(await page.evaluate(() => JSON.stringify({ ...sessionStorage }))).not.toContain("telhacerta");
+
+  await page.getByLabel(/e-?mail/i).first().fill("financeiro@telhacerta.com.br");
+  await page.getByLabel(/^senha$/i).fill(SENHA);
+  await page.getByRole("button", { name: /^entrar$/i }).click();
+  await expect(page).toHaveURL(comparacao);
+  await linha.click();
+  await expect(campo).toHaveValue("Tarifa cobrada pelo banco e não lançada.");
+  expect(await page.evaluate(() => sessionStorage.getItem("ledgr:por-gravar"))).toBeNull();
+});

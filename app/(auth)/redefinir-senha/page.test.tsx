@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import RedefinirSenhaPage from "./page";
 
@@ -27,6 +27,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   abrirLink("/");
 });
 
@@ -35,8 +36,22 @@ describe("RedefinirSenhaPage", () => {
     render(<RedefinirSenhaPage />);
 
     expect(await screen.findByLabelText("Senha nova")).toBeInTheDocument();
-    expect(window.location.hash).toBe("");
+    // o primeiro título é o da página que abriu: o foco fica onde o navegador o deixou
+    expect(document.body).toHaveFocus();
+    await waitFor(() => expect(window.location.hash).toBe(""));
     expect(window.location.pathname).toBe("/redefinir-senha");
+  });
+
+  it("avisa, antes de salvar, que as chaves de API e as conexões são desligadas (#632)", async () => {
+    render(<RedefinirSenhaPage />);
+
+    expect(await screen.findByRole("button", { name: "Salvar senha nova" })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Ao trocar a senha, as chaves de API e as conexões com o ChatGPT e o Claude que você criou são desligadas. Depois é só criar de novo.",
+      ),
+    ).toBeInTheDocument();
+    expect(redefinirSenha).not.toHaveBeenCalled();
   });
 
   it("manda o token e a senha nova, e depois leva para o login", async () => {
@@ -45,7 +60,8 @@ describe("RedefinirSenhaPage", () => {
     await preencher("s3nha-nova-forte");
 
     expect(redefinirSenha).toHaveBeenCalledWith("token-do-link", "s3nha-nova-forte");
-    expect(await screen.findByRole("heading", { name: "Senha redefinida." })).toBeInTheDocument();
+    // o foco vai ao título da etapa nova: o botão usado saiu da tela, e o leitor de tela não diria nada
+    expect(await screen.findByRole("heading", { name: "Senha redefinida." })).toHaveFocus();
     expect(screen.getByText(/aviso para o seu e-mail/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/login");
   });
@@ -61,6 +77,22 @@ describe("RedefinirSenhaPage", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent(mensagem);
     expect(redefinirSenha).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a senha curta", "curta", "curta", "Senha nova"],
+    ["a repetição que não bate", "s3nha-nova-forte", "s3nha-diferente", "Repita a senha nova"],
+  ])("leva o foco ao campo com erro: %s", async (_caso, senha, confirmacao, campo) => {
+    render(<RedefinirSenhaPage />);
+    await preencher(senha, confirmacao);
+    expect(screen.getByLabelText(campo)).toHaveFocus();
+  });
+
+  it("leva o foco à senha que o backend recusou, com o campo ligado de novo", async () => {
+    redefinirSenha.mockResolvedValue({ ok: false, erro: "senha_invalida" });
+    render(<RedefinirSenhaPage />);
+    await preencher("s3nha-nova-forte");
+    await waitFor(() => expect(screen.getByLabelText("Senha nova")).toHaveFocus());
   });
 
   it("explica que o link não vale mais e aponta para um novo pedido", async () => {
@@ -100,12 +132,19 @@ describe("RedefinirSenhaPage", () => {
     expect(screen.getByRole("button", { name: "Salvar senha nova" })).toBeEnabled();
   });
 
-  it("sem token no endereço, não mostra o formulário", async () => {
+  // recarregar a página cai aqui: o token já saiu do endereço, e o link pode continuar valendo
+  it("sem token no endereço, manda abrir de novo o link e não mostra o formulário", async () => {
     abrirLink("/redefinir-senha");
     render(<RedefinirSenhaPage />);
 
-    expect(await screen.findByRole("heading", { name: "Este link está incompleto." })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Abra de novo o link do e-mail." })).toBeInTheDocument();
     expect(screen.queryByLabelText("Senha nova")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ir para o login" })).toHaveAttribute("href", "/login");
+
+    // colado na mesma aba, o link só troca o fragmento: a página precisa recarregar sozinha
+    const reload = vi.fn();
+    vi.stubGlobal("location", { hash: "#token=token-do-link", reload });
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(reload).toHaveBeenCalledOnce();
   });
 });

@@ -1,6 +1,6 @@
 /**
  * Os planos e as faixas. Sem preço nem franquia de propósito: os dois vêm de
- * `GET /assinatura/precos` (`carregarPrecos`); sem eles, nenhuma tela de
+ * `GET /assinatura/precos` (`carregarPrecos` e `precosDaAssinatura`); sem eles, nenhuma tela de
  * cobrança mostra valor (#296) nem limite (#297).
  */
 

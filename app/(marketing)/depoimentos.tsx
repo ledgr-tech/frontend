@@ -5,7 +5,7 @@ import type { Depoimento } from "@/lib/depoimentos";
  * Depoimentos, no desenho da seção "Clarity." do Floria (floria-landing-page.vercel.app): faixa
  * escura, título centralizado e os cards desencontrados numa grade de 12 colunas, cada um com
  * largura e altura próprias (globals.css, bloco "Depoimentos"). No nosso estilo: o card é filete
- * dourado na faixa, como os de Preços, sem o vidro e sem o brilho do Floria (o DESIGN.md veta os
+ * dourado na faixa, sem o vidro e sem o brilho do Floria (o DESIGN.md veta os
  * dois), e os cards não se encavalam como lá.
  *
  * Sem depoimentos a seção não existe: nada de seção vazia. Exemplo inventado só no preview e no

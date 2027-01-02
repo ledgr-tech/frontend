@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "@/lib/link-do-app";
 import { useRoteador } from "@/lib/roteador";
-import { InkHover } from "@/app/reveal";
+import { InkHover } from "@/app/efeitos-do-app";
 import { SeloIa } from "../../../selo-ia";
 import { explicarDivergencia, type Explicacao, type Indisponibilidade } from "../../acoes";
 import { ListaDeDetalhes, useDetalhesDaDivergencia } from "./detalhes-da-divergencia";
@@ -88,7 +88,7 @@ export function ExplicacaoDaDivergencia({
         />
       </InkHover>
       <div className="det-causa-corpo">
-        <h6 style={{ margin: "0 0 8px" }}>O que provavelmente aconteceu</h6>
+        <h2 className="rotulo rotulo-secao" style={{ margin: "0 0 8px" }}>O que provavelmente aconteceu</h2>
 
         {pronta ? (
           // a explicação pedida é digitada na tela; o resto esmaece depois que o texto termina
@@ -113,7 +113,7 @@ export function ExplicacaoDaDivergencia({
             ) : (
               <p className="det-causa-texto">
                 O Ledgr lê os dois lados desta linha e explica, em linguagem simples, por que ela não
-                casou.
+                foi conciliada.
               </p>
             )}
             {/* onde o texto vai chegar, enquanto o Ledgr lê os extratos */}

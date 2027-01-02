@@ -25,6 +25,12 @@ async function pularTutorial(page: Page) {
   }
 }
 
+test("a saúde do site e do simulador responde sem sessão", async ({ request }) => {
+  const resposta = await request.get("/api/saude", { maxRedirects: 0 });
+  expect(resposta.status()).toBe(200);
+  expect(await resposta.json()).toEqual({ ok: true });
+});
+
 test("F16 senha errada e e-mail inexistente dão a mesma mensagem", async ({ page }) => {
   await page.goto("/login");
   const senha = page.getByLabel(/^senha$/i);
@@ -38,6 +44,40 @@ test("F16 senha errada e e-mail inexistente dão a mesma mensagem", async ({ pag
   await senha.fill("qualquer-senha");
   await page.getByRole("button", { name: /^entrar$/i }).click();
   await expect(senha).toHaveAccessibleDescription("E-mail ou senha incorretos. Confira e tente de novo.");
+});
+
+test("o link de uma tela sobrevive ao login, e a aba leva o nome dela (#714)", async ({ page }) => {
+  const tela = "/e/e0000000-0000-4000-8000-000000000001/extratos?filtro=problema";
+  await page.goto(tela);
+  await expect(page).toHaveURL((url) => url.pathname === "/login" && url.searchParams.get("voltar") === tela);
+
+  await page.getByLabel(/e-?mail/i).first().fill("financeiro@telhacerta.com.br");
+  await page.getByLabel(/^senha$/i).fill(SENHA);
+  await page.getByRole("button", { name: /^entrar$/i }).click();
+
+  await expect(page).toHaveURL(tela);
+  await expect(page.getByRole("button", { name: /^Com problema/ })).toHaveAttribute("aria-pressed", "true");
+  // o título vem do Shell, não do metadata: só no navegador dá para ver que sobra um só
+  await expect(page).toHaveTitle(/^Extratos · Telha Certa/);
+  await expect(page.locator("head title")).toHaveCount(1);
+});
+
+test("o filtro escolhido sobrevive a abrir a conciliação, voltar e recarregar (#714)", async ({ page }) => {
+  await entrar(page, "financeiro@telhacerta.com.br");
+  await page.goto("/e/e0000000-0000-4000-8000-000000000001/historico");
+  await pularTutorial(page);
+
+  const comPendencia = page.getByRole("button", { name: /^Com pendência/ });
+  await comPendencia.click();
+  await expect(page).toHaveURL(/\/historico\?filtro=pendentes$/);
+
+  await page.getByRole("link", { name: "Abrir a comparação" }).click();
+  await page.waitForURL(/\/conciliacoes\//);
+  await page.goBack();
+  await expect(comPendencia).toHaveAttribute("aria-pressed", "true");
+
+  await page.reload();
+  await expect(comPendencia).toHaveAttribute("aria-pressed", "true");
 });
 
 test("F17 Esqueci a senha confirma o envio para qualquer e-mail", async ({ page }) => {

@@ -43,9 +43,9 @@ export function CartaoDaIaNoReenvio({ desligado }: { desligado: boolean }) {
 
   return (
     <section className="nova-ia-card" aria-labelledby="nova-ia-titulo">
-      <h3 id="nova-ia-titulo" className="font-titulo">
+      <h2 id="nova-ia-titulo" className="font-titulo">
         Só tem o PDF do relatório?
-      </h3>
+      </h2>
       <p>Gere o JSON com a IA que você já usa. Você confere as linhas antes de confirmar.</p>
       <div>
         <button

@@ -1,13 +1,14 @@
 "use client";
 
-import { Reveal } from "@/app/reveal";
-import { NOME_DO_PLANO, planosDoTeste } from "@/lib/assinatura";
+import { Reveal } from "@/app/efeitos-do-app";
+import { NOME_DO_PLANO, planosDoTeste, type PlanoId } from "@/lib/assinatura";
 import type { Limite } from "@/lib/limites";
-import { PLANOS } from "@/lib/planos";
+import { PLANOS, type Plano } from "@/lib/planos";
 import { useAssinatura, useLimites } from "../conta";
 import { formatarInteiro } from "../dashboard/resumo";
 import { CancelarAssinatura } from "./cancelar-assinatura";
 import { Cabecalho } from "../cabecalho";
+import { ItensDoPlano } from "./itens-do-plano";
 
 /**
  * A assinatura sem cobrança na Stripe: aparece sem a situação no `GET /me` (backend antigo) e para o
@@ -33,7 +34,7 @@ export function AssinaturaDeDemonstracao() {
   const limites = useLimites();
   const planoAtual = assinatura?.plano ?? null;
   const nomeAtual = planoAtual ? NOME_DO_PLANO[planoAtual] : null;
-  const planos = [...planosDoTeste(), PLANOS.find((p) => p.contato)!];
+  const planos: (Plano & { id?: PlanoId })[] = [...planosDoTeste(), PLANOS.find((p) => p.contato)!];
   const numeros = [
     nomeAtual && { rotulo: "Plano atual", valor: nomeAtual, nota: "Da sua conta" },
     uso("Empresas", limites?.empresas),
@@ -73,18 +74,19 @@ export function AssinaturaDeDemonstracao() {
           </Reveal>
         )}
 
-        <Reveal delay={0.08}>
+        <Reveal>
           <section className="ass-planos-caixa">
-            <h3 id="assinatura-planos" className="ass-titulo">
+            <h2 id="assinatura-planos" className="ass-titulo">
               Planos
-            </h3>
-            <ul className="ass-planos" aria-labelledby="assinatura-planos">
+            </h2>
+            {/* os quatro lado a lado (três planos e o Volume): sem o data-quatro, a grade de cinco deixava o Volume sozinho embaixo */}
+            <ul className="ass-planos" data-quatro={planos.length === 4 ? "" : undefined} aria-labelledby="assinatura-planos">
               {planos.map((opcao) => {
                 const atual = opcao.nome === nomeAtual;
                 return (
                   <li key={opcao.nome} className="ass-plano" data-atual={atual ? "true" : undefined}>
                     <div className="ass-plano-topo">
-                      <h4 className="ass-plano-nome">{opcao.nome}</h4>
+                      <h3 className="ass-plano-nome">{opcao.nome}</h3>
                       {atual && <span className="ass-plano-atual">Atual</span>}
                     </div>
                     {/* sem preço da Stripe, nenhum valor, nem de demonstração (#296) */}
@@ -95,6 +97,7 @@ export function AssinaturaDeDemonstracao() {
                     )}
                     <span className="ass-plano-filete" aria-hidden="true" />
                     {opcao.descricao && <p className="ass-plano-texto">{opcao.descricao}</p>}
+                    {opcao.id && <ItensDoPlano plano={opcao.id} />}
                     {/* o plano atual não é ação, é estado; os outros seriam troca de plano */}
                     <button
                       type="button"

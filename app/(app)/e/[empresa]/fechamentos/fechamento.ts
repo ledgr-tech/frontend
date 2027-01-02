@@ -1,4 +1,5 @@
 import type { Fechamento } from "@/lib/adaptadores";
+import { EXTRATOS_COM_PROBLEMA } from "@/lib/caminhos";
 import type { StatusLinha, Tom } from "@/lib/mock-data";
 import type { ParDoFechamento } from "../conciliacoes/acoes";
 import { seloDoStatus } from "../dashboard/resumo";
@@ -55,6 +56,8 @@ export type MesDeFechamento = {
    * fechado e reaberto depois. Null quando nunca foi fechado.
    */
   fechamento: Fechamento | null;
+  /** Todos os registros do mês, do mais recente ao mais antigo: fechar de novo cria outro. */
+  registros: Fechamento[];
 };
 
 // "2026-09" no fuso de Brasília: o servidor da Vercel roda em UTC, e uma
@@ -93,12 +96,24 @@ export function tituloDaCompetencia(chave: string): string {
   return `${nomeDoMes(chave)} de ${chave.split("-")[0]}`;
 }
 
+/** Extratos só abre filtrado quando há linha não lida: sem a conferência, "Com problema" diria que não há nenhuma. */
+export function caminhoDosExtratos(mes: Pick<MesDeFechamento, "naoLidas">): string {
+  return mes.naoLidas.length > 0 ? EXTRATOS_COM_PROBLEMA : "/extratos";
+}
+
+/** "2026-03" → "Relatório de março de 2026": o nome da aba do relatório, que o navegador dá ao PDF. */
+export function tituloDoRelatorio(chave: string): string {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(chave)) return "Relatório do fechamento";
+  const mes = tituloDaCompetencia(chave);
+  return `Relatório de ${mes.charAt(0).toLowerCase()}${mes.slice(1)}`;
+}
+
 /** "2026-09" → "outubro": o mês seguinte, em minúsculas, como o "Começar outubro" do fechamento. */
 export function proximoDaCompetencia(chave: string): string {
   return MESES[Number(chave.split("-")[1]) % 12] ?? "próximo mês";
 }
 
-function montarMes(chave: string, pares: ParDoFechamento[], naoLidasIndisponivel: boolean): Omit<MesDeFechamento, "fechamento"> {
+function montarMes(chave: string, pares: ParDoFechamento[], naoLidasIndisponivel: boolean): Omit<MesDeFechamento, "fechamento" | "registros"> {
   const [ano] = chave.split("-");
   const nome = nomeDoMes(chave);
 
@@ -152,12 +167,11 @@ export function agruparPorMes(
     const chave = chaveDoPar(par);
     porMes.set(chave, [...(porMes.get(chave) ?? []), par]);
   }
-  // a lista vem do fechamento mais recente para o mais antigo: o primeiro de cada mês é o que vale
-  const atual = new Map<string, Fechamento>();
-  for (const fechamento of fechamentos) {
-    if (!atual.has(fechamento.competencia)) atual.set(fechamento.competencia, fechamento);
-  }
   return [...porMes]
     .sort(([a], [b]) => b.localeCompare(a))
-    .map(([chave, doMes]) => ({ ...montarMes(chave, doMes, naoLidasIndisponivel), fechamento: atual.get(chave) ?? null }));
+    .map(([chave, doMes]) => {
+      // a lista vem do fechamento mais recente para o mais antigo: o primeiro de cada mês é o que vale
+      const registros = fechamentos.filter((fechamento) => fechamento.competencia === chave);
+      return { ...montarMes(chave, doMes, naoLidasIndisponivel), registros, fechamento: registros[0] ?? null };
+    });
 }

@@ -19,17 +19,23 @@ import {
   type PrecoDoPlano,
 } from "@/lib/assinatura";
 import type { Limite } from "@/lib/limites";
+import { useRoteador } from "@/lib/roteador";
 import { planoLembrado } from "@/lib/medidor-de-planos";
-import { useAssinatura, useLimites, usePapel } from "../conta";
+import { useAssinatura, useContaIndisponivel, useLimites, usePapel } from "../conta";
+import { COMERCIAL, escreverPara } from "@/lib/contatos";
 import { Cabecalho } from "../cabecalho";
+import { FalhaAoCarregar } from "../falha-ao-carregar";
 import { FaixaFiltros } from "../faixa-filtros";
 import { CodigoDeAtivacao } from "./codigo-de-ativacao";
 import { AssinaturaDeDemonstracao } from "./demonstracao";
+import { ItensDoPlano } from "./itens-do-plano";
 import { PainelDoPlano, POR_EXTENSO, TextoDaFranquia } from "./painel-do-plano";
 import { SeletorDePeriodo } from "./seletor-de-periodo";
 import { VoltaDaStripe } from "./volta-da-stripe";
 
 const MOTIVO_ID = "assinatura-motivo";
+// não o texto padrão, "Nenhum dado foi alterado": aqui se chega logo depois de pagar ou de usar um código
+const SEM_RESPOSTA = "O Ledgr não conseguiu ler esses dados agora. Tente de novo em instantes.";
 // o mesmo corte do .fech-area em globals.css: até aí o painel desce para baixo das folhas
 const PAINEL_AO_LADO = "(min-width: 1001px)";
 
@@ -60,13 +66,31 @@ function contexto(assinatura: Assinatura): string[] {
 }
 
 /**
+ * "10 empresas · 5 pessoas", de qualquer período do plano; cada parte só com número, porque null é "não mostrar",
+ * nunca "ilimitado". A `textoDosLimites` da landing traz junto a franquia, que aqui tem linha própria.
+ */
+function quantosCabem(precos: PrecoDoPlano[] | null, plano: PlanoId): string {
+  const { empresas = null, usuarios = null } = precos?.find((p) => p.plano === plano) ?? {};
+  return [
+    empresas !== null && `${empresas.toLocaleString("pt-BR")}\u00a0${empresas === 1 ? "empresa" : "empresas"}`,
+    usuarios !== null && `${usuarios.toLocaleString("pt-BR")}\u00a0${usuarios === 1 ? "pessoa" : "pessoas"}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/**
  * A Assinatura pela situação do `GET /me` (backend #180), no desenho da mesa de Fechamentos: os planos em
  * folhas com o preço da Stripe no período escolhido e, ao lado, o painel do plano aberto (a sua
  * assinatura, a comparação com outro plano ou o Assinar). O Volume, sem preço de tabela, é um cartão
  * abaixo das folhas. Sem a situação, ou `ativo` sem cobrança na Stripe (o piloto ativado à mão), segue a
  * tela de demonstração.
  */
-export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }) {
+export function PainelDaAssinatura({ precos: lidos }: { precos: PrecoDoPlano[] | null | "falhou" }) {
+  const falhou = lidos === "falhou";
+  const precos = lidos === "falhou" ? null : lidos;
+  const router = useRoteador();
+  const indisponivel = useContaIndisponivel();
   const assinatura = useAssinatura();
   const papel = usePapel();
   const limites = useLimites();
@@ -91,6 +115,19 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
   // a conta ainda sem plano abre no que a pessoa escolheu na landing, antes do cadastro
   const daLanding = useSyncExternalStore(semAvisos, planoLembrado, () => null);
 
+  // sem o /me não se sabe nem se há cobrança: a demonstração diria que ela não está no ar
+  if (indisponivel) {
+    return (
+      <>
+        {aviso}
+        <div>
+          <Cabecalho titulo="Assinatura" />
+          <FalhaAoCarregar oQue="a assinatura" texto={SEM_RESPOSTA} />
+        </div>
+      </>
+    );
+  }
+
   if (!assinatura || (assinatura.situacao === "ativo" && !assinatura.cobranca)) {
     return (
       <>
@@ -111,11 +148,32 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
   const usaCodigo = !cobranca && (situacao === "sem_plano" || situacao === "teste" || situacao === "teste_encerrado");
   const planoAtual = assinando ? (cobranca?.plano ?? planoDaConta) : null;
   const planoAberto = aberto ?? planoDoLink ?? planoAtual ?? planoDaConta ?? daLanding ?? "padrao";
-  const motivo = !precos ? "A assinatura pelo cartão ainda não está no ar." : papel !== "admin" ? "Só o administrador do escritório assina." : null;
+  const motivo = papel !== "admin" ? "Só o administrador do escritório assina." : !precos ? "A assinatura pelo cartão ainda não está no ar." : null;
   const doPeriodo = (plano: PlanoId) => precos?.find((p) => p.plano === plano && p.periodo === periodo);
   const volume = PLANOS.find((p) => p.contato)!;
   // "Grátis até": só no teste que ainda não cobra na hora (48 h da Stripe mais 1 min de margem do backend; `cobrancaImediata`)
   const gratisAte = situacao === "teste" && testeTerminaEm && !cobrancaImediata(assinatura, new Date()) ? formatarDiaCurto(testeTerminaEm, new Date()) : null;
+
+  // só o admin, e só na conta sem plano, em teste ou com o teste encerrado, sem assinatura na Stripe
+  const codigo = papel === "admin" && usaCodigo && <CodigoDeAtivacao aoLiberar={setLiberado} />;
+
+  // sem preço não há o que assinar: a falha ocupa o lugar dos planos (o código de ativação não depende deles);
+  // quem já assina segue vendo a assinatura
+  if (falhou && !assinando) {
+    return (
+      <>
+        {aviso}
+        <div>
+          <Cabecalho titulo="Assinatura" contexto={contexto(assinatura)} />
+          <div className="extratos-corpo ass-mesa-corpo">
+            <VoltaDaStripe />
+            <FalhaAoCarregar oQue="os preços dos planos" texto={SEM_RESPOSTA} />
+            {codigo}
+          </div>
+        </div>
+      </>
+    );
+  }
 
   function abrir(plano: PlanoId) {
     setMudou(true);
@@ -141,12 +199,21 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
           <p role="note" className="aviso-demonstracao">
             <span id={MOTIVO_ID}>{motivo}</span>
             {/* com o cartão fora do ar, assinar segue sendo pela equipe, como era na /plano */}
-            {!precos && (
+            {!precos && papel === "admin" && (
               <>
                 {" "}
-                <a href="mailto:ledgrtech@gmail.com?subject=Assinar%20um%20plano">Fale com a gente para assinar</a>
+                <a href={escreverPara(COMERCIAL, "Assinar um plano")}>Fale com a gente para assinar</a>
               </>
             )}
+          </p>
+        )}
+
+        {falhou && (
+          <p role="status" className="mes-aviso">
+            Não foi possível carregar os preços dos planos.{" "}
+            <button type="button" className="btn btn-secondary" onClick={() => router.refresh()}>
+              Tentar de novo
+            </button>
           </p>
         )}
 
@@ -177,6 +244,7 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
                       periodo={periodo}
                       comPrecos={precos !== null}
                       franquia={textoDaFranquia(precos, plano.id)}
+                      cabem={quantosCabem(precos, plano.id)}
                       uso={plano.id === planoAtual ? (limites?.conciliacoes ?? null) : null}
                       seu={plano.id === planoAtual}
                       pendente={situacao === "pagamento_pendente"}
@@ -200,13 +268,12 @@ export function PainelDaAssinatura({ precos }: { precos: PrecoDoPlano[] | null }
                   Para <b>indústria e multi-banco</b>. A equipe monta o plano com você.
                 </p>
               </div>
-              <a href="mailto:ledgrtech@gmail.com" className="btn btn-secondary">
+              <a href={escreverPara(COMERCIAL, `Plano ${volume.nome}`)} className="btn btn-secondary">
                 Fale com a gente <ArrowRight aria-hidden="true" />
               </a>
             </section>
 
-            {/* só o admin, e só na conta sem plano, em teste ou com o teste encerrado, sem assinatura na Stripe */}
-            {papel === "admin" && usaCodigo && <CodigoDeAtivacao aoLiberar={setLiberado} />}
+            {codigo}
           </div>
 
           <PainelDoPlano
@@ -235,6 +302,7 @@ function FolhaDoPlano({
   periodo,
   comPrecos,
   franquia,
+  cabem,
   uso,
   seu,
   pendente,
@@ -248,6 +316,7 @@ function FolhaDoPlano({
   periodo: Periodo;
   comPrecos: boolean;
   franquia: string | null;
+  cabem: string;
   uso: Limite | null;
   seu: boolean;
   pendente: boolean;
@@ -262,7 +331,9 @@ function FolhaDoPlano({
         <span className="extrato-folha mes-folha ass-folha">
           <span className="extrato-folha-titulo">{seu ? "Seu plano" : "Plano"}</span>
           <span className="mes-folha-nome">{nome}</span>
-          <MeioDaFolha franquia={franquia} uso={uso} />
+          {(franquia || uso || (comPrecos && !cabem)) && <MeioDaFolha franquia={franquia} uso={uso} />}
+          {cabem && <span className="ass-folha-meio">{cabem}</span>}
+          {!comPrecos && <ItensDoPlano plano={id} />}
           {/* sem os preços da Stripe, nenhum valor: os de lib/planos não valem (#296) */}
           {comPrecos && (
             <span className="ass-folha-pe">

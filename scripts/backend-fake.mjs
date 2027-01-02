@@ -26,12 +26,16 @@ const INTEGRACAO_SISTEMA = process.env.INTEGRACAO_SISTEMA_HABILITADA !== "0";
 const OPERADORES = new Set((process.env.OPERADORES ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
 // o pior caso (break-ui): PIOR_CASO=1 soma duas contas de dados extremos e realistas às de sempre
 const PIOR_CASO = process.env.PIOR_CASO === "1";
+// mais de 50 execuções (#730): HISTORICO_LONGO=<meses> soma uma conta com três conciliações em cada mês até novembro de
+// 2026. Com 20 meses, a primeira página de Conciliações corta um mês no meio; com 340, as mil de Fechamentos também
+const HISTORICO_LONGO = Number(process.env.HISTORICO_LONGO ?? 0);
 // a resposta que se perde ao desfazer um aceite (#600): CORTAR_DESFAZER=1 fecha a conexão ao desfazer a última ponta de
 // um lote cujo texto começa com QA-CORTE-ANTES (sem gravar), QA-CORTE-DEPOIS (grava) ou QA-CORTE-RELEITURA (grava, e o
 // próximo GET dessa conciliação responde 503); uma vez por lote
 const CORTAR_DESFAZER = process.env.CORTAR_DESFAZER === "1";
 const lotesCortados = new Set();
 const releiturasCortadas = new Set();
+let fechamentosFora = false;
 const PASTA_EXEMPLOS = join(import.meta.dirname, "..", "exemplos-extratos");
 const TOLERANCIA_MAXIMA = 5;
 
@@ -197,6 +201,9 @@ function lerCsv(texto) {
   const falta = ["data", "descricao", "valor"].filter((c) => !cab.includes(c));
   if (falta.length) throw new Error(`CSV não tem as colunas obrigatórias ${JSON.stringify(falta)}.`);
   const lancamentos = [];
+  // como o backend: coluna que ele lê, repetida, recusa o arquivo; as outras passam
+  const repetida = ["data", "valor", "descricao", "saldo"].find((c) => cab.filter((nome) => semAcento(nome) === c).length > 1);
+  if (repetida) throw new Error(`Não foi possível fazer o parsing do CSV (linha 1): a coluna ${repetida} aparece mais de uma vez no cabeçalho`);
   const erros = [];
   linhas.slice(1).forEach((linha, i) => {
     const col = Object.fromEntries(linha.split(sep).map((v, j) => [cab[j], v.trim()]));
@@ -616,6 +623,10 @@ const rodadaDe = (b, bancoId) => b.execucoes.filter((e) => e.extrato_banco_id ==
 const LOTE = process.env.LOTE_DE_JUSTIFICATIVAS !== "0";
 const camposDoLote = (lote) => (LOTE ? { lote_id: lote?.id ?? null, lote_tamanho: lote?.tamanho ?? null } : {});
 
+// com a aprovação ligada, o que foi aprovado só muda depois que quem aprovou desfaz a aprovação (backend #164 e #217)
+const TIRAM_A_APROVACAO = new Set(["justificada", "conferida", "justificativa_desfeita", "valor_do_banco_aceito", "valor_do_banco_desfeito"]);
+const presaPelaAprovacao = (decisao) => APROVACAO && decisao?.situacao === "aprovada";
+
 /** Aplica uma decisao; devolve { status, corpo }. */
 function decidir(b, eu, bancoId, chave, tipo, texto, em = agora(), lote = null) {
   const banco = b.extratos.get(bancoId);
@@ -631,7 +642,17 @@ function decidir(b, eu, bancoId, chave, tipo, texto, em = agora(), lote = null) 
   const atual = registro.decisao;
   const texto_ = typeof texto === "string" && texto.trim() ? texto.trim() : null;
 
-  if (tipo === "justificativa_aprovada" || tipo === "justificativa_rejeitada") {
+  if (TIRAM_A_APROVACAO.has(tipo) && presaPelaAprovacao(atual)) {
+    return { status: 409, corpo: { detail: atual.tipo === "valor_do_banco_aceito"
+      ? "Este valor do banco aceito está aprovado. Quem aprovou precisa desfazer a aprovação antes de alterá-lo ou retirá-lo."
+      : "Esta justificativa está aprovada. Quem aprovou precisa desfazer a aprovação antes de alterá-la ou retirá-la." } };
+  }
+  if (tipo === "aprovacao_desfeita") {
+    if (!gestao) return { status: 403, corpo: { detail: "Só o admin ou o gestor aprovam justificativas." } };
+    if (!presaPelaAprovacao(atual)) return { status: 422, corpo: { detail: "Não há aprovação para desfazer nesta linha." } };
+    if (atual.aprovada_por !== eu.nome) return { status: 403, corpo: { detail: "Só quem aprovou pode desfazer a aprovação." } };
+    registro.decisao = { ...atual, situacao: "pendente", aprovada_por: null, aprovada_em: null };
+  } else if (tipo === "justificativa_aprovada" || tipo === "justificativa_rejeitada") {
     if (!gestao) return { status: 403, corpo: { detail: "Só o admin ou o gestor aprovam justificativas." } };
     if ((atual?.tipo !== "justificada" && atual?.tipo !== "valor_do_banco_aceito") || atual.situacao !== "pendente") {
       return { status: 409, corpo: { detail: "Esta justificativa não está aguardando aprovação." } };
@@ -760,7 +781,9 @@ const servidor = createServer(async (req, res) => {
   const metodo = req.method;
   const rota = (m, r) => metodo === m && (typeof r === "string" ? caminho === r : caminho.match(r));
 
-  // ----- publicas: onde a sessao nasce, links de e-mail e o atalho de dev -----
+  // ----- publicas: saude, sessao, links de e-mail e o atalho de dev -----
+
+  if (rota("GET", "/health")) return json(res, 200, { status: "ok" });
 
   if (rota("POST", "/login")) {
     const corpo = await corpoJson(req);
@@ -884,6 +907,12 @@ const servidor = createServer(async (req, res) => {
     return json(res, 200, { ok: true });
   }
 
+  // atalho so do fake: GET /fechamentos fora do ar, para o aviso "Situação do mês indisponível" (#457)
+  if (rota("POST", "/dev/fechamentos-fora")) {
+    fechamentosFora = q.get("ligado") === "1";
+    return json(res, 200, { fechamentosFora });
+  }
+
   // atalho so do fake: um pedido de conexao MCP novo, para testar /autorizar-conexao
   if (rota("GET", "/dev/pedido-mcp")) {
     const id = novoPedidoMcp(q.get("cliente") ?? "Claude", q.get("redirect") ?? undefined);
@@ -959,14 +988,17 @@ const servidor = createServer(async (req, res) => {
     /^POST \/assinatura\/(checkout|portal)$/,
     /^POST \/logout$/,
     /^DELETE \/empresa\/integracao-sistema$/,
+    /^PATCH \/empresa\/usuarios\/[^/]+\/acesso$/, // só para ligar a restrição, conferido na rota
+    /^POST \/empresa\/usuarios\/[^/]+\/acessos\/[^/]+\/revogar$/,
     /^DELETE \/(chaves-api|conexoes-mcp|empresa\/usuarios)\/[^/]+$/,
     /^DELETE \/fechamentos\/[^/]+\/links\/[^/]+$/,
   ];
+  const recusarContaInativa = () => json(res, 403, {
+    detail: "Esta conta está inativa. Você pode consultar e exportar os dados, mas não pode fazer alterações. Fale com o Ledgr para reativar.",
+    codigo: "conta_inativa",
+  });
   if (process.env.CONTA_INATIVA === "1" && metodo !== "GET" && !liberadas.some((r) => r.test(`${metodo} ${caminho}`))) {
-    return json(res, 403, {
-      detail: "Esta conta está inativa. Você pode consultar e exportar os dados, mas não pode fazer alterações. Fale com o Ledgr para reativar.",
-      codigo: "conta_inativa",
-    });
+    return recusarContaInativa();
   }
   const b = empresas.get(pedida && conta.empresas.includes(pedida) ? pedida : conta.empresas[0]);
   const semCorpo = () => (res.writeHead(204), res.end());
@@ -1164,8 +1196,11 @@ const servidor = createServer(async (req, res) => {
     if (!habilitado || !u) return json(res, 404, { detail: "Indisponível." });
     if (metodo === "GET") return json(res, 200, { restrito: u.restrito,
       itens: u.acessos.map(a => ({ ...a, situacao: situacaoAcesso(a) })) });
-    if (metodo === "PATCH") u.restrito = (await corpoJson(req)).restrito;
-    else if (!acesso[3]) {
+    if (metodo === "PATCH") {
+      const { restrito } = await corpoJson(req);
+      if (process.env.CONTA_INATIVA === "1" && restrito !== true) return recusarContaInativa();
+      u.restrito = restrito;
+    } else if (!acesso[3]) {
       const selecao = await corpoJson(req);
       if (selecao.empresa_ids.some(id => !conta.empresas.includes(id))) return json(res, 404, { detail: "Empresa não encontrada." });
       conceder(u, selecao, eu.nome);
@@ -1222,7 +1257,8 @@ const servidor = createServer(async (req, res) => {
     if (papel !== "gestor" && papel !== "analista") return json(res, 422, { detail: "Papel inválido." });
     if (eu.papel === "gestor" && papel !== "analista") return proibido("O gestor convida só analistas.");
     if (usuarios.has(alvo)) return json(res, 409, { detail: "Este e-mail já tem conta." });
-    if (conta.convites.some((c) => c.email === alvo)) return json(res, 409, { detail: "Já há um convite pendente para este e-mail." });
+    // como no backend: o convite novo cancela o pendente do mesmo e-mail, e o link antigo deixa de valer
+    conta.convites = conta.convites.filter((c) => c.email !== alvo);
     const convite = { id: randomUUID(), email: alvo, papel, acesso, criado_em: agora(), expira_em: new Date(Date.now() + 7 * 86400000).toISOString() };
     conta.convites.push(convite);
     const token = randomUUID();
@@ -1239,7 +1275,8 @@ const servidor = createServer(async (req, res) => {
   }
 
   // ----- importacao via IA (#224/#225): o bastante para ver as telas e remover uma linha. Um arquivo
-  // com "erro" no conteudo volta com a tabela de erros; qualquer outro vira um rascunho de exemplo. -----
+  // com "erro" no conteudo volta com a tabela de erros; qualquer outro vira um rascunho de exemplo, com
+  // seis linhas ou com quantas o arquivo pedir em "linhas": N (para ver as paginas da revisao, #730). -----
 
   if (rota("GET", "/importacoes-ia/prompt")) {
     return json(res, 200, { versao_schema: "1", versao_prompt: "1", prompt:
@@ -1248,17 +1285,21 @@ const servidor = createServer(async (req, res) => {
   if (rota("POST", "/importacoes-ia")) {
     const pedacos = [];
     for await (const p of req) pedacos.push(p);
-    if (Buffer.concat(pedacos).toString("utf8").includes("erro")) {
+    const conteudo = Buffer.concat(pedacos).toString("utf8");
+    if (conteudo.includes("erro")) {
       return json(res, 422, { detail: "O arquivo não passou na conferência", erros: [
         { lancamento: 4, caminho: "lancamentos[3].valor", mensagem: "O valor precisa ser um número, com ponto nos centavos." },
         { lancamento: 7, caminho: "lancamentos[6].data", mensagem: "A data precisa estar no formato AAAA-MM-DD." },
         { lancamento: null, caminho: "", mensagem: "O arquivo não traz o campo versao_schema." } ] });
     }
     const id = randomUUID();
-    importacoesIa.set(id, [["2026-10-01", "Mercado Sol · venda balcão", 1250], ["2026-10-01", "Tarifa bancária", -89.9],
+    const exemplo = [["2026-10-01", "Mercado Sol · venda balcão", 1250], ["2026-10-01", "Tarifa bancária", -89.9],
       ["2026-10-02", "Moinho Sul · NF 4821", -3480], ["2026-10-03", "Cielo · recebíveis", 6212.45],
-      ["2026-10-05", "Folha de outubro", -12400], ["2026-10-08", "iFood · repasse", 2845.3]]
-      .map(([data, descricao, valor], i) => ({ id: randomUUID(), numero: i + 1, data, descricao, valor })));
+      ["2026-10-05", "Folha de outubro", -12400], ["2026-10-08", "iFood · repasse", 2845.3]];
+    importacoesIa.set(id, Array.from({ length: Number(conteudo.match(/"linhas":\s*(\d+)/)?.[1] ?? exemplo.length) }, (_, i) => {
+      const [data, descricao, valor] = exemplo[i % exemplo.length];
+      return { id: randomUUID(), numero: i + 1, data, descricao, valor };
+    }));
     return json(res, 201, { importacao_id: id, quantidade_lancamentos: importacoesIa.get(id).length,
       ...saldoDaImportacao(importacoesIa.get(id)) });
   }
@@ -1361,7 +1402,8 @@ const servidor = createServer(async (req, res) => {
     }
     if (!itens) return json(res, 404, { detail: "Importação não encontrada." });
     const soma = (f) => itens.filter(f).reduce((t, l) => t + l.valor, 0).toFixed(2);
-    return json(res, 200, { importacao_id: umaImportacao[1], total: itens.length, itens, resumo: { quantidade: itens.length,
+    // `numero` e a posicao atual, como no backend: depois de uma remocao, as linhas seguintes descem uma
+    return json(res, 200, { ...pagina(itens.map((l, i) => ({ ...l, numero: i + 1 }))), importacao_id: umaImportacao[1], resumo: { quantidade: itens.length,
       total_entradas: soma((l) => l.valor > 0), total_saidas: soma((l) => l.valor < 0), periodo_inicio: itens[0]?.data ?? null,
       periodo_fim: itens.at(-1)?.data ?? null, expira_em: new Date(Date.now() + 7 * 864e5).toISOString(),
       ...saldoDaImportacao(itens) } });
@@ -1388,7 +1430,7 @@ const servidor = createServer(async (req, res) => {
     if (!l) return json(res, 404, { detail: "Lançamento não encontrado." });
     const c = await corpoJson(req);
     Object.assign(l, { data: c.data, descricao: c.descricao, valor: Number(c.valor) });
-    return json(res, 200, { lancamento: l, resumo: resumoIa(itens) });
+    return json(res, 200, { lancamento: { ...l, numero: itens.indexOf(l) + 1 }, resumo: resumoIa(itens) });
   }
   const confirmaIa = rota("POST", /^\/importacoes-ia\/([^/]+)\/confirmar$/);
   if (confirmaIa) {
@@ -1641,6 +1683,12 @@ const servidor = createServer(async (req, res) => {
         if (linha.status !== "divergente_valor") return json(res, 422, { detail: "Só dá para aceitar o valor do banco numa linha \"Valor diverge\"." });
         if (b.decisoes.get(`${bancoId}|${linha.chave}`)?.decisao?.tipo === "valor_do_banco_aceito") return json(res, 422, { detail: "Esta linha já está conciliada." });
       }
+      // qualquer uma das pontas presa pela aprovação barra as duas; a resposta é a da ponta presa
+      const presa = lados.find((linha) => presaPelaAprovacao(b.decisoes.get(`${bancoId}|${linha.chave}`)?.decisao));
+      if (presa) {
+        const recusa = decidir(b, eu, bancoId, presa.chave, tipo, texto);
+        return json(res, recusa.status, recusa.corpo);
+      }
       const lote = { id: randomUUID(), tamanho: 2 };
       const em = agora();
       const r = decidir(b, eu, bancoId, uma.chave, tipo, texto, em, lote);
@@ -1694,7 +1742,7 @@ const servidor = createServer(async (req, res) => {
       const linha = linhas.get(chave);
       if (!linha) { motivos.nao_encontrada++; continue; }
       if (linha.status.startsWith("match_")) { motivos.nao_diverge++; continue; }
-      if (APROVACAO && b.decisoes.get(`${bancoId}|${chave}`)?.decisao?.situacao === "aprovada") { motivos.aprovada++; continue; }
+      if (presaPelaAprovacao(b.decisoes.get(`${bancoId}|${chave}`)?.decisao)) { motivos.aprovada++; continue; }
       validas.push(chave);
     }
     const lote = validas.length ? { id: randomUUID(), tamanho: validas.length } : null;
@@ -1827,10 +1875,18 @@ const servidor = createServer(async (req, res) => {
 
   if (rota("GET", "/execucoes")) {
     const banco = q.get("extrato_banco_id");
-    return json(res, 200, pagina(b.execucoes.filter((e) => !banco || e.extrato_banco_id === banco).map((e) => comDecisoes(b, e))));
+    const competencia = q.get("competencia");
+    if (competencia !== null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(competencia)) {
+      return json(res, 422, { detail: "A competência deve estar no formato AAAA-MM, com mês de 01 a 12." });
+    }
+    return json(res, 200, pagina(b.execucoes.filter((e) =>
+      (!banco || e.extrato_banco_id === banco) &&
+      (!competencia || (e.periodo_inicio && e.periodo_inicio.startsWith(competencia)))
+    ).map((e) => comDecisoes(b, e))));
   }
 
   if (rota("GET", "/fechamentos")) {
+    if (fechamentosFora) return json(res, 503, { detail: "Fora do ar." });
     const competencia = q.get("competencia");
     const lista = [...b.fechamentos.entries()]
       .filter(([c]) => !competencia || c === competencia)
@@ -2022,6 +2078,25 @@ novaEmpresa(vila, "e0000000-0000-4000-8000-000000000009", "Mercado Vila Nova Ltd
 novoUsuario(vila, "d0000000-0000-4000-8000-000000000009", "Rita", "acabou@mercadovila.com.br", "admin");
 
 if (PIOR_CASO) semearPiorCaso();
+if (HISTORICO_LONGO) semearHistoricoLongo(HISTORICO_LONGO);
+
+/** Conciliações de meses seguidos, da mais antiga para a mais nova (a ordem de `/execucoes`). `longo@caso.test`, senha de sempre. */
+function semearHistoricoLongo(meses) {
+  const conta = novaConta("c0000000-0000-4000-8000-0000000000c1", "Histórico Longo", "ativo", "avancado");
+  const empresa = novaEmpresa(conta, "e0000000-0000-4000-8000-0000000c0001", "Histórico Longo Ltda", "87000000000170");
+  novoUsuario(conta, "d0000000-0000-4000-8000-0000000000c1", "Lara Longo", "longo@caso.test", "admin");
+  for (let atras = meses - 1; atras >= 0; atras--) {
+    const mes = new Date(Date.UTC(2026, 10 - atras, 1)).toISOString().slice(0, 7);
+    ["itau", "bradesco", "sicredi"].forEach((banco, i) => {
+      const feitaEm = new Date(Date.UTC(2026, 11 - atras, 3 + 2 * i, 13)).toISOString();
+      const linhas = ["data;descricao;valor", `${mes}-05;Aluguel;-1500.00`, `${mes}-12;Recebimento;${900 + i}.00`];
+      const lado = (origem, texto) => registrarExtrato(empresa, `${origem}-${banco}-${mes}.csv`, origem, Buffer.from(texto.join("\n")), feitaEm);
+      // a última conciliação de cada mês fica com uma divergência
+      const doSistema = lado("sistema", i === 2 ? linhas.slice(0, 2) : linhas);
+      executar(empresa, lado("banco", linhas), doSistema, feitaEm);
+    });
+  }
+}
 
 /**
  * Duas contas para testar a interface com dados extremos que acontecem de verdade (o backend não limita

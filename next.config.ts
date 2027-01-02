@@ -1,4 +1,6 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
+import { opcoesDoBuildDoSentry } from "./lib/sentry-build";
 
 const nextConfig: NextConfig = {
   // o indicador do next dev nasce no canto inferior esquerdo, em cima da conta
@@ -19,6 +21,13 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "4.5mb",
     },
   },
+  async redirects() {
+    // atalhos públicos: o destino é fixo, sem login. /sobre fica de fora: a landing não tem seção Sobre.
+    return [
+      { source: "/precos", destination: "/#preco", permanent: true },
+      { source: "/seguranca", destination: "/privacidade#seguranca", permanent: true },
+    ];
+  },
   async headers() {
     return [
       {
@@ -33,7 +42,7 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           {
             key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=(), browsing-topics=()",
+            value: "camera=(), microphone=(), geolocation=()",
           },
           // dois anos, o mesmo que a Vercel manda nos domínios dela; sem
           // includeSubDomains, que prenderia qualquer subdomínio ao HTTPS
@@ -58,4 +67,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, opcoesDoBuildDoSentry());

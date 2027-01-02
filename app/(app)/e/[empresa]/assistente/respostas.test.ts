@@ -18,6 +18,11 @@ describe("perguntaSoDoMes", () => {
   it("vira pergunta sobre os números só quando há um mês para conferir", () => {
     expect(assuntoDoMes("e agosto?", "setembro")).toBe("resumo");
     expect(assuntoDoMes("e agosto?")).toBeNull();
+    // o cedilha: a pergunta é comparada sem acento, e o mês também
+    expect(assuntoDoMes("Quanto bateu em março?", "março")).toBe("resumo");
+    expect(assuntoDoMes("Quanto bateu com o Marco?", "março")).toBeNull();
+    // com dois meses na pergunta continua sendo sobre os números, e a trava de dados do assistente vale
+    expect(assuntoDoMes("Paguei 12.604,00 em setembro, e em agosto?", "setembro")).toBe("resumo");
   });
 });
 
@@ -69,7 +74,7 @@ function contexto(linhas = LINHAS, naoLidas: VisaoGeral["arquivosComLinhasNaoLid
 
 describe("montarContexto", () => {
   it("não tem contexto sem conciliação", () => {
-    expect(montarContexto({ execucoes: [], total: 0, recente: null, arquivosComLinhasNaoLidas: [] })).toBeNull();
+    expect(montarContexto({ recente: null, arquivosComLinhasNaoLidas: [] })).toBeNull();
   });
 
   it("lê o mês e os números da conciliação mais recente", () => {
@@ -85,7 +90,7 @@ describe("montarContexto", () => {
     });
   });
 
-  it("'casaram sozinhos' e a taxa contam só o motor, sem o par com o valor do banco aceito (backend #217)", () => {
+  it("'conciliados automaticamente' e a taxa contam só o motor, sem o par com o valor do banco aceito (backend #217)", () => {
     const aceito = { tipo: "valor_do_banco_aceito" as const, texto: null, autor: "Ana", em: "2026-09-30T13:12:00Z", rodada: 1, situacao: "aprovada" as const, loteId: "lote-1", loteTamanho: 2 };
     const ctx = contexto([
       linha("m1", "match_exato", 100, 100),
@@ -93,9 +98,9 @@ describe("montarContexto", () => {
       { ...linha("s1", "divergente_valor", null, -12604), decisao: aceito },
       linha("x1", "sem_correspondencia", 50, null),
     ]);
-    // o "% conciliado" conta o par aceito (2 de 4); o "casaram sozinhos", só o motor (1 de 4)
+    // o "% conciliado" conta o par aceito (2 de 4); o "conciliados automaticamente", só o motor (1 de 4)
     expect(ctx).toMatchObject({ processados: 4, batidos: 1, taxa: 50, taxaDoMotor: 25 });
-    expect(texto("resumo do mês", ctx)).toContain("1 casou sozinho (25,0%)");
+    expect(texto("resumo do mês", ctx)).toContain("1 conciliado automaticamente (25,0%)");
     expect(saudacao(ctx)).toContain("Setembro está 50,0% conciliado.");
   });
 
@@ -134,7 +139,7 @@ describe("responder", () => {
   it("resume o mês com os números reais", () => {
     const resposta = responder("Resumo de setembro", contexto())!;
     expect(texto("Resumo de setembro", contexto())).toBe(
-      "Setembro: 6 lançamentos. 3 casaram sozinhos (50,0%). Ficaram R$ 4.261 em aberto, em 3 linhas.",
+      "Setembro: 6 lançamentos. 3 conciliados automaticamente (50,0%). Ficaram R$ 4.261 em aberto, em 3 linhas.",
     );
     expect(resposta.link).toEqual({ href: "/conciliacoes/banco-1?sistema=sistema-1", rotulo: "Abrir a conciliação" });
   });
@@ -166,6 +171,38 @@ describe("responder", () => {
 
   it("indica que o mês em foco já foi fechado", () => {
     expect(responder("O que falta para fechar?", { ...contexto(), fechado: true })?.texto).toBe("Mês fechado.");
+  });
+
+  it("não declara o mês pronto quando há aprovações ou outras conciliações sem linhas detalhadas", () => {
+    const resolvida = contexto([linha("l1", "match_exato", 100, 100)]);
+    const pendente = { ...resolvida, aguardandoAprovacao: 1 };
+    expect(saudacao(pendente)).toContain("1 decisão aguarda aprovação");
+    expect(responder("O que falta para fechar?", pendente)?.texto).toContain("1 decisão aguarda aprovação");
+
+    // com decisão por tomar, a aprovação pendente não a esconde
+    const asDuas = { ...contexto(), aguardandoAprovacao: 1 };
+    for (const dita of [saudacao(asDuas), texto("O que falta para fechar?", asDuas)]) {
+      expect(dita).toContain("1 decisão aguarda aprovação");
+    }
+    expect(saudacao(asDuas)).toContain(saudacao(contexto()));
+    expect(texto("O que falta para fechar?", asDuas)).toContain(texto("O que falta para fechar?", contexto()));
+
+    const varias = { ...resolvida, pendenciasEmOutras: 0 };
+    expect(responder("O que falta para fechar?", varias)).toMatchObject({
+      texto: expect.stringContaining("Confira o mês em Fechamentos"),
+      link: { href: "/fechamentos" },
+    });
+    for (const pergunta of ["Tarifas", "Duplicidades", "Explique a maior divergência"]) {
+      expect(texto(pergunta, varias)).toContain("na conciliação mais recente de setembro");
+    }
+  });
+
+  it("preserva valores e categorias do par identificado mesmo com pendências em outras conciliações", () => {
+    const varias = { ...contexto(), pendenciasEmOutras: 2 };
+    const resposta = texto("Por que sobrou R$ 4.261?", varias);
+    expect(resposta).toContain("2 pendências nas demais");
+    expect(resposta).toContain("R$ 4.261 em aberto");
+    expect(resposta).toContain("Tarifa bancária");
   });
 
   it("lembra das linhas não lidas, que ficam fora da conta", () => {
@@ -220,6 +257,7 @@ describe("responder", () => {
     expect(responder("e agosto?", contexto())).toEqual({
       texto: "Por enquanto eu leio só a conciliação mais recente, a de setembro. Se agosto foi conciliado, ele está no Histórico.",
       link: { href: "/historico", rotulo: "Abrir o Histórico" },
+      naoSabe: true,
     });
     expect(responder("E março?", contexto())!.texto).toContain("Se março foi conciliado");
     expect(responder("Como envio o extrato de agosto?", contexto())).toBeNull();
@@ -273,20 +311,20 @@ describe("concordância", () => {
 
   it("resume no singular uma linha casada, uma sobra sem dinheiro e uma linha não lida", () => {
     expect(texto("Resumo de setembro", contexto([casada("l1"), semDinheiro("l2")], umaNaoLida))).toBe(
-      "Setembro: 2 lançamentos. 1 casou sozinho (50,0%). Sobrou 1 linha, sem dinheiro em aberto. Atenção: 1 linha de erp.csv não foi lida e ficou fora da conta.",
+      "Setembro: 2 lançamentos. 1 conciliado automaticamente (50,0%). Sobrou 1 linha, sem dinheiro em aberto. Atenção: 1 linha de erp.csv não foi lida e ficou fora da conta.",
     );
   });
 
   it("resume no plural com duas linhas de cada", () => {
     const linhas = [casada("l1"), casada("l2"), semDinheiro("l3"), semDinheiro("l4")];
     expect(texto("Resumo de setembro", contexto(linhas, duasNaoLidas))).toBe(
-      "Setembro: 4 lançamentos. 2 casaram sozinhos (50,0%). Sobraram 2 linhas, sem dinheiro em aberto. Atenção: 2 linhas de erp.csv não foram lidas e ficaram fora da conta.",
+      "Setembro: 4 lançamentos. 2 conciliados automaticamente (50,0%). Sobraram 2 linhas, sem dinheiro em aberto. Atenção: 2 linhas de erp.csv não foram lidas e ficaram fora da conta.",
     );
   });
 
   it("resume com zero linhas casadas no plural, sem aviso quando tudo foi lido", () => {
     expect(texto("Resumo de setembro", contexto([semDinheiro("l1"), semDinheiro("l2")]))).toBe(
-      "Setembro: 2 lançamentos. 0 casaram sozinhos (0,0%). Sobraram 2 linhas, sem dinheiro em aberto.",
+      "Setembro: 2 lançamentos. 0 conciliados automaticamente (0,0%). Sobraram 2 linhas, sem dinheiro em aberto.",
     );
   });
 
@@ -299,6 +337,13 @@ describe("concordância", () => {
     );
   });
 
+  it("só com linha não lida, leva a Extratos já em \"Com problema\" (#714)", () => {
+    expect(responder("O que falta para fechar?", contexto([casada("l1")], umaNaoLida))?.link).toEqual({
+      href: "/extratos?filtro=problema",
+      rotulo: "Ver os extratos",
+    });
+  });
+
   it("avisa de duas linhas não lidas no que falta para fechar", () => {
     expect(texto("O que falta para fechar?", contexto([casada("l1")], duasNaoLidas))).toBe(
       "Nenhuma pendência. Atenção: 2 linhas de erp.csv não foram lidas e ficaram fora da conta.",
@@ -307,10 +352,10 @@ describe("concordância", () => {
 
   it("fala de uma tarifa no singular e de duas no plural", () => {
     expect(texto("e as tarifas?", contexto([tarifa("l1")]))).toBe(
-      "1 tarifa bancária em setembro, somando R$ 45. Está no extrato do banco e não no sistema de gestão. É a sobra que o Ledgr já sabe explicar, por isso tem categoria própria.",
+      "1 tarifa bancária em setembro, somando R$ 45. Está no extrato do banco e não no extrato do sistema. É a sobra que o Ledgr já sabe explicar, por isso tem categoria própria.",
     );
     expect(texto("e as tarifas?", contexto([tarifa("l1"), tarifa("l2")]))).toBe(
-      "2 tarifas bancárias em setembro, somando R$ 90. Estão no extrato do banco e não no sistema de gestão. É a sobra que o Ledgr já sabe explicar, por isso tem categoria própria.",
+      "2 tarifas bancárias em setembro, somando R$ 90. Estão no extrato do banco e não no extrato do sistema. É a sobra que o Ledgr já sabe explicar, por isso tem categoria própria.",
     );
   });
 });

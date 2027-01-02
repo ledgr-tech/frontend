@@ -135,6 +135,8 @@ export function ImportarDoSistema({
       // página inteira de propósito: na navegação do cliente, o painel do detalhe da linha
       // intercepta /conciliacoes/nova/ia como linha "ia" da conciliação "nova" (#260)
       const destino = comEmpresa(empresaAtiva?.id ?? "", `/conciliacoes/nova/ia/${resultado.dados.importacaoId}`);
+      // a tela já disse que o arquivo do banco se perde (temArquivoBanco): o navegador não pergunta de novo
+      window.addEventListener("beforeunload", (evento) => evento.stopImmediatePropagation(), { capture: true, once: true });
       window.location.assign(destino);
       return;
     }
@@ -167,9 +169,9 @@ export function ImportarDoSistema({
   if (!configurada) {
     return (
       <section className="nova-sistema-card" aria-labelledby={idTitulo}>
-        <h3 id={idTitulo} className="font-titulo">
+        <h2 id={idTitulo} className="font-titulo">
           Importar de um sistema
-        </h3>
+        </h2>
         {gerencia ? (
           <>
             <p>Busque o extrato do sistema direto pelo mês da conciliação, sem baixar arquivo.</p>
@@ -193,9 +195,9 @@ export function ImportarDoSistema({
 
   return (
     <section className="nova-sistema-card" aria-labelledby={idTitulo}>
-      <h3 id={idTitulo} className="font-titulo">
+      <h2 id={idTitulo} className="font-titulo">
         Importar de um sistema
-      </h3>
+      </h2>
       <p>
         Busque o extrato do sistema direto pelo período da conciliação. Você confere as linhas antes de confirmar.
       </p>
@@ -410,7 +412,7 @@ export function ImportarDoSistema({
                       erro={falha.erro}
                       erros={falha.erros}
                       totalErros={falha.totalErros}
-                      nivelTitulo="h4"
+                      nivelTitulo="h3"
                       orientacao="Confira os pontos abaixo na resposta do sistema de gestão e tente de novo, ou envie o arquivo CSV."
                     />
                   </>

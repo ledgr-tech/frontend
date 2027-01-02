@@ -21,6 +21,8 @@ The detail of each area lives in `docs/superpowers/arquitetura/`. **Before chang
 | `assinatura-e-cobranca.md` | Billing flag (`cobranca_habilitada`), Stripe checkout, plans (the 14-day trial and `/plano` are in `ajuda-e-primeiro-uso.md`, "First use") |
 | `ajuda-e-primeiro-uso.md` | Signup steps, mascot tutorials, Central de ajuda (`paginas.ts`, figures, recordings), Novidades (`/novidades`), `FalhaAoCarregar` |
 | `admin.md` | `/admin` city/state and payments (inactivating an account: `sessao-e-conta.md`) |
+| `desempenho.md` | What keeps the first load light: `globals.css` split per route group at build time, Motion and Sentry imports, the landing's progressive opening, how to measure, motion between screens and on scroll |
+| `seguranca.md` | Security rules (OWASP Top 10:2025) and the map of where each control lives; read before touching session, permission, route, upload, redirect, header, env var or dependency |
 
 Rules that apply across areas (the area files have the detail and the exceptions):
 
@@ -30,14 +32,14 @@ Rules that apply across areas (the area files have the detail and the exceptions
 - Admin/gestor-only actions use `podeFecharMes`/`usePodeFechar` and refuse the analista with 403 before calling the backend; the backend's lock is the one that counts.
 - Backend flags: each area says how the screen learns a feature is on (a field `=== true`, a key that comes, the route answering, or the first refusal). The demo account is refused before the backend only where an area says so.
 - A failed load is never shown as a good state (#457 and the unread lines are the cases written down): no "month open", "ready to close" or "no unread lines" when the call failed. A screen that fails uses `FalhaAoCarregar`; a failed piece of a screen is one line with "Tentar de novo".
-- What reaches the AI provider is in `ia-e-conexoes.md`: the help assistant never sends entry descriptions or the month's numbers unless `LEDGR_ASSISTENTE_DADOS=1`; the MCP connections deliver data to the AI under the customer's own account.
+- What reaches the AI provider is in `ia-e-conexoes.md`: the help assistant never sends the explanations, which carry entry descriptions, and sends questions about the month's numbers only with `LEDGR_ASSISTENTE_DADOS=1`; the MCP connections deliver data to the AI under the customer's own account.
 - A 403 with `codigo: "conta_inativa"` shows the backend's text, never a role message (`ehContaInativa`).
 - Every "Ver planos" or link to Assinatura follows `useCobranca()`: billing is off in production.
-- Changing a screen can break the Central de ajuda: `data-figura`/`data-tutorial` marks are checked by `demonstracao.test.ts`, and a changed screen is recorded again (`ajuda-e-primeiro-uso.md`). Help text for a feature behind an off flag waits (or stays commented out in `paginas.ts`) until the flag goes on.
+- Changing a screen can break the Central de ajuda: `data-passo`/`data-figura` marks in the captures (`public/ajuda/`) are checked by `demonstracao.test.ts` (`data-tutorial`, on the screens, anchors the mascot tutorial and the recorder (`scripts/ajuda-videos/gravar.mjs`), and is not checked there), and a changed screen is recorded again (`ajuda-e-primeiro-uso.md`). Help text for a feature behind an off flag waits (or stays commented out in `paginas.ts`) until the flag goes on.
 
 - **The upload → conciliation flow is real.** `lib/backend.ts` is the only place that talks to the FastAPI backend (`LEDGR_API_URL`), always server-side, always with a `Authorization: Bearer <jwt>` built from the session cookie. Screens reach it through Server Actions (`app/(app)/e/[empresa]/conciliacoes/acoes.ts`), never with `fetch` from the browser. The exceptions are file downloads: binary files can't come back through a Server Action, so `app/api/conciliacoes/[id]/exportar/route.ts` (CSV export; decoding as text drops the UTF-8 BOM, and Excel then breaks the accents) and `app/api/extratos/[id]/arquivo-original/route.ts` (original statement file) are Route Handlers that call `baixarDoBackend` and pass the bytes through untouched.
-- **Still mocked, because the backend has no endpoint for it:** the Avisos (`avisos.ts`: the backend has no notifications). Screens showing backend data hide mocked write actions instead of pretending to save.
-- `lib/mock-data.ts` still backs everything in the list above. When a real endpoint shows up, the swap point is named in a `ponytail:` comment next to the mock call.
+- **The Avisos are real data, built in the front:** the backend has no notifications, so `avisosDoMes` (`avisos.ts`) derives them from the conciliations the backend returns, and which ones were read stays in `localStorage`. Screens showing backend data hide mocked write actions instead of pretending to save.
+- `lib/mock-data.ts` still holds the old browser-only mock conciliations (their id is not a UUID, and nothing in the app creates them any more), read by `usar-conciliacao.ts`, `[id]/decidir.ts` and `[id]/[linha]/detalhe.tsx`, and exports shared types and `formatarMoeda`.
 - **Novidades is front-only** (#590): the customer changelog at `/novidades`, with the data and the rules for writing a note in `lib/novidades.ts`; detail in `ajuda-e-primeiro-uso.md`.
 
 ## Decision history

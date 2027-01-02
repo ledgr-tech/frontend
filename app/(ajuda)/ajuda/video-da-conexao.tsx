@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import { useAbaVisivel } from "@/lib/use-aba-visivel";
 import { useInView } from "motion/react";
 import { useMovimentoReduzido } from "@/app/reveal";
 import { JanelaDaIa, type EstadoDoChat } from "@/app/chat-de-ia";
@@ -108,6 +109,7 @@ export function VideoDaConexao({ ia, endereco }: { ia: AbaDoPasso["id"]; enderec
   const reduzido = useMovimentoReduzido(false);
   const quadro = useRef<HTMLDivElement>(null);
   const naTela = useInView(quadro, { amount: 0.4 });
+  const abaVisivel = useAbaVisivel();
   const [t, setT] = useState(0);
   const [tocando, setTocando] = useState(true);
   const [cenaParada, setCenaParada] = useState(3);
@@ -120,10 +122,10 @@ export function VideoDaConexao({ ia, endereco }: { ia: AbaDoPasso["id"]; enderec
   }
 
   useEffect(() => {
-    if (reduzido || !tocando || !naTela) return;
+    if (reduzido || !tocando || !naTela || !abaVisivel) return;
     const relogio = setInterval(() => setT((agora) => (agora + 40 >= VOLTA ? 0 : agora + 40)), 40);
     return () => clearInterval(relogio);
-  }, [reduzido, tocando, naTela]);
+  }, [reduzido, tocando, naTela, abaVisivel]);
 
   const instante = reduzido ? PARADO[cenaParada] : t;
   const q = quadroDoVideo(instante, iaDoVideo, endereco ?? "https://…/mcp");

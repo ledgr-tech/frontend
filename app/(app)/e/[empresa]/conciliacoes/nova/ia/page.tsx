@@ -1,6 +1,8 @@
 import LinkDoApp from "@/lib/link-do-app";
-import { TransicaoEntrePaginas } from "../../../../../../transicao-de-tela";
+import { redirecionarNoApp } from "@/lib/rotas-servidor";
+import { TelaCarregada, TransicaoEntrePaginas } from "../../../../../../transicao-de-tela";
 import { Cabecalho } from "../../../cabecalho";
+import { FalhaAoCarregar } from "../../../falha-ao-carregar";
 import { carregarPromptIa } from "./acoes";
 import { ImportarViaIa } from "./importar-via-ia";
 
@@ -11,8 +13,9 @@ import { ImportarViaIa } from "./importar-via-ia";
  */
 export default async function ImportarViaIaPage() {
   const prompt = await carregarPromptIa();
+  if (!prompt.ok && prompt.status === 401) await redirecionarNoApp("/login");
   return (
-    <div className="nova-tela">
+    <TelaCarregada className="nova-tela">
       {/* chega aqui por página inteira (#260): a transição do navegador também precisa ser pedida deste lado */}
       <TransicaoEntrePaginas />
       <Cabecalho
@@ -26,11 +29,11 @@ export default async function ImportarViaIaPage() {
       />
       {prompt.ok ? (
         <ImportarViaIa prompt={prompt.dados} />
+      ) : prompt.status === 404 ? (
+        <p style={{ padding: "48px 0" }}>A importação via IA ainda não está disponível.</p>
       ) : (
-        <p role={prompt.status === 404 ? undefined : "alert"} style={{ padding: "48px 0" }}>
-          {prompt.status === 404 ? "A importação via IA ainda não está disponível." : prompt.erro}
-        </p>
+        <FalhaAoCarregar oQue="a importação via IA" status={prompt.status} voltar={null} />
       )}
-    </div>
+    </TelaCarregada>
   );
 }

@@ -15,8 +15,8 @@ vi.mock("../acoes", () => ({
   aceitarConviteComGoogle: (...args: unknown[]) => aceitarConviteComGoogle(...args),
 }));
 
-const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const replace = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
 
 const CONVITE = { email: "ana@x.com", razaoSocial: "Padaria Ltda", valeAte: "23/10/2026" };
 const SEM_GOOGLE = { ligado: false, erro: null };
@@ -46,6 +46,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   abrirLink("/");
 });
 
@@ -56,19 +57,45 @@ describe("AceitarConvite", () => {
     expect(await screen.findByRole("heading", { name: "Entrar na Padaria Ltda" })).toBeInTheDocument();
     expect(screen.getByText("ana@x.com")).toBeInTheDocument();
     expect(screen.getByText("O convite vale até 23/10/2026")).toBeInTheDocument();
-    expect(window.location.hash).toBe("");
+    await waitFor(() => expect(window.location.hash).toBe(""));
     expect(window.location.pathname).toBe("/aceitar-convite");
     expect(consultarConvite).toHaveBeenCalledWith("tok");
   });
 
-  it("sem token não consulta nem mostra formulário", async () => {
+  // recarregar a página cai aqui: o token já saiu do endereço, e o convite pode continuar valendo
+  it("sem token manda abrir de novo o link do e-mail, sem dizer que o convite expirou", async () => {
     abrirLink("/aceitar-convite");
     render(<AceitarConvite conectadoComo={null} google={SEM_GOOGLE} />);
 
-    expect(await screen.findByText(INVALIDO)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Abra de novo o link do e-mail." })).toBeInTheDocument();
+    expect(screen.getByText(/o endereço desta página não guarda o código do convite/)).toBeInTheDocument();
+    expect(screen.queryByText(INVALIDO)).not.toBeInTheDocument();
+    expect(document.querySelector('img[src*="mascote-relogio"]')).toBeNull();
     expect(screen.getByRole("link", { name: "Ir para o login" })).toHaveAttribute("href", "/login");
     expect(screen.queryByLabelText("Senha")).not.toBeInTheDocument();
     expect(consultarConvite).not.toHaveBeenCalled();
+  });
+
+  // o roteador do Next só vê a troca de endereço depois do próprio efeito, que roda por último na montagem; antes
+  // disso ele guardaria o endereço com o código e o traria de volta em "Sair e continuar", que mexe nos cookies
+  it("só apaga o código do endereço com a página já montada", async () => {
+    const replaceState = vi.spyOn(window.history, "replaceState");
+    render(<AceitarConvite conectadoComo="bia@y.com" google={SEM_GOOGLE} />);
+    expect(replaceState).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(window.location.hash).toBe(""));
+    replaceState.mockRestore();
+  });
+
+  it("o link colado na mesma aba, que só troca o fragmento, abre a página de novo", async () => {
+    abrirLink("/aceitar-convite");
+    render(<AceitarConvite conectadoComo={null} google={SEM_GOOGLE} />);
+    await screen.findByRole("heading", { name: "Abra de novo o link do e-mail." });
+
+    const reload = vi.fn();
+    vi.stubGlobal("location", { hash: "#token=tok", reload });
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(reload).toHaveBeenCalledOnce();
   });
 
   it("convite inválido não mostra formulário", async () => {
@@ -99,6 +126,35 @@ describe("AceitarConvite", () => {
     expect(aceitarConvite).not.toHaveBeenCalled();
   });
 
+  it("diz a regra da senha antes do envio e marca quando ela é atendida, como no cadastro", async () => {
+    render(<AceitarConvite conectadoComo={null} google={SEM_GOOGLE} />);
+    const senha = await screen.findByLabelText("Senha");
+    expect(senha).toHaveAccessibleDescription("Pelo menos 8 caracteres");
+
+    await userEvent.setup().type(senha, "12345678");
+    expect(senha).toHaveAccessibleDescription("Pelo menos 8 caracteres (atendido)");
+  });
+
+  it.each([
+    ["o nome que falta", " ", "senha-boa-1", "senha-boa-1", "Seu nome"],
+    ["a senha curta", "Ana", "curta", "curta", "Senha"],
+    ["a repetição que não bate", "Ana", "senha-boa-1", "outra-senha-1", "Repita a senha"],
+  ])("leva o foco ao campo com erro: %s", async (_caso, nome, senha, confirmacao, campo) => {
+    render(<AceitarConvite conectadoComo={null} google={SEM_GOOGLE} />);
+    await preencher(nome, senha, confirmacao);
+    expect(screen.getByLabelText(campo)).toHaveFocus();
+  });
+
+  it.each([
+    ["nome_invalido", "Seu nome"],
+    ["senha_invalida", "Senha"],
+  ])("leva o foco ao campo que o backend recusou (%s), com ele ligado de novo", async (erro, campo) => {
+    aceitarConvite.mockResolvedValue({ ok: false, erro });
+    render(<AceitarConvite conectadoComo={null} google={SEM_GOOGLE} />);
+    await preencher("Ana", "senha-boa-1");
+    await waitFor(() => expect(screen.getByLabelText(campo)).toHaveFocus());
+  });
+
   it("pede o nome", async () => {
     render(<AceitarConvite conectadoComo={null} google={SEM_GOOGLE} />);
     const user = userEvent.setup();
@@ -116,7 +172,8 @@ describe("AceitarConvite", () => {
 
     await preencher(" Ana ", "senha-boa-1");
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/visao-geral"));
+    // replace: o Voltar não pode trazer de volta um convite já aceito, sem o código no endereço
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/visao-geral"));
     expect(aceitarConvite).toHaveBeenCalledWith("tok", "ana@x.com", "Ana", "senha-boa-1");
   });
 
@@ -126,7 +183,7 @@ describe("AceitarConvite", () => {
 
     await preencher("Ana", "senha-boa-1");
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/login"));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
   });
 
   it("e-mail já cadastrado manda para o login", async () => {
@@ -306,11 +363,12 @@ describe("AceitarConvite", () => {
       await screen.findByText("Você está conectado como bia@y.com. Para aceitar este convite, saia primeiro."),
     ).toBeInTheDocument();
     expect(consultarConvite).not.toHaveBeenCalled();
-    expect(window.location.hash).toBe("");
+    await waitFor(() => expect(window.location.hash).toBe(""));
 
     await user.click(screen.getByRole("button", { name: "Sair e continuar" }));
 
     expect(await screen.findByLabelText("Senha")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
     expect(sairParaAceitarConvite).toHaveBeenCalledTimes(1);
     expect(consultarConvite).toHaveBeenCalledWith("tok");
   });

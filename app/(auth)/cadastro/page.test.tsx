@@ -48,7 +48,9 @@ async function preencher(user: Usuario, valores: Record<string, string>) {
 }
 
 async function continuar(user: Usuario) {
-  await user.click(screen.getByRole("button", { name: "Continuar" }));
+  const botao = screen.queryByRole("button", { name: "Continuar" })
+    ?? screen.getByRole("button", { name: "Concluir cadastro" });
+  await user.click(botao);
 }
 
 const ACESSO = { "Seu nome": "Ana Souza", "E-mail": "financeiro@telhacerta.com.br", Senha: "conciliar2026" };
@@ -87,6 +89,51 @@ describe("CadastroPage", () => {
     expect(screen.getByRole("list", { name: "Etapas do cadastro" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Voltar" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/login");
+    expect(screen.queryByRole("button", { name: "Continuar com o Google" })).not.toBeInTheDocument();
+  });
+
+  it("offers Google at the start only when Google sign-in is on, and reuses the existing flow", async () => {
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_GOOGLE", "1");
+    entrarComGoogle.mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    render(<CadastroPage />);
+    await user.click(screen.getByRole("button", { name: "Continuar com o Google" }));
+    // cadastro novo: a escolha de sessão de um login abandonado não vale aqui
+    expect(entrarComGoogle.mock.calls).toEqual([[null, true]]);
+    expect(cadastrar).not.toHaveBeenCalled();
+    const continuar = screen.getByRole("button", { name: "Continuar" });
+    const google = screen.getByRole("button", { name: "Continuar com o Google" });
+    expect(continuar).toBeDisabled();
+    expect(google).toBeDisabled();
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
+    expect(continuar).toBeEnabled();
+    expect(google).toBeEnabled();
+  });
+
+  it("libera o cadastro por senha quando o Google falha e limpa o aviso ao avançar", async () => {
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_GOOGLE", "1");
+    entrarComGoogle.mockRejectedValueOnce(new Error("rede"));
+    const user = userEvent.setup();
+    render(<CadastroPage />);
+    await user.click(screen.getByRole("button", { name: "Continuar com o Google" }));
+    const erro = /Não foi possível entrar com o Google/;
+    expect(await screen.findByText(erro)).toBeInTheDocument();
+    await preencher(user, ACESSO);
+    await continuar(user);
+    await user.click(await screen.findByRole("button", { name: "Voltar" }));
+    expect(screen.queryByText(erro)).not.toBeInTheDocument();
+  });
+
+  it("does not offer Google on the company step after the password access", async () => {
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_GOOGLE", "1");
+    const user = userEvent.setup();
+    render(<CadastroPage />);
+    await preencher(user, ACESSO);
+    await continuar(user);
+    expect(await screen.findByLabelText("Razão social")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Continuar com o Google" })).not.toBeInTheDocument();
   });
 
   it("types the step title, with the underline following it and then returning to its resting width", () => {
@@ -128,27 +175,19 @@ describe("CadastroPage", () => {
     expect(titulo()).toHaveTextContent(PASSOS[0].titulo);
   });
 
-  it("walks through the company and management-system steps, without the bank step", async () => {
+  it("walks through the company step, without the bank or management-system steps", async () => {
     const user = userEvent.setup();
     render(<CadastroPage />);
 
     await preencher(user, ACESSO);
     await continuar(user);
     expect(titulo()).toHaveTextContent("Vamos cadastrar a empresa.");
-    expect(screen.getByText("Passo 2 de 3")).toBeInTheDocument();
+    expect(screen.getByText("Passo 2 de 2")).toBeInTheDocument();
     expect(screen.getByText(PASSOS[1].dicaTitulo ?? "")).toBeInTheDocument();
-
-    await preencher(user, EMPRESA);
-    await continuar(user);
-    expect(titulo()).toHaveTextContent("E o sistema de gestão?");
-    expect(screen.getByText("Passo 3 de 3")).toBeInTheDocument();
     expect(screen.queryByText("Qual banco você vai conciliar?")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Conta corrente")).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/o CSV exportado dele também funciona\./),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText("E-mail do responsável")).toHaveValue("financeiro@telhacerta.com.br");
-    expect(screen.getByLabelText("Sistema de gestão")).toHaveAttribute("placeholder", "Omie, Bling, Tiny, outro…");
+    expect(screen.queryByLabelText("Sistema de gestão")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("E-mail do responsável")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Concluir cadastro" })).toBeInTheDocument();
   });
 
@@ -209,6 +248,16 @@ describe("CadastroPage", () => {
     expect(screen.queryByText(/Ao continuar, você aceita os/)).not.toBeInTheDocument();
   });
 
+  it("o CNPJ colado com espaços em volta chega inteiro", async () => {
+    const user = userEvent.setup();
+    render(<CadastroPage />);
+    await preencher(user, ACESSO);
+    await continuar(user);
+    await user.click(screen.getByLabelText("CNPJ"));
+    await user.paste("  12.345.678/0001-95 ");
+    expect(screen.getByLabelText("CNPJ")).toHaveValue("12.345.678/0001-95");
+  });
+
   it("formats the CNPJ while typing and checks that it has 14 characters", async () => {
     const user = userEvent.setup();
     render(<CadastroPage />);
@@ -223,7 +272,7 @@ describe("CadastroPage", () => {
     await user.type(screen.getByLabelText("CNPJ"), "95");
     expect(screen.getByLabelText("CNPJ")).toHaveValue("12.345.678/0001-95");
     await continuar(user);
-    expect(titulo()).toHaveTextContent("E o sistema de gestão?");
+    await waitFor(() => expect(cadastrar).toHaveBeenCalled());
   });
 
   // o mesmo cálculo do backend: sem ele, o CNPJ errado só aparecia depois dos três passos
@@ -254,23 +303,7 @@ describe("CadastroPage", () => {
     expect(screen.getByLabelText("CNPJ")).toHaveValue("12.ABC.345/01DE-35");
     expect(screen.getByLabelText("CNPJ")).not.toHaveAttribute("inputmode", "numeric");
     await continuar(user);
-    expect(titulo()).toHaveTextContent("E o sistema de gestão?");
-  });
-
-  it("shows the step's mascot on the right side, changing as the person moves through the steps", async () => {
-    const user = userEvent.setup();
-    render(<CadastroPage />);
-    const mascote = () => screen.getByTestId("mascote-cadastro").getAttribute("src") ?? "";
-
-    expect(mascote()).toContain("mascote-apresenta");
-
-    await preencher(user, ACESSO);
-    await continuar(user);
-    expect(mascote()).toContain("mascote-neutro");
-
-    await preencher(user, EMPRESA);
-    await continuar(user);
-    expect(mascote()).toContain("mascote-comemorando");
+    await waitFor(() => expect(cadastrar).toHaveBeenCalled());
   });
 
   it("goes back to the previous step keeping what was typed", async () => {
@@ -290,8 +323,6 @@ describe("CadastroPage", () => {
     await preencher(user, ACESSO);
     await continuar(user);
     await preencher(user, EMPRESA);
-    await continuar(user);
-    await user.type(screen.getByLabelText("Sistema de gestão"), "Cigam");
     await user.click(screen.getByRole("button", { name: "Concluir cadastro" }));
   }
 
@@ -339,10 +370,9 @@ describe("CadastroPage", () => {
     await preencher(user, ACESSO);
     await continuar(user);
     await preencher(user, EMPRESA);
-    await continuar(user);
-    await user.type(screen.getByLabelText("Sistema de gestão"), "Cigam");
 
-    await user.keyboard("{Enter}{Enter}");
+    await user.click(screen.getByRole("button", { name: "Concluir cadastro" }));
+    await user.keyboard("{Enter}");
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/visao-geral"));
     expect(cadastrar).toHaveBeenCalledTimes(1);
@@ -355,7 +385,6 @@ describe("CadastroPage", () => {
     await concluirCadastro(user);
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/visao-geral"));
-    // o sistema de gestão o backend ainda não guarda: não sai do navegador
     expect(cadastrar).toHaveBeenCalledWith({
       nome: "Ana Souza",
       email: "financeiro@telhacerta.com.br",
@@ -472,7 +501,7 @@ describe("CadastroPage", () => {
 
   // A rota recebe os dois juntos: a conferência acontece ao sair do passo da empresa, o primeiro em
   // que o CNPJ existe, e não só no fim do cadastro (#78).
-  describe("checking e-mail and CNPJ before the last step", () => {
+  describe("checking e-mail and CNPJ before creating the account", () => {
     async function ateAEmpresa(user: Usuario) {
       await preencher(user, ACESSO);
       await continuar(user);
@@ -495,8 +524,7 @@ describe("CadastroPage", () => {
         email: "financeiro@telhacerta.com.br",
         cnpj: "12.345.678/0001-95",
       });
-      expect(await screen.findByLabelText("Sistema de gestão")).toBeInTheDocument();
-      expect(cadastrar).not.toHaveBeenCalled();
+      await waitFor(() => expect(cadastrar).toHaveBeenCalled());
     });
 
     it("says it is checking and holds both buttons while the answer doesn't come", async () => {
@@ -537,7 +565,7 @@ describe("CadastroPage", () => {
       expect(verificarCadastro).toHaveBeenLastCalledWith({ email: ACESSO["E-mail"], cnpj: "11.444.777/0001-61" });
       expect(screen.getByRole("button", { name: "Conferindo…" })).toBeDisabled();
       await act(async () => resolverNova(LIVRES));
-      expect(await screen.findByLabelText("Sistema de gestão")).toBeInTheDocument();
+      await waitFor(() => expect(cadastrar).toHaveBeenCalled());
     });
 
     it("não confere nem avança com o CNPJ que ficou inválido durante a espera", async () => {
@@ -554,8 +582,8 @@ describe("CadastroPage", () => {
 
       expect(cnpj).toHaveAccessibleDescription("O CNPJ tem 14 caracteres. Confira o número.");
       expect(verificarCadastro).toHaveBeenCalledTimes(1);
-      expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled();
-      expect(screen.queryByLabelText("Sistema de gestão")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Concluir cadastro" })).toBeEnabled();
+      expect(titulo()).toHaveTextContent("Vamos cadastrar a empresa.");
     });
 
     it.each([
@@ -577,7 +605,7 @@ describe("CadastroPage", () => {
         expect(screen.getByRole("button", { name: `Usar a razão social da Receita: ${receita}` })).toBeVisible();
         expect(razao).toHaveValue(digitada);
       } else {
-        expect(await screen.findByLabelText("Sistema de gestão")).toBeInTheDocument();
+        await waitFor(() => expect(cadastrar).toHaveBeenCalled());
         expect(screen.queryByRole("button", { name: /Usar a razão social da Receita/ })).not.toBeInTheDocument();
       }
       expect(verificarCadastro).toHaveBeenCalledTimes(1);
@@ -636,7 +664,7 @@ describe("CadastroPage", () => {
       // continuar de novo com o mesmo CNPJ confere outra vez e segue bloqueado
       await continuar(user);
       await waitFor(() => expect(verificarCadastro).toHaveBeenCalledTimes(2));
-      expect(screen.queryByLabelText("Sistema de gestão")).not.toBeInTheDocument();
+      expect(titulo()).toHaveTextContent("Vamos cadastrar a empresa.");
     });
 
     it("blocks the CNPJ that is not active in the Receita", async () => {
@@ -670,7 +698,7 @@ describe("CadastroPage", () => {
 
       // seguir com a razão digitada vale, sem conferir de novo
       await continuar(user);
-      expect(await screen.findByLabelText("Sistema de gestão")).toBeInTheDocument();
+      await waitFor(() => expect(cadastrar).toHaveBeenCalled());
       expect(verificarCadastro).toHaveBeenCalledTimes(1);
     });
 
@@ -699,7 +727,7 @@ describe("CadastroPage", () => {
 
       await ateAEmpresa(user);
 
-      expect(await screen.findByLabelText("Sistema de gestão")).toBeInTheDocument();
+      await waitFor(() => expect(cadastrar).toHaveBeenCalled());
     });
 
     // a consulta desligada, a BrasilAPI fora ou um backend de antes do #119: nada muda
@@ -710,7 +738,7 @@ describe("CadastroPage", () => {
 
       await ateAEmpresa(user);
 
-      expect(await screen.findByLabelText("Sistema de gestão")).toBeInTheDocument();
+      await waitFor(() => expect(cadastrar).toHaveBeenCalled());
     });
 
     it("points out the field the server refused", async () => {
@@ -733,7 +761,7 @@ describe("CadastroPage", () => {
 
       await ateAEmpresa(user);
 
-      expect(await screen.findByLabelText("Sistema de gestão")).toBeInTheDocument();
+      await waitFor(() => expect(cadastrar).toHaveBeenCalled());
     });
 
     // backend #184: cidade e estado são obrigatórios na tela, mas só depois da conferência, que pode trazê-los
@@ -778,7 +806,7 @@ describe("CadastroPage", () => {
         expect(titulo()).toHaveTextContent("Vamos cadastrar a empresa.");
 
         await continuar(user);
-        expect(await screen.findByLabelText("Sistema de gestão")).toBeInTheDocument();
+        await waitFor(() => expect(cadastrar).toHaveBeenCalled());
       });
 
       it("never replaces what the person typed", async () => {
@@ -788,9 +816,8 @@ describe("CadastroPage", () => {
 
         await ateAEmpresa(user);
 
-        expect(await screen.findByLabelText("Sistema de gestão")).toBeInTheDocument();
-        await user.click(screen.getByRole("button", { name: "Voltar" }));
-        expect(screen.getByLabelText("Cidade")).toHaveValue("Campinas");
+        await waitFor(() => expect(cadastrar).toHaveBeenCalled());
+        expect(cadastrar).toHaveBeenCalledWith(expect.objectContaining({ cidade: "Campinas", uf: "SP" }));
       });
 
       it("asks for both when the check can't answer", async () => {
@@ -849,8 +876,6 @@ describe("CadastroPage", () => {
         await waitFor(() => expect(estado).toHaveFocus());
 
         cadastrar.mockResolvedValue({ ok: false, erro: "invalido", campos: ["cidade"] });
-        await continuar(user);
-        await user.type(await screen.findByLabelText("Sistema de gestão"), "{selectall}Omie");
         await user.click(screen.getByRole("button", { name: "Concluir cadastro" }));
         const cidade = await screen.findByLabelText("Cidade");
         await waitFor(() => expect(cidade).toHaveAccessibleDescription("A cidade deve ter de 2 a 80 caracteres."));
@@ -865,7 +890,7 @@ describe("CadastroPage", () => {
 
       await ateAEmpresa(user);
 
-      expect(await screen.findByLabelText("Sistema de gestão")).toBeInTheDocument();
+      await waitFor(() => expect(cadastrar).toHaveBeenCalled());
     });
   });
 
@@ -875,8 +900,6 @@ describe("CadastroPage", () => {
 
     async function ateOFim(user: Usuario) {
       await preencher(user, EMPRESA);
-      await continuar(user);
-      await user.type(await screen.findByLabelText("Sistema de gestão"), "Omie");
       await user.click(screen.getByRole("button", { name: "Concluir cadastro" }));
     }
 
@@ -886,7 +909,7 @@ describe("CadastroPage", () => {
       expect(screen.getByLabelText("Seu nome")).toHaveValue("Ana Souza");
       expect(screen.queryByLabelText("Senha")).not.toBeInTheDocument();
       expect(screen.queryByLabelText("E-mail")).not.toBeInTheDocument();
-      expect(within(screen.getByRole("list", { name: "Etapas do cadastro" })).getAllByRole("listitem")).toHaveLength(2);
+      expect(within(screen.getByRole("list", { name: "Etapas do cadastro" })).getAllByRole("listitem")).toHaveLength(1);
     });
 
     it("checks the Google e-mail with the CNPJ and finishes through the Google sign-up", async () => {
@@ -896,7 +919,6 @@ describe("CadastroPage", () => {
       await ateOFim(user);
 
       expect(verificarCadastro).toHaveBeenCalledWith({ email: "ana@gmail.com", cnpj: "12.345.678/0001-95" });
-      // o e-mail do responsável começa igual ao da conta Google
       expect(await screen.findByText(/Criando sua conta/)).toBeInTheDocument();
       await waitFor(() =>
         expect(cadastrarComGoogle).toHaveBeenCalledWith({
@@ -925,6 +947,7 @@ describe("CadastroPage", () => {
 
     it("offers Google again when its confirmation expired", async () => {
       cadastrarComGoogle.mockResolvedValue({ ok: false, erro: "google_expirado" });
+      entrarComGoogle.mockRejectedValueOnce(new Error("rede"));
       const user = userEvent.setup();
       render(<FormularioCadastro google={GOOGLE} />);
 
@@ -932,7 +955,9 @@ describe("CadastroPage", () => {
 
       expect(await screen.findByRole("alert")).toHaveTextContent("A confirmação do Google venceu.");
       await user.click(screen.getByRole("button", { name: "Entrar com o Google de novo" }));
-      expect(entrarComGoogle).toHaveBeenCalledTimes(1);
+      // a mesma ida outra vez: a escolha de sessão feita no login continua valendo
+      expect(entrarComGoogle.mock.calls).toEqual([[]]);
+      expect(await screen.findByText("Não foi possível entrar com o Google. Tente de novo em instantes.")).toBeInTheDocument();
     });
   });
 });

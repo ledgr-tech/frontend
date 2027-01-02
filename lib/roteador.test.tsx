@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ProvedorDaEmpresa, type EmpresaDaConta } from "./empresa-ativa";
 import { useRoteador } from "./roteador";
+import { SESSAO_VENCIDA } from "./sessao-vencida";
 
 const roteador = { push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn(), prefetch: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => roteador }));
@@ -26,6 +27,7 @@ function Botoes() {
 }
 
 beforeEach(() => vi.clearAllMocks());
+afterEach(() => window.history.replaceState(null, "", "/"));
 
 describe("useRoteador", () => {
   it("dentro do provedor, prefixa push, replace e prefetch com a empresa ativa", async () => {
@@ -54,6 +56,32 @@ describe("useRoteador", () => {
     await user.click(screen.getByText("push outra"));
     expect(roteador.push).toHaveBeenNthCalledWith(1, "/login");
     expect(roteador.push).toHaveBeenNthCalledWith(2, `/e/${B_ID}/extratos`);
+  });
+
+  it("ao login, leva a tela em que a pessoa está, para voltar a ela depois de entrar (#714)", async () => {
+    const user = userEvent.setup();
+    const aberta = `/e/${A.id}/extratos?filtro=problema`;
+    window.history.replaceState(null, "", aberta);
+    render(
+      <ProvedorDaEmpresa ativa={A} empresas={[A]}>
+        <Botoes />
+      </ProvedorDaEmpresa>,
+    );
+    await user.click(screen.getByText("push login"));
+    expect(roteador.push).toHaveBeenCalledExactlyOnceWith(`/login?voltar=${encodeURIComponent(aberta)}`);
+  });
+
+  it("antes de ir ao login, avisa que a sessão venceu, com a tela ainda aberta", async () => {
+    const aoVencer = vi.fn(() => expect(roteador.push).not.toHaveBeenCalled());
+    window.addEventListener(SESSAO_VENCIDA, aoVencer);
+    render(<Botoes />);
+    await userEvent.click(screen.getByText("push extratos"));
+    expect(aoVencer).not.toHaveBeenCalled();
+    roteador.push.mockClear();
+    await userEvent.click(screen.getByText("push login"));
+    window.removeEventListener(SESSAO_VENCIDA, aoVencer);
+    expect(aoVencer).toHaveBeenCalledOnce();
+    expect(roteador.push).toHaveBeenCalledExactlyOnceWith("/login");
   });
 
   it("refresh e back passam direto", async () => {

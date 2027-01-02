@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import { ProvedorDaConta } from "../conta";
 import { LinkPublico } from "./link-publico";
 
@@ -35,6 +36,42 @@ describe("LinkPublico", () => {
     expect(tabela).toHaveTextContent("último acesso em 22/10/2026");
   });
 
+  it.each([
+    ["resposta 503", () => Promise.resolve({ ok: false, status: 503, erro: "Fora do ar." })],
+    ["sem conexão", () => Promise.reject(new Error("rede"))],
+  ])("lista que falhou (%s) não some: avisa e tenta de novo", async (_, falha) => {
+    listar.mockImplementationOnce(falha);
+    render(<LinkPublico competencia="2026-08" />);
+    expect(await screen.findByRole("status")).toHaveTextContent("Não foi possível carregar o link para o cliente.");
+    await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByRole("table", { name: "Links ativos" })).toBeInTheDocument();
+    // o botão focado saiu da tela: o foco vai ao cartão, não ao começo da página
+    expect(screen.getByRole("group", { name: "Link para o cliente" })).toHaveFocus();
+  });
+
+  it("enquanto tenta de novo, espera a resposta; se falhar outra vez, avisa de novo e o foco fica no botão", async () => {
+    const falha = { ok: false, status: 503, erro: "Fora do ar." };
+    let responder: (resposta: unknown) => void = () => {};
+    listar.mockResolvedValueOnce(falha).mockReturnValueOnce(new Promise((ok) => { responder = ok; }));
+    render(<LinkPublico competencia="2026-08" />);
+    const botao = await screen.findByRole("button", { name: "Tentar de novo" });
+    await userEvent.click(botao);
+    await userEvent.click(botao);
+    expect(listar).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("status")).toHaveTextContent("Carregando…");
+    await act(async () => responder(falha));
+    expect(screen.getByRole("status")).toHaveTextContent("Não foi possível carregar o link para o cliente.");
+    expect(botao).toHaveFocus();
+  });
+
+  it("no celular, a lista rola dentro do cartão e o botão de copiar desce de linha", async () => {
+    criar.mockResolvedValue({ ok: true, dados: { link: LINK, endereco: "https://app.exemplo/relatorio#abc" } });
+    render(<LinkPublico competencia="2026-08" />);
+    expect((await screen.findByRole("table", { name: "Links ativos" })).parentElement).toHaveClass("fech-link-lista");
+    await userEvent.click(screen.getByRole("button", { name: "Gerar link" }));
+    expect((await screen.findByRole("button", { name: "Copiar link" })).parentElement).toHaveStyle({ flexWrap: "wrap" });
+  });
+
   it("não gera link público na conta inativa, mas mantém a revogação liberada", async () => {
     render(
       <ProvedorDaConta preferencias={null} contaInativa>
@@ -67,6 +104,80 @@ describe("LinkPublico", () => {
     expect(caixa).not.toHaveAttribute("style");
     expect(caixa).toHaveTextContent("Este endereço não aparece de novo: copie agora.");
     expect(within(caixa).getByRole("button", { name: "Copiar link" })).toBeInTheDocument();
+  });
+
+  describe("Copiar mensagem para o cliente", () => {
+    // o apelido é do escritório: o cliente só conhece a razão social, a mesma do relatório que ele abre
+    const EMPRESA = { id: "33333333-3333-4333-8333-333333333333", razaoSocial: "Telha Certa Ltda", nome: "Telha (cobrar honorários)", cnpj: "12.345.678/0001-90" };
+    const copiarMensagem = () => screen.getByRole("button", { name: /^(Copiar mensagem para o cliente|Mensagem copiada)$/ });
+    const copiarLink = () => screen.getByRole("button", { name: /^(Copiar link|Link copiado)$/ });
+
+    async function comLinkGerado(empresa?: typeof EMPRESA) {
+      criar.mockResolvedValue({ ok: true, dados: { link: { ...LINK, id: "22222222-2222-4222-8222-222222222222", expiraEm: "2026-11-21T02:12:00Z" }, endereco: "https://app.exemplo/relatorio#abc" } });
+      const user = userEvent.setup();
+      const cartao = <LinkPublico competencia="2026-08" />;
+      render(empresa ? <ProvedorDaEmpresa ativa={empresa} empresas={[empresa]}>{cartao}</ProvedorDaEmpresa> : cartao);
+      await user.click(await screen.findByRole("button", { name: "Gerar link" }));
+      await screen.findByLabelText("Link público do relatório");
+      return user;
+    }
+
+    it("leva o mês, a razão social, o link e a validade, e nada mais", async () => {
+      const user = await comLinkGerado(EMPRESA);
+      await user.click(copiarMensagem());
+      expect(await navigator.clipboard.readText()).toBe(
+        [
+          "Olá! O relatório da conciliação bancária de agosto de 2026 da empresa Telha Certa Ltda está pronto.",
+          "",
+          "Abra pelo link, sem conta nem senha:",
+          "https://app.exemplo/relatorio#abc",
+          "",
+          // o link vence na hora em que foi gerado, não no fim do dia; a hora é a de Brasília
+          "O link é válido até 20/11/2026 às 23:12.",
+        ].join("\n"),
+      );
+    });
+
+    it.each([
+      ["Maria de Souza 12345678909", "Maria de Souza"],
+      ["Maria de Souza - 123.456.789-09", "Maria de Souza"],
+      // um CNPJ não é o CPF de ninguém: fica inteiro
+      ["Telha Certa Ltda 12345678000190", "Telha Certa Ltda 12345678000190"],
+    ])("o CPF que a razão social de alguns MEIs traz no fim não vai na mensagem (%s)", async (razaoSocial, nome) => {
+      const user = await comLinkGerado({ ...EMPRESA, razaoSocial });
+      await user.click(copiarMensagem());
+      expect(await navigator.clipboard.readText()).toContain(` da empresa ${nome} está pronto.\n`);
+    });
+
+    it("sem saber a empresa, a mensagem sai sem o nome", async () => {
+      const user = await comLinkGerado();
+      await user.click(copiarMensagem());
+      expect(await navigator.clipboard.readText()).toMatch(/^Olá! O relatório da conciliação bancária de agosto de 2026 está pronto\.\n/);
+    });
+
+    it("diz o que foi copiado por último, dentro da região que o leitor de tela anuncia", async () => {
+      const user = await comLinkGerado(EMPRESA);
+      await user.click(copiarMensagem());
+      expect(within(copiarMensagem().closest('[role="status"]') as HTMLElement).getByText("Mensagem copiada")).toBeInTheDocument();
+      expect(copiarLink()).toHaveTextContent("Copiar link");
+
+      await user.click(copiarLink());
+      expect(await navigator.clipboard.readText()).toBe("https://app.exemplo/relatorio#abc");
+      expect(copiarLink()).toHaveTextContent("Link copiado");
+      expect(copiarMensagem()).toHaveTextContent("Copiar mensagem para o cliente");
+    });
+
+    it("se o navegador não deixar copiar, avisa; copiar depois tira o aviso", async () => {
+      const user = await comLinkGerado(EMPRESA);
+      vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("negado"));
+      await user.click(copiarMensagem());
+      expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível copiar. Selecione o endereço e copie à mão.");
+      expect(copiarMensagem()).toHaveTextContent("Copiar mensagem para o cliente");
+
+      await user.click(copiarMensagem());
+      expect(copiarMensagem()).toHaveTextContent("Mensagem copiada");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
   });
 
   it("revoga só depois da confirmação", async () => {
@@ -158,10 +269,11 @@ describe("LinkPublico", () => {
     expect(screen.queryByRole("button", { name: "Gerar link" })).not.toBeInTheDocument();
   });
 
-  it("some quando o backend não tem a rota", async () => {
-    listar.mockResolvedValue({ ok: false, status: 404, erro: "Not Found" });
+  it.each([401, 403, 404])("some quando a lista responde %s, sem oferecer uma tentativa que não adianta", async (status) => {
+    listar.mockResolvedValue({ ok: false, status, erro: "Recusado" });
     const { container } = render(<LinkPublico competencia="2026-08" />);
-    await vi.waitFor(() => expect(listar).toHaveBeenCalled());
+    // a resposta chega ao estado antes de conferir: "carregando" também não mostra nada
+    await act(async () => { await listar.mock.results[0].value; });
     expect(container).toBeEmptyDOMElement();
   });
 });

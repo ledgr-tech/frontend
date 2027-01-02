@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { ContadorDoLimite, DicaDoMotivo, MotivosProntos } from "./dica-do-motivo";
+import type { Rascunho } from "./rascunhos";
 
 const VAZIO = "Escreva o motivo da justificativa.";
 
@@ -13,22 +16,31 @@ export function JustificarEmLote({
   quantidade,
   jaJustificadas,
   limite = 500,
+  desligado = false,
+  rascunho,
   onJustificar,
 }: {
   quantidade: number;
   /** As selecionadas que já têm justificativa (valendo ou aguardando aprovação): a nova substitui. */
   jaJustificadas: number;
   limite?: number;
+  /** Um lote da faixa está gravando: o botão espera, e o formulário já aberto também. */
+  desligado?: boolean;
+  /** Onde fica o texto: com a tela, e não com a faixa, que some quando a seleção esvazia. */
+  rascunho: Pick<Rascunho, "textos" | "escrever" | "descartar">;
   onJustificar: (texto: string) => Promise<string | null>;
 }) {
   const [aberto, setAberto] = useState(false);
-  const [texto, setTexto] = useState("");
+  const texto = rascunho.textos.justificar ?? "";
+  useAvisoAoSair(aberto && texto.trim() !== "");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   // um envio por vez: o segundo clique antes do primeiro voltar não manda outro lote
   const travado = useRef(false);
   const idTexto = useId();
   const idNota = useId();
+  const idDica = useId();
+  const idContador = useId();
   const campo = useRef<HTMLTextAreaElement>(null);
   const botao = useRef<HTMLButtonElement>(null);
   const cancelou = useRef(false);
@@ -45,7 +57,7 @@ export function JustificarEmLote({
   const rotulo = quantidade === 1 ? "Justificar a linha selecionada" : `Justificar as ${quantidade.toLocaleString("pt-BR")} linhas selecionadas`;
 
   async function enviar() {
-    if (travado.current || acimaDoLimite) return;
+    if (travado.current || acimaDoLimite || desligado) return;
     const motivo = texto.trim();
     if (!motivo) {
       setErro(VAZIO);
@@ -66,7 +78,7 @@ export function JustificarEmLote({
     setErro(falha);
     if (falha === null) {
       setAberto(false);
-      setTexto("");
+      rascunho.descartar("justificar");
     }
   }
 
@@ -86,6 +98,7 @@ export function JustificarEmLote({
         >
           <div className="field">
             <label htmlFor={idTexto}>Motivo da justificativa</label>
+            <MotivosProntos campo={idTexto} desligado={enviando} />
             <textarea
               id={idTexto}
               ref={campo}
@@ -93,19 +106,24 @@ export function JustificarEmLote({
               rows={2}
               maxLength={1000}
               required
-              aria-describedby={idNota}
+              aria-describedby={`${idDica} ${idContador} ${idNota}`}
               value={texto}
               disabled={enviando}
-              onChange={(evento) => setTexto(evento.target.value)}
+              onChange={(evento) => {
+                rascunho.escrever("justificar", evento.target.value);
+                if (evento.target.value.trim()) setErro((atual) => (atual === VAZIO ? null : atual));
+              }}
             />
           </div>
+          <ContadorDoLimite id={idContador} texto={texto} />
+          <DicaDoMotivo id={idDica} texto={texto} />
           <p id={idNota} className="vg-nota">
             Fica no registro com o seu nome e o horário. Desfazer depois gera um novo registro.
             {jaJustificadas > 0 &&
               ` ${jaJustificadas === 1 ? "1 das selecionadas já tem" : `${jaJustificadas.toLocaleString("pt-BR")} das selecionadas já têm`} justificativa; a nova substitui a de antes, menos onde a justificativa já foi aprovada por quem aprova.`}
           </p>
           <div className="fech-acoes">
-            <button type="submit" className="btn btn-primary" disabled={enviando || acimaDoLimite} aria-busy={enviando || undefined}>
+            <button type="submit" className="btn btn-primary" disabled={enviando || acimaDoLimite || desligado} aria-busy={enviando || undefined}>
               Justificar
             </button>
             <button
@@ -124,7 +142,7 @@ export function JustificarEmLote({
         </form>
       ) : (
         <div className="fech-acoes">
-          <button ref={botao} type="button" className="btn btn-secondary" disabled={acimaDoLimite} onClick={() => setAberto(true)}>
+          <button ref={botao} type="button" className="btn btn-secondary" disabled={acimaDoLimite || desligado} onClick={() => setAberto(true)}>
             {rotulo}
           </button>
         </div>
@@ -136,23 +154,4 @@ export function JustificarEmLote({
       )}
     </>
   );
-}
-
-type Motivos = { naoEncontrada: number; naoDiverge: number; repetida: number; aprovada: number };
-
-/**
- * O aviso depois de justificar em lote: quantas foram e, das que ficaram de fora, por quê. A repetida não
- * aparece: a tela manda cada chave uma vez, e o backend só a contaria por um pedido malformado.
- */
-export function textoDoLote(processadas: number, motivos: Motivos): string {
-  const plural = (n: number, um: string, varios: string) => `${n.toLocaleString("pt-BR")} ${n === 1 ? um : varios}`;
-  const porque = [
-    motivos.aprovada > 0 && plural(motivos.aprovada, "já aprovada", "já aprovadas"),
-    motivos.naoDiverge > 0 && plural(motivos.naoDiverge, "não diverge mais", "não divergem mais"),
-    motivos.naoEncontrada > 0 && plural(motivos.naoEncontrada, "não existe mais nesta rodada", "não existem mais nesta rodada"),
-  ].filter(Boolean);
-  const fora = motivos.aprovada + motivos.naoDiverge + motivos.naoEncontrada;
-  if (processadas === 0) return `Nenhuma linha foi justificada${porque.length ? `: ${porque.join(", ")}.` : "."}`;
-  const feitas = `${plural(processadas, "linha justificada", "linhas justificadas")}.`;
-  return fora > 0 ? `${feitas} ${fora.toLocaleString("pt-BR")} ${fora === 1 ? "ficou" : "ficaram"} de fora: ${porque.join(", ")}.` : feitas;
 }

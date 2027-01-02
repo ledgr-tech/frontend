@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Children, isValidElement } from "react";
 import { ErroBackend } from "@/lib/backend";
 import AdminPage from "./page";
@@ -13,8 +14,8 @@ import PagamentosDaContaPage from "./[conta]/pagamentos/page";
 import { buscarContas } from "./acoes";
 import { COOKIE_DA_BUSCA } from "./situacao";
 
-const { chamarBackend, lerCookie, redirecionar, naoEncontrado } = vi.hoisted(() => ({
-  chamarBackend: vi.fn(), lerCookie: vi.fn(), redirecionar: vi.fn(), naoEncontrado: vi.fn(),
+const { chamarBackend, lerCookie, redirecionar, naoEncontrado, reler } = vi.hoisted(() => ({
+  chamarBackend: vi.fn(), lerCookie: vi.fn(), redirecionar: vi.fn(), naoEncontrado: vi.fn(), reler: vi.fn(),
 }));
 vi.mock("@/lib/backend", async (original) => ({
   ...(await original<typeof import("@/lib/backend")>()),
@@ -22,6 +23,8 @@ vi.mock("@/lib/backend", async (original) => ({
 }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: lerCookie }) }));
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: reler }),
+  useParams: () => ({}),
   redirect: (destino: string) => {
     redirecionar(destino);
     throw new Error("NEXT_REDIRECT");
@@ -49,6 +52,7 @@ beforeEach(() => {
   lerCookie.mockReset();
   redirecionar.mockReset();
   naoEncontrado.mockReset();
+  reler.mockReset();
 });
 
 describe("acesso às páginas do painel", () => {
@@ -72,6 +76,66 @@ describe("acesso às páginas do painel", () => {
     expect(chamarBackend).toHaveBeenCalled();
     expect(redirecionar).toHaveBeenCalledExactlyOnceWith("/login");
     expect(naoEncontrado).not.toHaveBeenCalled();
+  });
+});
+
+describe("quando o painel não carrega", () => {
+  it.each(PAGINAS)("$nome diz o que falhou e tenta de novo, sem fingir uma lista vazia", async ({ abrir }) => {
+    chamarBackend.mockRejectedValue(new ErroBackend(503, "detalhe interno"));
+    render(await abrir());
+    const falha = await screen.findByRole("alert");
+    expect(within(falha).getByRole("heading", { name: /^Não foi possível carregar / })).toBeInTheDocument();
+    expect(falha).not.toHaveTextContent("detalhe interno");
+    expect(screen.queryByText(/^(Nenhum|Nada vence)/)).not.toBeInTheDocument();
+    await userEvent.click(within(falha).getByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(reler).toHaveBeenCalledOnce());
+  });
+
+  it("a conta que não carregou ainda tem o caminho de volta à lista", async () => {
+    chamarBackend.mockRejectedValue(new ErroBackend(503, "detalhe interno"));
+    render(await ContaPage({ params: Promise.resolve({ conta: ID }) }));
+    expect(screen.getByRole("link", { name: "← Contas" })).toHaveAttribute("href", "/admin");
+  });
+
+  it("no pedido recusado (422) mostra o motivo sem Tentar de novo, que repetiria a recusa", async () => {
+    render(await PagamentosPage({ searchParams: Promise.resolve({ desde: "2026-12-10", ate: "2026-12-01" }) }));
+    expect(screen.getByRole("alert")).toHaveTextContent("A data inicial é depois da final.");
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+    // o filtro continua na tela para corrigir
+    expect(screen.getByRole("button", { name: "Filtrar" })).toBeInTheDocument();
+  });
+});
+
+describe("página da lista", () => {
+  const LISTAS = [
+    { nome: "/admin", filtro: { uf: "RS" }, volta: "/admin?uf=RS&pagina=2", abrir: (b: object) => AdminPage({ searchParams: Promise.resolve(b) }) },
+    { nome: "/admin/pagamentos", filtro: { status: "falhou" }, volta: "/admin/pagamentos?status=falhou&pagina=2", abrir: (b: object) => PagamentosPage({ searchParams: Promise.resolve(b) }) },
+    { nome: "/admin/cancelamentos", filtro: { origem: "cliente" }, volta: "/admin/cancelamentos?origem=cliente&pagina=2", abrir: (b: object) => CancelamentosPage({ searchParams: Promise.resolve(b) }) },
+    { nome: "/admin/promocoes", filtro: {}, volta: "/admin/promocoes?pagina=2", abrir: (b: object) => PromocoesPage({ searchParams: Promise.resolve(b) }) },
+    { nome: "/admin/vencimentos", filtro: { dias: "30" }, volta: "/admin/vencimentos?dias=30&pagina=2", abrir: (b: object) => VencimentosPage({ searchParams: Promise.resolve(b) }) },
+  ];
+
+  it.each(LISTAS)("$nome além do fim vai à última página, com os filtros", async ({ filtro, volta, abrir }) => {
+    chamarBackend.mockResolvedValue({ total: 21, limit: 20, offset: 19960, dias: 30, itens: [] });
+    await expect(abrir({ ...filtro, pagina: "999" })).rejects.toThrow("NEXT_REDIRECT");
+    expect(redirecionar).toHaveBeenCalledExactlyOnceWith(volta);
+  });
+
+  it("os pagamentos de uma conta além do fim vão à última página dela", async () => {
+    chamarBackend.mockImplementation(async (caminho: string) => {
+      if (!caminho.includes("/pagamentos")) throw new ErroBackend(503, "Fora do ar.");
+      return { total: 21, limit: 20, offset: 19960, itens: [] };
+    });
+    const abrir = PagamentosDaContaPage({ params: Promise.resolve({ conta: ID }), searchParams: Promise.resolve({ pagina: "999" }) });
+    await expect(abrir).rejects.toThrow("NEXT_REDIRECT");
+    expect(redirecionar).toHaveBeenCalledExactlyOnceWith(`/admin/${ID}/pagamentos?pagina=2`);
+  });
+
+  it.each(LISTAS)("$nome com uma página que não existe abre a primeira", async ({ abrir }) => {
+    chamarBackend.mockResolvedValue({ total: 0, limit: 20, offset: 0, dias: 7, itens: [] });
+    for (const pagina of ["-1", "1.5"]) render(await abrir({ pagina }));
+    for (const [endereco] of chamarBackend.mock.calls) expect(new URL(endereco, "https://ledgr.test").searchParams.get("offset")).toBe("0");
+    expect(redirecionar).not.toHaveBeenCalled();
   });
 });
 

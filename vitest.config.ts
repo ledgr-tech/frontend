@@ -11,7 +11,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./tests/setup.ts"],
-    exclude: ["**/node_modules/**", "**/.worktrees/**", "**/.claude/worktrees/**", "e2e/**"],
+    exclude: ["**/node_modules/**", "**/.worktrees/**", "**/.claude/worktrees/**", "e2e/**", "test-results/**", "playwright-report/**"],
     // o next-auth importa "next/server" sem extensão, o que o Node puro não resolve;
     // passando pelo Vite, resolve (é só para os testes que importam o CredentialsSignin)
     server: { deps: { inline: ["next-auth"] } },
@@ -21,5 +21,7 @@ export default defineConfig({
     // — ou seja, é orçamento de tempo, não travamento. Um travamento de verdade
     // continua falhando, só que 15s depois.
     testTimeout: 15_000,
+    // gerado pelo ledgr-visual e conferido lá: 2.897 linhas, quase todas de gestos que aqui ninguém pede
+    coverage: { exclude: ["**/mascote-vivo/motor.js"] },
   },
 });

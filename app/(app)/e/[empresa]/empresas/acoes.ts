@@ -1,12 +1,12 @@
 "use server";
 
 import { adaptarEmpresaCliente, type EmpresaCliente, type EmpresaClienteAPI } from "@/lib/adaptadores";
-import { ErroBackend, chamarBackend, ehContaInativa, emailDaSessao } from "@/lib/backend";
+import { ErroBackend, chamarBackend, ehContaInativa, emailDaSessao, sessaoAusente } from "@/lib/backend";
 import { RECUSA_DEMONSTRACAO, ehContaDeDemonstracao } from "@/lib/demo";
 import { podeFecharMes, recusaPorPapel } from "@/lib/papel";
 import { ehUuid } from "@/lib/rotas";
 import { contaDaSessao } from "../../../../(auth)/acoes";
-import { caracteresCnpj, validarCnpj } from "../../../../(auth)/cadastro/passos";
+import { caracteresCnpj, validarCnpj } from "@/lib/cnpj";
 import type { Falha, Resultado } from "../conciliacoes/acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 
@@ -62,7 +62,9 @@ function traduzir(erro: unknown, contexto: "geral" | "cadastro" | "edicao" = "ge
 
 /** Da conta de demonstração, um visitante encheria a conta de empresas que não são dele. */
 async function recusaNaDemonstracao(): Promise<Falha | null> {
-  return ehContaDeDemonstracao(await emailDaSessao()) ? { ok: false, status: 403, erro: RECUSA_DEMONSTRACAO } : null;
+  const email = await emailDaSessao();
+  if (!email) return traduzir(sessaoAusente());
+  return ehContaDeDemonstracao(email) ? { ok: false, status: 403, erro: RECUSA_DEMONSTRACAO } : null;
 }
 
 /** O maior `limit` que o `GET /empresas` aceita (backend #157). */
@@ -115,6 +117,8 @@ export async function cadastrarEmpresa(cnpj: string, razaoSocial: string): Promi
   if (!razao) return { ok: false, status: 422, erro: "Informe a razão social." };
   const recusaDoCnpj = validarCnpj(cnpj);
   if (recusaDoCnpj) return { ok: false, status: 422, erro: recusaDoCnpj };
+  const porPapel = recusaPorPapel(await contaDaSessao(), podeFecharMes, PAPEL_NEGADO);
+  if (porPapel) return porPapel;
   const recusa = await recusaNaDemonstracao();
   if (recusa) return recusa;
   try {

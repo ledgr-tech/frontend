@@ -6,12 +6,21 @@ import { CredentialsSignin } from "next-auth";
 import { signIn, signOut } from "@/auth";
 import { ErroBackend, chamarBackend, ehContaInativa, emailDaSessao } from "@/lib/backend";
 import { RECUSA_DEMONSTRACAO, demoAberta, ehContaDeDemonstracao } from "@/lib/demo";
-import { COOKIE_CADASTRO_GOOGLE, COOKIE_CONVITE_GOOGLE, COOKIE_VOLTAR_GOOGLE, VALIDADE_ID_TOKEN_SEGUNDOS, identidadeDoIdToken } from "@/lib/google";
+import {
+  COOKIE_CADASTRO_GOOGLE,
+  COOKIE_CONVITE_GOOGLE,
+  COOKIE_NAO_MANTER_GOOGLE,
+  COOKIE_VOLTAR_GOOGLE,
+  VALIDADE_ID_TOKEN_SEGUNDOS,
+  VALIDADE_NAO_MANTER_SEGUNDOS,
+  identidadeDoIdToken,
+} from "@/lib/google";
 import { GoogleEmOutraConta, MuitasEntradas, emailDoVinculoGoogle, esquecerGoogleIncompleto, type UsuarioAPI } from "@/lib/login";
 import type { EmpresaDaConta } from "@/lib/empresa-ativa";
 import { lerPapel, type Papel } from "@/lib/papel";
 import { destinoDepoisDoLogin } from "@/lib/rotas";
-import { ehTela, TELAS_NO_BACKEND, type Preferencias } from "@/lib/preferencias";
+import { redirecionarNoApp } from "@/lib/rotas-servidor";
+import { ehTela, type Preferencias } from "@/lib/preferencias";
 import { adaptarAssinatura, cobrancaLigada, type Assinatura } from "@/lib/assinatura";
 import { adaptarLimites, type LimitesDaConta } from "@/lib/limites";
 import { ehUf } from "@/lib/uf";
@@ -123,13 +132,23 @@ export async function entrarNaDemonstracao(manterSessao: boolean): Promise<boole
  * "Entrar com Google" (backend #73): leva ao Google, e a volta passa pelo
  * callback `signIn` do `auth.ts`. O `signIn` do NextAuth sai lançando o
  * redirect, que a Server Action entrega ao navegador; só volta daqui quando o
- * provider não existe neste servidor.
+ * provider não existe neste servidor. Sem `manterSessao`, é a mesma ida outra vez, e a escolha dela fica.
  */
-export async function entrarComGoogle(voltar?: string | null): Promise<false> {
+export async function entrarComGoogle(voltar?: string | null, manterSessao?: boolean): Promise<false> {
   if (!process.env.AUTH_GOOGLE_ID) return false;
+  if (manterSessao) (await cookies()).delete(COOKIE_NAO_MANTER_GOOGLE);
+  else if (manterSessao === false) {
+    (await cookies()).set(COOKIE_NAO_MANTER_GOOGLE, "1", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: VALIDADE_NAO_MANTER_SEGUNDOS,
+    });
+  }
   // um aceite de convite pelo Google que ficou pela metade não pode virar este login
   (await cookies()).delete(COOKIE_CONVITE_GOOGLE);
-  // o destino vem do navegador: só o consentimento de um pedido de conexão, refeito do id, ou a Visão geral
+  // o destino vem do navegador: só uma tela do Ledgr, refeita de partes conferidas, ou a Visão geral
   const destino = destinoDepoisDoLogin(voltar);
   if (destino === "/visao-geral") (await cookies()).delete(COOKIE_VOLTAR_GOOGLE);
   else {
@@ -146,7 +165,7 @@ export async function entrarComGoogle(voltar?: string | null): Promise<false> {
 }
 
 /**
- * O consentimento de conexão que levou ao Google, quando ele voltou sem passar pelo `signIn` (a pessoa
+ * A tela pedida que levou ao Google, quando ele voltou sem passar pelo `signIn` (a pessoa
  * clicou em Cancelar, ou o OAuth falhou: o NextAuth manda a `/login?error=` sem o `voltar`). Lido uma
  * vez; só um caminho que `destinoDepoisDoLogin` refaz igual sai daqui.
  */
@@ -156,6 +175,11 @@ export async function voltarDaIdaAoGoogle(): Promise<string | null> {
   if (!voltar) return null;
   pote.delete(COOKIE_VOLTAR_GOOGLE);
   return destinoDepoisDoLogin(voltar) === voltar ? voltar : null;
+}
+
+/** A escolha de "Manter sessão ativa" que foi ao Google: numa recusa, a caixa do login volta como a pessoa deixou. */
+export async function manteveSessaoNaIdaAoGoogle(): Promise<boolean> {
+  return !(await cookies()).get(COOKIE_NAO_MANTER_GOOGLE);
 }
 
 /** Os campos do formulário que o `POST /register` recebe. */
@@ -221,8 +245,7 @@ function recusaDaReceita(erro: ErroBackend): "cnpj_nao_encontrado" | "cnpj_inati
 
 /**
  * Cria empresa e usuário numa chamada só (`POST /register`) e já entra com a
- * mesma senha. O sistema de gestão, que o formulário também pede, o backend
- * ainda não guarda: fica no navegador.
+ * mesma senha.
  */
 export async function cadastrar(dados: DadosCadastro): Promise<ResultadoCadastro> {
   try {
@@ -325,11 +348,14 @@ export async function cadastrarComGoogle(
     }
     return { ok: false, erro: "falha" };
   }
+  // lida antes do signIn, que apaga o que ficou da ida ao Google (events.signIn do auth.ts)
+  const naoManter = pote.get(COOKIE_NAO_MANTER_GOOGLE);
   try {
     await signIn("google-cadastro", { redirect: false });
   } catch {
     return { ok: true, entrou: false };
   }
+  if (naoManter) await tornarCookieDeSessao();
   return { ok: true, entrou: true };
 }
 
@@ -470,7 +496,7 @@ export type ResultadoAceite =
   | { ok: true; entrou: boolean }
   | {
       ok: false;
-      erro: "convite_invalido" | "email_cadastrado" | "senha_invalida" | "conta_inativa" | "muitas_tentativas" | "falha";
+      erro: "convite_invalido" | "email_cadastrado" | "senha_invalida" | "nome_invalido" | "conta_inativa" | "muitas_tentativas" | "falha";
     };
 
 /**
@@ -493,6 +519,7 @@ export async function aceitarConvite(token: string, email: string, nome: string,
     if (erro.status === 400) return { ok: false, erro: "convite_invalido" };
     if (erro.status === 409) return { ok: false, erro: "email_cadastrado" };
     if (erro.status === 422 && erro.campos.includes("senha")) return { ok: false, erro: "senha_invalida" };
+    if (erro.status === 422 && erro.campos.includes("nome")) return { ok: false, erro: "nome_invalido" };
     if (erro.status === 422) return { ok: false, erro: "convite_invalido" };
     if (ehContaInativa(erro)) return { ok: false, erro: "conta_inativa" };
     if (erro.status === 429) return { ok: false, erro: "muitas_tentativas" };
@@ -510,6 +537,8 @@ export async function aceitarConvite(token: string, email: string, nome: string,
  */
 export async function aceitarConviteComGoogle(token: string): Promise<false> {
   if (!process.env.AUTH_GOOGLE_ID || !token) return false;
+  // a escolha de um login pelo Google que não terminou não é desta pessoa
+  (await cookies()).delete(COOKIE_NAO_MANTER_GOOGLE);
   (await cookies()).set(COOKIE_CONVITE_GOOGLE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -572,6 +601,8 @@ export type ContaDaSessao = {
   integracaoSistemaHabilitada?: boolean;
   /** `conta_inativa` do `GET /me` (backend #214): o operador inativou a conta e as escritas são recusadas; false sem o campo. */
   contaInativa?: boolean;
+  /** Só na conta de demonstração. */
+  demonstracao?: true;
   /** Só quando o `GET /me` falhou: `empresas` vazia então não quer dizer "backend anterior", e ninguém deve adivinhar a empresa. */
   indisponivel?: true;
 };
@@ -625,9 +656,10 @@ function adaptarEmpresas(
  * Se a rota falhar, a empresa fica vazia e as telas a escondem, melhor que mostrar o
  * nome de outra; a troca de senha fica à mostra, e o backend diz o motivo se recusar.
  * O 401 não é falha: a sessão acabou no backend (Sair em outro aparelho, senha ou e-mail trocados,
- * pessoa removida) com o cookie ainda válido aqui, e vai ao login (`aoExpirar`, para quem precisa voltar).
+ * pessoa removida) com o cookie ainda válido aqui, e vai ao login, que volta à tela pedida (`aoExpirar`: o
+ * login de quem monta a própria volta, a autorização de conexão).
  */
-export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao> {
+export async function contaDaSessao(aoExpirar?: string): Promise<ContaDaSessao> {
   try {
     const eu = await chamarBackend<
       UsuarioAPI & {
@@ -661,10 +693,10 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
     const papel = lerPapel(eu);
     const acessoRestrito = eu.acesso_por_empresa_habilitado === true && eu.acesso_restrito === true && papel === "analista";
     const limites = adaptarLimites(eu.limites);
-    // na conta de demonstração a integração com sistema nunca aparece nem chama o backend
-    const demonstracao =
-      ehContaDeDemonstracao(eu.email ?? null) ||
-      (Boolean(process.env.LEDGR_CONTA_TESTE_EMAIL) && ehContaDeDemonstracao(await emailDaSessao().catch(() => null)));
+    // na conta de demonstração a integração com sistema nunca aparece nem chama o backend; vale o e-mail do
+    // `GET /me` ou o do token, o que houver
+    const doToken = process.env.LEDGR_CONTA_TESTE_EMAIL ? await emailDaSessao().catch(() => null) : null;
+    const demonstracao = [eu.email, doToken].some((email) => !!email && ehContaDeDemonstracao(email));
     return {
       empresa: eu.razao_social?.trim() ?? "",
       nome: eu.nome?.trim() ?? "",
@@ -685,11 +717,13 @@ export async function contaDaSessao(aoExpirar = "/login"): Promise<ContaDaSessao
       guardaArquivoOriginal: eu.guarda_arquivo_original === true,
       integracaoSistemaHabilitada: !demonstracao && integracaoSistemaLigada(eu),
       contaInativa: eu.conta_inativa === true,
+      ...(demonstracao && { demonstracao: true }),
     };
   } catch (erro) {
     // Server Action é endpoint público: só o próprio login, nunca um endereço vindo de fora
     if (erro instanceof ErroBackend && erro.status === 401) {
-      redirect(typeof aoExpirar === "string" && /^\/login(\?|$)/.test(aoExpirar) ? aoExpirar : "/login");
+      if (typeof aoExpirar === "string" && /^\/login\?/.test(aoExpirar)) redirect(aoExpirar);
+      return redirecionarNoApp("/login");
     }
     // o papel menor (D2): as telas escondem o que o analista não faz, e as ações respondem 503 (recusaPorPapel)
     return { empresa: "", temSenha: true, papel: "analista", empresas: [], preferencias: null, assinatura: null, cobrancaHabilitada: false, limites: null, integracaoSistemaHabilitada: false, indisponivel: true };
@@ -707,7 +741,7 @@ export async function salvarPreferencias(preferencias: Preferencias): Promise<bo
       chamarBackend("/me/preferencias", {
         method: "PATCH",
         corpo: {
-          tutoriais_dispensados: preferencias.tutoriaisDispensados.filter((tela) => TELAS_NO_BACKEND.includes(tela)),
+          tutoriais_dispensados: preferencias.tutoriaisDispensados.filter(ehTela),
           roteiro_dispensado: preferencias.roteiroDispensado,
         },
       }),
@@ -756,14 +790,14 @@ async function naConta(
   chamada: () => Promise<unknown>,
 ): Promise<{ ok: true; email: string } | { ok: false; erro: string }> {
   const email = await emailDaSessao();
-  if (!email) redirect("/login");
+  if (!email) return redirecionarNoApp("/login");
   if (ehContaDeDemonstracao(email)) return { ok: false, erro: RECUSA_DEMONSTRACAO };
   try {
     await chamada();
     return { ok: true, email };
   } catch (erro) {
     // aqui 401 é sessão que acabou: senha atual errada volta 400 (#66)
-    if (erro instanceof ErroBackend && erro.status === 401) redirect("/login");
+    if (erro instanceof ErroBackend && erro.status === 401) return redirecionarNoApp("/login");
     return { ok: false, erro: mensagemDaConta(erro) };
   }
 }

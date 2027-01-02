@@ -9,6 +9,7 @@ import { ProvedorDaConta } from "../conta";
 import type { DadosDoRoteiro } from "./roteiro";
 import type { ConexaoMcp } from "../conexoes-mcp/acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { saltosDeTitulo } from "@/tests/titulos";
 
 // quem fala com o backend é a action; aqui ela só devolve o que ele responderia
 const carregarVisaoGeral = vi.fn<() => Promise<Resultado<VisaoGeral>>>();
@@ -230,6 +231,20 @@ describe("VisaoGeralPage", () => {
     expect(aprovacao).toHaveTextContent("5 justificativas");
   });
 
+  it.each([
+    ["banco.csv", "envie o próximo em OFX ou em CSV"],
+    ["banco.ofx", "O banco não informou o saldo em banco.ofx."],
+  ])("without a balance in %s, says what can be done about it", async (arquivoBanco, frase) => {
+    com({
+      recente: {
+        execucao: { ...RECENTE, arquivoBanco },
+        conciliacao: { id: "banco-e7", mes: "Setembro/2026", status: "em_andamento", linhas: LINHAS, saldo: null },
+      },
+    });
+    await renderizar();
+    expect(screen.getByRole("region", { name: "Saldo do banco" })).toHaveTextContent(frase);
+  });
+
   it("says the file has no balance instead of showing zero, and hides both blocks without the fields", async () => {
     com({
       recente: {
@@ -238,7 +253,7 @@ describe("VisaoGeralPage", () => {
       },
     });
     await renderizar();
-    expect(screen.getByRole("region", { name: "Saldo do banco" })).toHaveTextContent("Saldo não informado no arquivo");
+    expect(screen.getByRole("region", { name: "Saldo do banco" })).toHaveTextContent("Este extrato veio sem o saldo.");
     expect(screen.queryByText("Aguardam aprovação")).not.toBeInTheDocument();
 
     document.body.innerHTML = "";
@@ -255,6 +270,13 @@ describe("VisaoGeralPage", () => {
     expect(screen.getByText("competência setembro/2026")).toBeInTheDocument();
     // "Nova conciliação" já está no menu: o cabeçalho não repete o botão dourado
     expect(screen.queryByRole("link", { name: "Nova conciliação" })).not.toBeInTheDocument();
+  });
+
+  it("os títulos descem um nível de cada vez (#734)", async () => {
+    com();
+    // sem a janela de boas-vindas, que abre por cima e deixa a tela fora do leitor de tela
+    await renderizar({ tutoriaisDispensados: [], roteiroDispensado: false, boasVindasVista: true });
+    expect(saltosDeTitulo()).toEqual([]);
   });
 
   it("works as a hub: one shortcut per screen, each with where that screen stands", async () => {
@@ -284,7 +306,7 @@ describe("VisaoGeralPage", () => {
     const historico = within(atalhos).getByRole("link", { name: /Histórico/ });
     expect(historico).toHaveAttribute("href", "/historico");
     expect(historico).toHaveTextContent("7 execuções");
-    expect(historico).toHaveTextContent("Match de 54,5% na última");
+    expect(historico).toHaveTextContent("54,5% conciliado automaticamente na última");
   });
 
   it("counts a new version of the system extrato as the same conciliação, not another one", async () => {
@@ -298,6 +320,16 @@ describe("VisaoGeralPage", () => {
 
     const atalhos = screen.getByRole("navigation", { name: "Atalhos" });
     expect(within(atalhos).getByRole("link", { name: /Conciliações/ })).toHaveTextContent("1 conciliação");
+  });
+
+  it("dois arquivos de mesmo nome com linhas não lidas não repetem a chave do React", async () => {
+    const erro = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    com({ arquivosComLinhasNaoLidas: [{ nome: "extrato.csv", linhas: 2 }, { nome: "extrato.csv", linhas: 3 }] });
+    await renderizar();
+    expect(screen.getByText("2 linhas em extrato.csv")).toBeInTheDocument();
+    expect(screen.getByText("3 linhas em extrato.csv")).toBeInTheDocument();
+    expect(erro.mock.calls.flat().join()).not.toContain("same key");
+    erro.mockRestore();
   });
 
   it("tells the shortcuts about unread lines, and about a latest conciliação with nothing pending", async () => {
@@ -334,7 +366,8 @@ describe("VisaoGeralPage", () => {
     expect(within(atalhos).getByRole("link", { name: /Fechamentos/ })).not.toHaveTextContent("Pronto para fechar");
     expect(screen.queryByText("Nenhuma pendência agora.")).not.toBeInTheDocument();
     // as pendências que carregaram continuam; a leitura que falhou vira mais um item
-    expect(screen.getByRole("link", { name: /Leitura não conferida.*Ver extratos/ })).toBeInTheDocument();
+    // sem a conferência, o filtro diria "nenhum problema" sem saber: a lista abre inteira
+    expect(screen.getByRole("link", { name: /Leitura não conferida.*Ver extratos/ })).toHaveAttribute("href", "/extratos");
   });
 
   it("com fechamentosIndisponiveis, a Visão geral avisa que o estado do mês não carregou", async () => {
@@ -424,6 +457,62 @@ describe("VisaoGeralPage", () => {
     expect(itens[1]).toHaveTextContent("1 lançamento · R$ 4.180");
   });
 
+  it("com mais de uma conciliação pendente, Revisar leva a Conciliações em Com pendência", async () => {
+    com({
+      mes: {
+        competencia: "2026-09",
+        fechado: false,
+        conciliacoes: [
+          {
+            id: "banco-e7",
+            extratoSistemaId: "sistema-e7",
+            mes: "Setembro/2026",
+            status: "em_andamento",
+            linhas: LINHAS,
+          },
+          {
+            id: "banco-e5",
+            extratoSistemaId: "sistema-e5",
+            mes: "Setembro/2026",
+            status: "em_andamento",
+            linhas: [linha("outra", "tarifa_bancaria", -20, null)],
+          },
+        ],
+      },
+    });
+    await renderizar();
+
+    const lista = screen.getByRole("list", { name: "Pendências" });
+    const itens = within(lista).getAllByRole("link");
+    expect(itens.length).toBeGreaterThan(1);
+    expect(itens.every((item) => item.getAttribute("href") === "/dashboard?filtro=pendentes")).toBe(true);
+  });
+
+  it.each([
+    [["2026-08"], "Agosto também está aberto."],
+    [["2025-12"], "Dezembro de 2025 também está aberto."],
+    // com meses de anos diferentes, "Agosto e dezembro de 2025" diria que o agosto é de 2025
+    [["2026-08", "2025-12"], "Agosto de 2026 e dezembro de 2025 também estão abertos."],
+    [["2026-08", "2026-07", "2026-06", "2025-12"], "Agosto, julho, junho e mais 1 mês também estão abertos."],
+    [["2026-08", "2026-07", "2026-06"], "Agosto, julho e junho também estão abertos."],
+    [["2026-08", "2026-07", "2026-06", "2026-05", "2026-04"], "Agosto, julho, junho e mais 2 meses também estão abertos."],
+  ])("com %j ainda abertos, diz %s, com o link de cada mês (#714)", async (outrosMesesAbertos, frase) => {
+    com({ outrosMesesAbertos });
+    await renderizar();
+
+    const aviso = screen.getByText(/também est(á|ão) abertos?\./);
+    expect(aviso).toHaveTextContent(frase);
+    const links = within(aviso).getAllByRole("link").map((link) => link.getAttribute("href"));
+    expect(links.slice(0, 3)).toEqual(outrosMesesAbertos.slice(0, 3).map((mes) => `/fechamentos?mes=${mes}`));
+    expect(links.slice(3)).toEqual(outrosMesesAbertos.length > 3 ? ["/fechamentos"] : []);
+  });
+
+  it.each([[undefined], [[]]])("sem outro mês aberto (%j), não fala em nenhum", async (outrosMesesAbertos) => {
+    com({ outrosMesesAbertos });
+    await renderizar();
+    expect(screen.queryByText(/também est(á|ão) abertos?/)).not.toBeInTheDocument();
+  });
+
   it("adds the files with lines the parser could not read", async () => {
     com({ arquivosComLinhasNaoLidas: [{ nome: "erp-e7.csv", linhas: 2 }] });
     await renderizar();
@@ -431,7 +520,7 @@ describe("VisaoGeralPage", () => {
     const lista = screen.getByRole("list", { name: "Pendências" });
     const arquivo = within(lista).getByRole("link", { name: /Linhas não lidas/ });
     expect(arquivo).toHaveTextContent("2 linhas em erp-e7.csv");
-    expect(arquivo).toHaveAttribute("href", "/extratos");
+    expect(arquivo).toHaveAttribute("href", "/extratos?filtro=problema");
   });
 
   it("says so when nothing is pending", async () => {
@@ -449,6 +538,7 @@ describe("VisaoGeralPage", () => {
     await renderizar();
 
     expect(screen.getByText("Nenhuma pendência agora.")).toBeInTheDocument();
+    expect(screen.getByText("Nenhuma divergência do mês espera decisão.")).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Pendências" })).not.toBeInTheDocument();
     expect(screen.getByText("Nenhum valor em aberto")).toBeInTheDocument();
     // tudo certo é um joinha; a festa fica para os momentos grandes
@@ -502,6 +592,9 @@ describe("VisaoGeralPage", () => {
     const tabela = screen.getByRole("table", { name: "Atividade recente" });
     const linhas = within(tabela).getAllByRole("row").slice(1);
     expect(linhas).toHaveLength(5);
+    // a coluna é a taxa do motor, a mesma do gráfico (#734)
+    expect(within(tabela).getByRole("columnheader", { name: "Conciliação automática" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Tendência da taxa de conciliação automática" })).toBeInTheDocument();
     expect(within(linhas[0]).getByText("24/09/2026 14:02")).toBeInTheDocument();
     expect(linhas[0]).toHaveTextContent("sicredi-e7.ofx × erp-e7.csv");
     // pelo endereço só do banco, que abre a rodada que vale, como no histórico
@@ -567,7 +660,7 @@ describe("VisaoGeralPage", () => {
     expect(screen.getByRole("link", { name: "Nova conciliação" })).toHaveAttribute("href", "/conciliacoes/nova");
     // sem a situação da conta no /me, o plano fica de fora: 5 passos
     expect(await screen.findByText("Primeiros passos 0 de 5")).toBeInTheDocument();
-    const tolerancia = screen.getByRole("heading", { name: "Quantos dias de diferença ainda contam como bateu?" }).closest("section")!;
+    const tolerancia = screen.getByRole("heading", { name: "Até quantos dias de diferença dois lançamentos ainda são conciliados?" }).closest("section")!;
     expect(within(tolerancia).getByText("Próximo passo · 1 de 5")).toBeInTheDocument();
     // quem concorda com o padrão confirma ali mesmo (o passo 2 travava sem isso)
     expect(within(tolerancia).getByRole("button", { name: "Usar 2 dias" })).toBeInTheDocument();
@@ -625,7 +718,7 @@ describe("VisaoGeralPage", () => {
     expect(within(pendencias).getByRole("heading", { name: "Nada pendente por enquanto" })).toBeInTheDocument();
     expect(
       within(pendencias).getByText(
-        "Lançamentos que não bateram e justificativas esperando aprovação aparecem aqui depois da primeira conciliação.",
+        "Lançamentos não conciliados e justificativas esperando aprovação aparecem aqui depois da primeira conciliação.",
       ),
     ).toBeInTheDocument();
     expect(pendencias.querySelector("img")?.getAttribute("src")).toContain("mascote-checklist");
@@ -659,7 +752,7 @@ describe("VisaoGeralPage", () => {
     await renderizar();
 
     expect(await screen.findByRole("button", { name: "Usar 2 dias" })).toBeInTheDocument();
-    expect(document.querySelector(".vg-blocos-lado")).toHaveTextContent("Quantos dias de diferença");
+    expect(document.querySelector(".vg-blocos-lado")).toHaveTextContent("Até quantos dias de diferença");
   });
 
   it("sem a pergunta (dispensada), saldo e aprovação sobem para a coluna ao lado", async () => {

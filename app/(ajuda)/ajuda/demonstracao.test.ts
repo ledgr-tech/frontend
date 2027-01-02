@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { DadosDaDemonstracao, DadosDasFiguras } from "./demonstracao";
 import { PAGINAS } from "./paginas";
 
-// os itens do menu da vitrine (app/(marketing)/vitrine.tsx), onde o player acha um alvo do menu lateral
+// os itens do menu da vitrine (menu-da-vitrine.tsx), onde o player acha um alvo do menu lateral
 const ITENS_DO_MENU = ["Nova conciliação", "Visão geral", "Extratos", "Conciliações", "Fechamentos", "Histórico", "Empresas", "Assinatura"];
 
 // as cenas são capturas do app (gravar.mjs): se uma captura nova perder o alvo de um passo, o destaque
@@ -27,10 +27,12 @@ describe("demonstrações da Central", () => {
         if (typeof marca === "string") expect(ITENS_DO_MENU.some((item) => marca.startsWith(`menu:${item}`)), marca).toBe(true);
         else if (marca != null) expect(tela, `passo de ${passo.t} ms`).toContain(`data-passo="${marca}"`);
       }
+      // a legenda usa os nomes de hoje, mesmo com a tela gravada antes deles (#734)
+      expect(`${passo.texto} ${passo.detalhe ?? ""}`).not.toMatch(/\bbate(u|ram)?\b|\bmatch\b/i);
     }
     // HTML estático: nada que rode nem endereço de uma tela do app
     for (const html of [dados.barra, ...dados.cenas, ...(dados.camadas ?? [])]) {
-      expect(html).not.toMatch(/<script/i);
+      expect(html).not.toMatch(/(?<!<noscript[^>]*>)<(script|style|iframe|object|embed|base|link|meta)\b|\son\w+\s*=|javascript:/i);
       expect(html).not.toMatch(/href="\/e\//);
     }
   });
@@ -55,7 +57,7 @@ describe("figuras da Central", () => {
       expect(tela, funcao.id).toContain(`data-figura="${funcao.id}"`);
     }
     for (const html of [dados.barra, ...dados.cenas, ...(dados.camadas ?? [])]) {
-      expect(html).not.toMatch(/<script/i);
+      expect(html).not.toMatch(/(?<!<noscript[^>]*>)<(script|style|iframe|object|embed|base|link|meta)\b|\son\w+\s*=|javascript:/i);
       expect(html).not.toMatch(/href="\/e\//);
     }
   });

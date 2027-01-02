@@ -95,6 +95,18 @@ describe("carregarEmpresas", () => {
 });
 
 describe("cadastrarEmpresa", () => {
+  it("o analista é recusado antes do backend; o gestor cadastra (exigir_papel admin e gestor)", async () => {
+    contaDaSessao.mockResolvedValue({ papel: "analista" });
+    expect(await cadastrarEmpresa(CNPJ, "Cliente")).toEqual({ ok: false, status: 403, erro: "Seu papel no escritório não permite fazer isso." });
+    contaDaSessao.mockResolvedValue({ papel: "analista", indisponivel: true });
+    expect(await cadastrarEmpresa(CNPJ, "Cliente")).toEqual({ ok: false, status: 503, erro: PAPEL_INDISPONIVEL });
+    expect(chamarBackend).not.toHaveBeenCalled();
+
+    contaDaSessao.mockResolvedValue({ papel: "gestor" });
+    chamarBackend.mockResolvedValue(empresaApi);
+    expect(await cadastrarEmpresa(CNPJ, "Cliente")).toEqual({ ok: true, dados: empresa });
+  });
+
   it("CNPJ removido orienta a restaurar; CNPJ em apagamento conserva a explicação do backend", async () => {
     chamarBackend.mockRejectedValueOnce(new ErroBackend(409, "Empresa removida.", [], {}, undefined, [], "empresa_removida"));
     expect(await cadastrarEmpresa(CNPJ, "Cliente")).toMatchObject({ ok: false, status: 409, erro: expect.stringContaining("Empresas removidas") });
@@ -200,6 +212,13 @@ describe("marcarFavorita", () => {
     chamarBackend.mockRejectedValue(new ErroBackend(404, "Empresa não encontrada."));
 
     expect(await marcarFavorita(empresaApi.id, true)).toEqual({ ok: false, status: 404, erro: "Empresa não encontrada." });
+  });
+
+  it("sem sessão, pede para entrar de novo em vez de assumir a demonstração", async () => {
+    vi.stubEnv("LEDGR_CONTA_TESTE_EMAIL", "demo@ledgr.com.br");
+    emailDaSessao.mockResolvedValue(null);
+    expect(await marcarFavorita(empresaApi.id, true)).toMatchObject({ ok: false, status: 401 });
+    expect(chamarBackend).not.toHaveBeenCalled();
   });
 
   it("um id que não é UUID (\"..\" viraria PUT /favorita) responde 404 sem chamar o backend (S1-03)", async () => {

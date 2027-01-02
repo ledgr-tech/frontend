@@ -57,7 +57,7 @@ export function quemDecidiu(decisao: { tipo: string; autor: string }): string {
   return `${decisao.tipo === "valor_do_banco_aceito" ? "Valor do banco aceito" : "Justificada"} por ${decisao.autor}`;
 }
 
-export function notaDaLinha(linha: LinhaComparacao, rodada: number): NotaDoCartao | null {
+function notaDaLinha(linha: LinhaComparacao, rodada: number): NotaDoCartao | null {
   const decisao = linha.decisao;
   if (!decisao) return null;
   const situacao = situacaoDaLinha(linha, rodada);
@@ -167,7 +167,7 @@ export function ConteudoCartao({
   return (
     <>
       <div>
-        <h6>Lançamento · {rotulo}</h6>
+        <p className="rotulo">Lançamento · {rotulo}</p>
         <div className="cartao-lancamento-titulo">{titulo}</div>
         <dl>
           <div>

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 /** Mac, iPhone e iPad usam ⌘ nos atalhos; o resto, Ctrl. */
-export function ehMac(): boolean {
+function ehMac(): boolean {
   return /Mac|iPhone|iPad/.test(navigator.platform);
 }
 

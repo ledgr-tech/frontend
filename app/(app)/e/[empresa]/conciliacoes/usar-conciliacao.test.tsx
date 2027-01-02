@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { Fechamento } from "@/lib/adaptadores";
-import type { Conciliacao } from "@/lib/mock-data";
+import type { Conciliacao, LinhaComparacao } from "@/lib/mock-data";
 import { useConciliacao } from "./usar-conciliacao";
 
 const push = vi.fn();
@@ -10,7 +10,9 @@ vi.mock("@/lib/roteador", () => ({
 }));
 
 const carregarConciliacaoEmRodadas = vi.fn();
+const carregarMaisLinhas = vi.fn();
 vi.mock("./acoes", () => ({
+  carregarMaisLinhas: (...args: unknown[]) => carregarMaisLinhas(...args),
   carregarConciliacaoEmRodadas: (...args: unknown[]) => carregarConciliacaoEmRodadas(...args),
 }));
 
@@ -52,6 +54,71 @@ function respostaPronta(id: string, fechamento: Fechamento | null = null) {
     },
   };
 }
+
+describe("continuação da comparação", () => {
+  function linha(id: string, chave = "repetida"): LinhaComparacao {
+    return { id, chave, data: "", descricao: id, valorBanco: null, valorSistema: 1, status: "match_exato",
+      explicacao: null, historico: [] };
+  }
+
+  function parcial(id: string) {
+    const resposta = respostaPronta(id);
+    resposta.dados.conciliacao.linhas = [linha("a"), linha("b", "repetida#2")];
+    resposta.dados.conciliacao.extratoSistemaId = BANCO_B;
+    return { ok: true, dados: { ...resposta.dados, truncada: true, totalLinhas: 4 } };
+  }
+
+  beforeEach(() => {
+    carregarConciliacaoEmRodadas.mockReset().mockImplementation(async (id: string) => parcial(id));
+    carregarMaisLinhas.mockReset();
+    push.mockReset();
+  });
+
+  it("permite repetir após falha, preserva a seleção por chave e recalcula o mês pelo banco", async () => {
+    carregarMaisLinhas.mockRejectedValueOnce(new Error("rede")).mockResolvedValueOnce({
+      ok: true, dados: { anterior: "b", linhas: [
+        linha("c"), { ...linha("d"), dataISO: "2026-08-01", valorBanco: 10, camposBanco: [] },
+      ] },
+    });
+    const { result } = renderHook(() => useConciliacao(BANCO_A));
+    await waitFor(() => expect(result.current.estado.situacao).toBe("pronta"));
+    await act(async () => { await result.current.carregarMais(); });
+    expect(result.current.estado).toMatchObject({ continuacao: "falhou", truncada: true });
+    await act(async () => { await result.current.carregarMais(); });
+    expect(carregarMaisLinhas).toHaveBeenCalledWith(BANCO_A, BANCO_B, 2, 4);
+    expect(result.current.estado).toMatchObject({
+      truncada: false, conciliacao: { mes: expect.stringMatching(/agosto/i), linhas: [
+        { chave: "repetida" }, { chave: "repetida#2" }, { chave: "repetida#3" }, { chave: "repetida#4" },
+      ] },
+    });
+  });
+
+  it.each([["x", "c"], ["b", "a"]])("recusa borda deslocada ou ID repetido (%s, %s)", async (anterior, id) => {
+    carregarMaisLinhas.mockResolvedValue({ ok: true, dados: { anterior, linhas: [linha(id)] } });
+    const { result } = renderHook(() => useConciliacao(BANCO_A));
+    await waitFor(() => expect(result.current.estado.situacao).toBe("pronta"));
+    await act(async () => { await result.current.carregarMais(); });
+    expect(result.current.estado).toMatchObject({
+      continuacao: "mudou", truncada: true, conciliacao: { linhas: [{ id: "a" }, { id: "b" }] },
+    });
+  });
+
+  it.each(["empresa", "rodada"])("ignora clique duplo e resposta anterior ao trocar de %s", async (troca) => {
+    let responder!: (valor: unknown) => void;
+    carregarMaisLinhas.mockReturnValue(new Promise((resolve) => { responder = resolve; }));
+    const { result, rerender } = renderHook(
+      (id: string) => useConciliacao(BANCO_A, troca === "rodada" ? id : BANCO_B, troca === "empresa" ? id : BANCO_B),
+      { initialProps: BANCO_B },
+    );
+    await waitFor(() => expect(result.current.estado.situacao).toBe("pronta"));
+    act(() => { result.current.carregarMais(); result.current.carregarMais(); });
+    expect(carregarMaisLinhas).toHaveBeenCalledTimes(1);
+    rerender(BANCO_A);
+    await waitFor(() => expect(result.current.estado).not.toHaveProperty("continuacao"));
+    await act(async () => { responder({ ok: true, dados: { anterior: "b", linhas: [linha("c"), linha("d")] } }); });
+    expect(result.current.estado).toMatchObject({ truncada: true, conciliacao: { linhas: [{ id: "a" }, { id: "b" }] } });
+  });
+});
 
 describe("useConciliacao — sincronia de recarregar entre telas da mesma conciliação (#603)", () => {
   beforeEach(() => {

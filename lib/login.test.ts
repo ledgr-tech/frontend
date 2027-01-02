@@ -407,6 +407,7 @@ describe("esquecerGoogleIncompleto (S1-15)", () => {
     expect(cookiesApagados.mock.calls.map(([nome]) => nome).sort()).toEqual([
       "ledgr-cadastro-google",
       "ledgr-convite-google",
+      "ledgr-nao-manter-google",
       "ledgr-vinculo-google",
     ]);
   });

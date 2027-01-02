@@ -99,6 +99,10 @@ describe("useFavoritaOtimista", () => {
 });
 
 describe("combina", () => {
+  it.each(["pao quente", "PÃO", "padaria sao joao"])("ignora acento e maiúscula: %s", (termo) => {
+    expect(combina({ nome: "Pão Quente", razaoSocial: "Padaria São João Ltda", cnpj: "11222333000144" }, termo)).toBe(true);
+  });
+
   it("acha CNPJ alfanumérico pelas letras e números", () => {
     expect(combina({ razaoSocial: "X", cnpj: "AB12CD34000155" }, "ab12")).toBe(true);
   });
@@ -347,12 +351,34 @@ describe("SeletorDeEmpresa (no topo, #223)", () => {
       expect(acoes.marcarFavorita.mock.calls).toEqual([[A.id, true], [A.id, false], [A.id, true]]);
     });
 
-    it("sem o backend #157 não há estrela", async () => {
+    it("sem a rota no backend (404) não há estrela, nem aviso: tentar de novo não a traria", async () => {
       const user = userEvent.setup();
       montar([A, B]);
       await user.click(screen.getByRole("button", { name: /Padaria Ltda/ }));
       await waitFor(() => expect(acoes.carregarEmpresas).toHaveBeenCalled());
+      await act(async () => {});
       expect(janela().queryByRole("button", { name: /^Favorita/ })).not.toBeInTheDocument();
+      expect(janela().queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["o backend falha", () => acoes.carregarEmpresas.mockResolvedValueOnce({ ok: false, status: 503, erro: "Fora do ar." })],
+      ["a action nem chega ao servidor", () => acoes.carregarEmpresas.mockRejectedValueOnce(new Error("Failed to fetch"))],
+    ])("%s: a janela diz o que falta, segue com as empresas e tenta de novo", async (_caso, falhar) => {
+      acoes.carregarEmpresas.mockResolvedValue({ ok: true, dados: carregadas(true) });
+      falhar();
+      const user = userEvent.setup();
+      montar([A, B]);
+      await user.click(screen.getByRole("button", { name: /Padaria Ltda/ }));
+
+      const aviso = await janela().findByText(/Não foi possível carregar as favoritas e a situação do mês/);
+      expect(nomesNaTabela()).toEqual(["Mercado Ltda", "Padaria Ltda"]);
+
+      await user.click(within(aviso).getByRole("button", { name: "Tentar de novo" }));
+      expect(await janela().findByRole("button", { name: "Favorita: Mercado Ltda" })).toHaveAttribute("aria-pressed", "true");
+      expect(janela().getByText("Mês fechado")).toBeInTheDocument();
+      expect(janela().queryByText(/Não foi possível carregar/)).not.toBeInTheDocument();
+      expect(acoes.carregarEmpresas).toHaveBeenCalledTimes(2);
     });
   });
 });

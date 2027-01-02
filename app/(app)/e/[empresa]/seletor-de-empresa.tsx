@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Building2, ChevronsUpDown, Star } from "lucide-react";
 import LinkDoApp from "@/lib/link-do-app";
@@ -10,12 +10,15 @@ import { useRoteador } from "@/lib/roteador";
 import { destinoDaTroca } from "@/lib/rotas";
 import type { SituacaoDaEmpresa } from "@/lib/adaptadores";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
-import { caracteresCnpj, formatarCnpj } from "../../../(auth)/cadastro/passos";
+import { caracteresCnpj, formatarCnpj } from "@/lib/cnpj";
+import { normalizarTexto } from "./conciliacoes/[id]/ordenar";
 import { carregarEmpresas, marcarFavorita } from "./empresas/acoes";
 import { ModalDaTela } from "./empresas/modal-da-tela";
 
 /** Quantas empresas cabem numa página da janela (mentoria de 26/10, #223). */
-export const POR_PAGINA = 20;
+const POR_PAGINA = 20;
+
+export const ordemDeEmpresas = new Intl.Collator("pt-BR", { sensitivity: "base" });
 
 type Coluna = "nome" | "cnpj" | "situacao";
 
@@ -47,9 +50,9 @@ function Cabeca({ coluna, ordem, onOrdenar, children }: { coluna: Coluna; ordem:
   );
 }
 
-/** A busca da janela e da tela Empresas: pelo nome, pela razão social ou pelo CNPJ, com ou sem a máscara. */
+/** A busca da janela e da tela Empresas: pelo nome, pela razão social (com ou sem acento) ou pelo CNPJ, com ou sem a máscara. */
 export function combina(empresa: { nome?: string; razaoSocial: string; cnpj: string }, termo: string): boolean {
-  const procurado = termo.trim().toLowerCase();
+  const procurado = normalizarTexto(termo.trim());
   if (!procurado) return true;
   // o CNPJ pode ter letras (o alfanumérico), mas só um termo com dígito procura nele: "Ana" é nome
   const cnpjProcurado = caracteresCnpj(termo);
@@ -59,8 +62,8 @@ export function combina(empresa: { nome?: string; razaoSocial: string; cnpj: str
     .reduce((maior, atual) => (atual.length > maior.length ? atual : maior), "");
   const cnpj = caracteresCnpj(empresa.cnpj);
   return (
-    (empresa.nome ?? "").toLowerCase().includes(procurado) ||
-    empresa.razaoSocial.toLowerCase().includes(procurado) ||
+    normalizarTexto(empresa.nome ?? "").includes(procurado) ||
+    normalizarTexto(empresa.razaoSocial).includes(procurado) ||
     (/\d/.test(cnpjProcurado) && cnpj.includes(cnpjProcurado)) ||
     // "cnpj 12345", "Loja 12.345": o trecho numérico procura no CNPJ; "Empresa 4" e "AB12" seguem só nome
     (digitos.length >= 5 && cnpj.includes(digitos))
@@ -79,15 +82,15 @@ export function useFavoritaOtimista() {
   const falhou = useRef(new Map<string, number>());
 
   /** Antes de mudar a estrela: `antes` é o que ela mostrava, confirmado se nada estava a caminho. */
-  function comecar(id: string, antes: boolean): number {
+  const comecar = useCallback((id: string, antes: boolean): number => {
     if (!confirmadas.current.has(id)) confirmadas.current.set(id, { versao: 0, favorita: antes });
     const versao = (versoes.current.get(id) ?? 0) + 1;
     versoes.current.set(id, versao);
     return versao;
-  }
+  }, []);
 
   /** Depois da resposta. Devolve o valor para onde a estrela vai, ou null quando fica como está. */
-  function terminar(id: string, versao: number, favorita: boolean, ok: boolean): boolean | null {
+  const terminar = useCallback((id: string, versao: number, favorita: boolean, ok: boolean): boolean | null => {
     const ultima = versoes.current.get(id);
     if (ok) {
       // a ordem é a dos cliques, não a da chegada: um ok antigo não apaga a confirmação mais nova
@@ -99,13 +102,13 @@ export function useFavoritaOtimista() {
     if (versao !== ultima) return null;
     falhou.current.set(id, versao);
     return confirmadas.current.get(id)?.favorita ?? !favorita;
-  }
+  }, []);
 
-  async function alternar(
+  const alternar = useCallback(async (
     empresa: { id: string; favorita?: boolean },
     marcar: (favorita: boolean) => void,
     avisar: (erro: string | null) => void,
-  ) {
+  ) => {
     const favorita = !empresa.favorita;
     const versao = comecar(empresa.id, !favorita);
     marcar(favorita);
@@ -118,7 +121,7 @@ export function useFavoritaOtimista() {
     if (volta === null) return;
     marcar(volta);
     if (!resposta.ok) avisar(resposta.erro);
-  }
+  }, [comecar, terminar]);
 
   return { comecar, terminar, alternar };
 }
@@ -130,7 +133,7 @@ export function useFavoritaOtimista() {
  * outra empresa (de uma tela com id, à raiz da seção) e lembra a escolha no cookie que só serve de destino
  * das URLs sem empresa. Ao abrir, a janela mostra as empresas do `GET /me` e lê o `GET /empresas`, que traz
  * as favoritas da pessoa (sempre no topo, com a estrela para marcar) e a situação do mês (backend #157);
- * sem ele (backend anterior, ou se falhar) fica como estava.
+ * se ele falhar, as empresas continuam ali e uma linha diz o que falta, com "Tentar de novo".
  */
 export function SeletorDeEmpresa() {
   const ativa = useEmpresaAtiva();
@@ -168,6 +171,8 @@ export function SeletorDeEmpresa() {
 function JanelaDeEmpresas({ ativa, aoFechar }: { ativa: EmpresaDaConta; aoFechar: () => void }) {
   const daConta = useEmpresasDaConta();
   const [carregadas, setCarregadas] = useState<Linha[] | null>(null);
+  const [naoCarregou, setNaoCarregou] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
   const [erroDaFavorita, setErroDaFavorita] = useState<string | null>(null);
   const favoritaOtimista = useFavoritaOtimista();
   const empresas: Linha[] = carregadas ?? daConta;
@@ -182,13 +187,21 @@ function JanelaDeEmpresas({ ativa, aoFechar }: { ativa: EmpresaDaConta; aoFechar
 
   useEffect(() => {
     let vale = true;
-    carregarEmpresas().then((resposta) => {
-      if (vale && resposta.ok) setCarregadas(resposta.dados);
-    });
+    carregarEmpresas().then(
+      (resposta) => {
+        if (!vale) return;
+        if (resposta.ok) setCarregadas(resposta.dados);
+        // 404: o backend não tem a rota, e tentar de novo não a traria
+        else setNaoCarregou(resposta.status !== 404);
+      },
+      () => {
+        if (vale) setNaoCarregou(true);
+      },
+    );
     return () => {
       vale = false;
     };
-  }, []);
+  }, [tentativa]);
 
   const ordenadas = useMemo(() => {
     const sentido = ordem.crescente ? 1 : -1;
@@ -198,7 +211,7 @@ function JanelaDeEmpresas({ ativa, aoFechar }: { ativa: EmpresaDaConta; aoFechar
         (a, b) =>
           // as favoritas sempre primeiro; a ordem escolhida vale dentro de cada grupo, como no backend
           Number(Boolean(b.favorita)) - Number(Boolean(a.favorita)) ||
-          sentido * valorDaColuna(a, ordem.coluna).localeCompare(valorDaColuna(b, ordem.coluna), "pt-BR", { sensitivity: "base" }),
+          sentido * ordemDeEmpresas.compare(valorDaColuna(a, ordem.coluna), valorDaColuna(b, ordem.coluna)),
       );
   }, [empresas, busca, ordem]);
   const totalPaginas = Math.max(1, Math.ceil(ordenadas.length / POR_PAGINA));
@@ -240,6 +253,21 @@ function JanelaDeEmpresas({ ativa, aoFechar }: { ativa: EmpresaDaConta; aoFechar
             setPagina(0);
           }}
         />
+        {naoCarregou && (
+          <p role="status" className="seletor-janela-vazio">
+            Não foi possível carregar as favoritas e a situação do mês.{" "}
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                setNaoCarregou(false);
+                setTentativa(tentativa + 1);
+              }}
+            >
+              Tentar de novo
+            </button>
+          </p>
+        )}
         {erroDaFavorita && (
           <p role="alert" className="seletor-janela-vazio">
             {erroDaFavorita}

@@ -37,8 +37,9 @@ describe("TransicaoDeTela", () => {
   // e a tela que saía e o esqueleto da que entrava passavam por cima deles (o jsdom não pinta nada;
   // a prova é clicar num link do assistente com o menu aberto por cima)
   it("keeps the side menu and the top bar above the screens while they swap", () => {
-    expect(declaracoes(".app-aside")["view-transition-name"]).toBe("menu-lateral");
-    expect(declaracoes(".app-topo")["view-transition-name"]).toBe("barra-superior");
+    // só os de verdade: as réplicas do app (.vitrine-app) repetiriam o nome e abortariam a transição
+    expect(declaracoes(".app-aside:not(.vitrine-app *)")["view-transition-name"]).toBe("menu-lateral");
+    expect(declaracoes(".app-topo:not(.vitrine-app *)")["view-transition-name"]).toBe("barra-superior");
     const menu = Number(declaracoes("::view-transition-group(menu-lateral)")["z-index"]);
     const barra = Number(declaracoes("::view-transition-group(barra-superior)")["z-index"]);
     expect(barra).toBeGreaterThan(0);

@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { fonteDestaque } from "./fonte-destaque";
-import LandingPage from "./page";
+import LandingPage, { metadata } from "./page";
 
 // a landing aqui é a de sempre, sem depoimentos: nem a lista real, quando eles chegarem, nem os de
 // exemplo (que dependem do ambiente) podem mudar estes testes. A landing com depoimentos é
@@ -35,6 +36,8 @@ describe("LandingPage", () => {
     const hero = within(secoes(container)[0]);
     expect(hero.getByRole("heading", { name: "Pare de conciliar extrato à mão." })).toBeInTheDocument();
     expect(hero.getByRole("link", { name: "Começar agora" })).toHaveAttribute("href", "/cadastro");
+    expect(hero.getByText("O Ledgr não pede a senha do banco.")).toBeInTheDocument();
+    expect(hero.queryByText(/não fica guardado/)).not.toBeInTheDocument();
   });
 
   it("says in the hero that you keep your system and nobody checks line by line", async () => {
@@ -57,10 +60,10 @@ describe("LandingPage", () => {
 
   it("uses one label for every link into the signup", async () => {
     const { container } = render(await LandingPage());
-    // cabeçalho, hero, o fim da faixa do "Por que o Ledgr", a conexão com IA e preço; a régua de Preços
+    // navegação, barra e menu do celular, hero, o fim da faixa do "Por que o Ledgr", a conexão com IA e preço; a régua de Preços
     // nomeia o plano que leva ao cadastro, de propósito
     const rotulos = [...container.querySelectorAll('a[href="/cadastro"]:not(.regua-mede-acao)')].map((link) => link.textContent);
-    expect(rotulos).toHaveLength(5);
+    expect(rotulos).toHaveLength(7);
     expect(new Set(rotulos)).toEqual(new Set(["Começar agora"]));
     expect(container.querySelector(".regua-mede-acao")).toHaveTextContent(/^Começar com o /);
   });
@@ -100,13 +103,13 @@ describe("LandingPage", () => {
       ["O sistema que você já usa, o mês que você já fecha.", ["o mês que você já fecha."]],
       ["Fechar o mês ainda é procurar linha por linha.", ["linha por linha."]],
       ["Três passos. A conferência linha por linha fica com o Ledgr.", ["com o Ledgr."]],
-      ["Cada lançamento, do extrato ao seu sistema.", ["ao seu sistema."]],
+      ["Cada lançamento, do extrato ao mês fechado.", ["ao mês fechado."]],
       ["Sem trocar de sistema, e sem voltar para o manual.", ["e sem voltar para o manual."]],
       ["Pergunte à sua IA como está o seu mês.", ["o seu mês."]],
       ["O extrato do banco é sempre a fonte da verdade.", ["a fonte da verdade."]],
-      ["Perguntas que sempre aparecem", ["sempre aparecem"]],
       ["Para quem fecha o mês, sozinho ou com equipe.", ["sozinho ou com equipe."]],
       ["Preço fechado, pelo tamanho do mês.", ["pelo tamanho do mês."]],
+      ["Perguntas que sempre aparecem", ["sempre aparecem"]],
     ]);
   });
 
@@ -127,7 +130,9 @@ describe("LandingPage", () => {
       expect.stringContaining("mascote-arquivo"),
     ]);
     // a pergunta fica junto dos perfis, não na abertura
-    expect(within(secao as HTMLElement).getByText("Qual desses é você?")).not.toHaveClass("para-quem-frase");
+    expect(within(secao as HTMLElement).getByText("Qual desses é você?").closest(".para-quem-abertura")).toBeNull();
+    // cada folha diz só o que é daquele perfil: o preço e o relatório ficam nas seções deles
+    expect(secao.textContent).not.toMatch(/fidelidade|implantação|por usuário|PDF|CSV/);
     expect(secao.nextElementSibling).toHaveAttribute("id", "preco");
   });
 
@@ -141,18 +146,20 @@ describe("LandingPage", () => {
     for (const link of links) expect(link).toHaveAttribute("href", "#preco");
     const regua = () => container.querySelector<HTMLElement>(".regua-mede")!;
     regua().scrollIntoView = vi.fn();
+    // async: o aviso de "visível" do observador chega num microtask
+    const clicar = (link: HTMLElement) => act(async () => void fireEvent.click(link));
     const plano = () => regua().querySelector("#regua-mede-plano")!.textContent;
 
     // o Escritório contábil vai ao Avançado, o plano "para o escritório com equipe"
-    fireEvent.click(links[3]);
+    await clicar(links[3]);
     expect(plano()).toBe("O seu plano é o Avançado.");
     expect(regua().scrollIntoView).toHaveBeenCalled();
     // o Usuário único e a Empresa, ao Essencial; o Consultor contábil, ao Padrão
-    fireEvent.click(links[0]);
+    await clicar(links[0]);
     expect(plano()).toBe("O seu plano é o Essencial.");
-    fireEvent.click(links[1]);
+    await clicar(links[1]);
     expect(plano()).toBe("O seu plano é o Padrão.");
-    fireEvent.click(links[2]);
+    await clicar(links[2]);
     expect(plano()).toBe("O seu plano é o Essencial.");
   });
 
@@ -172,13 +179,10 @@ describe("LandingPage", () => {
     const { container } = render(await LandingPage());
     const numeros = [
       ...[...container.querySelectorAll(".numeros-grade > *")].map((item) => item.firstElementChild!),
-      // o relatório do último card de Preços, com o agosto da demonstração
-      // (fora da simulação do Claude e do ChatGPT, que segue a tipografia das próprias IAs)
-      ...screen.getAllByText("96,3%").filter((numero) => !numero.closest(".chat-ia")),
       // e, na régua de Preços, o volume do medidor e as quatro marcas
       ...container.querySelectorAll(".regua-mede-valor output, .regua-mede-marcas span"),
     ];
-    expect(numeros).toHaveLength(3 + 1 + 5);
+    expect(numeros).toHaveLength(3 + 5);
     for (const numero of numeros) expect(numero).toHaveClass("numero-destaque");
   });
 
@@ -211,9 +215,7 @@ describe("LandingPage", () => {
     expect(
       screen.getByText(/Suba o extrato do banco e o do sistema: em minutos o Ledgr confere linha por linha/),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText("Não. O Ledgr lê o arquivo que o internet banking já exporta, em OFX ou CSV, e não pede nenhuma credencial bancária."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("O arquivo que o internet banking já exporta. Você não instala nada.")).toBeInTheDocument();
     expect(
       screen.getByText(/^Exporte os lançamentos do seu sistema de gestão no mesmo período, em CSV\. Só tem o PDF do relatório\?/),
     ).toBeInTheDocument();
@@ -221,14 +223,46 @@ describe("LandingPage", () => {
 
   it("promises only what production does: the accountant joins the team, the search exists, and nobody approves yet", async () => {
     render(await LandingPage());
-    expect(screen.getByText(/^Sim, no plano Avançado, que tem convites para a equipe: como analista, o contador/)).toBeInTheDocument();
+    expect(screen.getByText(/^Sim, com convites para a equipe\. Em qualquer plano/)).toBeInTheDocument();
+    expect(screen.queryByText(/plano Avançado, que tem convites/)).not.toBeInTheDocument();
     expect(screen.queryByText(/login só/)).not.toBeInTheDocument();
     expect(screen.getByText(/A busca do topo \(Ctrl K, ou ⌘K no Mac\) procura por valor, data ou palavras da descrição/)).toBeInTheDocument();
     // a aprovação de justificativas está desligada em produção: o gestor fecha o mês, não aprova
-    expect(screen.getByText("O analista justifica; o gestor fecha o mês")).toBeInTheDocument();
+    expect(screen.getByText("O analista justifica; o gestor fecha o mês.")).toBeInTheDocument();
     expect(screen.queryByText(/gestor aprova/)).not.toBeInTheDocument();
     // a unidade da cobrança ainda não foi definida: a página não promete "por lançamentos"
     expect(document.body.textContent).not.toMatch(/volume de lançamentos|pelo número de lançamentos/);
+  });
+
+  it("tells the accountant about the report link as it works: no account, no password, and an end date", async () => {
+    render(await LandingPage());
+    const resposta = screen.getByText(/^Sim, com convites para a equipe/).textContent!;
+    expect(resposta).toContain("Se a opção de compartilhar por link estiver disponível, quem tiver o link vê o relatório do mês sem conta nem senha.");
+    expect(resposta).toMatch(/pode revogar o acesso antes\.$/);
+    // as validades são as que a tela oferece
+    const tela = readFileSync("app/(app)/e/[empresa]/fechamentos/link-publico.tsx", "utf8");
+    const dias = tela.match(/const VALIDADES = \[([\d, ]+)\]/)![1].split(",").map((n) => n.trim());
+    expect(resposta).toContain(`${dias.slice(0, -1).join(", ")} ou ${dias.at(-1)} dias`);
+  });
+
+  it("names both report formats wherever it promises the report: the closed month in PDF, each reconciliation in CSV", async () => {
+    render(await LandingPage());
+    const fecha = screen.getByRole("heading", { name: "E o mês fecha" }).nextElementSibling!.textContent;
+    expect(fecha).toContain("O relatório do mês sai em PDF, com as divergências e como cada uma foi resolvida, e o de cada conciliação, em CSV");
+    expect(screen.getByText(/^Sim, com convites para a equipe/)).toHaveTextContent(
+      "O relatório do mês fechado sai em PDF, e o de cada conciliação, em CSV.",
+    );
+  });
+
+  it("makes each promise once, where it convinces the most, instead of repeating it down the page", async () => {
+    const { container } = render(await LandingPage());
+    const vezes = (trecho: string) => container.textContent!.toLowerCase().split(trecho).length - 1;
+    // no preço
+    for (const promessa of ["fidelidade", "taxa de implantação", "cobrança por usuário"]) expect(vezes(promessa)).toBe(1);
+    // a senha no hero, curta; o resto da segurança, inteiro, na pergunta sobre ela
+    for (const promessa of ["senha do banco", "credencial bancária", "não fica guardado"]) expect(vezes(promessa)).toBe(1);
+    // na Regra de ouro
+    expect(vezes("fonte da verdade")).toBe(1);
   });
 
   it("states the golden rule and the pricing model", async () => {
@@ -239,22 +273,22 @@ describe("LandingPage", () => {
 
   it("has a header with nav links into the product and to the page sections", async () => {
     const { container } = render(await LandingPage());
-    const header = within(container.querySelector("header")!);
+    const header = within(container.querySelector<HTMLElement>("header .site-nav")!);
     expect(header.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/login");
     expect(header.getByRole("link", { name: "Começar agora" })).toHaveAttribute("href", "/cadastro");
     expect(header.getByRole("link", { name: "O problema" })).toHaveAttribute("href", "#problema");
     expect(header.getByRole("link", { name: "Como funciona" })).toHaveAttribute("href", "#como");
-    expect(header.getByRole("link", { name: "Assinatura" })).toHaveAttribute("href", "#preco");
+    expect(header.getByRole("link", { name: "Preços" })).toHaveAttribute("href", "#preco");
   });
 
   it("shows the numbers right below the hero, and only what is a quantity", async () => {
     const { container } = render(await LandingPage());
     const faixa = within(secoes(container)[1]);
-    // abre com o argumento do pitch; as credenciais continuam na FAQ e no rodapé
+    // abre com o argumento do pitch; as credenciais ficam na FAQ
     expect(faixa.getByRole("heading", { name: "O sistema que você já usa, o mês que você já fecha." })).toBeInTheDocument();
     expect(faixa.getByText("sistemas para trocar")).toBeInTheDocument();
     expect(faixa.queryByText(/credenciais bancárias/)).not.toBeInTheDocument();
-    expect(screen.getByText(/não pede nenhuma credencial bancária\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/^O Ledgr lê apenas os arquivos que você envia e não pede nenhuma credencial bancária/)).toBeInTheDocument();
     expect(faixa.getByText("para o relatório ficar pronto")).toBeInTheDocument();
     expect(faixa.getByText("categorias de divergência, todas com nome")).toBeInTheDocument();
     // por extenso: algarismo solto na faixa ficava com cara de letra
@@ -269,22 +303,23 @@ describe("LandingPage", () => {
     expect(screen.queryByText("Sem instalar nada")).not.toBeInTheDocument();
   });
 
-  it("follows one line, #1082, from the two statements to your own system, right after the how-it-works steps", async () => {
+  it("follows one line, #1082, from the two statements to the closed month, right after the how-it-works steps", async () => {
     const { container } = render(await LandingPage());
     // seção própria, logo depois dos três passos: é o que chega no terceiro
     const porDentro = container.querySelector<HTMLElement>("#por-dentro")!;
     expect(porDentro).toContainElement(
-      screen.getByRole("heading", { name: "Cada lançamento, do extrato ao seu sistema." }),
+      screen.getByRole("heading", { name: "Cada lançamento, do extrato ao mês fechado." }),
     );
     expect(container.querySelector("#como")?.nextElementSibling).toBe(porDentro);
-    // as quatro etapas, em ordem; termina no sistema de gestão, não numa decisão dentro do app
+    // as três etapas, em ordem; termina no que o app grava: a decisão da linha e o fechamento do mês
     const etapas = [...porDentro.querySelectorAll<HTMLElement>(".por-dentro-etapa")];
     expect(etapas.map((etapa) => within(etapa).getByRole("heading").textContent)).toEqual([
-      "Duas versões da mesma linha",
-      "O Ledgr acha a diferença",
-      "E diz o motivo",
-      "Você corrige no seu sistema",
+      "O Ledgr acha a diferença e diz o motivo",
+      "Você aceita ou justifica",
+      "E o mês fecha",
     ]);
+    // quem decide é a pessoa, e o Ledgr não escreve no ERP: o ajuste continua com ela
+    expect(within(etapas[1]).getByText(/^A decisão é sua: .* os 36 reais você ajusta no seu sistema de gestão\.$/)).toBeInTheDocument();
     // sem recorte em cada etapa: quem mostra o produto é a tela inteira, logo abaixo
     expect(porDentro.querySelector(".por-dentro-recorte")).toBeNull();
   });
@@ -297,9 +332,9 @@ describe("LandingPage", () => {
       const [passagem, janela] = [...container.querySelector<HTMLElement>("#por-dentro .por-dentro")!.children];
       const [topo, trilha] = [...passagem.children];
       expect(topo).toHaveClass("por-dentro-topo");
-      expect(topo).toContainElement(screen.getByRole("heading", { name: "Cada lançamento, do extrato ao seu sistema." }));
+      expect(topo).toContainElement(screen.getByRole("heading", { name: "Cada lançamento, do extrato ao mês fechado." }));
       expect(trilha).toHaveClass("por-dentro-percurso");
-      expect(trilha.querySelectorAll("ol > li")).toHaveLength(4);
+      expect(trilha.querySelectorAll("ol > li")).toHaveLength(3);
       expect(janela.querySelector(".vitrine")).not.toBeNull();
     });
 
@@ -330,10 +365,10 @@ describe("LandingPage", () => {
     const secao = container.querySelector<HTMLElement>("#por-dentro")!;
     expect(secao.querySelector("video")).toBeNull();
     const quadro = secao.querySelector<HTMLElement>(".mockup-quadro")!;
-    expect(quadro).toHaveAccessibleName(/^Animação do Ledgr/);
+    expect(quadro).toHaveAccessibleName(/^Animação do Ledgr.*valor do banco é aceito.*justificativa.*mês fecha/);
     // sem rolar até perto, as telas (HTML do app) ainda não vieram: só a abertura
     expect(quadro.querySelector(".mockup-cena")).toBeNull();
-    expect(within(secao).getByText(/animação de cerca de 40 segundos$/)).toBeInTheDocument();
+    expect(within(secao).getByText(/animação de cerca de 1 minuto$/)).toBeInTheDocument();
   });
 
   it("shows the app screen under the hero, with line #1082 highlighted, as a showcase that is not clickable", async () => {
@@ -390,10 +425,10 @@ describe("LandingPage", () => {
 
     it("shows the two statements as they come, without the Ledgr's marks", async () => {
       render(await LandingPage());
-      // as cinco linhas de agosto e a escala do mês, a mesma do relatório de Preços
+      // as cinco linhas de agosto e a escala do mês
       expect(lista("Extrato do banco")).toHaveLength(6);
       expect(linha("Extrato do banco", "mais 4.213 lançamentos")).toBeInTheDocument();
-      expect(lista("Sistema de gestão").some((item) => item.textContent!.includes("R$ 12.604,00"))).toBe(true);
+      expect(lista("Extrato do sistema").some((item) => item.textContent!.includes("R$ 12.604,00"))).toBe(true);
       expect(within(problema()).queryByText("Valor diverge")).not.toBeInTheDocument();
       expect(within(problema()).queryByRole("tooltip")).not.toBeInTheDocument();
       expect(problema().querySelector(".janela-conciliacao")).toBeNull();
@@ -403,12 +438,12 @@ describe("LandingPage", () => {
       render(await LandingPage());
       expect(marca(linha("Extrato do banco", "mais 4.213 lançamentos"))).toBe("1");
       expect(marca(linha("Extrato do banco", "Crédito cartão D+30"))).toBe("2");
-      expect(marca(linha("Sistema de gestão", "Crédito cartão D+30"))).toBe("2");
+      expect(marca(linha("Extrato do sistema", "Crédito cartão D+30"))).toBe("2");
       expect(marca(linha("Extrato do banco", "Tarifa de manutenção da conta"))).toBe("3");
       expect(marca(linha("Extrato do banco", "Pagamento fornecedor #1082"))).toBeUndefined();
       // a linha por trás de uma dor acende, para o olho achar as três de cara
       expect(linha("Extrato do banco", "Crédito cartão D+30")).toHaveAttribute("data-marcada");
-      expect(linha("Sistema de gestão", "Crédito cartão D+30")).toHaveAttribute("data-marcada");
+      expect(linha("Extrato do sistema", "Crédito cartão D+30")).toHaveAttribute("data-marcada");
       expect(linha("Extrato do banco", "mais 4.213 lançamentos")).toHaveAttribute("data-marcada");
       expect(linha("Extrato do banco", "Pagamento fornecedor #1082")).not.toHaveAttribute("data-marcada");
     });
@@ -464,7 +499,7 @@ describe("LandingPage", () => {
     const demonstracao = () => within(document.querySelector<HTMLElement>("#como .tabela-folhas")!);
     // uma linha por par, como no app: o selo aparece uma vez, na coluna de status
     // a Alfa Comércio de "O problema" e as cinco que bateram no mesmo trecho de agosto
-    expect(demonstracao().getAllByText("Match exato")).toHaveLength(6);
+    expect(demonstracao().getAllByText("Conciliado por valor e data")).toHaveLength(6);
     expect(demonstracao().getAllByText("Valor diverge na mesma data")).toHaveLength(2);
     expect(demonstracao().getAllByText("Mesmo valor em outra data")).toHaveLength(1);
     // a tarifa só do lado do banco é a categoria própria do motor, não uma sobra qualquer
@@ -527,7 +562,7 @@ describe("LandingPage", () => {
 
     const painel = within(document.querySelector<HTMLElement>("#como .comp-painel")!);
     expect(painel.getByText("Fixado")).toBeInTheDocument();
-    expect(painel.getByText("Bateu: mesmo valor e mesma data nos dois extratos.")).toBeInTheDocument();
+    expect(painel.getByText("Conciliado: mesmo valor e mesma data nos dois extratos.")).toBeInTheDocument();
   });
 
 
@@ -542,30 +577,29 @@ describe("LandingPage", () => {
     render(await LandingPage());
     expect(document.body.textContent).not.toContain("14 dias grátis");
     expect(document.querySelector(".regua-mede")!.textContent).not.toMatch(/R\$ ?\d/);
+    expect(within(document.getElementById("preco")!).getByText("A cobrança ainda não está no ar.")).toBeInTheDocument();
   });
 
-  it("shows no price, only the free trial, until the final prices are in the live catalogue (#302)", async () => {
+  it("shows no price, only the free trial, until the final prices are in the live catalogue (#302)", async ({ onTestFinished }) => {
+    onTestFinished(() => void vi.unstubAllEnvs());
     vi.stubEnv("NEXT_PUBLIC_LEDGR_COBRANCA", "1");
     render(await LandingPage());
     // só a régua: o resto da seção tem os exemplos da conciliação, com valores
     const regua = document.querySelector(".regua-mede")!;
     expect(regua.textContent).toContain("14 dias grátis");
     expect(regua.textContent).not.toMatch(/R\$ ?\d/);
+    const hero = within(document.querySelector("main > section")!);
+    expect(hero.getByText(/14 dias grátis, sem cartão/)).toBeInTheDocument();
+    expect(within(document.getElementById("preco")!).queryByText("A cobrança ainda não está no ar.")).toBeNull();
   });
 
-  it("shows what comes in every plan as a trail of cards, with the page's own August in the demos", async () => {
+  it("goes from the price title straight to the plans, with nothing between them", async () => {
     render(await LandingPage());
-    const preco = within(document.getElementById("preco")!);
-    expect(preco.getAllByRole("article").map((card) => within(card).getByRole("heading", { level: 3 }).textContent)).toEqual([
-      "Só o que não bate",
-      "O motivo de cada diferença",
-      "Sem trocar de sistema",
-      "O relatório para o contador",
-    ]);
-    // a #1082 de "O problema" e o agosto da demonstração
-    expect(preco.getByText(/^O banco descontou R\$ 36,00 de juros por atraso no boleto/)).toBeInTheDocument();
-    expect(preco.getByText("157 de 4.218 para revisar")).toBeInTheDocument();
-    expect(preco.getByText("Os planos")).toBeInTheDocument();
+    const titulo = screen.getByRole("heading", { name: "Preço fechado, pelo tamanho do mês." });
+    const bloco = titulo.closest("[data-reveal]")!;
+    expect(bloco).toHaveTextContent("Um plano mensal, sem fidelidade, taxa de implantação ou cobrança por usuário.");
+    expect(bloco.nextElementSibling).toHaveClass("preco-regua");
+    expect(within(bloco.nextElementSibling as HTMLElement).getByText("Os planos")).toBeInTheDocument();
   });
 
   describe("Por que o Ledgr", () => {
@@ -595,7 +629,6 @@ describe("LandingPage", () => {
       expect(paineis().map((painel) => within(painel).getByRole("heading", { level: 3 }).textContent)).toEqual([
         "Trocar de sistema",
         "Quem confere, todo mês",
-        "Para começar",
         "O que custa",
       ]);
       // o número do painel é enfeite: o leitor de tela não o lê
@@ -607,7 +640,6 @@ describe("LandingPage", () => {
       expect(paineis().map((painel) => painel.querySelector(".kin-motivo-ledgr")!.textContent)).toEqual([
         "Não precisa.",
         "O Ledgr, linha por linha.",
-        "Subir dois arquivos.",
         "Um plano mensal, pelo tamanho do mês.",
       ]);
       // cada palavra anima num inline-block, e o espaço no começo de um deles some na tela: o espaço
@@ -616,6 +648,8 @@ describe("LandingPage", () => {
       const [trocar, quem] = paineis().map((painel) => painel.querySelector(".kin-motivo-detalhe")!.textContent);
       expect(trocar).toBe("Funciona com o sistema que você já usa.");
       expect(quem).toBe("Você revisa só o que não bate, já com o motivo.");
+      // o que custa leva aos planos, em vez de repetir o que está ao lado deles
+      expect(within(paineis()[2]).getByRole("link", { name: "Ver os planos" })).toHaveAttribute("href", "#preco");
     });
 
     it("keeps the two ways of today under each answer, named, as the table compared them", async () => {
@@ -627,7 +661,10 @@ describe("LandingPage", () => {
           "Migrar para um sistema com conciliação",
         ]);
       }
-      expect(paineis()[0].querySelectorAll("dl dd")[1].textContent).toBe("Precisa. A empresa inteira passa para o sistema novo.");
+      expect([...paineis()[0].querySelectorAll("dl dd")].map((saida) => saida.textContent)).toEqual([
+        "Não precisa. É a planilha de sempre.",
+        "Precisa. A empresa inteira passa para o sistema novo: migra cadastros, contas e histórico, e treina a equipe.",
+      ]);
     });
 
     it("ends the strip with the call to start", async () => {
@@ -676,7 +713,7 @@ describe("LandingPage", () => {
     render(await LandingPage());
     const perguntas = within(document.getElementById("perguntas")!);
     expect(perguntas.getByText("É seguro subir os meus extratos?")).toBeInTheDocument();
-    const resposta = perguntas.getByText(/o arquivo que você sobe não fica guardado/);
+    const resposta = perguntas.getByText(/O arquivo não fica guardado/);
     expect(resposta).toHaveTextContent("só a sua empresa vê");
     expect(resposta).toHaveTextContent("Os registros do servidor não guardam o valor nem a descrição completa dos lançamentos.");
     expect(within(resposta).getByRole("link", { name: "política de privacidade" })).toHaveAttribute(
@@ -687,10 +724,15 @@ describe("LandingPage", () => {
 
   it("answers the FAQ questions", async () => {
     render(await LandingPage());
-    expect(screen.getByText("Preciso instalar algo no meu banco?")).toBeInTheDocument();
-    expect(screen.getByText("E se o CSV do meu sistema vier em outro formato?")).toBeInTheDocument();
-    expect(screen.getByText("Quem decide o que é divergência?")).toBeInTheDocument();
-    expect(screen.getByText("O contador consegue acessar?")).toBeInTheDocument();
+    // só o que a página não respondeu antes delas
+    expect([...document.querySelectorAll("#perguntas .faq-question")].map((pergunta) => pergunta.textContent)).toEqual([
+      "É seguro subir os meus extratos?",
+      "E se o CSV do meu sistema vier em outro formato?",
+      "O contador consegue acessar?",
+      "Consigo achar um lançamento de meses atrás?",
+      "Consigo conciliar mais de um banco ao mesmo tempo?",
+      "Posso cancelar quando quiser?",
+    ]);
   });
 
   it("does not promise what the product does not do yet", async () => {
@@ -703,6 +745,27 @@ describe("LandingPage", () => {
     expect(screen.getByText(/a cobrança ainda não está no ar/)).toBeInTheDocument();
   });
 
+  it("puts the FAQ after the prices, keeping the #perguntas anchor", async () => {
+    const { container } = render(await LandingPage());
+    expect(document.getElementById("preco")!.nextElementSibling).toBe(document.getElementById("perguntas"));
+    expect(document.getElementById("perguntas")!.nextElementSibling).toBe(container.querySelector("footer"));
+    expect(within(container.querySelector("footer")!).getByRole("link", { name: "Perguntas" })).toHaveAttribute("href", "#perguntas");
+    expect(document.getElementById("perguntas")).toHaveClass("onda", "onda-escura");
+    expect(document.getElementById("perguntas")).toHaveAttribute("style", expect.stringContaining("var(--color-bg)"));
+    expect(document.getElementById("para-quem")).toHaveAttribute("style", expect.stringContaining("var(--color-surface)"));
+    expect(document.getElementById("preco")).toHaveClass("onda", "onda-superficie");
+    expect(container.querySelector("footer")).toHaveClass("onda", "onda-papel");
+  });
+
+  it("with billing on, describes cancellation as the app and the Terms do", async ({ onTestFinished }) => {
+    onTestFinished(() => void vi.unstubAllEnvs());
+    vi.stubEnv("NEXT_PUBLIC_LEDGR_COBRANCA", "1");
+    render(await LandingPage());
+    expect(screen.getByText(/O administrador cancela em Assinatura, no portal da Stripe/)).toBeInTheDocument();
+    expect(screen.getByText(/podem ser pedidos por e-mail, como dizem os Termos/)).toBeInTheDocument();
+    expect(screen.queryByText(/a cobrança ainda não está no ar/)).not.toBeInTheDocument();
+  });
+
   it("marks the plans by volume on the ruler, and keeps the section's own start button", async () => {
     render(await LandingPage());
     const preco = within(document.getElementById("preco")!);
@@ -711,6 +774,9 @@ describe("LandingPage", () => {
       "href",
       "/cadastro",
     );
+    // direto na janela com as telas do app: quem ainda não tem conta não passa do login
+    expect(preco.getByRole("link", { name: "Ver o sistema por dentro" })).toHaveAttribute("href", "#telas");
+    expect(within(document.getElementById("telas")!).getByText(/^As telas do Ledgr, com dados de teste/)).toBeInTheDocument();
   });
 
   it("has a footer organized into Produto, Empresa and Legal link columns", async () => {
@@ -730,9 +796,9 @@ describe("LandingPage", () => {
     expect(footer.getByRole("link", { name: "Regra de ouro" })).toHaveAttribute("href", "#regra");
     expect(footer.getByRole("link", { name: "Perguntas" })).toHaveAttribute("href", "#perguntas");
     expect(footer.getByText("Empresa")).toBeInTheDocument();
-    expect(footer.getByRole("link", { name: "Assinatura" })).toHaveAttribute("href", "#preco");
-    expect(footer.getByRole("link", { name: "Contato" })).toHaveAttribute("href", "mailto:ledgrtech@gmail.com");
-    expect(footer.getByRole("link", { name: "ledgrtech@gmail.com" })).toHaveAttribute("href", "mailto:ledgrtech@gmail.com");
+    expect(footer.getByRole("link", { name: "Preços" })).toHaveAttribute("href", "#preco");
+    expect(footer.getByRole("link", { name: "Contato" })).toHaveAttribute("href", "mailto:contato@ledgrfinance.com.br");
+    expect(footer.getByRole("link", { name: "contato@ledgrfinance.com.br" })).toHaveAttribute("href", "mailto:contato@ledgrfinance.com.br");
     expect(footer.getByText("Legal")).toBeInTheDocument();
     expect(footer.getByRole("link", { name: "Termos de uso" })).toHaveAttribute("href", "/termos");
     expect(footer.getByRole("link", { name: "Privacidade" })).toHaveAttribute("href", "/privacidade");
@@ -740,6 +806,12 @@ describe("LandingPage", () => {
     expect(footer.getByRole("link", { name: "Segurança" })).toHaveAttribute("href", "/privacidade#seguranca");
     // os direitos do titular são a seção da LGPD na política
     expect(footer.getByRole("link", { name: "LGPD" })).toHaveAttribute("href", "/privacidade#direitos");
-    expect(screen.getByText("© 2026 Ledgr · Passo Fundo, RS")).toBeInTheDocument();
+    // sem ano: a página fica pronta no build, e um ano escrito ali envelhece
+    expect(screen.getByText("© Ledgr · Passo Fundo, RS")).toBeInTheDocument();
+  });
+
+  it("uses the home title for accounting offices, without changing the rest of the metadata", () => {
+    expect(metadata.title).toBe("Ledgr · Conciliação bancária para escritórios de contabilidade");
+    expect(metadata.openGraph).toBeUndefined();
   });
 });

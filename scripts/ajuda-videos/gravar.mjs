@@ -9,6 +9,9 @@
 //   node scripts/ajuda-videos/gravar.mjs comparacao extratos ...    → public/ajuda/<tela>.json (campo demonstracao)
 //   node scripts/ajuda-videos/gravar.mjs --figuras extratos ...      → public/ajuda/<tela>--figuras.json (campo figura,
 //                                                                      com o tamanho que ele mostra de cada uma)
+//   node scripts/ajuda-videos/gravar.mjs --figuras novidades        → as fotos de /novidades, uma por nota (o tamanho
+//                                                                      vai em lib/novidades.ts); FAKE aponta o
+//                                                                      backend-fake, se não for o da porta 8001
 //   node scripts/ajuda-videos/gravar.mjs --landing                  → app/(marketing)/cenas/index.ts (o mockup de
 //                                                                      "Por dentro" da landing, sem menu nem barra)
 // Sem tela, grava todas. A Nova conciliação ENVIA os CSVs de verdade e o Detalhe da linha justifica uma linha: grave
@@ -74,7 +77,7 @@ const ROTEIROS = {
       await t.passo(alvo(page, "estado-do-mes"), "1", "O mês em um número", "Quantos lançamentos do mês aberto já foram conciliados, e quanto ainda está em aberto.", 5000);
       await t.passo(alvo(page, "atalhos"), "2", "Atalhos para Extratos, Conciliações, Fechamentos e Histórico", "Cada um com o resumo do que tem lá. Clique para abrir a tela.", 5000);
       const recente = page.getByRole("link", { name: /^Ver 10-outubro/ });
-      await t.passo(recente, "3", "As últimas conciliações", "Quando rodou e quanto bateu. Clique numa para abrir a comparação dela.", 3600);
+      await t.passo(recente, "3", "As últimas conciliações", "Quando rodou e quanto foi conciliado automaticamente. Clique numa para abrir a comparação dela.", 3600);
       await t.clicar(recente);
       await t.esperar(/\/conciliacoes\/[0-9a-f-]{20,}/);
       await t.passo(null, "", "A comparação dessa conciliação abre", "", 2600);
@@ -84,24 +87,28 @@ const ROTEIROS = {
   extratos: {
     inicio: "extratos",
     async cena(t, { page }) {
-      await t.passo(null, "", "Todos os arquivos que você enviou", "Do banco e do sistema, conciliados ou não.", 3600);
+      await t.passo(null, "", "Um maço por conciliação", "O extrato do banco e os do sistema do mês, com a capa dizendo como ele está.", 3600);
       const todos = botao(page, /^Todos \(/);
-      await t.passo(grupoDe(todos), "1", "Filtre por tipo", "**Todos**, **Do banco**, **Do sistema** ou **Com problema**.", 2600);
-      await t.clicar(botao(page, /^Do banco/));
+      await t.passo(grupoDe(todos), "1", "Ache o que pede atenção", "**Com pendência**, **Com problema** ou **Incompletos**.", 2600);
+      await t.clicar(botao(page, /^Com pendência/));
       await pausa(1600);
-      await t.clicar(botao(page, /^Com problema/));
-      await pausa(1800);
       await t.clicar(todos);
       await pausa(800);
-      await t.passo(alvo(page, "arquivos"), "2", "Um cartão por arquivo, agrupado pelo mês", "Em **Agrupar por**, troque para ano ou para nenhum grupo.", 4200);
-      const arquivo = cartao(page, /^Extrato do banco/);
-      await t.legenda("3", "Clique num arquivo para ver os detalhes");
+      // o maço de outubro tem duas versões do sistema: a linha do tempo aparece inteira
+      const maco = page.locator(".maco:visible").first();
+      await t.passo(maco, "2", "Clique no maço", "As folhas se espalham logo abaixo, da primeira versão à em uso.", 2600);
+      await t.clicar(maco);
+      await pausa(1400);
+      await t.passo(page.locator(".maco-mesa:visible").first(), "2", "O banco à parte, o sistema em linha do tempo", "A versão **Em uso** fica na ponta; as substituídas, escurecidas e carimbadas.", 4600);
+      await t.passo(alvo(page, "painel"), "3", "O painel mostra a conciliação do mês", "**Abrir a conciliação** leva sempre à versão em uso.", 4600);
+      const folha = page.locator(".maco-solta:visible").first();
+      await t.legenda("4", "Clique numa folha para ver o arquivo");
       await t.focar(null);
-      await t.clicar(arquivo);
+      await t.clicar(folha);
       await pausa(1200);
-      await t.passo(alvo(page, "painel"), "3", "O painel do arquivo", "Quanto bateu, origem, período, lançamentos e com qual arquivo foi conciliado.", 5200);
+      await t.passo(alvo(page, "painel"), "4", "O painel do arquivo", "Quanto foi conciliado automaticamente, período, lançamentos, as linhas não lidas e com qual arquivo foi conciliado.", 4800);
       const ver = page.getByRole("link", { name: /ver conciliação/i }).first();
-      await t.passo(ver, "4", "**Ver conciliação** abre a comparação", "Ou dê um duplo clique no arquivo.", 2600);
+      await t.passo(ver, "5", "**Ver conciliação** abre a comparação", "Ou dê um duplo clique no maço.", 2600);
       await t.clicar(ver);
       await t.esperar(/\/conciliacoes\/[0-9a-f-]{20,}/);
       await pausa(1600);
@@ -118,11 +125,11 @@ const ROTEIROS = {
       await pausa(1800);
       await t.clicar(pedem);
       await pausa(1000);
-      await t.passo(alvo(page, "lista"), "2", "Cada par de folhas é um extrato do banco", "A barra mostra o que bateu e o que diverge; o selo, quantas linhas pedem decisão.", 4800);
+      await t.passo(alvo(page, "lista"), "2", "Cada par de folhas é um extrato do banco", "A barra mostra o que foi conciliado e o que diverge; o selo, quantas linhas pedem decisão.", 4800);
       await t.focar(null);
       await t.clicar(botao(page, /^09-setembro-banco/));
       await pausa(1000);
-      await t.passo(alvo(page, "previa"), "3", "O resumo da escolhida", "Quanto bate, a situação, as conferidas, a rodada e o mês.", 4800);
+      await t.passo(alvo(page, "previa"), "3", "O resumo da escolhida", "Quanto foi conciliado, a situação, as conferidas, a rodada e o mês.", 4800);
       const enviar = botao(page, /enviar nova versão/i);
       await t.passo(enviar, "4", "Corrigiu o sistema de gestão?", "**Enviar nova versão** concilia de novo com o mesmo extrato do banco.", 3800);
       const abrir = page.getByRole("link", { name: /abrir a comparação/i });
@@ -146,7 +153,7 @@ const ROTEIROS = {
       await t.clicar(botao(page, /^Só revisão/));
       await pausa(1800);
       const circulo = botao(page, /como conferida/i);
-      await t.passo(circulo, "3", "Marque o que já conferiu", "O círculo da coluna **Visto** é seu. As linhas que bateram não precisam.", 4200);
+      await t.passo(circulo, "3", "Marque o que já conferiu", "O círculo da coluna **Visto** é seu. As linhas conciliadas não precisam.", 4200);
       const rodadas = page.getByRole("link", { name: /^Rodada / }).first();
       await t.passo(grupoDe(grupoDe(rodadas)), "4", "Cada versão do sistema vira uma rodada", "A linha das rodadas mostra qual vale.", 3200);
       await t.passo(botao(page, /enviar nova versão/i), "5", "Corrigiu o sistema? **Enviar nova versão**", "A comparação abre na rodada nova.", 3000);
@@ -227,7 +234,7 @@ const ROTEIROS = {
     inicio: "fechamentos",
     async cena(t, { page }) {
       await t.passo(null, "", "Onde você fecha o mês", "Depois de conciliar e decidir as divergências.", 3400);
-      await t.passo(alvo(page, "meses"), "1", "Um cartão por mês", "A cor e a porcentagem mostram quanto já bateu; o selo, se está com pendência ou fechado.", 4600);
+      await t.passo(alvo(page, "meses"), "1", "Um cartão por mês", "A cor e a porcentagem mostram quanto já foi conciliado; o selo, se está com pendência ou fechado.", 4600);
       await t.focar(null);
       await t.clicar(cartao(page, /^Competência\s*Outubro/));
       await pausa(1000);
@@ -249,10 +256,10 @@ const ROTEIROS = {
   historico: {
     inicio: "historico",
     async cena(t, { page }) {
-      await t.passo(alvo(page, "grafico"), "1", "Como os meses andaram", "Quanto bateu em cada mês.", 4200);
+      await t.passo(alvo(page, "grafico"), "1", "Como os meses andaram", "A taxa de conciliação automática de cada mês.", 4200);
       const todas = botao(page, /^Todas \(/);
       await t.passo(grupoDe(todas), "2", "Filtre por **Todas** ou **Com pendência**", "", 2800);
-      await t.passo(alvo(page, "lista"), "3", "Um par de folhas por conciliação", "Agrupadas pelo mês do extrato do banco, com quanto bateu e as rodadas.", 4200);
+      await t.passo(alvo(page, "lista"), "3", "Um par de folhas por conciliação", "Agrupadas pelo mês do extrato do banco, com quanto foi conciliado automaticamente e as rodadas.", 4200);
       await t.focar(null);
       await t.clicar(botao(page, /^08-agosto-banco/));
       await pausa(1000);
@@ -307,7 +314,7 @@ const ROTEIROS = {
       await page.keyboard.type("senha", { delay: 140 });
       await pausa(2800);
       await procurar.fill("");
-      await t.legenda("5", "**Conciliação**: a tolerância de data", "Até quantos dias de diferença ainda contam como bateu. Vale a partir da próxima conciliação.");
+      await t.legenda("5", "**Conciliação**: a tolerância de data", "Até quantos dias de diferença dois lançamentos ainda são conciliados. Vale a partir da próxima conciliação.");
       await t.clicar(secao(/^Conciliação$/));
       await pausa(5200);
       await t.legenda("6", "**Aparência**: tema, densidade e menu lateral");
@@ -343,7 +350,7 @@ const ROTEIROS = {
       await t.legenda("", "O Ledgr está lendo e comparando os dois arquivos…");
       await t.clicar(conciliar);
       await t.esperar(/\/conciliacoes\/[0-9a-f-]{20,}/);
-      await t.passo(null, "", "Pronto: a comparação abre sozinha", "O que bateu fica de um lado; o que diverge, para você revisar.", 3500);
+      await t.passo(null, "", "Pronto: a comparação abre sozinha", "O que foi conciliado fica de um lado; o que diverge, para você revisar.", 3500);
       await t.passo(alvo(page, "resumo"), "", "O resumo mostra as divergências por categoria", "Clique numa categoria para ver só as linhas dela.", 5000);
     },
   },
@@ -364,6 +371,9 @@ const abrirConciliacaoDe = async (t, banco) => {
   await t.page.getByRole("link", { name: /abrir a comparação/i }).first().click();
   await t.esperar(/\/conciliacoes\/[0-9a-f-]{20,}/);
 };
+const linhasDaComparacao = (page, de, ate) => page.locator(Array.from({ length: ate - de }, (_, i) => `main tbody tr:nth-child(${de + i + 1})`).join(", "));
+// só no backend-fake: GET /fechamentos passa a falhar, para a tela mostrar o aviso do #457
+const foraDoAr = (ligado) => fetch(`${process.env.FAKE ?? "http://localhost:8001"}/dev/fechamentos-fora?ligado=${ligado ? 1 : 0}`, { method: "POST" });
 const FIGURAS = {
   "visao-geral": {
     inicio: "visao-geral",
@@ -375,8 +385,11 @@ const FIGURAS = {
       { figuras: [{ id: "filtros", alvo: (p) => alvo(p, "filtros") }, { id: "arquivos", alvo: (p) => alvo(p, "arquivos"), max: 600 }] },
       {
         altura: 1000,
+        // o painel do arquivo: o maço aberto e a folha do banco escolhida
         antes: async ({ page }) => {
-          await cartao(page, /^Extrato do banco/).click();
+          await page.locator(".maco:visible").first().click();
+          await pausa(900);
+          await page.locator(".maco-solta:visible").first().click();
           await pausa(1200);
         },
         figuras: [{ id: "painel", alvo: (p) => alvo(p, "painel") }],
@@ -416,7 +429,8 @@ const FIGURAS = {
         },
         // a coluna Visto nas linhas que pedem revisão: uma já conferida, a outra não
         figuras: [
-          { id: "conferir", alvo: (p) => [p.locator("main table thead").first(), p.locator("main tbody tr")] },
+          // na réplica a descrição sai em uma linha, não em duas: sem o corte, sobrava uma beirada do rodapé da tabela
+          { id: "conferir", alvo: (p) => [p.locator("main table thead").first(), p.locator("main tbody tr")], max: 155 },
           { id: "saldo", alvo: (p) => p.locator("table.tabela-folhas tfoot"), pad: 10 },
         ],
       },
@@ -437,8 +451,8 @@ const FIGURAS = {
               p.locator("main tbody tr").nth(1),
               alvo(p, "painel").locator(".soma-das-selecionadas"),
             ],
-            // na réplica da Central (.mockup-principal) a coluna é mais estreita e filtros/cabeçalho quebram em mais linhas
-            min: 380,
+            // na réplica o painel não rola: a soma fica abaixo dos botões da linha
+            min: 424,
           },
         ],
       },
@@ -547,6 +561,223 @@ const FIGURAS = {
       },
     ],
   },
+  // as fotos de /novidades: o id é o da nota em lib/novidades.ts. Recortes de até ~650px, a largura da coluna da
+  // página: a tela aparece no tamanho real, sem encolher o texto
+  novidades: {
+    tomadas: [
+      {
+        altura: 720,
+        replica: 1400,
+        antes: async (t) => {
+          await abrirConciliacaoDe(t, /^09-setembro-banco/);
+          await t.page.locator('main tbody tr[data-situacao="a_conferir"]').filter({ hasText: "Valor diverge" }).first().locator("button.celula-abrir").first().click();
+          await pausa(600);
+        },
+        figuras: [{ id: "aceitar-valor-do-banco", alvo: (p) => alvo(p, "painel").locator(".comp-foco"), pad: 4 }],
+      },
+      {
+        antes: async (t) => {
+          await abrirComparacao(t);
+          await botao(t.page, /^Maior valor em aberto primeiro$/).click();
+          await pausa(600);
+        },
+        figuras: [
+          { id: "maior-valor-em-aberto", alvo: (p) => [grupoDe(alvo(p, "filtros")), linhasDaComparacao(p, 0, 4)] },
+        ],
+      },
+      {
+        antes: async ({ page }) => {
+          await botao(page, /^Maior valor em aberto primeiro$/).click();
+          await page.getByRole("searchbox", { name: "Buscar nesta conciliação" }).fill("pix");
+          await page.getByRole("checkbox", { name: "Ocultar conferidas" }).check();
+          await pausa(600);
+        },
+        figuras: [{ id: "busca-na-conciliacao", alvo: (p) => [grupoDe(alvo(p, "filtros")), linhasDaComparacao(p, 0, 4)] }],
+      },
+      {
+        antes: async ({ page }) => {
+          await page.getByRole("checkbox", { name: "Ocultar conferidas" }).uncheck();
+          await page.getByRole("searchbox", { name: "Buscar nesta conciliação" }).fill("");
+          await botao(page, /^Só revisão/).click();
+          await pausa(800);
+        },
+        figuras: [
+          { id: "saldo-do-sistema", alvo: (p) => p.locator("table.tabela-folhas") },
+          { id: "saldo-do-banco", alvo: (p) => p.locator("table.tabela-folhas .folha-banco"), pad: 2 },
+        ],
+      },
+      {
+        // no meio da lista, com os dois botões ligados
+        antes: async ({ page }) => {
+          await botao(page, /^Todos \(/).click();
+          await pausa(600);
+          await linhaParaJustificar(page).locator("button.celula-abrir").first().click();
+          await pausa(600);
+        },
+        figuras: [{ id: "anterior-e-proxima", alvo: (p) => [alvo(p, "painel").locator(".comp-foco-topo"), alvo(p, "painel").locator(".comp-lados")] }],
+      },
+      {
+        altura: 720,
+        replica: 1400,
+        antes: async ({ page }) => {
+          await alvo(page, "painel").getByRole("button", { name: "Justificar", exact: true }).click();
+          await alvo(page, "painel").locator("textarea").fill("Boleto pago em 06/10 por outra conta. O banco lança em novembro.");
+          await pausa(400);
+        },
+        figuras: [{ id: "rascunho-da-justificativa", alvo: (p) => alvo(p, "painel").locator(".comp-foco"), pad: 4 }],
+      },
+      {
+        antes: async (t) => {
+          await abrirComparacao(t);
+          await botao(t.page, /^Só revisão/).click();
+          await pausa(600);
+          const caixas = t.page.locator('main tbody tr input[type="checkbox"]');
+          await caixas.nth(0).check();
+          await caixas.nth(1).check();
+          await pausa(600);
+        },
+        figuras: [
+          { id: "justificar-em-lote", alvo: (p) => [p.locator("table.tabela-folhas"), p.locator(".lote-faixa")] },
+          { id: "soma-das-selecionadas", alvo: (p) => alvo(p, "painel").locator(".soma-das-selecionadas"), pad: 6 },
+        ],
+      },
+      {
+        antes: async (t) => {
+          await t.abrir("visao-geral");
+          await t.page.getByRole("combobox").first().fill("energia");
+          await t.page.locator(".app-busca-achado").first().waitFor();
+          await pausa(900);
+        },
+        figuras: [{ id: "busca-do-topo", alvo: (p) => p.locator(".app-busca, .app-busca-painel"), comBarra: true, pad: 0, max: 400 }],
+      },
+      {
+        antes: async (t) => {
+          await t.abrir("extratos");
+          await botao(t.page, /^Incompletos/).click();
+          await pausa(900);
+        },
+        figuras: [{ id: "extratos-nao-conciliados", alvo: (p) => [alvo(p, "filtros").locator(".pills").first(), grupoDe(botao(p, /^Ver todos$/))] }],
+      },
+      {
+        antes: async (t) => {
+          await t.abrir("fechamentos");
+          await cartao(t.page, /^Competência\s*Outubro/).click();
+          await pausa(1200);
+        },
+        figuras: [{ id: "atalho-do-fechamento", alvo: (p) => alvo(p, "painel"), max: 268, fixa: true }],
+      },
+      {
+        antes: async (t) => {
+          await foraDoAr(true);
+          try {
+            await t.abrir("fechamentos");
+            await cartao(t.page, /^Competência\s*Outubro/).click();
+            await pausa(1200);
+          } finally {
+            await foraDoAr(false);
+          }
+        },
+        figuras: [{ id: "situacao-do-mes", alvo: (p) => alvo(p, "painel"), max: 238, fixa: true }],
+      },
+      {
+        antes: (t) => t.abrir("fechamentos/2026-08/relatorio"),
+        figuras: [
+          { id: "pdf-do-fechamento", alvo: (p) => [p.locator(".rel-topo"), p.locator(".rel-secao").first().locator(".rel-numeros")] },
+          { id: "saldos-no-relatorio", alvo: (p) => p.locator(".rel-par").first().locator("h2, .rel-nota, .rel-saldos") },
+        ],
+      },
+      {
+        antes: async (t) => {
+          await t.abrir("empresas");
+          await botao(t.page, /^Construtora Horizonte/).click();
+          await pausa(600);
+          await botao(t.page, /^Editar razão social$/).click();
+          await pausa(400);
+        },
+        figuras: [{ id: "razao-social", alvo: (p) => alvo(p, "previa"), fixa: true }],
+      },
+      {
+        antes: async ({ page }) => {
+          await botao(page, /^Cancelar$/).click();
+          await botao(page, /^Editar nome$/).click();
+          await page.getByRole("textbox", { name: "Nome de exibição" }).fill("Horizonte Matriz");
+          await pausa(400);
+        },
+        figuras: [{ id: "nome-de-exibicao", alvo: (p) => alvo(p, "previa"), fixa: true }],
+      },
+      {
+        antes: async (t) => {
+          await t.abrir("empresas");
+          await t.page.locator(".seletor-topo-botao:visible").first().click();
+          await t.page.locator(".seletor-janela").waitFor();
+          await pausa(900);
+        },
+        figuras: [{ id: "empresas-clientes", alvo: (p) => p.locator("dialog[open]"), pad: 0 }],
+      },
+      {
+        antes: (t) => t.abrir("conciliacoes/nova"),
+        figuras: [{ id: "importar-via-ia", alvo: (p) => p.locator(".nova-ia-card") }],
+      },
+      {
+        largura: 940,
+        // o CSV baixado pela metade: a última linha perde as colunas do fim
+        antes: async ({ page }) => {
+          const inteiro = fs.readFileSync(path.join(AQUI, "erp-dezembro-2025.csv"), "utf8").trimEnd();
+          await page.locator('input[aria-label="Extrato do sistema"]').setInputFiles({
+            name: "erp-dezembro-2025.csv",
+            mimeType: "text/csv",
+            buffer: Buffer.from(inteiro.slice(0, inteiro.lastIndexOf(";"))),
+          });
+          await page.locator('input[aria-label="Extrato do banco"]').setInputFiles(path.join(AQUI, "banco-dezembro-2025.csv"));
+          await pausa(400);
+          await alvo(page, "conciliar").click();
+          await page.getByText(/cortado no download/).first().waitFor();
+          await pausa(600);
+        },
+        figuras: [{ id: "csv-cortado", alvo: (p) => [p.locator(".nova-erro"), alvo(p, "encaixe")] }],
+      },
+      {
+        largura: 940,
+        antes: (t) => t.abrir("visao-geral"),
+        figuras: [{ id: "visao-geral-em-blocos", alvo: (p) => alvo(p, "estado-do-mes") }],
+      },
+      {
+        largura: 840,
+        antes: (t) => t.abrir("historico"),
+        figuras: [{ id: "historico-em-excel", alvo: (p) => [p.locator(".dash-cabecalho"), alvo(p, "grafico")] }],
+      },
+      {
+        largura: 840,
+        antes: async (t) => {
+          await t.abrir("conciliacoes/nova");
+          await t.page.getByLabel("Extrato do sistema", { exact: true }).setInputFiles({
+            name: "sistema-dezembro.csv",
+            mimeType: "text/csv",
+            buffer: Buffer.from("valor_bruto;data;valor;descrição\n100,00;01/12/2025;95,00;Pix\n80,00;02/12/2025;76,00;Cartão"),
+          });
+          await t.page.getByLabel("Extrato do banco", { exact: true }).setInputFiles(path.join(AQUI, "banco-dezembro-2025.csv"));
+          await alvo(t.page, "conciliar").click();
+          await botao(t.page, /^Apontar as colunas$/).click();
+          await t.page.locator(".importacao-previa").getByText(/95,00/).waitFor();
+        },
+        figuras: [{ id: "valor-do-csv", alvo: (p) => p.locator(".importacao-mapa") }],
+      },
+      {
+        // Por último: justificar o lote muda a comparação no simulador.
+        antes: async (t) => {
+          await abrirConciliacaoDe(t, /^09-setembro-banco/);
+          await botao(t.page, /^Só revisão/).click();
+          await t.page.getByRole("checkbox", { name: /^Selecionar todas as divergências/ }).check();
+          await botao(t.page, /^Justificar as .* linhas selecionadas$/).click();
+          await t.page.getByRole("textbox", { name: "Motivo da justificativa" }).fill("Conferidas com os comprovantes.");
+          await botao(t.page, /^Justificar$/).click();
+          await t.page.locator(".card.revisao").waitFor();
+          await pausa(900);
+        },
+        figuras: [{ id: "revisao-da-conciliacao", alvo: (p) => p.locator(".card.revisao") }],
+      },
+    ],
+  },
 };
 
 async function fotografar(page, t, receita, tela) {
@@ -557,8 +788,10 @@ async function fotografar(page, t, receita, tela) {
   const indice = (lista, html) => (lista.includes(html) ? lista.indexOf(html) : lista.push(html) - 1);
   let primeira = null;
   for (const tomada of receita.tomadas) {
-    const alturaDaTela = tomada.altura ?? 800;
-    await page.setViewportSize({ width: 1280, height: alturaDaTela });
+    const larguraDaTela = tomada.largura ?? 1280;
+    // replica: o painel preso na janela fica mais baixo na réplica, que não rola como a página; ela precisa sobrar embaixo
+    const alturaDaTela = tomada.replica ?? tomada.altura ?? 800;
+    await page.setViewportSize({ width: larguraDaTela, height: tomada.altura ?? 800 });
     if (tomada.antes) await tomada.antes(t);
     await pausa(500);
     for (const f of tomada.figuras) {
@@ -574,8 +807,14 @@ async function fotografar(page, t, receita, tela) {
       const y = Math.min(...rs.map((r) => r.top));
       return [id, { w: Math.max(...rs.map((r) => r.right)) - x, h: Math.max(...rs.map((r) => r.bottom)) - y }];
     })), tomada.figuras.map((f) => f.id));
+    // fixa: a largura do painel vai na cópia, porque no celular as @media do app o abririam na largura toda
+    const fixas = tomada.figuras.filter((f) => f.fixa).map((f) => f.id);
+    await page.evaluate((ids) => ids.forEach((id) => document.querySelectorAll(`[data-figura="${id}"]`).forEach((e) => (e.style.width = `${e.offsetWidth}px`))), fixas);
     const lido = await lerTela(page);
-    await page.evaluate(() => document.querySelectorAll("[data-figura]").forEach((e) => e.removeAttribute("data-figura")));
+    await page.evaluate((ids) => {
+      ids.forEach((id) => document.querySelectorAll(`[data-figura="${id}"]`).forEach((e) => (e.style.width = "")));
+      document.querySelectorAll("[data-figura]").forEach((e) => e.removeAttribute("data-figura"));
+    }, fixas);
     primeira ??= lido;
     const cena = indice(cenas, lido.html);
     const camada = lido.camada ? indice(camadas, lido.camada) : null;
@@ -589,6 +828,9 @@ async function fotografar(page, t, receita, tela) {
         menu: lido.menu,
         alturaDaTela,
         pad,
+        ...(larguraDaTela !== 1280 && { larguraDaTela }),
+        ...(lido.menuRecolhido && { menuRecolhido: true }),
+        ...(f.comBarra && { barra: lido.barra }),
         largura: Math.round(caixa.w + 2 * pad),
         altura: Math.round(Math.max(Math.min(caixa.h, f.max ?? Infinity), f.min ?? 0) + 2 * pad),
       };
@@ -602,7 +844,8 @@ async function fotografar(page, t, receita, tela) {
   };
 }
 
-// sem os tutoriais do mascote e sem o roteiro de primeiros passos por cima
+// sem os tutoriais do mascote e sem o roteiro de primeiros passos por cima (a primeira leitura do app troca o nome
+// desta chave: lib/chave-do-dono.ts)
 const semTutoriais = (email) =>
   localStorage.setItem(`ledgr:preferencias:${email.trim().toLowerCase()}`, JSON.stringify({ tutoriaisDispensados: ["visao-geral","conciliacoes","nova-conciliacao","comparacao","divergencia","extratos","historico","fechamentos","empresas","configuracoes"], roteiroDispensado: true }));
 
@@ -618,7 +861,7 @@ async function gravar(browser, estado, empresa, tela) {
   });
   await ctx.addInitScript(semTutoriais, EMAIL);
   // o painel da comparação só cabe em 1280px com o menu recolhido (#560: aberto, só a partir de 1440px)
-  if (tela === "comparacao") await ctx.addInitScript(() => localStorage.setItem("ledgr_menu", "recolhido"));
+  if (["comparacao", "detalhe-da-linha", "novidades"].includes(tela)) await ctx.addInitScript(() => localStorage.setItem("ledgr_menu", "recolhido"));
   const page = await ctx.newPage();
   page.setDefaultTimeout(10000);
   const t = ferramentas(page, empresa);
@@ -669,7 +912,8 @@ const lerTela = (page) =>
           }
           if (o.matches(".comp-painel")) c.style.maxHeight = getComputedStyle(o).maxHeight;
         });
-        for (const x of copia.querySelectorAll("[data-camada]")) x.remove();
+        // um <style> gravado valeria para a página inteira de quem lê
+        for (const x of copia.querySelectorAll("[data-camada], style")) x.remove();
         for (const a of copia.querySelectorAll("[href]")) a.removeAttribute("href");
         for (const nome of ["id", "tabindex", "data-camada"]) copia.removeAttribute(nome);
         return copia.outerHTML;
@@ -679,6 +923,7 @@ const lerTela = (page) =>
         html: limpar(conteudo),
         camada: camadas.map(limpar).join(""),
         menu: texto('.app-aside a[aria-current="page"]'),
+        menuRecolhido: document.documentElement.dataset.menu === "recolhido",
         barra: limpar(document.querySelector(".app-topo")),
         conta: { nome: texto(".app-conta-nome"), empresa: texto(".app-conta-empresa"), iniciais: texto(".app-conta-iniciais") },
       };

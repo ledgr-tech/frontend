@@ -30,12 +30,15 @@ function Fio({ ordem, falta = false }: { ordem: number; falta?: boolean }) {
  */
 export function LinhaDasRodadas({
   extratoBancoId,
+  endereco,
   rodadas,
   aberta,
   mes,
   pendentes,
 }: {
   extratoBancoId: string;
+  /** O recorte da tabela, que as outras rodadas levam junto. */
+  endereco: URLSearchParams;
   /** Da primeira à mais recente. */
   rodadas: RodadaVista[];
   /** O número da rodada na tela. */
@@ -63,8 +66,8 @@ export function LinhaDasRodadas({
                 // a mais recente pelo endereço só do banco, como o "ver a mais recente"
                 href={
                   rodada.numero === ultima
-                    ? caminhoDaConciliacao(extratoBancoId)
-                    : caminhoDaConciliacao(extratoBancoId, rodada.extratoSistemaId)
+                    ? caminhoDaConciliacao(extratoBancoId, undefined, undefined, endereco)
+                    : caminhoDaConciliacao(extratoBancoId, rodada.extratoSistemaId, undefined, endereco)
                 }
                 aria-label={nomeDaRodada(rodada)}
                 title={nomeDaRodada(rodada)}

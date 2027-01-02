@@ -20,7 +20,8 @@ export function BotaoFecharJanela({ aoFechar, ...resto }: Omit<ComponentProps<"b
  * (`.espia` por fora, a `.dialog` de sempre por dentro), que prende o foco e fecha no Esc. Fecha também
  * com um clique no fundo. Monta só quando aberta; o que quem a abre guarda (a lista, a aba) não se perde.
  * `classe` vai no <dialog>, e `fundo` fica nele, antes da caixa: o que desenha por cima do fundo escurecido
- * e por baixo da janela (o confete da comemoração da assinatura).
+ * e por baixo da janela (o confete da comemoração da assinatura). `soRotulo`: o `titulo` é o rótulo pequeno acima
+ * do título de verdade, que vem nos filhos, e não conta como título para o leitor de tela (#734).
  */
 export function ModalDaTela({
   titulo,
@@ -28,6 +29,7 @@ export function ModalDaTela({
   classe,
   fundo,
   ocupado = false,
+  soRotulo = false,
   children,
 }: {
   titulo: string;
@@ -35,6 +37,7 @@ export function ModalDaTela({
   classe?: string;
   fundo?: ReactNode;
   ocupado?: boolean;
+  soRotulo?: boolean;
   children: ReactNode;
 }) {
   const dialogo = useRef<HTMLDialogElement>(null);
@@ -88,7 +91,20 @@ export function ModalDaTela({
         evento.preventDefault();
         fechar();
       }}
-      onClose={() => { if (!ocupado) aoFechar(); }}
+      // com o foco fora da janela (o botão desligado no envio), o Esc não passa pelo onKeyDown: chega só aqui
+      onCancel={(evento) => {
+        if (evento.target !== evento.currentTarget) return;
+        evento.preventDefault();
+        fechar();
+      }}
+      onClose={() => {
+        if (!ocupado) return aoFechar();
+        // o navegador só deixa barrar um Esc por clique: o segundo fecha o <dialog> à força, e a resposta do envio
+        // ficaria numa janela invisível
+        const elemento = dialogo.current;
+        if (elemento && typeof elemento.showModal === "function") elemento.showModal();
+        else elemento?.setAttribute("open", "");
+      }}
       // o fundo escurecido é o próprio <dialog> (a caixa de dentro cobre a largura toda): clicar nele é clicar fora
       onClick={(evento) => {
         if (evento.target === evento.currentTarget) fechar();
@@ -97,7 +113,8 @@ export function ModalDaTela({
       {fundo}
       <FecharJanela.Provider value={fechar}>
         <div className="dialog">
-          <span id={tituloId} className="dialog-title">
+          {/* título de verdade para o leitor de tela: os de dentro da janela descem a partir dele (#734) */}
+          <span id={tituloId} {...(!soRotulo && { role: "heading", "aria-level": 2 })} className="dialog-title">
             {titulo}
           </span>
           {children}

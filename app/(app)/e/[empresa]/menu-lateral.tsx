@@ -8,11 +8,11 @@ import {
   type MouseEvent as EventoMouse,
   type PointerEvent as EventoPonteiro,
 } from "react";
-import Image from "next/image";
 import Link from "@/lib/link-do-app";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { caminhoSemEmpresa } from "@/lib/rotas";
 import { iniciais as iniciaisDoNome } from "@/lib/iniciais";
+import { useEmpresaAtiva } from "@/lib/empresa-ativa";
 import {
   ArrowLeftRight,
   Building2,
@@ -35,14 +35,65 @@ import {
 } from "lucide-react";
 import { PainelAssistente } from "./assistente/painel";
 import { SeletorDeEmpresa } from "./seletor-de-empresa";
-import { Configuracoes } from "./configuracoes";
+import { MascoteNoArco, type MascoteNoApp } from "./mascote-no-arco";
+import { RostoDoLedgr } from "./rosto-do-ledgr";
 import { useCobranca } from "./conta";
+import { gravarNoEndereco } from "./gravar-no-endereco";
 import { LogoBarras } from "./logo-barras";
 import { alternarMenu, menuRecolhido } from "./menu";
 import { aplicarTema, temaAtual, type Tema } from "./tema";
 import { ABRIR_CONFIGURACOES } from "@/lib/eventos";
 import type { Papel } from "@/lib/papel";
 import { CURVA_DE_SAIDA, usePresenca } from "@/lib/troca-suave";
+
+const importarConfiguracoes = () => import("./configuracoes");
+
+function prepararConfiguracoes() {
+  // Se a rede falhar, a abertura ainda pode tentar de novo.
+  void importarConfiguracoes().catch(() => undefined);
+}
+
+/** A primeira abertura carrega o módulo. Depois a janela guarda a seção e as regras da empresa. */
+function ConfiguracoesSobDemanda(props: React.ComponentProps<typeof import("./configuracoes").Configuracoes>) {
+  const [Janela, setJanela] = useState<typeof import("./configuracoes").Configuracoes>();
+  const [falhou, setFalhou] = useState(false);
+  const aviso = useRef<HTMLDialogElement>(null);
+  const { aberta, onFechar } = props;
+
+  useEffect(() => {
+    if (!aberta || Janela) return;
+    let vigente = true;
+    const dialogo = aviso.current;
+    // Na abertura rápida, evita piscar um segundo diálogo antes da janela.
+    const espera = setTimeout(() => dialogo?.showModal?.(), 150);
+    importarConfiguracoes().then(
+      ({ Configuracoes }) => { if (vigente) setJanela(() => Configuracoes); },
+      () => { if (vigente) setFalhou(true); },
+    );
+    return () => {
+      vigente = false;
+      clearTimeout(espera);
+    };
+  }, [aberta, Janela]);
+
+  if (Janela) return <Janela {...props} />;
+  if (!aberta) return null;
+  function fechar() {
+    setFalhou(false);
+    onFechar();
+  }
+
+  return (
+    <dialog className="espia" ref={aviso} aria-label="Abrindo configurações" onCancel={fechar}>
+      <div className="dialog">
+        <p role="status" className="dialog-body">
+          {falhou ? "Não foi possível carregar as configurações. Feche e tente de novo." : "Carregando configurações…"}
+        </p>
+        <button type="button" className="btn btn-secondary" onClick={fechar}>Fechar</button>
+      </div>
+    </dialog>
+  );
+}
 
 type ItemMenu = {
   nome: string;
@@ -53,8 +104,8 @@ type ItemMenu = {
 };
 
 // A visão geral (home, que o design não tem) e os cinco destinos do design
-// (navItens em Ledgr.dc.html), na mesma ordem.
-const ITENS: ItemMenu[] = [
+// (navItens em Ledgr.dc.html), na mesma ordem. O nome de cada um é também o da aba (titulo-da-aba.tsx).
+export const ITENS: ItemMenu[] = [
   { nome: "Visão geral", icone: House, href: "/visao-geral" },
   { nome: "Extratos", icone: Files, href: "/extratos" },
   { nome: "Conciliações", icone: ArrowLeftRight, href: "/dashboard", tambem: ["/conciliacoes"] },
@@ -131,16 +182,27 @@ export function MenuLateral({
   // o item ativo se acha pelo caminho da tela, sem o /e/<empresa>
   const caminho = caminhoSemEmpresa(usePathname());
   const cobranca = useCobranca();
+  const empresaAtiva = useEmpresaAtiva();
   // null enquanto não sabemos: o tema só é legível no cliente, e chutar "claro"
   // faria o ícone trocar sozinho depois da hidratação
   const [tema, setTema] = useState<Tema | null>(null);
   const [contaAberta, setContaAberta] = useState(false);
   const conta = usePresenca(contaAberta);
-  const [configAberta, setConfigAberta] = useState(false);
-  // a seção pedida por fora (o "Definir agora" do roteiro da Visão geral)
-  const [secaoPedida, setSecaoPedida] = useState<string | undefined>();
+  // `?configuracoes=conexoes` abre a janela na seção, que ela confere se existe. Vale na chegada: depois, a seção no
+  // endereço de uma janela fechada é a que sobrou numa tela do histórico
+  const secaoDoEndereco = useSearchParams().get("configuracoes");
+  const [configAberta, setConfigAberta] = useState(Boolean(secaoDoEndereco));
+  // a seção pedida por fora: a do endereço ou o "Definir agora" do roteiro da Visão geral
+  const [secaoPedida, setSecaoPedida] = useState(secaoDoEndereco ?? undefined);
+  // fechada, a janela sai do endereço: ao fechar e ao voltar a uma tela que ficou com a seção. A que o Next conhece ele
+  // poria de volta, e por isso precisa saber que ela saiu
+  useEffect(() => {
+    if (!configAberta) gravarNoEndereco("configuracoes", null, secaoDoEndereco ? null : window.history.state);
+  }, [configAberta, secaoDoEndereco]);
   const [assistente, setAssistente] = useState<"novo" | "aberto" | "fechado">("novo");
   const assistenteAberto = assistente === "aberto";
+  const alternarAssistente = () => setAssistente((atual) => atual === "aberto" ? "fechado" : "aberto");
+  const mascote = useRef<MascoteNoApp>(null);
   // no celular (até 900px) as seções ficam atrás do botão Menu, senão ocupam meia tela antes do conteúdo
   const [secoesAbertas, setSecoesAbertas] = useState(false);
   // no celular, ir para outra tela fecha o menu: vale também para a busca, os avisos e a ajuda, que
@@ -426,21 +488,22 @@ export function MenuLateral({
           aria-haspopup="dialog"
           aria-expanded={assistenteAberto}
           aria-controls={assistenteAberto ? "painel-assistente" : undefined}
-          onClick={() => setAssistente((atual) => atual === "aberto" ? "fechado" : "aberto")}
+          onClick={alternarAssistente}
+          onPointerEnter={() => mascote.current?.passarOMouse(true)}
+          onPointerLeave={() => mascote.current?.passarOMouse(false)}
         >
-          {/* o corpo e a luva são duas imagens: só a luva acena (ver .app-assistente-mao) */}
-          <span className="app-assistente-figura" aria-hidden="true">
-            <Image src="/mascotes/mascote-chatbot-corpo.png" alt="" width={400} height={400} sizes="64px" className="app-assistente-corpo" />
-            <Image src="/mascotes/mascote-chatbot-mao.png" alt="" width={114} height={127} sizes="20px" className="app-assistente-mao" />
-          </span>
+          {/* no menu recolhido, no celular e em janela baixa, no lugar do arco; com o chat aberto, ele só espia */}
+          <RostoDoLedgr rosto={assistenteAberto ? "espiando" : "sereno"} />
           <span className="app-rotulo app-assistente-texto">
             <span className="app-assistente-chamada">Assistente</span>
             <span className="app-assistente-titulo">Fale com o Ledgr</span>
             <span className="app-assistente-detalhe">O mês e como usar o app</span>
           </span>
         </button>
+        <MascoteNoArco lugar="barra" mascote={mascote} recolhido={assistenteAberto} aoClicar={alternarAssistente} />
         {assistente !== "novo" && (
           <PainelAssistente
+            key={empresaAtiva?.id ?? ""}
             id="painel-assistente"
             aberto={assistenteAberto}
             onFechar={() => {
@@ -489,6 +552,8 @@ export function MenuLateral({
               <button
                 type="button"
                 className="app-conta-sair"
+                onPointerEnter={prepararConfiguracoes}
+                onFocus={prepararConfiguracoes}
                 onClick={() => {
                   setContaAberta(false);
                   setConfigAberta(true);
@@ -500,7 +565,16 @@ export function MenuLateral({
                   Ctrl ,
                 </span>
               </button>
-              <button type="button" className="app-conta-sair" onClick={onSair}>
+              <button
+                type="button"
+                className="app-conta-sair"
+                onClick={() => {
+                  // o menu fecha antes: se não der para sair, a janela que avisa devolve o foco ao nome da conta
+                  setContaAberta(false);
+                  botaoConta.current?.focus();
+                  onSair();
+                }}
+              >
                 <LogOut {...ICONE} size={16} />
                 Sair
               </button>
@@ -521,7 +595,7 @@ export function MenuLateral({
         )}
       </div>
 
-      <Configuracoes
+      <ConfiguracoesSobDemanda
         aberta={configAberta}
         secao={secaoPedida}
         onFechar={() => {

@@ -7,6 +7,7 @@ import { CirculoDeConferir } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/cir
 import { JustificarEmLote } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/justificar-em-lote";
 import { filtrarLinhas, ordenarLinhas, type Coluna, type Filtro, type Ordem } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/ordenar";
 import { PainelDoExtrato } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/painel-do-extrato";
+import { DO_LOTE, useRascunhos } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/rascunhos";
 import { limparSelecao, podeSelecionar, somarLinhas } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/selecao";
 import { rotuloComDecisao, seloDaLinha, situacaoDaLinha, tomDaLinha } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/situacao";
 import { anuncioDaSoma, SomaDasSelecionadas } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/soma-das-selecionadas";
@@ -33,7 +34,7 @@ export type LinhaExtrato = {
 const RODADA = 1;
 const AUTOR = "você";
 // a frase do app para o que bateu (adaptarLinha, lib/adaptadores.ts)
-const BATEU = "Bateu: mesmo valor e mesma data nos dois extratos.";
+const BATEU = "Conciliado: mesmo valor e mesma data nos dois extratos.";
 // a janela não grava nada: aprovar e rejeitar nem aparecem (a aprovação está desligada em produção)
 const nada = () => Promise.resolve(null);
 
@@ -165,6 +166,7 @@ export function JanelaDaConciliacao({
   const [fixada, setFixada] = useState(false);
   // escrevendo a justificativa: o ponteiro passando por outra linha não a troca por baixo da pessoa
   const [ocupada, setOcupada] = useState(false);
+  const rascunhos = useRascunhos("");
   // quem já mexeu entendeu o hover: a dica embaixo da janela para de animar (globals.css)
   const [explorada, setExplorada] = useState(false);
   // as divergências marcadas na coluna da esquerda, para somar e justificar de uma vez (#475, #473)
@@ -329,7 +331,7 @@ export function JanelaDaConciliacao({
                 ) : (
                   <SomaDasSelecionadas soma={soma} />
                 )}
-                <JustificarEmLote quantidade={selecionadas.length} jaJustificadas={jaJustificadas} onJustificar={justificarSelecionadas} />
+                <JustificarEmLote quantidade={selecionadas.length} jaJustificadas={jaJustificadas} rascunho={rascunhos.da(DO_LOTE)} onJustificar={justificarSelecionadas} />
                 <button type="button" className="btn btn-secondary" onClick={(evento: MouseEvent) => {
                   // só pelo teclado (detail 0) o foco segue para a caixa; depois de um clique, fica onde o ponteiro está
                   if (evento.detail === 0) esvaziarSelecao("caixa");
@@ -371,7 +373,7 @@ export function JanelaDaConciliacao({
                     <th colSpan={3} scope="colgroup" className="folha-sistema folha-titulo">
                       <span className="folha-titulo-conteudo">
                         <IconeOrigem origem="sistema" />
-                        <span className="folha-nome">Sistema de gestão</span>
+                        <span className="folha-nome">Extrato do sistema</span>
                         <SaldoDaFolha saldo={saldoSistema} momento="inicial" />
                       </span>
                     </th>
@@ -406,7 +408,7 @@ export function JanelaDaConciliacao({
                     <ColunaOrdenavel coluna="valorSistema" ordem={ordem} onOrdenar={ordenar} folha="sistema" direita>
                       Sistema
                     </ColunaOrdenavel>
-                    <th className="th-conferir" title="Marque as divergências que você já olhou. As que bateram não precisam.">
+                    <th className="th-conferir" title="Marque as divergências que você já olhou. As conciliadas não precisam.">
                       Visto
                     </th>
                   </tr>
@@ -541,7 +543,7 @@ export function JanelaDaConciliacao({
               <p className="tabela-vazia">
                 {filtro === "justificadas"
                   ? "Nenhuma linha justificada nesta conciliação."
-                  : "Nada em revisão nesta competência: o que não bateu está justificado."}
+                  : "Nada em revisão nesta competência: o que não foi conciliado está justificado."}
               </p>
             )}
           </div>
@@ -571,6 +573,7 @@ export function JanelaDaConciliacao({
               // o detalhe inteiro de uma linha é o que "Por dentro", logo abaixo, conta
               onAbrirDetalhe={() => document.getElementById("por-dentro")?.scrollIntoView({ behavior: rolar, block: "start" })}
               onOcupar={setOcupada}
+              rascunho={rascunhos.da(foco ?? "")}
               soma={painelAoLado && soma.quantidade > 0 ? soma : undefined}
             />
           </div>
@@ -578,7 +581,7 @@ export function JanelaDaConciliacao({
       </div>
       <figcaption className="sr-only">
         Uma conciliação de agosto aberta na Comparação direta, só a tela, sem o resto do app: o extrato do banco ao
-        lado do sistema de gestão, cada linha com o status, o saldo inicial no topo e o final no pé de cada coluna,
+        lado do extrato do sistema, cada linha com o status, o saldo inicial no topo e o final no pé de cada coluna,
         com a diferença dos saldos finais entre elas, e o painel da direita com o lançamento em foco. Dá para filtrar,
         ordenar, marcar as divergências conferidas, selecionar divergências para ver a soma e justificar uma ou várias de uma vez.
       </figcaption>

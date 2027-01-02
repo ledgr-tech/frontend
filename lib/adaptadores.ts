@@ -155,7 +155,7 @@ export type ListaConciliacaoAPI = CamposDeSaldoAPI & {
 };
 
 /** "2026-09-04" → "04/09", que é o formato da coluna no design. */
-export function paraDiaMes(iso: string): string {
+function paraDiaMes(iso: string): string {
   const [, mes, dia] = iso.split("-");
   return dia && mes ? `${dia}/${mes}` : iso;
 }
@@ -194,12 +194,12 @@ function campos(lancamento: LancamentoAPI): CampoLancamento[] {
 function explicar(item: ItemConciliacaoAPI): string | null {
   // o motor só pareia nos matches; as divergências esperam a explicação do backend
   if (item.status === "match_agrupado" && item.grupo) return explicarGrupo(item.grupo, item.lancamento_banco ? "banco" : "sistema");
-  if (item.status === "match_exato") return "Bateu: mesmo valor e mesma data nos dois extratos.";
+  if (item.status === "match_exato") return "Conciliado: mesmo valor e mesma data nos dois extratos.";
   if (item.status !== "match_tolerancia" || !item.lancamento_banco || !item.lancamento_sistema) return null;
   const banco = item.lancamento_banco.data;
   const sistema = item.lancamento_sistema.data;
   const dias = Math.round(Math.abs(Date.parse(banco) - Date.parse(sistema)) / 86_400_000);
-  return `Bateu com ${dias} ${dias === 1 ? "dia" : "dias"} de diferença (${paraDiaMes(banco)} no banco, ${paraDiaMes(sistema)} no sistema), dentro da tolerância da empresa.`;
+  return `Conciliado com ${dias} ${dias === 1 ? "dia" : "dias"} de diferença (${paraDiaMes(banco)} no banco, ${paraDiaMes(sistema)} no sistema), dentro da tolerância da empresa.`;
 }
 
 /** A frase do lote (backend #131): a ponta única é o total; cada membro entra nele com os outros. */
@@ -696,16 +696,17 @@ export function pareceUuid(valor: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valor);
 }
 
-const DIA_EM_BRASILIA = new Intl.DateTimeFormat("pt-BR", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  timeZone: "America/Sao_Paulo",
-});
+let diaEmBrasilia: Intl.DateTimeFormat | undefined;
 
 /** `dd/mm/aaaa` no fuso de Brasília: o backend manda as datas em UTC. */
 export function formatarDia(iso: string): string {
-  return DIA_EM_BRASILIA.format(new Date(iso));
+  diaEmBrasilia ??= new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "America/Sao_Paulo",
+  });
+  return diaEmBrasilia.format(new Date(iso));
 }
 
 /** Uma pessoa da empresa (`GET /empresa/usuarios`, backend #69; o `papel` veio com o #133). */

@@ -2,10 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  COLUNAS_DO_BACKEND,
   NOME_DO_DELIMITADOR,
+  debitoJaNegativo,
   gerarCsv,
   mapaCompleto,
   montarLancamentos,
+  montarEmBlocos,
   normalizarData,
   reconhecerColuna,
   valorDaLinha,
@@ -13,7 +16,9 @@ import {
   type Mapa,
   type Papel,
 } from "@/lib/csv-extrato";
+import type { EscolhaDeColunas } from "@/lib/colunas-do-csv";
 import { formatarInteiro } from "../../dashboard/resumo";
+import { ListaDeProblemas } from "../lista-de-problemas";
 
 /**
  * "Importação interrompida" e "De quais colunas o Ledgr precisa", do design.
@@ -22,8 +27,8 @@ import { formatarInteiro } from "../../dashboard/resumo";
  * backend lê. A pessoa aponta as colunas; ao confirmar, o arquivo é reescrito
  * aqui mesmo (`lib/csv-extrato.ts`) e segue para o upload com o mesmo nome.
  *
- * Do design ficou de fora "Lembrar deste layout": sem backend para guardar o
- * mapeamento, ele valeria só neste navegador.
+ * `lembradas` é a escolha da última vez para o mesmo cabeçalho (`lib/colunas-do-csv.ts`): a tela abre já no
+ * mapa preenchido, e nada segue sem a pessoa confirmar.
  */
 
 type Parada = Extract<Analise, { motivo: "colunas" | "formato" }>;
@@ -46,7 +51,6 @@ const ROTULO: Record<Papel, string> = {
 const NOME_DO_PAPEL = { data: "data", historico: "histórico", valor: "valor" } as const;
 
 const LINHAS_NA_PREVIA = 4;
-const PROBLEMAS_LISTADOS = 5;
 
 function listar(itens: string[]): string {
   return itens.length <= 1 ? itens.join("") : `${itens.slice(0, -1).join(", ")} e ${itens.at(-1)}`;
@@ -55,8 +59,11 @@ function listar(itens: string[]): string {
 function explicacao(analise: Parada, origem: "banco" | "sistema"): string {
   const seguir =
     " Nada foi enviado. Aponte quais colunas têm a data, o histórico e o valor, e o Ledgr ajusta o arquivo antes de enviar.";
+  if (analise.repetida) return `O arquivo do ${origem} tem mais de uma coluna “${analise.repetida}”.${seguir}`;
+  const quantas = analise.tabela.colunas.length;
+  if (quantas > COLUNAS_DO_BACKEND) return `O arquivo do ${origem} tem ${quantas} colunas, e o Ledgr lê até ${COLUNAS_DO_BACKEND}.${seguir}`;
   if (analise.motivo === "formato") {
-    return `As colunas do arquivo do ${origem} estão lá, mas os valores ou as datas estão num formato que o Ledgr ainda não lê direto (como 1.500,75). Nada foi enviado. Confirme as colunas e o Ledgr ajusta o arquivo antes de enviar.`;
+    return `As colunas do arquivo do ${origem} estão lá, mas os valores, as datas ou os separadores estão num formato que o Ledgr ainda não lê direto (como 1.500,75). Nada foi enviado. Confirme as colunas e o Ledgr ajusta o arquivo antes de enviar.`;
   }
   const faltando = analise.faltando.map((papel) => NOME_DO_PAPEL[papel]);
   if (faltando.length === 0) {
@@ -81,22 +88,25 @@ export function ImportacaoInterrompida({
   nome,
   origem,
   analise,
+  lembradas = null,
   onPronto,
   onOutroArquivo,
 }: {
   nome: string;
   origem: "banco" | "sistema";
   analise: Parada;
-  onPronto: (arquivo: File) => void;
+  lembradas?: EscolhaDeColunas | null;
+  onPronto: (arquivo: File, escolha: EscolhaDeColunas) => void;
   onOutroArquivo: () => void;
 }) {
-  const [etapa, setEtapa] = useState<"diagnostico" | "mapa">("diagnostico");
-  const [mapa, setMapa] = useState<Mapa>(analise.mapa);
-  const [inverterDebito, setInverterDebito] = useState(true);
+  const [etapa, setEtapa] = useState<"diagnostico" | "mapa">(lembradas ? "mapa" : "diagnostico");
+  const [mapa, setMapa] = useState<Mapa>(lembradas?.mapa ?? analise.mapa);
+  // null até a pessoa mexer na opção: vale o que a coluna de débito sugere
+  const [escolhaDoSinal, setEscolhaDoSinal] = useState<boolean | null>(lembradas?.inverterDebito ?? null);
   const titulo = useRef<HTMLHeadingElement>(null);
-  const primeiraVez = useRef(true);
+  const primeiraVez = useRef(!lembradas);
 
-  // ao trocar de etapa o foco vai para o título novo, para o leitor de tela anunciar
+  // ao trocar de etapa (ou ao abrir já no mapa) o foco vai para o título novo, para o leitor de tela anunciar
   useEffect(() => {
     if (primeiraVez.current) {
       primeiraVez.current = false;
@@ -106,18 +116,39 @@ export function ImportacaoInterrompida({
   }, [etapa]);
 
   const { tabela } = analise;
+  const sugestaoDoSinal = useMemo(() => !debitoJaNegativo(tabela, mapa), [tabela, mapa]);
+  const inverterDebito = escolhaDoSinal ?? sugestaoDoSinal;
   const linhas = tabela.linhas.length;
   const subtitulo = `${nome} · ${formatarInteiro(linhas)} ${linhas === 1 ? "linha" : "linhas"} · ${
     NOME_DO_DELIMITADOR[analise.delimitador] ?? analise.delimitador
   }`;
 
   const completo = mapaCompleto(mapa);
-  const resultado = useMemo(
-    () => (completo ? montarLancamentos(tabela, mapa, { inverterDebito }) : null),
-    [completo, tabela, mapa, inverterDebito],
+  const emBlocos = linhas > 2000;
+  const calculo = useMemo(
+    () => (completo && etapa === "mapa" ? { tabela, mapa, inverterDebito } : null),
+    [completo, etapa, tabela, mapa, inverterDebito],
   );
+  const [ultimo, setUltimo] = useState<{
+    calculo: typeof calculo;
+    resultado: NonNullable<Awaited<ReturnType<typeof montarEmBlocos>>>;
+  } | null>(null);
+  useEffect(() => {
+    if (!calculo || !emBlocos) return;
+    const controle = new AbortController();
+    void montarEmBlocos(calculo.tabela, calculo.mapa, calculo, controle.signal).then((resultado) => {
+      if (resultado && !controle.signal.aborted) setUltimo({ calculo, resultado });
+    });
+    return () => controle.abort();
+  }, [calculo, emBlocos]);
+  const imediato = useMemo(() => {
+    if (!calculo || emBlocos) return null;
+    const { lancamentos, problemas } = montarLancamentos(calculo.tabela, calculo.mapa, calculo);
+    return { quantidade: lancamentos.length, problemas, partes: [gerarCsv(lancamentos, problemas)] };
+  }, [calculo, emBlocos]);
+  const resultado = ultimo?.calculo === calculo ? ultimo.resultado : imediato;
   const colunasDeValor = mapa.filter((papel) => papel === "valor").length;
-  const pronto = resultado !== null && resultado.lancamentos.length > 0;
+  const pronto = resultado !== null && resultado.quantidade > 0;
 
   function definirPapel(indice: number, papel: Papel) {
     setMapa((atual) => {
@@ -132,12 +163,15 @@ export function ImportacaoInterrompida({
 
   function confirmar() {
     if (!resultado || !pronto) return;
-    onPronto(new File([gerarCsv(resultado.lancamentos)], nome, { type: "text/csv" }));
+    onPronto(new File(resultado.partes, nome, { type: "text/csv" }), {
+      mapa,
+      inverterDebito: inverterDebito === sugestaoDoSinal ? null : inverterDebito,
+    });
   }
 
   const cabecalho = (
     <>
-      <h6 style={{ margin: "0 0 6px" }}>Importação interrompida</h6>
+      <p className="rotulo rotulo-secao" style={{ margin: "0 0 6px" }}>Importação interrompida</p>
       <span style={{ fontSize: "var(--texto-corpo)", color: "var(--texto-apagado)", overflowWrap: "anywhere" }}>{subtitulo}</span>
     </>
   );
@@ -154,10 +188,10 @@ export function ImportacaoInterrompida({
         </div>
 
         <div>
-          <h3 id="colunas-encontradas" style={{ margin: "0 0 12px", fontSize: 20, fontWeight: 600 }}>
+          <h2 id="colunas-encontradas" style={{ margin: "0 0 12px", fontSize: 20, fontWeight: 600 }}>
             Colunas encontradas no arquivo
-          </h3>
-          <div className="dash-tabela-rolagem">
+          </h2>
+          <div className="dash-tabela-rolagem" role="region" aria-labelledby="colunas-encontradas" tabIndex={0}>
             <table className="table" aria-labelledby="colunas-encontradas">
               <thead>
                 <tr>
@@ -232,14 +266,21 @@ export function ImportacaoInterrompida({
           De quais colunas o Ledgr precisa
         </h1>
         <p className="importacao-texto">
-          O Ledgr precisa de três colunas: data, histórico e valor. Reconhecemos o que deu para
-          reconhecer sozinhos. Confirme ou corrija abaixo.
+          O Ledgr precisa de três colunas: data, histórico e valor.{" "}
+          {lembradas ? (
+            <>
+              <strong>Elas já vêm preenchidas com a sua última escolha</strong> neste navegador para um arquivo com o
+              mesmo cabeçalho. Nada foi enviado: confira e, se precisar, corrija antes de confirmar.
+            </>
+          ) : (
+            "Reconhecemos o que deu para reconhecer sozinhos. Confirme ou corrija abaixo."
+          )}
         </p>
       </div>
 
       <div className="importacao-mapa">
         <div>
-          <h3 style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 600 }}>Colunas do arquivo</h3>
+          <h2 style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 600 }}>Colunas do arquivo</h2>
           {tabela.colunas.map((coluna, indice) => {
             const papel = mapa[indice];
             return (
@@ -281,7 +322,7 @@ export function ImportacaoInterrompida({
               <input
                 type="checkbox"
                 checked={inverterDebito}
-                onChange={(evento) => setInverterDebito(evento.target.checked)}
+                onChange={(evento) => setEscolhaDoSinal(evento.target.checked)}
               />
               <span>
                 <strong>Débito negativo, crédito positivo</strong>
@@ -295,11 +336,11 @@ export function ImportacaoInterrompida({
 
         <div className="importacao-previa">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-            <h3 id="como-o-ledgr-vai-ler" style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>
+            <h2 id="como-o-ledgr-vai-ler" style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>
               Como o Ledgr vai ler
-            </h3>
+            </h2>
             <span className={pronto ? "selo selo-ok" : "selo selo-atencao"}>
-              {pronto ? "Pronto" : "Incompleto"}
+              {pronto ? "Pronto" : calculo && !resultado ? "Conferindo…" : "Incompleto"}
             </span>
           </div>
           <table className="table" aria-labelledby="como-o-ledgr-vai-ler">
@@ -323,32 +364,27 @@ export function ImportacaoInterrompida({
 
           <div aria-live="polite" style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14 }}>
             {aviso && <p style={{ margin: 0, color: falta ? "var(--color-accent-700)" : undefined }}>{aviso}</p>}
+            {calculo && !resultado && <p>Conferindo os lançamentos…</p>}
             {resultado &&
-              (resultado.lancamentos.length === 0 ? (
+              (resultado.quantidade === 0 ? (
                 <p style={{ margin: 0, color: "var(--color-accent-700)" }}>
                   Nenhuma linha dá para ler com esse mapeamento.
                 </p>
               ) : (
                 <p style={{ margin: 0 }}>
-                  {formatarInteiro(resultado.lancamentos.length)}{" "}
-                  {resultado.lancamentos.length === 1 ? "linha pronta" : "linhas prontas"} para conciliar.
+                  {formatarInteiro(resultado.quantidade)}{" "}
+                  {resultado.quantidade === 1 ? "linha pronta" : "linhas prontas"} para conciliar.
                   {resultado.problemas.length > 0 &&
                     ` ${formatarInteiro(resultado.problemas.length)} ${
                       resultado.problemas.length === 1 ? "fica" : "ficam"
                     } de fora.`}
                 </p>
               ))}
-            {resultado && resultado.problemas.length > 0 && (
-              <ul className="importacao-problemas">
-                {resultado.problemas.slice(0, PROBLEMAS_LISTADOS).map((problema) => (
-                  <li key={problema.linha}>{`Linha ${problema.linha}: ${problema.motivo}`}</li>
-                ))}
-                {resultado.problemas.length > PROBLEMAS_LISTADOS && (
-                  <li>e mais {formatarInteiro(resultado.problemas.length - PROBLEMAS_LISTADOS)}.</li>
-                )}
-              </ul>
-            )}
           </div>
+          {/* fora da região viva: o leitor de tela anuncia a contagem, não a lista inteira */}
+          {resultado && resultado.problemas.length > 0 && (
+            <ListaDeProblemas origem={origem} linhas={resultado.problemas} />
+          )}
         </div>
       </div>
 

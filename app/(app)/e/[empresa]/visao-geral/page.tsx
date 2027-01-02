@@ -1,9 +1,10 @@
+import { Fragment } from "react";
 import Image from "next/image";
 import Link from "@/lib/link-do-app";
 import { redirecionarNoApp } from "@/lib/rotas-servidor";
 import { ArrowLeftRight, ArrowRight, CalendarCheck, Files, History, type LucideIcon } from "lucide-react";
 import { extratosDasExecucoes, type Execucao } from "@/lib/adaptadores";
-import { caminhoDaConciliacao } from "@/lib/caminhos";
+import { caminhoDaConciliacao, caminhoDoFechamento, EXTRATOS_COM_PROBLEMA } from "@/lib/caminhos";
 import { execucoesVigentes } from "@/lib/rodadas";
 import { formatarMoeda, type Conciliacao } from "@/lib/mock-data";
 import { carregarRoteiro, carregarVisaoGeral, type VisaoGeral } from "../conciliacoes/acoes";
@@ -17,16 +18,19 @@ import {
   plural,
   resumir,
 } from "../dashboard/resumo";
-import { Reveal } from "@/app/reveal";
+import { Reveal } from "@/app/efeitos-do-app";
 import { matchNaTela, porConciliacao } from "../historico/execucoes";
 import { GraficoDeMatch } from "../historico/grafico";
 import { IconeOrigem } from "../icone-origem";
 import { pendenciasDoMes } from "./pendencias";
+import { TelaCarregada } from "../../../../transicao-de-tela";
 import { Cabecalho } from "../cabecalho";
 import { FalhaAoCarregar } from "../falha-ao-carregar";
 import type { SaldoDoExtrato } from "@/lib/adaptadores";
 import { carregarConexoesMcp, type ConexaoMcp } from "../conexoes-mcp/acoes";
-import { SEM_SALDO, data } from "../saldo";
+import { tituloDaCompetencia } from "../fechamentos/fechamento";
+import { NomeDoArquivo } from "../nome-do-arquivo";
+import { data } from "../saldo";
 import { CartaoDeConexao } from "./cartao-de-conexao";
 import { BoasVindas } from "./boas-vindas";
 import { emailDaSessao } from "@/lib/backend";
@@ -60,7 +64,7 @@ export default async function VisaoGeralPage() {
   const passos = roteiroAtivo && passosDoRoteiro(roteiroAtivo);
 
   return (
-    <div>
+    <TelaCarregada>
       <BoasVindas demonstracao={ehContaDeDemonstracao(email)} />
       <Cabecalho
         titulo="Visão geral"
@@ -82,7 +86,7 @@ export default async function VisaoGeralPage() {
           passos={passos}
         />
       )}
-    </div>
+    </TelaCarregada>
   );
 }
 
@@ -128,7 +132,13 @@ function Conteudo({
   return (
     <div className="vg-corpo">
       <Reveal className="vg-blocos-topo">
-        <EstadoDoMes execucao={execucao} resumo={resumo} mes={conciliacao.mes} passos={passos} />
+        <EstadoDoMes
+          execucao={execucao}
+          resumo={resumo}
+          mes={conciliacao.mes}
+          outrosAbertos={visao.outrosMesesAbertos}
+          passos={passos}
+        />
         {perguntaTolerancia ? (
           <LadoDaTolerancia passos={passos} regras={roteiro.regras}>
             {lado}
@@ -138,7 +148,7 @@ function Conteudo({
         )}
       </Reveal>
 
-      <Reveal delay={0.08} className="vg-blocos-meio">
+      <Reveal className="vg-blocos-meio">
         {!sobem ? menores : perguntaTolerancia && <EnquantoPergunta passos={passos}>{menores}</EnquantoPergunta>}
         {doMes && (
           <PedeAtencao
@@ -150,8 +160,8 @@ function Conteudo({
         )}
       </Reveal>
 
-      <Reveal delay={0.16} className="vg-blocos-par">
-        <section className="vg-bloco vg-tendencia" aria-label="Tendência da taxa de match">
+      <Reveal className="vg-blocos-par">
+        <section className="vg-bloco vg-tendencia" aria-label="Tendência da taxa de conciliação automática">
           {/* só a rodada que vale: a refeita e a anterior pareceriam uma queda que não houve */}
           <GraficoDeMatch execucoes={execucoesVigentes(visao.execucoes)} />
         </section>
@@ -164,7 +174,7 @@ function Conteudo({
         />
       </Reveal>
 
-      <Reveal delay={0.24}>
+      <Reveal>
         <AtividadeRecente execucoes={visao.execucoes} total={visao.total} />
       </Reveal>
     </div>
@@ -175,12 +185,14 @@ function EstadoDoMes({
   execucao,
   resumo,
   mes,
+  outrosAbertos,
   passos,
 }: {
   execucao: Execucao;
   /** Null sem as linhas inteiras do mês. */
   resumo: ReturnType<typeof resumir> | null;
   mes: string;
+  outrosAbertos?: string[];
   passos: PassoDoRoteiro[] | null;
 }) {
   return (
@@ -233,6 +245,7 @@ function EstadoDoMes({
         <span className="vg-nota">
           {`Última conciliação em ${formatarDataHora(execucao.executadaEm)} · ${execucao.arquivoBanco} × ${execucao.arquivoSistema}`}
         </span>
+        {outrosAbertos && <OutrosMesesAbertos meses={outrosAbertos} ano={mes.slice(-4)} />}
         <Link
           href={caminhoDaConciliacao(execucao.extratoBancoId, execucao.extratoSistemaId)}
           className="btn btn-secondary"
@@ -245,6 +258,35 @@ function EstadoDoMes({
   );
 }
 
+/** "Setembro também está aberto": o mês esquecido não some da tela quando o seguinte começa (#714). */
+function OutrosMesesAbertos({ meses, ano }: { meses: string[]; ano: string }) {
+  if (meses.length === 0) return null;
+  const citados = meses.slice(0, 3);
+  const resto = meses.length - citados.length;
+  // o ano só some quando todos são do ano do mês em foco, escrito logo acima: em "Agosto e dezembro de 2025" o
+  // agosto também pareceria de 2025
+  const semAno = citados.every((mes) => mes.startsWith(ano));
+  const itens = [
+    ...citados.map((mes, indice) => {
+      const titulo = tituloDaCompetencia(mes);
+      const nome = semAno ? titulo.replace(` de ${ano}`, "") : titulo;
+      return { href: caminhoDoFechamento(mes), rotulo: indice === 0 ? nome : nome.toLowerCase() };
+    }),
+    ...(resto > 0 ? [{ href: "/fechamentos", rotulo: `mais ${plural(resto, "mês", "meses")}` }] : []),
+  ];
+  return (
+    <span className="vg-nota">
+      {itens.map(({ href, rotulo }, indice) => (
+        <Fragment key={href}>
+          {indice > 0 && (indice === itens.length - 1 ? " e " : ", ")}
+          <Link href={href} className="fech-link">{rotulo}</Link>
+        </Fragment>
+      ))}
+      {meses.length === 1 ? " também está aberto." : " também estão abertos."}
+    </span>
+  );
+}
+
 function BlocoDoSaldo({ saldo, arquivo }: { saldo: SaldoDoExtrato | null; arquivo: string }) {
   return (
     <section className="vg-bloco vg-saldo" aria-labelledby="vg-saldo-titulo">
@@ -252,9 +294,16 @@ function BlocoDoSaldo({ saldo, arquivo }: { saldo: SaldoDoExtrato | null; arquiv
         Saldo do banco
       </h2>
       {saldo === null ? (
-        <p className="vg-nota" style={{ margin: 0 }}>
-          {SEM_SALDO}
-        </p>
+        <div className="vg-saldo-vazio">
+          <Image src="/mascotes/mascote-lupa.png" alt="" width={977} height={1122} sizes="96px" />
+          <p className="vg-saldo-vazio-titulo">Este extrato veio sem o saldo.</p>
+          <p className="vg-nota">
+            {/\.ofx$/i.test(arquivo)
+              ? `O banco não informou o saldo em ${arquivo}. Ele aparece aqui quando o arquivo trouxer.`
+              : `Não há saldo em ${arquivo}. Para ver aqui, envie o próximo em OFX ou em CSV com a coluna “saldo”.`}
+          </p>
+          <p className="vg-nota">A conciliação funciona igual sem ele.</p>
+        </div>
       ) : (
         <>
           <span className="vg-bloco-numero vg-saldo-numero">{formatarMoeda(saldo.final)}</span>
@@ -374,7 +423,7 @@ function Atalhos({
             {arquivos.slice(0, 2).map((arquivo) => (
               <span key={arquivo.id} className="vg-atalho-arquivo">
                 <IconeOrigem origem={arquivo.origem} tamanho={14} />
-                {arquivo.nome}
+                <NomeDoArquivo nome={arquivo.nome} />
               </span>
             ))}
           </span>
@@ -427,7 +476,7 @@ function Atalhos({
           numero={plural(visao.total, "execução", "execuções")}
         >
           {execucao.lancamentos > 0 && (
-            <span className="vg-atalho-detalhe">{`Match de ${matchNaTela(execucao)} na última`}</span>
+            <span className="vg-atalho-detalhe">{`${matchNaTela(execucao)} conciliado automaticamente na última`}</span>
           )}
         </Atalho>
       </ul>
@@ -493,7 +542,10 @@ function PedeAtencao({
             sizes="72px"
             style={{ width: 72, height: "auto", flex: "none" }}
           />
-          <p style={{ margin: 0 }}>Nenhuma pendência agora.</p>
+          <p style={{ margin: 0 }}>
+            Nenhuma pendência agora.
+            <span className="vg-nota">Nenhuma divergência do mês espera decisão.</span>
+          </p>
         </div>
       ) : (
         <ul className="vg-lista" aria-labelledby="vg-atencao-titulo">
@@ -515,9 +567,10 @@ function PedeAtencao({
             </li>
           ))}
           {/* o que o parser não leu nem entrou na conciliação: o número acima está incompleto */}
-          {arquivos.map((arquivo) => (
-            <li key={arquivo.nome}>
-              <Link href="/extratos" className="vg-item">
+          {/* dois arquivos podem ter o mesmo nome: a posição separa as chaves */}
+          {arquivos.map((arquivo, posicao) => (
+            <li key={`${posicao}-${arquivo.nome}`}>
+              <Link href={EXTRATOS_COM_PROBLEMA} className="vg-item">
                 <span className="vg-ponto vg-ponto-atencao" aria-hidden="true" />
                 <span className="vg-item-corpo">
                   <span className="vg-item-titulo">Linhas não lidas</span>
@@ -575,7 +628,7 @@ function AtividadeRecente({ execucoes, total }: { execucoes: Execucao[]; total: 
               <th role="columnheader" style={{ width: 160 }}>Executada em</th>
               <th role="columnheader">Arquivos</th>
               <th role="columnheader" style={{ width: 120, textAlign: "right" }}>Lançamentos</th>
-              <th role="columnheader" style={{ width: 100, textAlign: "right" }}>Match</th>
+              <th role="columnheader" style={{ width: 100, textAlign: "right" }}>Conciliação automática</th>
               <th role="columnheader" style={{ width: 90 }}>
                 <span className="sr-only">Abrir</span>
               </th>
@@ -594,7 +647,7 @@ function AtividadeRecente({ execucoes, total }: { execucoes: Execucao[]; total: 
                 <td role="cell" data-rotulo="Lançamentos" style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
                   {formatarInteiro(execucao.lancamentos)}
                 </td>
-                <td role="cell" data-rotulo="Match" className="dash-valor-celula">{matchNaTela(execucao)}</td>
+                <td role="cell" data-rotulo="Conciliação automática" className="dash-valor-celula">{matchNaTela(execucao)}</td>
                 <td role="cell" style={{ textAlign: "right" }}>
                   <Link href={caminhoDaConciliacao(extratoBancoId)} className="btn btn-secondary" style={{ whiteSpace: "nowrap" }}>
                     Ver{" "}<span className="sr-only">{arquivoBanco}</span>
@@ -642,8 +695,8 @@ function ContaNova({ roteiro, passos }: { roteiro: DadosDoRoteiro | null; passos
             </h2>
             <span className="vg-nota">
               {enviouBanco
-                ? "O extrato do banco chegou. Agora o CSV do seu sistema de gestão: o Ledgr compara os dois e mostra aqui o quanto bateu."
-                : "Envie o extrato do banco e o extrato do sistema: o Ledgr compara os dois e mostra aqui o quanto bateu e o que ficou em aberto."}
+                ? "O extrato do banco chegou. Agora o CSV do seu sistema de gestão: o Ledgr compara os dois e mostra aqui o quanto foi conciliado."
+                : "Envie o extrato do banco e o extrato do sistema: o Ledgr compara os dois e mostra aqui o quanto foi conciliado e o que ficou em aberto."}
             </span>
             <Link href="/conciliacoes/nova" className="btn btn-primary">
               Nova conciliação
@@ -654,7 +707,7 @@ function ContaNova({ roteiro, passos }: { roteiro: DadosDoRoteiro | null; passos
         {roteiro && !roteiro.toleranciaRevisada && <LadoDaTolerancia passos={passos} regras={roteiro.regras} />}
       </Reveal>
 
-      <Reveal delay={0.08} className="vg-blocos-par">
+      <Reveal className="vg-blocos-par">
         <section className="vg-bloco vg-atencao">
           <h2 className="vg-bloco-rotulo">Pendências</h2>
           <div className="vg-vazio">
@@ -662,7 +715,7 @@ function ContaNova({ roteiro, passos }: { roteiro: DadosDoRoteiro | null; passos
             <div className="vg-vazio-corpo">
               <h3 className="pp-bloco-titulo">Nada pendente por enquanto</h3>
               <p className="vg-nota">
-                Lançamentos que não bateram e justificativas esperando aprovação aparecem aqui depois da primeira conciliação.
+                Lançamentos não conciliados e justificativas esperando aprovação aparecem aqui depois da primeira conciliação.
               </p>
             </div>
           </div>
@@ -679,7 +732,7 @@ function ContaNova({ roteiro, passos }: { roteiro: DadosDoRoteiro | null; passos
               <span className="vg-atalho-detalhe">A primeira aparece aqui</span>
             </Atalho>
             <Atalho href="/fechamentos" icone={CalendarCheck} nome="Fechamentos" numero="Nenhum mês">
-              <span className="vg-atalho-detalhe">Fecha depois de resolver o que não bateu</span>
+              <span className="vg-atalho-detalhe">Fecha depois de resolver as divergências</span>
             </Atalho>
             <Atalho href="/historico" icone={History} nome="Histórico" numero="Nada ainda">
               <span className="vg-atalho-detalhe">Cada conciliação fica guardada</span>

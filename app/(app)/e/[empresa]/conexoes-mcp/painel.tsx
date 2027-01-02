@@ -1,7 +1,9 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
-import { DOCUMENTACAO_DA_IA, NOME_DA_IA, PLANO_SEM_MCP, VOLTA_COM_O_PLANO, type IaDaConexao } from "@/lib/conexao-ia";
+import { useId, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { DOCUMENTACAO_DA_IA, NOME_DA_IA, PLANO_SEM_MCP, RESUMO_DA_CONEXAO, VOLTA_COM_O_PLANO, type IaDaConexao } from "@/lib/conexao-ia";
+import { copiarOuSelecionar } from "@/lib/copiar";
 import LinkDoApp from "@/lib/link-do-app";
 import { enderecoExterno } from "@/lib/rotas";
 import { MensagemErro } from "../../../../(auth)/_compartilhado/mensagem-erro";
@@ -11,6 +13,7 @@ import { revogarConexaoMcp, type ConexaoMcp } from "./acoes";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { PERGUNTAS } from "@/lib/perguntas-para-a-ia";
 import { PerguntasSugeridas } from "./perguntas-sugeridas";
+import { Alvo, GuiaDePassos, Janela, Traco, type Passo } from "../guia-de-passos";
 
 type Assistente = IaDaConexao;
 
@@ -32,6 +35,43 @@ const PASSOS: Record<Assistente, ReactNode[]> = {
     <>Numa conversa, clique em <strong>+</strong>, abra <strong>Conectores</strong>, ligue o Ledgr e pergunte.</>,
   ],
 };
+
+// o nome curto de cada passo no guia (o texto inteiro está em PASSOS)
+const TITULOS: Record<Assistente, string[]> = {
+  chatgpt: ["Abra os Plugins", "Cole o endereço", "Autorize no Ledgr", "Pergunte"],
+  claude: ["Abra os Conectores", "Cole o endereço", "Autorize no Ledgr", "Pergunte"],
+};
+
+/** Os desenhos dos quatro passos: o lugar no assistente, o formulário, a tela de autorizar do Ledgr e a conversa. */
+function figuras(assistente: Assistente): ReactNode[] {
+  const lugar = assistente === "chatgpt" ? "ChatGPT · Plugins" : "Claude · Conectores";
+  return [
+    <Janela key="1" lugar={lugar}>
+      <Traco largura="55%" forte />
+      <Traco largura="80%" />
+      <Traco largura="68%" />
+      <Alvo>{assistente === "chatgpt" ? "+ Adicionar" : "+ Personalizado"}</Alvo>
+    </Janela>,
+    <Janela key="2" lugar={`${NOME_DA_IA[assistente]} · Novo conector`}>
+      <span className="guia-mono">Nome</span>
+      <Alvo campo>Ledgr</Alvo>
+      <span className="guia-mono">Endereço</span>
+      <Alvo campo>https://…/mcp</Alvo>
+    </Janela>,
+    <Janela key="3" lugar="Ledgr · Autorizar">
+      <span className="guia-linha"><i className="guia-caixa" /><Traco largura="70%" forte /></span>
+      <span className="guia-linha"><i className="guia-caixa" /><Traco largura="55%" forte /></span>
+      <span className="guia-linha"><i className="guia-caixa" data-vazia="" /><Traco largura="62%" /></span>
+      <Alvo>Autorizar a leitura</Alvo>
+    </Janela>,
+    <Janela key="4" lugar={`${NOME_DA_IA[assistente]} · Conversa`}>
+      <span className="guia-balao">Como foi outubro?</span>
+      <Traco largura="88%" />
+      <Traco largura="74%" />
+      <Traco largura="50%" />
+    </Janela>,
+  ];
+}
 
 const NOME = NOME_DA_IA;
 const DOCUMENTACAO = DOCUMENTACAO_DA_IA;
@@ -59,25 +99,33 @@ export function PainelDeConexoes({
   const foraDoPlano = useMcpForaDoPlano();
   const [itens, setItens] = useState(iniciais);
   const [assistente, setAssistente] = useState<Assistente>("chatgpt");
-  // o último texto copiado: o endereço ou o comando do Claude Code
-  const [copiado, setCopiado] = useState<string | null>(null);
+  // a última cópia: o texto (o endereço ou o comando do Claude Code) e se o navegador deixou
+  const [copia, setCopia] = useState<{ texto: string; ok: boolean } | null>(null);
+  const copiado = copia?.ok ? copia.texto : null;
+  const recusado = copia?.ok === false ? copia.texto : null;
+  const enderecoMostrado = useRef<HTMLElement>(null);
+  const comandoMostrado = useRef<HTMLElement>(null);
+  const idRecusa = useId();
   const comando = endereco ? `claude mcp add --transport http ledgr ${endereco}` : null;
+  // com uma conexão ativa, os quatro passos já foram feitos
+  const conectada = itens.some((conexao) => !conexao.revogadaEm && !conexao.bloqueadaPorPlano);
+  const desenhos = figuras(assistente);
+  const passos: Passo[] = PASSOS[assistente].map((texto, i) => ({
+    titulo: TITULOS[assistente][i],
+    texto,
+    figura: desenhos[i],
+    feito: conectada,
+  }));
 
-  async function copiar(texto: string | null) {
-    if (!texto) return;
-    try {
-      await navigator.clipboard.writeText(texto);
-      setCopiado(texto);
-    } catch {
-      // sem permissão da área de transferência, o texto continua à vista para copiar à mão
-    }
+  async function copiar(texto: string, mostrado: HTMLElement | null) {
+    setCopia({ texto, ok: await copiarOuSelecionar(texto, mostrado) });
   }
 
   return (
     <div className="api-chaves conexao-guia">
       {foraDoPlano && (
         <section className="conexao-parte" aria-labelledby="conexao-fora-do-plano">
-          <h4 id="conexao-fora-do-plano" className="conexao-parte-titulo">Fora do seu plano</h4>
+          <h3 id="conexao-fora-do-plano">Fora do seu plano</h3>
           <p className="conexao-texto">{PLANO_SEM_MCP}</p>
           <div className="cfg-form-botoes">
             <LinkDoApp href="/assinatura" className="btn btn-secondary" onClick={onFechar}>Ver planos</LinkDoApp>
@@ -85,49 +133,9 @@ export function PainelDeConexoes({
         </section>
       )}
 
-      <section className="conexao-parte" aria-labelledby="conexao-como-funciona">
-        <h4 id="conexao-como-funciona" className="conexao-parte-titulo">Como funciona</h4>
-        <p className="conexao-texto">
-          Você liga o Ledgr ao ChatGPT ou ao Claude uma vez. Depois, pergunta sobre os meses em português, e ele
-          responde com os números da empresa que você escolheu. Por exemplo:
-        </p>
-        <ul className="conexao-exemplos">
-          {EXEMPLOS.map((exemplo) => (
-            <li key={exemplo}>{`“${exemplo}”`}</li>
-          ))}
-        </ul>
-        <p className="conexao-texto conexao-texto-fraco">
-          Ele lê o resumo de cada mês, as divergências (categoria, data, valor e situação) e os fechamentos. Nunca vê
-          a descrição dos lançamentos, o texto das justificativas nem nomes de pessoas ou de arquivos. Só lê: não
-          concilia, não justifica e não fecha mês. Cada conexão lê as empresas liberadas ao autorizar, o escritório tem até 10 ativas, e você
-          revoga quando quiser.
-        </p>
-        <p className="conexao-texto conexao-texto-fraco">
-          {"O que ele lê passa para a sua conta do ChatGPT ou do Claude e fica sob as regras dela, como as de guardar as conversas. Veja a "}
-          <a href="/privacidade#conexao-ia" target="_blank" rel="noopener" className="link-animado">
-            Política de privacidade
-          </a>
-          .
-        </p>
-      </section>
-
       {!foraDoPlano && (
         <section className="conexao-parte" aria-labelledby="conexao-como-conectar">
-          <h4 id="conexao-como-conectar" className="conexao-parte-titulo">Como conectar</h4>
-          {endereco && (
-            <div className="conexao-endereco">
-              <span className="conexao-endereco-rotulo">Endereço do conector</span>
-              <code>{endereco}</code>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                aria-label={copiado === endereco ? "Endereço do conector copiado" : "Copiar o endereço do conector"}
-                onClick={() => copiar(endereco)}
-              >
-                {copiado === endereco ? <span className="rotulo-troca">Copiado</span> : "Copiar"}
-              </button>
-            </div>
-          )}
+          <h3 id="conexao-como-conectar">Como conectar</h3>
           <div className="pills segmentado" role="group" aria-label="Assistente">
             <button type="button" className="pill" aria-pressed={assistente === "chatgpt"} onClick={() => setAssistente("chatgpt")}>
               ChatGPT
@@ -136,11 +144,25 @@ export function PainelDeConexoes({
               Claude
             </button>
           </div>
-          <ol className="conexao-passos" aria-label={`Passos no ${NOME[assistente]}`}>
-            {PASSOS[assistente].map((passo, i) => (
-              <li key={i}>{passo}</li>
-            ))}
-          </ol>
+          <GuiaDePassos rotulo={`Passos no ${NOME[assistente]}`} passos={passos} />
+          {endereco && (
+            <div className="conexao-endereco">
+              <span className="conexao-endereco-rotulo">Endereço do conector</span>
+              <code ref={enderecoMostrado}>{endereco}</code>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                aria-label={copiado === endereco ? "Endereço do conector copiado" : "Copiar o endereço do conector"}
+                aria-describedby={recusado === endereco ? idRecusa : undefined}
+                onClick={() => copiar(endereco, enderecoMostrado.current)}
+              >
+                {copiado === endereco ? <span className="rotulo-troca">Copiado</span> : "Copiar"}
+              </button>
+            </div>
+          )}
+          {endereco && recusado === endereco && (
+            <MensagemErro id={idRecusa}>O navegador não deixou copiar: o endereço está selecionado, use Ctrl+C.</MensagemErro>
+          )}
           {assistente === "claude" && comando && (
             <details className="recolhivel">
               <summary className="recolhivel-titulo">
@@ -154,16 +176,20 @@ export function PainelDeConexoes({
                 </p>
                 <div className="conexao-endereco">
                   <span className="conexao-endereco-rotulo">Comando</span>
-                  <code>{comando}</code>
+                  <code ref={comandoMostrado}>{comando}</code>
                   <button
                     type="button"
                     className="btn btn-secondary"
                     aria-label={copiado === comando ? "Comando copiado" : "Copiar o comando"}
-                    onClick={() => copiar(comando)}
+                    aria-describedby={recusado === comando ? idRecusa : undefined}
+                    onClick={() => copiar(comando, comandoMostrado.current)}
                   >
                     {copiado === comando ? <span className="rotulo-troca">Copiado</span> : "Copiar"}
                   </button>
                 </div>
+                {recusado === comando && (
+                  <MensagemErro id={idRecusa}>O navegador não deixou copiar: o comando está selecionado, use Ctrl+C.</MensagemErro>
+                )}
               </div>
             </details>
           )}
@@ -193,7 +219,7 @@ export function PainelDeConexoes({
       {!foraDoPlano && itens.some((conexao) => !conexao.revogadaEm && !conexao.bloqueadaPorPlano) && <PerguntasSugeridas />}
 
       <section className="conexao-parte" aria-labelledby="conexao-suas">
-        <h4 id="conexao-suas" className="conexao-parte-titulo">Suas conexões</h4>
+        <h3 id="conexao-suas">Suas conexões</h3>
         {itens.length === 0 ? (
           <p className="cfg-valor">
             {foraDoPlano ? "Nenhuma conexão." : "Nenhuma conexão ainda. Siga os passos acima e ela aparece aqui."}
@@ -212,6 +238,32 @@ export function PainelDeConexoes({
           </ul>
         )}
       </section>
+
+      <section className="conexao-parte" aria-labelledby="conexao-como-funciona">
+        <h3 id="conexao-como-funciona">Como funciona</h3>
+        <p className="conexao-texto">
+          Você liga o Ledgr ao ChatGPT ou ao Claude uma vez. Depois, pergunta sobre os meses em português, e ele
+          responde com os números da empresa que você escolheu. Por exemplo:
+        </p>
+        <ul className="conexao-exemplos">
+          {EXEMPLOS.map((exemplo) => (
+            <li key={exemplo}>{`“${exemplo}”`}</li>
+          ))}
+        </ul>
+        <p className="conexao-texto conexao-texto-fraco">
+          <strong>O que a IA lê</strong> · {RESUMO_DA_CONEXAO} Nunca vê
+          a descrição dos lançamentos, o texto das justificativas e das ressalvas, o nome de quem usa o Ledgr ou os nomes dos arquivos. Só lê: não
+          concilia, não justifica e não fecha mês. Cada conexão lê as empresas liberadas ao autorizar, o escritório tem até 10 ativas, e você
+          revoga quando quiser.
+        </p>
+        <p className="conexao-texto conexao-texto-fraco">
+          {"O que ele lê passa para a sua conta do ChatGPT ou do Claude e fica sob as regras dela, como as de guardar as conversas. Veja a "}
+          <a href="/privacidade#conexao-ia" target="_blank" rel="noopener" className="link-animado">
+            Política de privacidade
+          </a>
+          .
+        </p>
+      </section>
     </div>
   );
 }
@@ -227,6 +279,10 @@ export function textoDasEmpresas(nomes: string[]): string {
 
 function LinhaDaConexao({ conexao, onRevogada }: { conexao: ConexaoMcp; onRevogada: (revogadaEm: string) => void }) {
   const [confirmando, setConfirmando] = useState(false);
+  // o botão usado sai da tela: abrir leva o foco ao que não revoga nada, e cancelar o devolve
+  const botaoRevogar = useRef<HTMLButtonElement>(null);
+  const cancelar = useRef<HTMLButtonElement>(null);
+  const linha = useRef<HTMLLIElement>(null);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const idErro = useId();
@@ -240,19 +296,26 @@ function LinhaDaConexao({ conexao, onRevogada }: { conexao: ConexaoMcp; onRevoga
     } catch {
       resposta = { ok: false, status: 0, erro: SEM_SERVIDOR };
     }
-    setEnviando(false);
     if (!resposta.ok) {
-      setErro(resposta.erro);
+      // o botão volta a aceitar o foco agora: com a resposta lenta, um quadro de espera chega antes do React
+      flushSync(() => {
+        setEnviando(false);
+        setErro(resposta.erro);
+      });
+      cancelar.current?.focus();
       return;
     }
+    setEnviando(false);
     setConfirmando(false);
+    // a linha fica, agora como revogada, e é ela que diz o resultado
+    linha.current?.focus();
     onRevogada(new Date().toISOString());
   }
 
   const pausada = !conexao.revogadaEm && conexao.bloqueadaPorPlano;
 
   return (
-    <li className="api-chave">
+    <li ref={linha} tabIndex={-1} className="api-chave">
       <div className="api-chave-texto">
         <span className="cfg-linha-titulo">
           {conexao.cliente}
@@ -291,12 +354,22 @@ function LinhaDaConexao({ conexao, onRevogada }: { conexao: ConexaoMcp; onRevoga
             <button type="button" className="btn btn-perigo" disabled={enviando} onClick={revogar}>
               {enviando ? "Revogando…" : "Revogar"}
             </button>
-            <button type="button" className="btn btn-secondary" disabled={enviando} onClick={() => setConfirmando(false)}>
+            <button
+              ref={cancelar}
+              type="button"
+              className="btn btn-secondary"
+              autoFocus
+              disabled={enviando}
+              onClick={() => {
+                setConfirmando(false);
+                requestAnimationFrame(() => botaoRevogar.current?.focus());
+              }}
+            >
               Cancelar
             </button>
           </div>
         ) : (
-          <button type="button" className="btn btn-secondary" onClick={() => setConfirmando(true)}>
+          <button ref={botaoRevogar} type="button" className="btn btn-secondary" onClick={() => setConfirmando(true)}>
             Revogar
           </button>
         ))}

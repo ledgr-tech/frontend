@@ -24,7 +24,7 @@ function visao(linhas: LinhaComparacao[], naoLidas: VisaoGeral["arquivosComLinha
 
 describe("avisosDoMes", () => {
   it("has nothing to say before the first conciliation", () => {
-    expect(avisosDoMes({ execucoes: [], total: 0, recente: null, arquivosComLinhasNaoLidas: [] })).toEqual([]);
+    expect(avisosDoMes({ recente: null, arquivosComLinhasNaoLidas: [] })).toEqual([]);
   });
 
   it("has nothing to say when everything matched and every line was read", () => {
@@ -72,16 +72,24 @@ describe("avisosDoMes", () => {
     expect(avisosDoMes(visao([linha("ok", "match_exato", 1, 1), justificada]))).toEqual([]);
   });
 
-  it("points each file with unread lines to the extratos screen", () => {
+  it("points each file with unread lines to the extratos screen, already filtered", () => {
     const avisos = avisosDoMes(visao([linha("ok", "match_exato", 1, 1)], [{ nome: "itau.ofx", linhas: 1 }]));
     expect(avisos).toEqual([
       expect.objectContaining({
-        id: "nao-lidas-e7-itau.ofx",
+        id: expect.stringMatching(/^linhas-nao-lidas:e7:[0-9a-z]+$/),
         titulo: "1 linha não lida em itau.ofx",
         tom: "atencao",
-        href: "/extratos",
+        href: "/extratos?filtro=problema",
       }),
     ]);
+  });
+
+  it("o nome do arquivo não entra no id, e dois arquivos de mesmo nome têm ids diferentes", () => {
+    const ids = avisosDoMes(
+      visao([], [{ nome: "itau-padaria.ofx", linhas: 1 }, { nome: "itau-padaria.ofx", linhas: 2 }, { nome: "erp.csv", linhas: 2 }]),
+    ).map(({ id }) => id);
+    expect(new Set(ids).size).toBe(3);
+    expect(ids.join()).not.toMatch(/padaria|erp/);
   });
 });
 
@@ -93,6 +101,18 @@ describe("avisos lidos", () => {
     expect(idsLidos()).toEqual(["divergencias-e7"]);
     marcarLidos(["divergencias-e8"]);
     expect(idsLidos()).toEqual(["divergencias-e8"]);
+  });
+
+  it("troca pelo resumo o nome de arquivo que já estava guardado, de qualquer empresa, sem perder o que foi lido", () => {
+    const execucao = "3f1c0d5e-8a42-4b77-9c31-0d9e4a6f1b20";
+    const antigo = `nao-lidas-${execucao}-itau-padaria.ofx`;
+    window.localStorage.setItem("ledgr_avisos_lidos:emp-a", JSON.stringify(["divergencias-e7", antigo]));
+    window.localStorage.setItem("ledgr_avisos_lidos:emp-b", JSON.stringify([antigo]));
+    const deAgora = visao([], [{ nome: "itau-padaria.ofx", linhas: 1 }]);
+    deAgora.recente!.execucao = { ...EXECUCAO, id: execucao };
+
+    expect(idsLidos("emp-a")).toEqual(["divergencias-e7", avisosDoMes(deAgora)[0].id]);
+    expect(JSON.stringify({ ...window.localStorage })).not.toContain("padaria");
   });
 
   it("treats the old yes/no flag and broken values as nothing read", () => {

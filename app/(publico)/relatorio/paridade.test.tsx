@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { LinhaComparacao } from "@/lib/mock-data";
 import { Folha } from "../../(app)/e/[empresa]/fechamentos/folha";
 import { montarRelatorio, type RelatorioDoFechamento } from "../../(app)/e/[empresa]/fechamentos/relatorio";
-import { adaptarRelatorioPublico, type RelatorioPublicoAPI } from "./publico";
+import { adaptarRelatorioPublico } from "./publico";
 
 const decisao = {
   tipo: "valor_do_banco_aceito", texto: "Juros do boleto.", autor: "Ana",
@@ -13,11 +13,13 @@ const data = "2026-09-04";
 const banco = "Boleto no banco";
 const sistema = "Boleto no sistema";
 
-function relatorios(aceitas: number, legado: boolean) {
+const tarifa = { data: "2026-09-20", descricao: "Tarifa", texto: "Cobrança do banco." };
+
+function relatorios(aceitas: number, legado: boolean, comJustificada = false) {
   const paresAceitos = aceitas > 0 ? 1 : 0;
   const pendentes = 2 - aceitas;
   const ressalva = pendentes ? "Boleto em análise." : null;
-  const valorEmAberto = (aceitas === 0 ? 12 : 0) + (aceitas < 2 ? 11 : 0);
+  const valorEmAberto = (aceitas === 0 ? 12 : 0) + (aceitas < 2 ? 13 : 0);
   const comum = { data: "04/09", dataISO: data, explicacao: null, historico: [] };
   const linhas: LinhaComparacao[] = [
     { ...comum, id: "1", descricao: "Venda A", status: "match_exato", valorBanco: 20, valorSistema: 20 },
@@ -27,9 +29,13 @@ function relatorios(aceitas: number, legado: boolean) {
       decisao: aceitas >= 1 ? decisao : null,
     },
     {
-      ...comum, id: "4", descricao: "", descricaoSistema: sistema, status: "divergente_valor", valorBanco: null, valorSistema: 11,
+      ...comum, id: "4", descricao: "", descricaoSistema: sistema, status: "divergente_valor", valorBanco: null, valorSistema: 13,
       decisao: aceitas === 2 ? decisao : null,
     },
+    ...(comJustificada ? [{
+      ...comum, id: "5", data: "20/09", dataISO: tarifa.data, descricao: tarifa.descricao, status: "tarifa_bancaria" as const, valorBanco: -9.9, valorSistema: null,
+      decisao: { ...decisao, tipo: "justificada" as const, texto: tarifa.texto },
+    }] : []),
   ];
   const interno = montarRelatorio({
     empresa: { razaoSocial: "Padaria Ltda", cnpj: "11222333000181" },
@@ -52,14 +58,11 @@ function relatorios(aceitas: number, legado: boolean) {
     }],
   });
 
-  const pontas: RelatorioPublicoAPI["pares"][number]["pendentes"] = [
+  const pontas = [
     { descricao: banco, valor_banco: "12.00", valor_sistema: null },
-    { descricao: sistema, valor_banco: null, valor_sistema: "11.00" },
-  ].map((ponta, indice) => ({
-    ...ponta, data, situacao: "divergente_valor",
-    justificativa: indice < aceitas ? decisao.texto : null,
-    justificada_por: indice < aceitas ? decisao.autor : null,
-    justificada_em: indice < aceitas ? decisao.em : null,
+    { descricao: sistema, valor_banco: null, valor_sistema: "13.00" },
+  ].map((ponta) => ({
+    ...ponta, data, situacao: "divergente_valor" as const,
   }));
   const publico = adaptarRelatorioPublico({
     empresa: { razao_social: "Padaria Ltda", cnpj: "11222333000181" },
@@ -72,8 +75,16 @@ function relatorios(aceitas: number, legado: boolean) {
     },
     pares: [{
       arquivo_banco: "b.ofx", arquivo_sistema: "s.csv", rodada: 1, truncada: false,
-      justificadas: [], pendentes: pontas.slice(aceitas),
-      ...(legado ? {} : { valores_aceitos: pontas.slice(0, aceitas) }),
+      justificadas: comJustificada ? [{
+        data: tarifa.data, descricao: tarifa.descricao, valor_banco: "-9.90", valor_sistema: null, situacao: "tarifa_bancaria",
+        justificativa: tarifa.texto, justificada_por: decisao.autor, justificada_em: decisao.em,
+      }] : [],
+      pendentes: pontas.slice(aceitas).map((ponta) => ({ ...ponta, justificativa: null, justificada_por: null, justificada_em: null })),
+      ...(legado ? {} : {
+        valores_aceitos: pontas.slice(0, aceitas).map((ponta) => ({
+          ...ponta, observacao: decisao.texto, aceito_por: decisao.autor, aceito_em: decisao.em,
+        })),
+      }),
     }],
     link: { expira_em: "2026-11-05T00:00:00Z" },
   });
@@ -87,6 +98,7 @@ function lerFolha(relatorio: RelatorioDoFechamento) {
   const pendentes = folha.queryByRole("table", { name: "Linhas pendentes" });
   const dados = {
     conciliados: folha.getByText("Conciliados").nextElementSibling?.textContent,
+    notaDosAceites: folha.queryByText(/valor do banco aceito.*contam como 1 conciliado/)?.textContent ?? null,
     justificadas: justificadas
       ? Array.from(justificadas.querySelectorAll("tbody tr"), (linha) => linha.textContent)
       : folha.getByText("Nenhuma linha justificada.").textContent,
@@ -111,6 +123,9 @@ describe("paridade da folha interna com o link público", () => {
     const link = lerFolha(publico);
     expect(link).toEqual(app);
     expect(app.conciliados).toBe(conciliados);
+    // F5: 4 lançamentos, 3 conciliados e 0 pendentes não fecham a soma sem esta explicação
+    if (aceitas === 0) expect(app.notaDosAceites).toBeNull();
+    else expect(app.notaDosAceites).toContain(aceitas === 1 ? "1 linha com o valor do banco aceito" : "2 linhas com o valor do banco aceito");
     expect(app.pendentes.map((celulas) => celulas[1])).toEqual(pendentes);
     if (aceitas === 0) {
       expect(app.justificadas).toBe("Nenhuma linha justificada.");
@@ -118,8 +133,17 @@ describe("paridade da folha interna com o link público", () => {
       expect(app.justificadas).toHaveLength(aceitas);
       [banco, sistema].slice(0, aceitas).forEach((descricao, indice) => {
         expect(app.justificadas?.[indice]).toContain(descricao);
-        expect(app.justificadas?.[indice]).toContain("Valor do banco aceito: Juros do boleto.");
+        expect(app.justificadas?.[indice]).toContain("Valor do banco aceito: Juros do boleto.Ana · ");
       });
     }
+  });
+
+  it("justificada e aceita saem juntas, por data, nas duas folhas (#690)", () => {
+    const { interno, publico } = relatorios(1, false, true);
+    const app = lerFolha(interno).justificadas;
+    expect(lerFolha(publico).justificadas).toEqual(app);
+    expect(app).toHaveLength(2);
+    expect(app?.[0]).toContain(banco);
+    expect(app?.[1]).toContain(tarifa.descricao);
   });
 });

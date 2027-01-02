@@ -5,6 +5,8 @@ import { ProvedorDaEmpresa } from "@/lib/empresa-ativa";
 import { ABRIR_CONFIGURACOES } from "@/lib/eventos";
 import type { Papel } from "@/lib/papel";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { perguntaAoSair } from "@/tests/aviso-ao-sair";
+import { saltosDeTitulo } from "@/tests/titulos";
 import { ProvedorDaConta } from "../../conta";
 import { ImportarDoSistema } from "./importar-do-sistema";
 
@@ -27,6 +29,8 @@ const EMPRESA = {
 
 const HOJE = new Date("2026-11-23T12:00:00Z");
 
+// sair da página pergunta antes, como no navegador
+let perguntou: boolean | undefined;
 const assign = vi.fn();
 const localOriginal = window.location;
 
@@ -55,7 +59,10 @@ function montar({
 beforeEach(() => {
   push.mockReset();
   importarDoSistema.mockReset();
-  assign.mockReset();
+  perguntou = undefined;
+  assign.mockReset().mockImplementation(() => {
+    perguntou = perguntaAoSair();
+  });
   Object.defineProperty(window, "location", { configurable: true, value: { ...localOriginal, assign } });
 });
 
@@ -117,6 +124,22 @@ describe("ImportarDoSistema", () => {
     await waitFor(() =>
       expect(assign).toHaveBeenCalledWith(`/e/${EMPRESA.id}/conciliacoes/nova/ia/${importacaoId}`),
     );
+  });
+
+  it("a ida para a revisão não passa pela pergunta do navegador: a tela já disse que o arquivo do banco se perde", async () => {
+    // o que a Nova conciliação liga com um arquivo escolhido (lib/aviso-ao-sair.ts)
+    const pergunta = (evento: Event) => evento.preventDefault();
+    window.addEventListener("beforeunload", pergunta);
+    importarDoSistema.mockResolvedValueOnce({ ok: true, dados: { importacaoId: "ea0a9f44-d4d2-4d65-93bf-8494eb235a94", quantidade: 29 } });
+    const user = userEvent.setup();
+    montar({ temArquivoBanco: true });
+    await user.click(screen.getByRole("button", { name: "Importar de um sistema" }));
+    await user.click(screen.getByRole("button", { name: "Buscar no sistema" }));
+
+    await waitFor(() => expect(perguntou).toBe(false));
+    // só dessa vez: quem volta com o arquivo ainda na folha é avisado
+    expect(perguntaAoSair()).toBe(true);
+    window.removeEventListener("beforeunload", pergunta);
   });
 
   it("datas inválidas no período manual não chamam o backend", async () => {
@@ -297,6 +320,8 @@ describe("ImportarDoSistema", () => {
     await user.click(screen.getByRole("button", { name: "Buscar no sistema" }));
     expect(await screen.findByText("Valor inválido.")).toBeInTheDocument();
     expect(screen.getByText("lancamentos[1].valor")).toBeInTheDocument();
+    // o cartão fica logo abaixo do h1 da Nova conciliação (#734)
+    expect(saltosDeTitulo(document.body, 1)).toEqual([]);
     expect(screen.queryByText(/peça à IA/i)).not.toBeInTheDocument();
     expect(screen.getByText("Ou envie o arquivo CSV manualmente na folha acima.")).toBeInTheDocument();
   });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import Image from "next/image";
+import { MascoteDoApp } from "../mascote-do-app";
 import { X } from "lucide-react";
 import { abrirTutorial } from "@/lib/eventos";
 import { ModalDaTela, BotaoFecharJanela } from "../empresas/modal-da-tela";
@@ -10,7 +10,7 @@ import { useNome, usePreferencias } from "../conta";
 const PASSOS = [
   "Envie o extrato do banco.",
   "Envie o extrato do sistema.",
-  "Revise o que não bateu e feche o mês.",
+  "Revise o que não foi conciliado e feche o mês.",
 ];
 
 /**
@@ -37,7 +37,7 @@ export function BoasVindas({ demonstracao = false }: { demonstracao?: boolean })
 
   return (
     // o molde da comemoração da assinatura (#300), sem o confete: rótulo com filete até o X, título e mascote
-    <ModalDaTela titulo="Boas-vindas" aoFechar={() => fechar(false)} classe="comemoracao">
+    <ModalDaTela titulo="Boas-vindas" soRotulo aoFechar={() => fechar(false)} classe="comemoracao">
       <BotaoFecharJanela aoFechar={() => fechar(false)} className="comemoracao-fechar" aria-label="Fechar">
         <X size={18} aria-hidden="true" />
       </BotaoFecharJanela>
@@ -46,7 +46,7 @@ export function BoasVindas({ demonstracao = false }: { demonstracao?: boolean })
           <h2 className="comemoracao-titulo">{primeiroNome ? `Boas-vindas, ${primeiroNome}` : "Boas-vindas ao Ledgr"}</h2>
           <p className="comemoracao-texto">Em poucos passos o seu mês fica conciliado.</p>
         </div>
-        <Image src="/mascotes/mascote-bandeira.webp" alt="" width={1000} height={1000} sizes="132px" className="comemoracao-medalha bv-mascote" loading="eager" />
+        <MascoteDoApp gesto="acenar" />
       </div>
       <section className="comemoracao-libera" aria-labelledby="bv-passos">
         <h3 id="bv-passos" className="comemoracao-libera-titulo">
