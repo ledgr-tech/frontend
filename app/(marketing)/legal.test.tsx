@@ -23,6 +23,7 @@ const GUARDADO_NO_NAVEGADOR: Record<string, RegExp> = {
   "lib/medidor-de-planos.ts": /o plano escolhido na página inicial/,
   "lib/novidades-vistas.ts": /Novidades/,
   "lib/preferencias.ts": /tutoriais/,
+  "lib/sessao-vencida.ts": /se a sessão vence enquanto você escreve/,
   "lib/tentativas.ts": /a contagem de tentativas de entrada/,
 };
 // só troca o nome de chaves que já existem, apaga a da empresa ou é da demonstração, que nenhuma tela cria mais

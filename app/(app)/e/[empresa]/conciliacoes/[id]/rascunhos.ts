@@ -13,7 +13,7 @@ type Guardado = {
   erro: { modo: Modo | null; motivo: string } | null;
 };
 
-const VAZIO: Guardado = { aberto: null, textos: {}, enviando: false, erro: null };
+export const VAZIO: Guardado = { aberto: null, textos: {}, enviando: false, erro: null };
 
 export type Rascunho = Guardado & {
   /** Abre, ou fecha com null. O texto fica; o motivo da falha de antes, já lido, sai. */
@@ -25,11 +25,17 @@ export type Rascunho = Guardado & {
   gravar: (modo: Modo | null, acao: () => Promise<string | null>) => Promise<string | null>;
 };
 
+export type Rascunhos = ReturnType<typeof useRascunhos>;
+
+/** A chave do texto do lote, que não é de linha nenhuma. */
+export const DO_LOTE = "lote";
+
 /**
  * O que está por gravar em cada linha da comparação. A janela da linha e o painel leem e escrevem a mesma cópia: fechar
- * com Esc, abrir outra linha ou trocar de largura (#602) não apaga nada. Fica só na memória desta tela. A rodada aberta
- * entra na chave porque outra rodada, conciliação ou empresa pode ter linha com a mesma chave. `recusa` é por que nada
- * grava agora (a rodada na tela foi substituída): o texto fica à vista, e o envio não sai.
+ * com Esc, abrir outra linha ou trocar de largura (#602) não apaga nada. Fica só na memória desta tela (`por-gravar.ts`
+ * cuida da sessão que vence). A rodada aberta entra na chave porque outra rodada, conciliação ou empresa pode ter linha
+ * com a mesma chave. `recusa` é por que nada grava agora (a rodada na tela foi substituída): o texto fica à vista, e o
+ * envio não sai.
  */
 export function useRascunhos(rodadaAberta: string, recusa: string | null = null) {
   const [guardados, setGuardados] = useState<Record<string, Guardado>>({});
@@ -71,5 +77,5 @@ export function useRascunhos(rodadaAberta: string, recusa: string | null = null)
     );
   }
 
-  return { da, temTexto };
+  return { da, temTexto, guardados, setGuardados };
 }

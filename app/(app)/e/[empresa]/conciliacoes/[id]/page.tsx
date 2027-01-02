@@ -27,7 +27,8 @@ import { NovaVersao } from "./nova-versao";
 import { LinhaDasRodadas } from "./linha-das-rodadas";
 import { cabeNaLinha } from "./painel-da-comparacao";
 import { EspiaDaLinha, JustificarEmLote, PainelDoExtrato } from "./pedacos";
-import { useRascunhos } from "./rascunhos";
+import { usePorGravar } from "./por-gravar";
+import { DO_LOTE, useRascunhos } from "./rascunhos";
 import { usePainelAtivo } from "./painel-ativo";
 import { semMovimento } from "../aviso-de-rolagem";
 import { competencia, proximoDaCompetencia, tituloDaCompetencia } from "../../fechamentos/fechamento";
@@ -239,10 +240,13 @@ export default function ConciliacaoPage() {
     estado.situacao === "pronta" && (estado.rodada ? estado.rodada.numero === estado.rodada.total : !estado.real);
   // a decisão vai só com a chave da linha: de uma rodada passada, ela cairia na linha da que vale, que não está na tela
   const rascunhos = useRascunhos(rodadaAberta, naRodadaQueVale ? null : SO_A_MAIS_RECENTE);
+  usePorGravar(rodadaAberta, rascunhos);
   // fechar a aba no meio de um lote em sequência deixa o resto sem gravar
   useAvisoAoSair(
     Boolean(andamento) || rascunhos.temTexto(
       (chave, modo) => {
+        // com o formulário aberto, quem segura a saída é ele
+        if (chave === DO_LOTE) return false;
         const linha = porChave.get(chave);
         // a conciliação grande vem em partes: a releitura pode ter tirado a linha da lista
         if (!linha) return estado.situacao === "pronta" && estado.truncada;
@@ -863,6 +867,7 @@ export default function ConciliacaoPage() {
                 quantidade={paraJustificar.length}
                 jaJustificadas={jaJustificadas}
                 desligado={andamento !== null}
+                rascunho={rascunhos.da(DO_LOTE)}
                 onJustificar={(texto) => justificarSelecionadas(paraJustificar, texto)}
               />
             )}

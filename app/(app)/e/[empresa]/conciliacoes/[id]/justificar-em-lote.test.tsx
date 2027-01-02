@@ -1,9 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
+import { useState, type ComponentProps } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { naEmpresa, perguntaAoSair } from "@/tests/aviso-ao-sair";
 import { textoDoLote } from "./acoes-em-lote";
-import { JustificarEmLote } from "./justificar-em-lote";
+import { JustificarEmLote as Formulario } from "./justificar-em-lote";
+
+/** O formulário com o texto guardado em quem o desenha, como nas telas. */
+function JustificarEmLote(props: Omit<ComponentProps<typeof Formulario>, "rascunho">) {
+  const [texto, setTexto] = useState("");
+  return <Formulario {...props} rascunho={{ textos: { justificar: texto }, escrever: (_, novo) => setTexto(novo), descartar: () => setTexto("") }} />;
+}
 
 const DICA = "Diga o que aconteceu, por exemplo: tarifa cobrada pelo banco e não lançada.";
 
