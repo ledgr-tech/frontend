@@ -37,6 +37,11 @@ describe("o que não pode voltar ao JavaScript inicial", () => {
     expect(errados.map(nome)).toEqual([]);
   });
 
+  it("um valor só se anima com animateSingleValue: o animate do Motion traz as sequências junto", () => {
+    const errados = codigo.filter((a) => /import\s*\{[^}]*\banimate\b[^}]*\}\s*from\s*"motion\/react"/.test(readFileSync(a, "utf8")));
+    expect(errados.map(nome)).toEqual([]);
+  });
+
   it("o Sentry do navegador só entra pelo lib/sentry-navegador.ts: um import() direto leva o SDK inteiro", () => {
     expect(codigo.filter((a) => /import\(\s*"@sentry\//.test(readFileSync(a, "utf8"))).map(nome)).toEqual([]);
     expect([...alcance(join(RAIZ, "instrumentation-client.ts"))]).not.toContain("@sentry/nextjs");
