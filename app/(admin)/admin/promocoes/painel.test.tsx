@@ -38,7 +38,7 @@ describe("PainelDePromocoes", () => {
   it("cria com os dados do formulário, pede os meses só quando o desconto se repete, e diz o código", async () => {
     criarPromocao.mockResolvedValue({ ok: true, dados: { ...PROMOCAO, codigo: "NOVA10" } });
     const user = abrir([]);
-    expect(screen.getByText("Nenhuma promoção nesta página.")).toBeInTheDocument();
+    expect(screen.getByText("Nenhuma promoção cadastrada.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Nova promoção" }));
     await user.type(screen.getByLabelText("Nome interno"), "Nova");
     await user.type(screen.getByLabelText("Desconto"), "10");

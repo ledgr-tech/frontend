@@ -120,6 +120,8 @@ export function useConciliacao(
     // A leitura principal pode manter a tela anterior montada até a resposta.
     // Nesse intervalo não se pode iniciar uma continuação com os dados antigos.
     pedido.current = Symbol();
+    // "Tentar de novo" mostra que está lendo: sem isto, a mesma falha ficaria parada na tela
+    setEstado((atual) => (atual.situacao === "falhou" ? { situacao: "carregando" } : atual));
     // a primeira leitura troca o esqueleto pelo conteúdo: como transição, para a TelaCarregada animar a troca
     const mostrar = (proximo: EstadoConciliacao) => (vez === 0 ? startTransition(() => setEstado(proximo)) : setEstado(proximo));
     carregarConciliacaoEmRodadas(id, sistema).then(

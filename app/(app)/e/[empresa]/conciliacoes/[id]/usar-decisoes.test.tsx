@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { Conciliacao, LinhaComparacao } from "@/lib/mock-data";
+import { lotesDeixados } from "./decididas";
 import { useDecisoes } from "./usar-decisoes";
 
 const { registrarDecisao, justificarLinhas, decidirLinhas, empurrar } = vi.hoisted(() => ({
@@ -21,13 +22,20 @@ function montar() {
   };
   const aoConcluirLote = vi.fn();
   const aoContinuar = vi.fn();
-  const { result } = renderHook(() =>
+  const { result, unmount } = renderHook(() =>
     useDecisoes({ conciliacao: leitura as never, rodada: 1, aoConcluirLote, aoContinuar }),
   );
-  return { result, leitura, aoConcluirLote, aoContinuar };
+  return { result, leitura, aoConcluirLote, aoContinuar, unmount };
 }
 
-beforeEach(() => vi.resetAllMocks());
+/** O que foi ao backend, na ordem: "a conferida". */
+const gravadas = () => registrarDecisao.mock.calls.map(([, chave, tipo]) => `${chave} ${tipo}`);
+const GRAVOU = { ok: true, dados: null };
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  lotesDeixados.clear();
+});
 
 describe("useDecisoes", () => {
   it("um lote por vez: o segundo espera o primeiro terminar", async () => {
@@ -71,6 +79,84 @@ describe("useDecisoes", () => {
     expect(registrarDecisao.mock.calls.map(([, chave, tipo]) => `${chave} ${tipo}`)).toEqual(["a conferida", "b justificada", "c conferida"]);
     expect(result.current.aviso).toBe("2 linhas marcadas como vistas. 1 recebeu outra decisão no meio do lote e ficou com ela.");
     expect(aoContinuar).toHaveBeenCalledOnce();
+  });
+
+  describe("sair da tela com o lote andando", () => {
+    /** Começa o Visto nas três, com a primeira sem resposta, e sai. */
+    async function sairNoMeio() {
+      const primeira = Promise.withResolvers<unknown>();
+      registrarDecisao.mockReturnValueOnce(primeira.promise).mockResolvedValue(GRAVOU);
+      const antes = montar();
+      let lote!: Promise<void>;
+      act(() => void (lote = antes.result.current.marcarVisto(LINHAS)));
+      antes.unmount();
+      return {
+        antes,
+        responder: (resposta: unknown) => act(async () => {
+          primeira.resolve(resposta);
+          await lote;
+        }),
+      };
+    }
+
+    it("o lote para antes da próxima linha, e a volta diz quantas faltaram, uma vez só", async () => {
+      const { antes, responder } = await sairNoMeio();
+      await responder(GRAVOU);
+      expect(gravadas()).toEqual(["a conferida"]);
+      // as outras telas releem, mas a que saiu não mexe na seleção, no foco nem no endereço
+      expect(antes.leitura.recarregar).toHaveBeenCalledOnce();
+      expect(antes.aoConcluirLote).not.toHaveBeenCalled();
+      expect(antes.aoContinuar).not.toHaveBeenCalled();
+
+      const volta = montar();
+      await waitFor(() => expect(volta.result.current.aviso).toBe("1 linha marcada como vista. O lote parou quando você saiu da tela: faltaram 2."));
+      volta.unmount();
+      const outraVolta = montar();
+      await act(async () => undefined);
+      expect(outraVolta.result.current.aviso).toBeNull();
+    });
+
+    it("na volta, a justificativa espera a linha que o lote ainda gravava e fica por último", async () => {
+      const { responder } = await sairNoMeio();
+      const volta = montar();
+      let justificando!: Promise<string | null>;
+      act(() => void (justificando = volta.result.current.decidirLinha(LINHAS[0], "justificada", "Tarifa")));
+      expect(gravadas()).toEqual(["a conferida"]);
+
+      await responder(GRAVOU);
+      await act(() => justificando);
+      await act(() => volta.result.current.decidirLinha(LINHAS[2], "justificada", "Tarifa"));
+      expect(gravadas()).toEqual(["a conferida", "a justificada", "c justificada"]);
+    });
+
+    it("o lote novo espera o que ficou, e nenhuma linha é gravada pelos dois ao mesmo tempo", async () => {
+      const { responder } = await sairNoMeio();
+      const volta = montar();
+      let novo!: Promise<void>;
+      act(() => void (novo = volta.result.current.marcarVisto(LINHAS.slice(1))));
+      await act(async () => undefined);
+      expect(gravadas()).toEqual(["a conferida"]);
+
+      await responder(GRAVOU);
+      await act(() => novo);
+      expect(gravadas()).toEqual(["a conferida", "b conferida", "c conferida"]);
+    });
+
+    it("a sessão que venceu depois da saída não tira a pessoa da outra tela", async () => {
+      const { responder } = await sairNoMeio();
+      await responder({ ok: false, status: 401, erro: "Sessão vencida." });
+      expect(empurrar).not.toHaveBeenCalled();
+    });
+  });
+
+  it("o que não gravou continua selecionado: as recusadas no meio e a última", async () => {
+    registrarDecisao
+      .mockResolvedValueOnce({ ok: false, status: 422, erro: "Esta linha não aceita conferência." })
+      .mockResolvedValueOnce(GRAVOU)
+      .mockResolvedValueOnce({ ok: false, status: 503, erro: "Fora do ar." });
+    const { result, aoConcluirLote } = montar();
+    await act(() => result.current.marcarVisto(LINHAS));
+    expect(aoConcluirLote).toHaveBeenCalledExactlyOnceWith(["a", "c"]);
   });
 
   it("o segundo clique no círculo não manda o contrário por cima, e a recusa é dita", async () => {

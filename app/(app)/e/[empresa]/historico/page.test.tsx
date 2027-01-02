@@ -231,6 +231,20 @@ describe("HistoricoPage", () => {
     expect(screen.getByText("Caiu 10,0 pontos desde agosto.")).toBeInTheDocument();
   });
 
+  // a diferença sai das taxas como aparecem no gráfico
+  it.each([
+    ["a mesma taxa", 100, 10, 10, "Igual a agosto."],
+    ["taxas que arredondam para o mesmo número", 10_000, 396, 404, "Igual a agosto."],
+    ["99,9% e depois 100%", 5_000, 0, 2, "Subiu 0,1 pontos desde agosto."],
+  ])("compara o que está à vista: %s", async (_caso, lancamentos, agora, antes, texto) => {
+    com([
+      { ...comTaxa("e2", "B", "2026-09-24T17:02:11Z", agora), lancamentos },
+      { ...comTaxa("e1", "A", "2026-08-02T19:20:00Z", antes), lancamentos },
+    ]);
+    await renderizar();
+    expect(screen.getByText(texto)).toBeInTheDocument();
+  });
+
   it("has nothing to compare with a single month", async () => {
     com([comTaxa("e1", "B", "2026-09-24T17:02:11Z", 10)]);
     await renderizar();

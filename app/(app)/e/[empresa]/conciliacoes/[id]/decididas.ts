@@ -7,6 +7,13 @@ import { chaveDaLinha } from "@/lib/rodadas";
  */
 export const decididas = new Set<string>();
 
+/**
+ * O lote em sequência que a pessoa deixou andando ao sair da comparação, pelos dois extratos dela. Ele para na linha que
+ * já tinha saído; a promessa acaba com ela e traz o que dizer na volta, ou null se tudo gravou. Até lá, a decisão seguinte
+ * espera.
+ */
+export const lotesDeixados = new Map<string, Promise<string | null>>();
+
 /** Marca todas as linhas que a decisão alcança (o par do aceite, as do lote); recusada, as marcas saem. */
 export async function decidindo<T extends { ok: boolean }>(
   linhas: (LinhaComparacao | null | undefined)[],
@@ -16,6 +23,7 @@ export async function decidindo<T extends { ok: boolean }>(
   for (const chave of chaves) decididas.add(chave);
   let gravou = false;
   try {
+    if (lotesDeixados.size > 0) await Promise.all(lotesDeixados.values());
     const resposta = await acao();
     gravou = resposta.ok;
     return resposta;
