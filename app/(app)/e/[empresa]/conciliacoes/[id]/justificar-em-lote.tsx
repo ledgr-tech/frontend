@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useAvisoAoSair } from "@/lib/aviso-ao-sair";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
 import { ContadorDoLimite, DicaDoMotivo, MotivosProntos } from "./dica-do-motivo";
+import type { Rascunho } from "./rascunhos";
 
 const VAZIO = "Escreva o motivo da justificativa.";
 
@@ -16,6 +17,7 @@ export function JustificarEmLote({
   jaJustificadas,
   limite = 500,
   desligado = false,
+  rascunho,
   onJustificar,
 }: {
   quantidade: number;
@@ -24,10 +26,12 @@ export function JustificarEmLote({
   limite?: number;
   /** Um lote da faixa está gravando: o botão espera, e o formulário já aberto também. */
   desligado?: boolean;
+  /** Onde fica o texto: com a tela, e não com a faixa, que some quando a seleção esvazia. */
+  rascunho: Pick<Rascunho, "textos" | "escrever" | "descartar">;
   onJustificar: (texto: string) => Promise<string | null>;
 }) {
   const [aberto, setAberto] = useState(false);
-  const [texto, setTexto] = useState("");
+  const texto = rascunho.textos.justificar ?? "";
   useAvisoAoSair(aberto && texto.trim() !== "");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -74,7 +78,7 @@ export function JustificarEmLote({
     setErro(falha);
     if (falha === null) {
       setAberto(false);
-      setTexto("");
+      rascunho.descartar("justificar");
     }
   }
 
@@ -106,7 +110,7 @@ export function JustificarEmLote({
               value={texto}
               disabled={enviando}
               onChange={(evento) => {
-                setTexto(evento.target.value);
+                rascunho.escrever("justificar", evento.target.value);
                 if (evento.target.value.trim()) setErro((atual) => (atual === VAZIO ? null : atual));
               }}
             />

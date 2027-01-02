@@ -166,7 +166,7 @@ export function PainelDePromocoes({ itens, hoje, limite }: { itens: Promocao[]; 
         </form>
       )}
       {mensagem && <p role="status">{mensagem}</p>}
-      {!itens.length && <p>Nenhuma promoção nesta página.</p>}
+      {!itens.length && <p>Nenhuma promoção cadastrada.</p>}
       {itens.map((p) => (
         <article className="card adm-cartao-corpo" key={p.id}>
           <div className="adm-barra">

@@ -8,6 +8,9 @@ export const SAUDACOES: readonly string[] = [
   "Tudo pronto para conciliar.",
 ];
 
+/** No lugar da saudação, para quem estava no app quando a sessão acabou. */
+export const SESSAO_VENCEU = "Sua sessão venceu. Entre de novo.";
+
 export const CHAVE_SAUDACAO = "ledgr_login_saudacao";
 
 /** Sorteia o índice da próxima saudação, sem repetir a da visita anterior. */

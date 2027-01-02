@@ -15,6 +15,10 @@ export type ResultadoDoLoteSequencial = {
   puladas: number;
   /** As que o lote nem tentou, porque parou antes. */
   faltaram: number;
+  /** As chaves do que não gravou, as recusadas e as que faltaram: continuam selecionadas, para tentar de novo. */
+  semGravar: string[];
+  /** Parou porque a pessoa saiu da tela. */
+  saiu?: true;
   erro: string | null;
   status: number | null;
 };
@@ -61,12 +65,12 @@ export function resumoDoAceiteEmLote(linhas: LinhaComparacao[], todas: LinhaComp
 
 const contar = (n: number, um: string, varios: string) => `${n.toLocaleString("pt-BR")} ${n === 1 ? um : varios}`;
 
-function textoDoLoteSequencial({ feitas, falhas, puladas, faltaram, erro }: ResultadoDoLoteSequencial, um: string, varios: string): string {
+function textoDoLoteSequencial({ feitas, falhas, puladas, faltaram, saiu, erro }: ResultadoDoLoteSequencial, um: string, varios: string): string {
   const partes = [`${contar(feitas, um, varios)}.`];
   if (falhas > 0) {
     partes.push(`${contar(falhas, "não gravou", "não gravaram")}${erro ? `: ${erro}` : "."}`);
   }
-  if (faltaram > 0) partes.push(`O lote parou: ${faltaram === 1 ? "faltou 1, que continua selecionada" : `faltaram ${faltaram.toLocaleString("pt-BR")}, que continuam selecionadas`}.`);
+  if (faltaram > 0) partes.push(`O lote parou${saiu ? " quando você saiu da tela" : ""}: ${faltaram === 1 ? "faltou 1" : `faltaram ${faltaram.toLocaleString("pt-BR")}`}.`);
   if (puladas > 0) partes.push(`${contar(puladas, "recebeu outra decisão no meio do lote e ficou com ela", "receberam outra decisão no meio do lote e ficaram com ela")}.`);
   return partes.join(" ");
 }
@@ -90,17 +94,29 @@ function pararOLote(status: number): boolean {
 type AndamentoDoLote = {
   /** A linha recebeu outra decisão depois do clique que começou o lote: ela fica como a pessoa deixou. */
   mudou?: (linha: LinhaComparacao) => boolean;
+  /** Conferido antes de cada linha: a pessoa saiu da tela, e o resto não grava sem ninguém ver. */
+  parar?: () => boolean;
   onProgresso?: (feitas: number, total: number) => void;
 };
 
 /** Sem rota de lote no backend, as chamadas individuais andam em sequência; o parcial volta no resultado. */
 async function umaPorUma(
   linhas: LinhaComparacao[],
-  { mudou, onProgresso }: AndamentoDoLote,
+  { mudou, parar, onProgresso }: AndamentoDoLote,
   gravar: (linha: LinhaComparacao) => Promise<{ ok: true } | { ok: false; status: number; erro: string }>,
 ): Promise<ResultadoDoLoteSequencial> {
-  const resultado: ResultadoDoLoteSequencial = { feitas: 0, falhas: 0, puladas: 0, faltaram: 0, erro: null, status: null };
+  const resultado: ResultadoDoLoteSequencial = { feitas: 0, falhas: 0, puladas: 0, faltaram: 0, semGravar: [], erro: null, status: null };
+  const pararEm = (indice: number) => {
+    const resto = linhas.slice(indice);
+    resultado.faltaram = resto.length;
+    resultado.semGravar.push(...resto.map(chaveDaLinha));
+  };
   for (const [indice, linha] of linhas.entries()) {
+    if (parar?.()) {
+      resultado.saiu = true;
+      pararEm(indice);
+      break;
+    }
     onProgresso?.(indice + 1, linhas.length);
     if (mudou?.(linha)) {
       resultado.puladas++;
@@ -113,10 +129,11 @@ async function umaPorUma(
       continue;
     }
     resultado.falhas++;
+    resultado.semGravar.push(chaveDaLinha(linha));
     resultado.erro ??= resposta.erro;
     resultado.status = resposta.status;
     if (pararOLote(resposta.status)) {
-      resultado.faltaram = linhas.length - indice - 1;
+      pararEm(indice + 1);
       break;
     }
   }
@@ -139,13 +156,13 @@ export function aceitarValorEmLote({
   linhas,
   todas,
   mudou,
-  onProgresso,
+  ...andamento
 }: { extratoBancoId: string; linhas: LinhaComparacao[]; todas: LinhaComparacao[] } & AndamentoDoLote): Promise<ResultadoDoLoteSequencial> {
   const mudouOPar = (linha: LinhaComparacao) => {
     const par = pontasDoAceite(linha, todas).linhaDoPar;
     return Boolean(mudou?.(linha) || (par && mudou?.(par)));
   };
-  return umaPorUma(linhas, { mudou: mudouOPar, onProgresso }, (linha) => aceitarValorNoBackend(extratoBancoId, linha, todas, ""));
+  return umaPorUma(linhas, { ...andamento, mudou: mudouOPar }, (linha) => aceitarValorNoBackend(extratoBancoId, linha, todas, ""));
 }
 
 type Motivos = { naoEncontrada: number; naoDiverge: number; repetida: number; aprovada: number };
