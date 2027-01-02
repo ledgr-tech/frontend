@@ -27,7 +27,8 @@ import { NovaVersao } from "./nova-versao";
 import { LinhaDasRodadas } from "./linha-das-rodadas";
 import { cabeNaLinha } from "./painel-da-comparacao";
 import { EspiaDaLinha, JustificarEmLote, PainelDoExtrato } from "./pedacos";
-import { useRascunhos } from "./rascunhos";
+import { usePorGravar } from "./por-gravar";
+import { DO_LOTE, useRascunhos } from "./rascunhos";
 import { usePainelAtivo } from "./painel-ativo";
 import { semMovimento } from "../aviso-de-rolagem";
 import { competencia, proximoDaCompetencia, tituloDaCompetencia } from "../../fechamentos/fechamento";
@@ -219,7 +220,7 @@ export default function ConciliacaoPage() {
   } = useDecisoes({
     conciliacao: leitura,
     rodada: rodadaDasLinhas,
-    aoConcluirLote: () => esvaziarSelecao(true),
+    aoConcluirLote: (semGravar) => esvaziarSelecao(true, semGravar),
     aoContinuar: focarFaixa,
   });
   const revisao = useMemo(() => pronta && montarRevisao(pronta, rodadaDasLinhas), [pronta, rodadaDasLinhas]);
@@ -239,10 +240,13 @@ export default function ConciliacaoPage() {
     estado.situacao === "pronta" && (estado.rodada ? estado.rodada.numero === estado.rodada.total : !estado.real);
   // a decisão vai só com a chave da linha: de uma rodada passada, ela cairia na linha da que vale, que não está na tela
   const rascunhos = useRascunhos(rodadaAberta, naRodadaQueVale ? null : SO_A_MAIS_RECENTE);
+  usePorGravar(rodadaAberta, rascunhos);
   // fechar a aba no meio de um lote em sequência deixa o resto sem gravar
   useAvisoAoSair(
     Boolean(andamento) || rascunhos.temTexto(
       (chave, modo) => {
+        // com o formulário aberto, quem segura a saída é ele
+        if (chave === DO_LOTE) return false;
         const linha = porChave.get(chave);
         // a conciliação grande vem em partes: a releitura pode ter tirado a linha da lista
         if (!linha) return estado.situacao === "pronta" && estado.truncada;
@@ -359,7 +363,8 @@ export default function ConciliacaoPage() {
         oQue="a conciliação"
         status={estado.status}
         releitura={estado.releitura ? { aviso } : undefined}
-        tentar={recarregarOhNavegador}
+        // com resposta, relê aqui: a seleção e os textos por gravar continuam. Sem ela, pode ser um deploy novo
+        tentar={estado.status === undefined ? recarregarOhNavegador : leitura.recarregar}
         voltar={{ href: "/dashboard", rotulo: "Ver as conciliações" }}
         nivel="h1"
       />
@@ -441,9 +446,10 @@ export default function ConciliacaoPage() {
   /**
    * Zerar a seleção some com a faixa, e o foco que estava nela (Limpar, Aprovar) cairia no body. Do Limpar, ele
    * vai para a caixa de selecionar todas à vista, ou para o filtro aberto quando não há caixa ligada (um filtro
-   * sem linhas). Do lote, direto para o filtro: a releitura pode esvaziar a lista e desligar a caixa.
+   * sem linhas). Do lote, direto para o filtro: a releitura pode esvaziar a lista e desligar a caixa. O que o lote
+   * não gravou (`manter`) continua selecionado, e com ele a faixa.
    */
-  function esvaziarSelecao(depoisDoLote = false) {
+  function esvaziarSelecao(depoisDoLote = false, manter: string[] = []) {
     // o foco volta só para quem usa o teclado: com o mouse, o destino pode estar a telas dali, a página pularia
     // até ele e o Espaço que rola a página marcaria todas. E só com o foco na faixa, ou já no body (o botão do
     // lote desliga enquanto grava, e o Chrome tira o foco dele): quem foi para outro lugar fica lá
@@ -451,8 +457,13 @@ export default function ConciliacaoPage() {
     const devolver =
       tecladoEm.current >= ponteiroEm.current && (ativo === document.body || faixaDaSelecao.current?.contains(ativo));
     // desmarca antes de focar: o leitor de tela anuncia a caixa já "não marcada"
-    flushSync(() => mudarSelecao((chaves) => chaves.clear()));
-    if (!devolver) return;
+    flushSync(() =>
+      mudarSelecao((chaves) => {
+        chaves.clear();
+        for (const chave of manter) chaves.add(chave);
+      }),
+    );
+    if (!devolver || manter.length > 0) return;
     const filtro = grupoDosFiltros.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
     // o primeiro que aceitar: focus() não pega em caixa escondida ou desligada
     for (const alvo of depoisDoLote ? [filtro] : [caixaDoCabecalho.current, caixaDosCartoes.current, filtro]) {
@@ -856,6 +867,7 @@ export default function ConciliacaoPage() {
                 quantidade={paraJustificar.length}
                 jaJustificadas={jaJustificadas}
                 desligado={andamento !== null}
+                rascunho={rascunhos.da(DO_LOTE)}
                 onJustificar={(texto) => justificarSelecionadas(paraJustificar, texto)}
               />
             )}

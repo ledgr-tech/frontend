@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { DOCUMENTACAO_DA_IA, NOME_DA_IA, PLANO_SEM_MCP, RESUMO_DA_CONEXAO, VOLTA_COM_O_PLANO, type IaDaConexao } from "@/lib/conexao-ia";
 import { copiarOuSelecionar } from "@/lib/copiar";
 import LinkDoApp from "@/lib/link-do-app";
@@ -295,12 +296,16 @@ function LinhaDaConexao({ conexao, onRevogada }: { conexao: ConexaoMcp; onRevoga
     } catch {
       resposta = { ok: false, status: 0, erro: SEM_SERVIDOR };
     }
-    setEnviando(false);
     if (!resposta.ok) {
-      setErro(resposta.erro);
-      requestAnimationFrame(() => cancelar.current?.focus());
+      // o botão volta a aceitar o foco agora: com a resposta lenta, um quadro de espera chega antes do React
+      flushSync(() => {
+        setEnviando(false);
+        setErro(resposta.erro);
+      });
+      cancelar.current?.focus();
       return;
     }
+    setEnviando(false);
     setConfirmando(false);
     // a linha fica, agora como revogada, e é ela que diz o resultado
     linha.current?.focus();

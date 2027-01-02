@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { useEmpresaAtiva, useEmpresasDaConta } from "@/lib/empresa-ativa";
 import { copiarOuSelecionar } from "@/lib/copiar";
 import { enderecoExterno } from "@/lib/rotas";
@@ -284,12 +285,16 @@ function CriarChave({
       resposta = { ok: false, status: 0, erro: FALHA_DE_REDE };
     }
     travado.current = false;
-    setEnviando(false);
     if (!resposta.ok) {
-      setErro(resposta.erro);
-      requestAnimationFrame(() => campoNome.current?.focus());
+      // o campo volta a aceitar o foco agora: com a resposta lenta, um quadro de espera chega antes do React
+      flushSync(() => {
+        setEnviando(false);
+        setErro(resposta.erro);
+      });
+      campoNome.current?.focus();
       return;
     }
+    setEnviando(false);
     setAberto(false);
     setNome("");
     onCriada(resposta.dados.chave, resposta.dados.token);
@@ -382,12 +387,16 @@ function LinhaDaChave({ chave, onRevogada }: { chave: ChaveApi; onRevogada: (rev
     } catch {
       resposta = { ok: false, status: 0, erro: FALHA_DE_REDE };
     }
-    setEnviando(false);
     if (!resposta.ok) {
-      setErro(resposta.erro);
-      requestAnimationFrame(() => cancelar.current?.focus());
+      // como no criar: o botão precisa estar ligado antes do foco
+      flushSync(() => {
+        setEnviando(false);
+        setErro(resposta.erro);
+      });
+      cancelar.current?.focus();
       return;
     }
+    setEnviando(false);
     setConfirmando(false);
     onRevogada(new Date().toISOString());
   }

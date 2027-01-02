@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useEmpresaAtiva } from "./empresa-ativa";
 import { caminhoDoLogin, comEmpresa } from "./rotas";
+import { SESSAO_VENCIDA } from "./sessao-vencida";
 
 type Opcoes = Parameters<ReturnType<typeof useRouter>["push"]>[1];
 
@@ -23,7 +24,12 @@ export function useRoteador() {
     };
     return {
       // as opções vão só quando existem: quem confere a chamada de um argumento (os testes do app) segue valendo
-      push: (href: string, opcoes?: Opcoes) => (opcoes ? router.push(alvo(href), opcoes) : router.push(alvo(href))),
+      push: (href: string, opcoes?: Opcoes) => {
+        // as telas do app só mandam ao login quando o backend recusa a sessão
+        if (href === "/login") window.dispatchEvent(new Event(SESSAO_VENCIDA));
+        if (opcoes) router.push(alvo(href), opcoes);
+        else router.push(alvo(href));
+      },
       replace: (href: string, opcoes?: Opcoes) => (opcoes ? router.replace(alvo(href), opcoes) : router.replace(alvo(href))),
       prefetch: (href: string) => router.prefetch(alvo(href)),
       refresh: () => router.refresh(),

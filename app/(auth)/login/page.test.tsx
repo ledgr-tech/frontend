@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import LoginPage from "./page";
 import { SAUDACOES } from "./saudacoes";
+import { entrouNoApp, voltouAoLoginSemSair } from "@/lib/sessao-vencida";
 import { LIMITE_TENTATIVAS, registrarSenhaErrada } from "@/lib/tentativas";
 
 const push = vi.fn();
@@ -617,6 +618,26 @@ describe("LoginPage", () => {
     render(<LoginPage />);
     await preencherEEntrar("financeiro@telhacerta.com.br", "ledgr2026");
     await waitFor(() => expect(push).toHaveBeenCalledWith(tela));
+  });
+
+  it("quem estava no app e caiu no login lê que a sessão venceu; quem chegou por um link, ou saiu, não", () => {
+    const venceu = () => screen.queryByRole("heading", { level: 1, name: "Sua sessão venceu. Entre de novo." });
+    const daTela = "/login?voltar=%2Fe%2F3f1c0d5e-8a42-4b77-9c31-0d9e4a6f1b20%2Fextratos";
+    window.history.replaceState(null, "", daTela);
+    const peloLink = render(<LoginPage />);
+    expect(venceu()).not.toBeInTheDocument();
+    peloLink.unmount();
+
+    entrouNoApp();
+    window.history.replaceState(null, "", "/login");
+    const saiu = render(<LoginPage />);
+    expect(venceu()).not.toBeInTheDocument();
+    saiu.unmount();
+
+    window.history.replaceState(null, "", daTela);
+    render(<LoginPage />);
+    expect(venceu()).toBeInTheDocument();
+    expect(voltouAoLoginSemSair()).toBe(false);
   });
 
   it("a demonstração não vai à empresa do link, que não é da conta dela (#714)", async () => {

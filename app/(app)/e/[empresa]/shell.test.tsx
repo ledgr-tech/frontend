@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { ArrowRight } from "lucide-react";
 import { Cabecalho } from "./cabecalho";
 import { Shell } from "./shell";
+import { guardarPorGravar, voltouAoLoginSemSair } from "@/lib/sessao-vencida";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
@@ -59,6 +60,22 @@ describe("Shell", () => {
     );
     await screen.findByText("conteúdo");
     expect(document.title).toBe("Conciliações · Telha Certa Ltda");
+  });
+
+  it("marca que a pessoa estava no app, e Sair apaga o texto por gravar desta aba", async () => {
+    guardarPorGravar(EMAIL, { "a#1": "Tarifa do banco." });
+    const user = userEvent.setup();
+    render(
+      <Shell avisos={AVISOS} email={EMAIL} empresa="Telha Certa Ltda" temSenha papel="admin" preferencias={null}>
+        conteúdo
+      </Shell>,
+    );
+    expect(voltouAoLoginSemSair()).toBe(true);
+    expect(sessionStorage.getItem("ledgr:por-gravar")).not.toBeNull();
+    await user.click(await screen.findByRole("button", { name: /Financeiro/ }));
+    await user.click(screen.getByRole("button", { name: "Sair" }));
+    expect(sair).toHaveBeenCalledOnce();
+    expect(sessionStorage.getItem("ledgr:por-gravar")).toBeNull();
   });
 
   it("avisa quando não deu para sair, numa janela do app, e a sessão continua aberta", async () => {

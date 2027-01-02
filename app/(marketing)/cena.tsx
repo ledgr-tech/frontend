@@ -1,6 +1,6 @@
 "use client";
 
-import { animate, useInView } from "motion/react";
+import { animateSingleValue, useInView } from "motion/react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 /**
@@ -55,7 +55,7 @@ export function Contagem({ valor }: { valor: number }) {
   useEffect(() => {
     if (!visto) return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    const controle = animate(0, valor, {
+    const controle = animateSingleValue(0, valor, {
       // o número aparece junto com a dor (0,3s), então começa a contar logo, sem esperar a rolagem passar
       duration: 1.2,
       delay: 0.3,

@@ -11,6 +11,7 @@ import { PainelDaEquipe } from "./painel-da-equipe";
 import { useEquipe } from "./use-equipe";
 import { TransferirAdmin } from "./transferir-admin";
 import { SEM_SERVIDOR } from "@/lib/sem-servidor";
+import { quadroAntesDoReact } from "@/tests/quadro-adiantado";
 
 // as ações são a fronteira com o backend; aqui devolvem o que ele responderia
 const carregarEquipe = vi.fn();
@@ -661,6 +662,24 @@ describe("a equipe", () => {
     await user.click(remover());
     await user.click(remover());
     await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: /Ana/ })).toHaveFocus());
+  });
+
+  it.each([
+    ["cancelar convite leva ao título de quem o painel passa a mostrar", "caio@x.com", "Cancelar convite", cancelarConvite, { ok: true, dados: null }, /Ana/],
+    ["remover com falha volta ao botão", "Bia", "Remover", removerPessoa, { ok: false, status: 503, erro: "Fora do ar." }, null],
+  ])("com a resposta lenta, %s", async (_caso, nome, rotulo, acao, resposta, titulo) => {
+    const espera = Promise.withResolvers<object>();
+    acao.mockReturnValueOnce(espera.promise);
+    const user = userEvent.setup();
+    montar();
+    await screen.findByText(nome, { selector: ".equipe-nome" });
+    const painel = within(painelDe(nome));
+    await user.click(painel.getByRole("button", { name: rotulo }));
+    await user.click(painel.getByRole("button", { name: rotulo }));
+
+    quadroAntesDoReact();
+    await act(async () => espera.resolve(resposta));
+    expect(titulo ? screen.getByRole("heading", { level: 2, name: titulo }) : painel.getByRole("button", { name: rotulo })).toHaveFocus();
   });
 
   it("quem escolhe outra linha enquanto a remoção anda não perde o foco para ela", async () => {

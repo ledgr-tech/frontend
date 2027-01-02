@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { LucideProvider } from "lucide-react";
 import { sair } from "../../../(auth)/acoes";
 import { MensagemErro } from "../../../(auth)/_compartilhado/mensagem-erro";
 import { ehRedirectDoNext } from "@/lib/redirect-do-next";
+import { entrouNoApp, esquecerPorGravar } from "@/lib/sessao-vencida";
 import { AvisoDeAcesso } from "./aviso-de-acesso";
 import { MenuLateral } from "./menu-lateral";
 import { BarraSuperior, type LeituraDosAvisos } from "./barra-superior";
@@ -78,9 +79,11 @@ export function Shell({
   children: ReactNode;
 }) {
   const [naoSaiu, setNaoSaiu] = useState(false);
+  useEffect(entrouNoApp, []);
 
   // sem rede, ou com um deploy novo no meio, a sessão continua aberta: quem clicou em Sair precisa saber
   function sairDaConta() {
+    esquecerPorGravar();
     sair().catch((erro: unknown) => {
       if (!ehRedirectDoNext(erro)) setNaoSaiu(true);
     });

@@ -7,7 +7,7 @@ import { CirculoDeConferir } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/cir
 import { JustificarEmLote } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/justificar-em-lote";
 import { filtrarLinhas, ordenarLinhas, type Coluna, type Filtro, type Ordem } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/ordenar";
 import { PainelDoExtrato } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/painel-do-extrato";
-import { useRascunhos } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/rascunhos";
+import { DO_LOTE, useRascunhos } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/rascunhos";
 import { limparSelecao, podeSelecionar, somarLinhas } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/selecao";
 import { rotuloComDecisao, seloDaLinha, situacaoDaLinha, tomDaLinha } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/situacao";
 import { anuncioDaSoma, SomaDasSelecionadas } from "@/app/(app)/e/[empresa]/conciliacoes/[id]/soma-das-selecionadas";
@@ -331,7 +331,7 @@ export function JanelaDaConciliacao({
                 ) : (
                   <SomaDasSelecionadas soma={soma} />
                 )}
-                <JustificarEmLote quantidade={selecionadas.length} jaJustificadas={jaJustificadas} onJustificar={justificarSelecionadas} />
+                <JustificarEmLote quantidade={selecionadas.length} jaJustificadas={jaJustificadas} rascunho={rascunhos.da(DO_LOTE)} onJustificar={justificarSelecionadas} />
                 <button type="button" className="btn btn-secondary" onClick={(evento: MouseEvent) => {
                   // só pelo teclado (detail 0) o foco segue para a caixa; depois de um clique, fica onde o ponteiro está
                   if (evento.detail === 0) esvaziarSelecao("caixa");
