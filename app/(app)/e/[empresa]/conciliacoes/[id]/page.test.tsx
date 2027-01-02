@@ -4447,9 +4447,78 @@ describe("ConciliacaoPage", () => {
       within(faixa()).getByRole("button", { name: "Marcar Visto nas 2 selecionadas" }).focus();
       await user.keyboard("{Enter}");
 
-      expect(await screen.findByText(/O lote parou: faltou 1, que continua selecionada\.$/)).toBeInTheDocument();
+      expect(await screen.findByText(/O lote parou: faltou 1\.$/)).toBeInTheDocument();
       expect(registrarDecisao).toHaveBeenCalledTimes(1);
       expect(within(faixa()).getByRole("button", { name: "Marcar Visto nas 2 selecionadas" })).toBeEnabled();
+    });
+
+    const visto = { ok: true, dados: { tipo: "conferida", texto: null, autor: "Ana", em: "2026-09-30T13:12:00Z", rodada: 1 } };
+    const selecionarAsDuas = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(await screen.findByRole("checkbox", { name: "Selecionar: 04/09 Boleto Aço Norte Bobinas" }));
+      await user.click(caixa("05/09 Tarifa pacote de serviços"));
+    };
+
+    it("quem sai no meio do Visto em lote e volta justifica sem perder nada, e lê quantas faltaram", async () => {
+      doBackend(comChave);
+      const primeira = Promise.withResolvers<unknown>();
+      registrarDecisao.mockReturnValueOnce(primeira.promise).mockImplementation(async (_id: string, _chave: string, tipo: Decisao["tipo"]) => ({
+        ok: true, dados: { ...visto.dados, tipo, texto: "Tarifa do mês." },
+      }));
+      const user = userEvent.setup();
+      const antes = render(<ConciliacaoPage />);
+      await selecionarAsDuas(user);
+      await user.click(within(faixa()).getByRole("button", { name: "Marcar Visto nas 2 selecionadas" }));
+      antes.unmount();
+
+      // a volta abre antes de a primeira linha responder
+      render(<ConciliacaoPage />);
+      await screen.findByRole("button", { name: "Tarifa pacote de serviços" });
+      await act(async () => primeira.resolve(visto));
+      expect(await screen.findByText("1 linha marcada como vista. O lote parou quando você saiu da tela: faltou 1.")).toHaveAttribute("role", "status");
+
+      await user.click(screen.getByRole("button", { name: "Tarifa pacote de serviços" }));
+      const janela = within(await screen.findByRole("dialog"));
+      await user.type(janela.getByLabelText("Justificativa"), "Tarifa do mês.");
+      await user.click(janela.getByRole("button", { name: "Justificar" }));
+      await waitFor(() => expect(registrarDecisao).toHaveBeenCalledTimes(2));
+      expect(registrarDecisao.mock.calls.map((chamada) => chamada.slice(1, 3))).toEqual([["b:lc-2", "conferida"], ["b:lc-3", "justificada"]]);
+    });
+
+    it("quando só a última não grava, ela continua selecionada, com o foco na faixa", async () => {
+      doBackend(comChave);
+      registrarDecisao.mockResolvedValueOnce(visto).mockImplementation(async () => {
+        // o Chrome tira o foco do botão que desliga enquanto o lote grava
+        (document.activeElement as HTMLElement).blur();
+        return { ok: false, status: 503, erro: "O servidor não respondeu." };
+      });
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+      await selecionarAsDuas(user);
+      within(faixa()).getByRole("button", { name: "Marcar Visto nas 2 selecionadas" }).focus();
+      await user.keyboard("{Enter}");
+
+      expect(await screen.findByText("1 linha marcada como vista. 1 não gravou: O servidor não respondeu.")).toBeInTheDocument();
+      expect(caixa("04/09 Boleto Aço Norte Bobinas")).not.toBeChecked();
+      expect(caixa("05/09 Tarifa pacote de serviços")).toBeChecked();
+      expect(within(faixa()).getByRole("button", { name: "Limpar seleção" })).toHaveFocus();
+    });
+
+    it("com o servidor fora também na releitura, Tentar de novo relê aqui mesmo e a seleção continua", async () => {
+      doBackend(comChave);
+      registrarDecisao.mockImplementationOnce(async () => {
+        carregarConciliacao.mockResolvedValue({ ok: false, status: 503, erro: "Fora do ar." });
+        return visto;
+      }).mockResolvedValue({ ok: false, status: 503, erro: "Fora do ar." });
+      const user = userEvent.setup();
+      render(<ConciliacaoPage />);
+      await selecionarAsDuas(user);
+      await user.click(within(faixa()).getByRole("button", { name: "Marcar Visto nas 2 selecionadas" }));
+
+      const tentar = await screen.findByRole("button", { name: "Tentar de novo" });
+      expect(screen.getByRole("alert")).toHaveTextContent("1 linha marcada como vista. 1 não gravou: Fora do ar.");
+      doBackend(comChave);
+      await user.click(tentar);
+      expect(await screen.findByRole("checkbox", { name: "Selecionar: 05/09 Tarifa pacote de serviços" })).toBeChecked();
     });
 
     it("a altura medida da faixa vira a margem de rolagem da comparação, só enquanto ela existe", async () => {
